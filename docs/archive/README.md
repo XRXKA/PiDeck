@@ -13,11 +13,6 @@
 | plans | `docs/archive/plans/build-origin-badge-plan.md` → [`docs/archive/plans/build-origin-badge-plan.md`](plans/build-origin-badge-plan.md) |
 | plans | `docs/archive/plans/chip-rendering-refactor-plan.md` → [`docs/archive/plans/chip-rendering-refactor-plan.md`](plans/chip-rendering-refactor-plan.md) |
 | plans | `docs/archive/plans/cloud-sync-plan.md` → [`docs/archive/plans/cloud-sync-plan.md`](plans/cloud-sync-plan.md) |
-| plans | `docs/archive/plans/dsh-0.2.1-migration.md` → [`docs/archive/plans/dsh-0.2.1-migration.md`](plans/dsh-0.2.1-migration.md) |
-| plans | `docs/archive/plans/dsh-agent-backend-plan.md` → [`docs/archive/plans/dsh-agent-backend-plan.md`](plans/dsh-agent-backend-plan.md) |
-| plans | `docs/archive/plans/dsh-native-plugin-parity-plan.md` → [`docs/archive/plans/dsh-native-plugin-parity-plan.md`](plans/dsh-native-plugin-parity-plan.md) |
-| plans | `docs/archive/plans/dsh-runtime-cross-pack.md` → [`docs/archive/plans/dsh-runtime-cross-pack.md`](plans/dsh-runtime-cross-pack.md) |
-| plans | `docs/archive/plans/dsh-runtime-optional-plan.md` → [`docs/archive/plans/dsh-runtime-optional-plan.md`](plans/dsh-runtime-optional-plan.md) |
 | plans | `docs/archive/plans/easytier-managed-channel-plan.md` → [`docs/archive/plans/easytier-managed-channel-plan.md`](plans/easytier-managed-channel-plan.md) |
 | plans | `docs/archive/plans/linux-tray-icon.md` → [`docs/archive/plans/linux-tray-icon.md`](plans/linux-tray-icon.md) |
 | plans | `docs/archive/plans/markdown-math-delimiters.md` → [`docs/archive/plans/markdown-math-delimiters.md`](plans/markdown-math-delimiters.md) |

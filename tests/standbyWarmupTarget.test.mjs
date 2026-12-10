@@ -26,8 +26,8 @@ function pick(entries, overrides = {}) {
 
 test("默认后端 pi：预热 catalog 最近活跃项目（新旧条目混排也取最新）", () => {
 	assert.equal(pick([entry("p1", NOW - 3 * DAY), entry("p2", NOW - 1000), entry("p3", NOW - 2 * DAY)]), "p2");
-	// 最近条目是 dsh 也照样预热该项目的 pi standby：默认后端 pi 时下一次新会话大概率落在这里。
-	assert.equal(pick([entry("p1", NOW - DAY, "pi"), entry("p2", NOW - 1000, "dsh")]), "p2");
+	// 最近条目是别的后端也照样预热该项目的 pi standby：默认后端 pi 时下一次新会话大概率落在这里。
+	assert.equal(pick([entry("p1", NOW - DAY, "pi"), entry("p2", NOW - 1000, "acp")]), "p2");
 });
 
 test("默认后端 pi：已删除项目被跳过，回落到仍存在的最近项目", () => {
@@ -41,24 +41,24 @@ test("默认后端 pi：空 catalog 不预热", () => {
 });
 
 test("默认后端非 pi：仅为近期确实用过 pi 的项目预热", () => {
-	const entries = [entry("p1", NOW - 1000, "dsh"), entry("p2", NOW - 2 * DAY, "pi")];
-	assert.equal(pick(entries, { defaultBackend: "dsh" }), "p2");
+	const entries = [entry("p1", NOW - 1000, "acp"), entry("p2", NOW - 2 * DAY, "pi")];
+	assert.equal(pick(entries, { defaultBackend: "acp" }), "p2");
 	assert.equal(pick(entries, { defaultBackend: "acp" }), "p2");
 	// 旧 catalog 条目没有 backend 字段 → 按 pi 语义（与 SessionCatalogEntry.backend 兼容约定一致）
-	assert.equal(pick([entry("p1", NOW - 1000)], { defaultBackend: "dsh" }), "p1");
+	assert.equal(pick([entry("p1", NOW - 1000)], { defaultBackend: "acp" }), "p1");
 });
 
-test("默认后端非 pi：窗口外的 pi 会话或纯 dsh 历史 → 不预热", () => {
-	const stale = [entry("p1", NOW - 30 * DAY, "pi"), entry("p2", NOW - 1000, "dsh")];
-	assert.equal(pick(stale, { defaultBackend: "dsh" }), undefined);
-	assert.equal(pick([entry("p1", NOW - 1000, "dsh")], { defaultBackend: "dsh" }), undefined);
+test("默认后端非 pi：窗口外的 pi 会话或纯非 pi 历史 → 不预热", () => {
+	const stale = [entry("p1", NOW - 30 * DAY, "pi"), entry("p2", NOW - 1000, "acp")];
+	assert.equal(pick(stale, { defaultBackend: "acp" }), undefined);
+	assert.equal(pick([entry("p1", NOW - 1000, "acp")], { defaultBackend: "acp" }), undefined);
 	// 窗口可注入：把窗口放宽到 60 天后同一批条目就能命中
-	assert.equal(pick(stale, { defaultBackend: "dsh", recentPiWindowMs: 60 * DAY }), "p1");
+	assert.equal(pick(stale, { defaultBackend: "acp", recentPiWindowMs: 60 * DAY }), "p1");
 });
 
 test("默认后端非 pi：窗口内多个 pi 项目取最新", () => {
-	const entries = [entry("p1", NOW - 3 * DAY, "pi"), entry("p2", NOW - 2 * 60_000, "pi"), entry("p3", NOW - 1000, "dsh")];
-	assert.equal(pick(entries, { defaultBackend: "dsh" }), "p2");
+	const entries = [entry("p1", NOW - 3 * DAY, "pi"), entry("p2", NOW - 2 * 60_000, "pi"), entry("p3", NOW - 1000, "acp")];
+	assert.equal(pick(entries, { defaultBackend: "acp" }), "p2");
 });
 
 test("非法时间戳不参与选择（不会把 NaN 当成最新）", () => {
@@ -68,8 +68,8 @@ test("非法时间戳不参与选择（不会把 NaN 当成最新）", () => {
 
 test("非法窗口（NaN/负数）不放宽判定：等价于不预热", () => {
 	const entries = [entry("p1", NOW - DAY, "pi")];
-	assert.equal(pick(entries, { defaultBackend: "dsh", recentPiWindowMs: Number.NaN }), undefined);
-	assert.equal(pick(entries, { defaultBackend: "dsh", recentPiWindowMs: -1 }), undefined);
+	assert.equal(pick(entries, { defaultBackend: "acp", recentPiWindowMs: Number.NaN }), undefined);
+	assert.equal(pick(entries, { defaultBackend: "acp", recentPiWindowMs: -1 }), undefined);
 });
 test("startup wiring: pi standby warmup runs after WSL config sync and drives ensureStandbyAgent", () => {
 	// 启动期预热必须在 syncWslConfig().then 内：WSL 项目的 spawn 参数依赖 agentManager 的

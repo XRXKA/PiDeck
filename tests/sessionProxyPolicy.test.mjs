@@ -4,7 +4,6 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const {
 	applyPiProxyMode,
-	aggregateDshProxyMode,
 	buildHostProxyEnvPatch,
 	applyProxyEnvPatch,
 	PROXY_ENV_KEYS,
@@ -13,7 +12,6 @@ const {
 	resolveModelProxyMode,
 	resolveListedProxyMode,
 	resolveEffectiveSessionProxyMode,
-	resolveDshHostProxyMode,
 	applyPiProxyModeWithProvider,
 	computeGenProxyKey,
 	buildPiProxyEnvPatch,
@@ -41,15 +39,6 @@ test("applyPiProxyMode: on 强制开启、保留全局 URL，off 强制关闭", 
 	const off = applyPiProxyMode({ piProxyEnabled: true, piProxyUrl: "http://127.0.0.1:7890" }, "off");
 	assert.equal(off.piProxyEnabled, false);
 	assert.equal(off.piProxyUrl, "http://127.0.0.1:7890");
-});
-
-test("aggregateDshProxyMode: 空/全 follow → follow；任一 off 一票否决；无 off 有 on → on", () => {
-	assert.equal(aggregateDshProxyMode([]), "follow");
-	assert.equal(aggregateDshProxyMode([undefined, { mode: "follow" }]), "follow");
-	// off 优先于 on（直连是安全默认，显式直连表达最强意图）
-	assert.equal(aggregateDshProxyMode([{ mode: "on" }, { mode: "off" }]), "off");
-	assert.equal(aggregateDshProxyMode([{ mode: "off" }, { mode: "follow" }]), "off");
-	assert.equal(aggregateDshProxyMode([{ mode: "on" }, undefined, { mode: "follow" }]), "on");
 });
 
 test("buildHostProxyEnvPatch: off → 剥离全部标准代理 env（含 NO_PROXY）与 NODE_USE_ENV_PROXY", () => {
@@ -182,24 +171,6 @@ test("computeGenProxyKey: 序列化实际生效的代理状态（含名单命中
 	assert.equal(computeGenProxyKey({ piProxyEnabled: false, piProxyUrl: "x", piProxyBypass: "b", piProxyModels: [] }, "openai", "gpt-4o"), "off");
 	// 全局开 → on（即使名单为空）；绕过列表参与指纹（改 bypass 需重建进程）
 	assert.equal(computeGenProxyKey({ piProxyEnabled: true, piProxyUrl: "http://127.0.0.1:7890", piProxyBypass: "localhost", piProxyModels: [] }, "openai", "gpt-4o"), "on|http://127.0.0.1:7890|localhost");
-});
-
-test("resolveDshHostProxyMode: 会话聚合非 follow 时直接返回（不兜底）", () => {
-	assert.equal(resolveDshHostProxyMode("on", { piProxyEnabled: false, hasList: false }), "on");
-	// off 一票否决优先于全局开关
-	assert.equal(resolveDshHostProxyMode("off", { piProxyEnabled: true, hasList: false }), "off");
-});
-
-test("resolveDshHostProxyMode: follow + 全局开且无名单 → on（与 pi 跟随全局一致）", () => {
-	assert.equal(resolveDshHostProxyMode("follow", { piProxyEnabled: true, hasList: false }), "on");
-	// 全局关 → follow（host 不动，保持现有行为）
-	assert.equal(resolveDshHostProxyMode("follow", { piProxyEnabled: false, hasList: false }), "follow");
-});
-
-test("resolveDshHostProxyMode: 名单启用时不 fallback（follow 保持直连语义）", () => {
-	// 名单非空时全局开关无法覆盖：follow 表示会话未被名单命中，应保持直连
-	// （与 pi 会话名单外强制直连一致），避免全局开关破坏名单语义
-	assert.equal(resolveDshHostProxyMode("follow", { piProxyEnabled: true, hasList: true }), "follow");
 });
 
 test("applyProxyEnvPatch: 先剥离后注入，顺序固定", () => {

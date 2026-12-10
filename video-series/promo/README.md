@@ -20,18 +20,7 @@ get results like these films."）。本地副本见下方"参考"。它那套规
 | Real data | 全部文案/数值取自真实运行中的应用：模型名、`git status` 输出、会话标题、状态栏统计 |
 | 每拍有事发生 | 冷开场 6s drop，之后每 0.25–0.5s 至少一个元素在动，无 dead time |
 
-## EP01 讲什么（一句话）
 
-**点侧栏开一个会话 → 再点四个 → 五个会话各占一个 Tab 同时在跑 → 拖到边上分屏 → 终端和 Git 也在同一个会话里。**
-
-这条链是 PiDeck 独占的：「一个会话派发五个任务」任何带子代理的 agent 都能做，
-**同时开五个会话、每个会话一个 Tab、互不阻塞** 才是本产品。
-所以片中必须出现的是**多个 Tab + 多条独立流**，不是一条会话里的五条任务。
-
-全片 **79.6s**：并行主卖点占 16.0–37.5（27%），结尾三段知识卡（Pi/DSH 双后端、一个窗口
-vs 五个终端、11 种来源导入）占 45.6–72.4。逐拍表见 `ep01/STORYBOARD.md`。
-
-## 目录
 
 ```
 promo/
@@ -48,54 +37,9 @@ promo/
 │   ├── palette.py          像素色板频次直方图
 │   ├── runs.py             像素行/列色段扫描（量布局边界）
 │   └── beatmap.py          BGM 节拍网格自测（BPM + 能量剖面）
-└── ep01/
-    ├── STORYBOARD.md       逐拍分镜表 + 决策记录（v4 = 五会话并行 + 三段知识卡，79.6s）
-    ├── film.src.html       ★ 影片源（唯一需要手改的文件）
-    ├── build.mjs           token → base64 内联 → film.html
-    ├── check.mjs           逐帧探针：DOM 断言 + 截图 + 「seek 是否真画出像素」灰度均值门禁
-    ├── mix-audio.py        BGM + 137 条按节拍网格摆放的 SFX → audio.wav（cue 时间逐条对 T 时间轴）
-    ├── finalize.sh         tmix 运动模糊降帧 120→60 → 混入音轨 → 成片
-    └── promo-ep01-final.mp4 成片
 ```
 
-## 出片流程
 
-```bash
-cd video-series/promo/ep01
-
-# 0. 字体内联（单文件交付，不外链 CDN）
-node build.mjs                       # film.src.html → film.html
-
-# 1. 门禁：DOM 断言 + 关键帧截图 + 灰度均值（纯黑会红）
-node check.mjs --fast                # 只跑断言，快
-node check.mjs                       # 抽 38 帧到 verify/
-
-# 2. 渲染（120fps → finalize 里 tmix 出 60fps 运动模糊）
-export NODE_PATH=C:/Users/14012/pi-desktop-dev/node_modules
-node "$HOME/.pi/agent/skills/huashu-design/scripts/render-video-seek.js" \
-  film.html --duration=40 --fps=120 --width=1920 --height=1080 \
-  --concurrency=8 --settle=1
-
-# 3. 混音（必须先有 render.log 里的实测 BPM，cue 时间是手摆的）
-python mix-audio.py                  # → audio.wav
-
-# 4. 封装
-./finalize.sh                        # → promo-ep01-final.mp4
-```
-
-`film.src.html` 里的 tick 必须配合渲染器：
-
-```js
-window.__seek = t => render(clamp(t, 0, DUR));
-(function tick(t) {
-  if (window.__seekRender) { window.__ready = true; render(t); return; }
-  if (lastTick === null) window.__ready = true;
-  lastTick = t; render(t);
-  if (!window.__recording) requestAnimationFrame(tick);
-})(0);
-```
-
-## 改动画的规矩
 
 1. **只改 `film.src.html`**，改完 `node build.mjs` 再渲染；`film.html` 是产物。
 2. **`will-change` 绝不加在会被相机缩放的元素上**（文字会糊成一团）。缩放靠 `#world` 的
@@ -162,7 +106,7 @@ window.__seek = t => render(clamp(t, 0, DUR));
 
 | 期 | 主题 | 时长 | 核心 beat |
 |----|------|------|-----------|
-| **EP01** | 总纲：5 个会话各占一个 Tab，同时在跑 | 80s | 像素 logo→窗口 morph / 连点侧栏开 5 个 Tab / 五路并行 / 拖 Tab 分屏 / 终端+文件+Git 同会话 / Pi vs DSH · 一个窗口 vs 五个终端 · 11 种导入 |
+| **EP01** | 总纲：5 个会话各占一个 Tab，同时在跑 | 80s | 像素 logo→窗口 morph / 连点侧栏开 5 个 Tab / 五路并行 / 拖 Tab 分屏 / 终端+文件+Git 同会话 / 一个窗口 vs 五个终端 · 11 种导入 |
 | EP02 | 一次输入，Agent 就开工：提问、工具调用、可视化执行过程 | 45s | 打开一个真实长会话，逐条 replay 工具行，读 diff 与文件变更 |
 | EP03 | 上下文与成本看得见：用量、缓存命中、会话时间线 | 40s | 状态栏统计滚动 → 缓存命中 100% 的会话 → 圆环压缩 → 时间线回放 |
 | EP04 | 模型 · 信任 · 技能 · 提示词，一个面板配好 | 35s | 设置页分段切换：模型/认证/信任/MCP/技能，五段实拍式重建 |

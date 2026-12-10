@@ -1113,7 +1113,7 @@ function openDirFilter() {
 function backendBadge(session) {
 	const backend = (session && session.backend) || "pi";
 	if (backend === "pi") return null;
-	const labels = { dsh: "DSH", acp: "ACP", imagegen: "IMG", videogen: "VID" };
+	const labels = { acp: "ACP", imagegen: "IMG", videogen: "VID" };
 	const label = labels[backend];
 	if (!label) return null;
 	const media = backend === "imagegen" || backend === "videogen";

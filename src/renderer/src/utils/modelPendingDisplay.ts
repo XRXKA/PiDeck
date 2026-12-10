@@ -59,10 +59,8 @@ export type ComposerLiveModelSource = {
  * 状态是执行态（get_state），**只在记录缺 model 时**作兜底展示（新建会话或历史目录
  * 未写 model），不能覆盖用户保存的选择；这样 Agent 启动前后名称不会因 set_model 抖动。
  *
- * DSH 例外：`runtime` 是 host 会话投影 `modelSelection.next ?? lastUsed`（宿主持久化的
- * 会话级选择，不是执行态）。历史/外部 DSH 会话的 catalog 可能从未写过 model，此时若直接
- * 落到部署默认（全局单值），会把「别的会话的选择」显示成本会话的模型。因此 DSH 调用方
- * 在 record 缺 model 时传 runtime 兜底；pi 调用方仅在 record 缺 model 时同样可传。
+ * 历史/外部会话的 catalog 可能从未写过 model，此时若直接落到默认值（全局单值），
+ * 会把「别的会话的选择」显示成本会话的模型；因此 record 缺 model 时由调用方传 runtime 兜底。
  */
 export function resolveComposerLiveModel(input: { record?: { provider?: string; modelId?: string; modelName?: string }; runtime?: ComposerLiveModelSource; fallback?: ComposerLiveModelSource }): ModelPendingRef {
 	const record = input.record?.provider && input.record.modelId ? input.record : undefined;
@@ -87,21 +85,13 @@ export function resolveComposerLiveModel(input: { record?: { provider?: string; 
  * 收拢为单一函数的原因：该规则曾在 ComposerPickerHost 与 ComposerComponents 各写
  * 一份（两份都带同一个闸门），任何一侧改动都容易漏改另一侧。
  *
- * 两种后端都是「点选 > 默认」（issue #253）：
- * - pi：点选是 welcomeModel，默认是 launchDefaults 的折叠结果（显式默认 / 切换列表 /
- *   上次使用）。
- * - DSH：点选来自独立的 WELCOME_DSH_MODEL_KEY，默认是部署默认（settings.yaml 的
- *   agent-default-model）。历史上 dsh 分支直接返回 defaultModel，把点选丢掉了——
- *   理由是「DSH 模型由部署默认决定」，但 host 提供 sessions.selectModel（PiDeck 的
- *   DshAgentManager.setModel 就在用），运行中也能换模型，所以引导页点选同样有意义。
- *   真正需要隔离的只是「pi 的偏好不能泄漏到 DSH」，这件事由存储键分开保证，
- *   不需要在展示层把两种后端的点选一起丢掉。
+ * 点选 > 默认（issue #253）：点选是 welcomeModel，默认是 launchDefaults 的折叠结果
+ * （显式默认 / 切换列表 / 上次使用）。
  */
 export function resolveGuideDisplayModel(input: {
-	isDsh: boolean;
-	/** 引导页点选（已经过 isWelcomeModelLost 校验，失效时为 undefined）。两种后端各自传入对应存储的偏好。 */
+	/** 引导页点选（已经过 isWelcomeModelLost 校验，失效时为 undefined）。 */
 	welcomeModel?: { provider: string; modelId: string; modelName?: string };
-	/** 主进程解析出的预选默认（pi 的 launchDefaults 折叠结果 / DSH 的部署默认）。 */
+	/** 主进程解析出的预选默认（launchDefaults 的折叠结果）。 */
 	defaultModel?: ComposerLiveModelSource;
 }): ComposerLiveModelSource | undefined {
 	return input.welcomeModel ?? input.defaultModel;

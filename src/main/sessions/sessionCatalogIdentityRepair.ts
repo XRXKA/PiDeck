@@ -3,7 +3,7 @@ import { readMergedSessionIds } from "../../shared/sessionIdAliases";
 import type { SessionCatalogEntry, SessionFilePathResolver, SessionTitleFetcher } from "./SessionCatalog";
 
 /** 非文件会话由各自后端持久化，不参与 pi JSONL 的身份修复或归并。
- *  运行时归并（SessionCatalog.attachRuntime）复用同一条规则：dsh/acp 会话即使带着
+ *  运行时归并（SessionCatalog.attachRuntime）复用同一条规则：acp 会话即使带着
  *  路径文本也不是同一物理文件会话，不得被吸收。 */
 export function isFileSession(entry: SessionCatalogEntry): boolean {
 	return Boolean(entry.filePath) && (!entry.backend || entry.backend === "pi");
@@ -167,7 +167,6 @@ export function mergeSourceGroupInto(survivorId: string, group: readonly Session
 			agentPreset: merged.agentPreset ?? duplicate.agentPreset,
 			proxy: merged.proxy ?? duplicate.proxy,
 			piSessionId: merged.piSessionId ?? duplicate.piSessionId,
-			dshSessionId: merged.dshSessionId ?? duplicate.dshSessionId,
 			acpSessionId: merged.acpSessionId ?? duplicate.acpSessionId,
 			channel: merged.channel ?? duplicate.channel,
 			parentSessionPath: merged.parentSessionPath ?? duplicate.parentSessionPath,

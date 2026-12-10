@@ -10,7 +10,7 @@ import { useSessionHistoryMutations, type SessionHistoryMutationsDeps } from "..
  * pi 历史消息改写（编辑/删除/重发/分支）的 App 级接线。
  *
  * 策略与写盘都在 useSessionHistoryMutations 里，这里只负责把「会话身份 → 项目/文件/后端形态」
- * 的判定函数接进去：远端 SSH 会话有远端会话文件、生图 draft 没有 pi JSONL、DSH 维持 catalog
+ * 的判定函数接进去：远端 SSH 会话有远端会话文件、生图 draft 没有 pi JSONL、catalog
  * legacy、fork 锚点是否最后一条 user 消息决定替换还是分支。这些判定必须与主进程写入口径一致，
  * 所以集中在这一处装配，不散在 UI 里。
  */
@@ -77,8 +77,6 @@ export function useAppHistoryMutations(deps: AppHistoryMutationsDeps): ReturnTyp
 		},
 		// 生图 draft：会话消息里存在生图占位/结果即判定为生图模式（无 pi runtime、无 pi JSONL）。
 		isImageGenSession: (sessionId) => (store.get(sessionMessagesCacheAtom)?.[sessionId]?.messages ?? []).some((message) => message.meta?.imageGen !== undefined),
-		// fork 化重发/编辑只服务本机 pi 后端：DSH 维持 legacy 路径（策略层返回 catalog）
-		isDshSession: (sessionId) => getSessionRecord(sessionId)?.backend === "dsh",
 		// 远端 SSH 会话同样维持 catalog：改写主机上的会话文件由 RemoteSessionHistoryWriter 负责
 		// （含外部改动冲突检测）；pi fork 只接受 user 条目，而编辑目标是 assistant 回复。
 		isRemoteSession: (sessionId) => getSessionRecord(sessionId)?.locator?.kind === "ssh",

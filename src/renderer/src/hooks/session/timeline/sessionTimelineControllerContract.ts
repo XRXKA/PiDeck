@@ -89,16 +89,11 @@ export type SessionTimelineController = {
 	jumpAnchorMessageId: string | null;
 	/** 跳转在途：贴底跟随的窗口压缩要让位，否则流式期间目标轮挂不上。 */
 	jumpPending: boolean;
-	/** 本栏粘住的空会话：预热写 filePath/dshSessionId 后仍不闪历史骨架。 */
+	/** 本栏粘住的空会话：预热写 filePath 后仍不闪历史骨架。 */
 	knownEmpty: boolean;
 	/**
 	 * 强制从磁盘重载本会话时间线（编辑/删除/重发改 JSONL 后）。
 	 * 绕过「已加载 + 有缓存就跳过」和 runtime 缓存守卫。
 	 */
 	reloadFromDisk: () => Promise<void>;
-	/**
-	 * DSH host 被手动停止时的恢复入口：先显式启动 host（唯一能解开手动停止标记的
-	 * 路径），再重载本会话历史。返回是否启动成功；false 时调用方给用户提示。
-	 */
-	startDshHostAndReload: () => Promise<boolean>;
 };

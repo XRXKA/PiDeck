@@ -66,7 +66,7 @@ test("draftCommands: gateway 提供时透传，缺失或抛错一律返回 null"
 	const harness = createClaimHarness();
 	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
 
-	// 默认 harness 无 draftCommands 可选能力（dsh 网关形态）→ null
+	// 默认 harness 无 draftCommands 可选能力（网关形态）→ null
 	assert.equal(await coordinator.draftCommands("project-1"), null);
 
 	// pi 网关提供 → 透传
@@ -347,16 +347,16 @@ test("activation never claims standby for a historical session with a file", asy
 	assert.equal(harness.calls.create, 1);
 });
 
-test("activation never claims standby for a dsh session", async () => {
+test("activation never claims standby for an ACP session", async () => {
 	const { SessionRuntimeCoordinator } = loadCoordinator();
-	const harness = createClaimHarness({ entry: { backend: "dsh" } });
+	const harness = createClaimHarness({ entry: { backend: "acp" } });
 	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
 
 	const result = await coordinator.activateRuntime("session-1");
 	assert.equal(result.ok, true);
 	assert.equal(harness.calls.claim, 0);
 	assert.equal(harness.calls.create, 1);
-	assert.deepEqual(harness.calls.ensureStandby, [], "dsh 激活不补 pi standby");
+	assert.deepEqual(harness.calls.ensureStandby, [], "ACP 激活不补 pi standby");
 });
 
 test("activation passes noSession through to claim so the gateway can decline", async () => {

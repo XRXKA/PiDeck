@@ -11,7 +11,7 @@
 
 以下数字是当日旧分支状态的历史快照，**不是当前 HEAD 的结果**；2026-11-17 起的修复与定向复跑见各条结案记录和 0.13 发布候选记录。
 
-88 个使用 mock-pi fixture 的 spec（排除需真实 DSH/SSH 的 `dsh-restart`、`remote*Acceptance`）：
+88 个使用 mock-pi fixture 的 spec（排除需真实 SSH 的 `remote*Acceptance`）：
 
 | 项 | 数字 |
 |---|---|

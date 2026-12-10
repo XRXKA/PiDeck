@@ -8,7 +8,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 // SettingsStore 依赖 electron（app/Menu/BrowserWindow）、主进程日志与 git 路径解析器，
 // 全部用 stub 顶掉；userData/home 指向临时目录，Menu/日志/git 为 no-op。
-// stub 结构与 tests/dshSettingsConflict.test.mjs 同款（同一生产模块的既有加载先例）。
+// stub 结构沿用同一生产模块的既有加载先例（settingsStoreHiddenModules 同款）。
 function makeStore() {
 	const userData = mkdtempSync(join(tmpdir(), "pideck-settings-user-"));
 	const home = mkdtempSync(join(tmpdir(), "pideck-settings-home-"));

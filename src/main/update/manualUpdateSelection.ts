@@ -97,7 +97,7 @@ function detectAssetArch(lowerName: string, platform: ManualUpdatePlatform): "x6
 
 /**
  * 从资产名识别安装包。返回 null 表示不是可下载的桌面安装包：
- * 排除 blockmap / latest*.yml / source zip/tar.gz / dsh-runtime / node 运行时等。
+ * 排除 blockmap / latest*.yml / source zip/tar.gz / node 运行时等。
  */
 export function classifyInstallerAsset(name: string, platform: ManualUpdatePlatform): ClassifiedInstallerAsset | null {
 	if (typeof name !== "string") return null;
@@ -109,7 +109,7 @@ export function classifyInstallerAsset(name: string, platform: ManualUpdatePlatf
 	// Release 里也挂着源码归档（type=source，名字是 v0.9.1.zip / v0.9.1.tar.gz），
 	// mac 的 x64 历史资产允许无架构后缀，若不先排除会被误当成安装包。
 	if (/^v?\d+\.\d+\.\d+(?:[-+].*)?\.(?:zip|tar\.gz|tgz)$/.test(lower)) return null;
-	if (lower.startsWith("dsh-") || lower.startsWith("node-v")) return null;
+	if (lower.startsWith("node-v")) return null;
 	const arch = detectAssetArch(lower, platform);
 	if (!arch) return null;
 

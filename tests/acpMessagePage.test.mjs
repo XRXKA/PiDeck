@@ -20,11 +20,9 @@ function harness(entry, history) {
 	registerSessionIpc({
 		sessionCatalog: { get: (id) => (id === "deck-session" ? entry : undefined) },
 		sessionRuntimeCoordinator: { getTarget: () => undefined },
-		dshBackend: {
-			readAcpMessages: (id) => {
-				calls.push(["acp", id]);
-				return history;
-			},
+		readAcpMessages: (id) => {
+			calls.push(["acp", id]);
+			return history;
 		},
 		readImageSessionMessages: async () => {
 			calls.push(["image"]);

@@ -215,57 +215,14 @@ test("goal and plan modes leave slash commands unmarked", () => {
 	assert.equal(buildComposerPromptSubmission("/plan off", "plan").agentMessage, undefined);
 });
 
-test("deriveComposerAgentMode keeps explicit normal over a still-active DSH goal", () => {
+test("deriveComposerAgentMode：ACP 恒普通、生图/生视频恒对应模式、其余按 localMode", () => {
 	const { deriveComposerAgentMode } = loadComposerBehaviorModule();
-	assert.equal(
-		deriveComposerAgentMode({
-			backend: "dsh",
-			localMode: "normal",
-			goalPhase: "active",
-		}),
-		"normal",
-	);
-	assert.equal(
-		deriveComposerAgentMode({
-			backend: "dsh",
-			goalPhase: "active",
-		}),
-		"goal",
-	);
-	assert.equal(
-		deriveComposerAgentMode({
-			backend: "dsh",
-			localMode: "goal",
-			planModeActive: true,
-		}),
-		"plan",
-	);
-});
-
-test("applyDshGoalSendTransform prefixes /goal only when creating a new objective", () => {
-	const { applyDshGoalSendTransform } = loadComposerBehaviorModule();
-	assert.equal(
-		applyDshGoalSendTransform({
-			message: "Fix the build",
-			mode: "goal",
-		}),
-		"/goal Fix the build",
-	);
-	assert.equal(
-		applyDshGoalSendTransform({
-			message: "keep going",
-			mode: "goal",
-			goal: { phase: "active" },
-		}),
-		"keep going",
-	);
-	assert.equal(
-		applyDshGoalSendTransform({
-			message: "/goal pause",
-			mode: "goal",
-		}),
-		"/goal pause",
-	);
+	assert.equal(deriveComposerAgentMode({ backend: "acp", localMode: "goal" }), "normal", "ACP 无隐藏 agentMessage 通道，不得沿用残留模式");
+	assert.equal(deriveComposerAgentMode({ backend: "imagegen", localMode: "plan" }), "imagegen");
+	assert.equal(deriveComposerAgentMode({ backend: "videogen", localMode: "plan" }), "videogen");
+	assert.equal(deriveComposerAgentMode({ backend: "pi", localMode: "goal" }), "goal");
+	assert.equal(deriveComposerAgentMode({ backend: "pi", localMode: "plan" }), "plan");
+	assert.equal(deriveComposerAgentMode({ backend: "pi" }), "normal");
 });
 
 test("parsePiGoalWidget reads phase, rounds, and objective", () => {

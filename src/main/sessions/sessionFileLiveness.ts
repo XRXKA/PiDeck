@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
  * 2s 的陈旧窗口无害（文件恢复/删除最多延迟 2s 反映），后台 mergeScanned
  * 的清理闸仍是权威；写路径（编辑/删除/重发后的强制重载）不走这里。
  *
- * 只缓存本地盘符路径的判定；UNC/WSL/dsh/活运行时条目由调用方豁免，不会进来。
+ * 只缓存本地盘符路径的判定；UNC/WSL/非文件会话/活运行时条目由调用方豁免，不会进来。
  */
 const SESSION_FILE_LIVENESS_TTL_MS = 2_000;
 

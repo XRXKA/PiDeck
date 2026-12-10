@@ -2,7 +2,7 @@
  * 手动更新「设备 → 推荐安装包」纯规则单测。
  *
  * 资产名取自真实 v0.9.1 Release，覆盖三平台 + 两架构 +
- * 各安装形态；同时验证 blockmap / latest.yml / dsh-runtime / node 运行时等
+ * 各安装形态；同时验证 blockmap / latest.yml / node 运行时等
  * 非安装包资产不会被误选。
  */
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ const { classifyInstallerAsset, looksLikeDebInstall, preferredAssetKinds, resolv
 const RELEASE_ASSETS = [
 	{ name: "v0.9.1.zip", browser_download_url: "https://example.com/v0.9.1.zip" },
 	{ name: "v0.9.1.tar.gz", browser_download_url: "https://example.com/v0.9.1.tar.gz" },
-	{ name: "dsh-runtime-darwin-arm64.tgz", browser_download_url: "https://example.com/dsh-runtime-darwin-arm64.tgz" },
+	{ name: "node-runtime-darwin-arm64.tgz", browser_download_url: "https://example.com/node-runtime-darwin-arm64.tgz" },
 	{ name: "node-v24.13.0-win-x64.zip", browser_download_url: "https://example.com/node.zip" },
 	{ name: "latest.yml", browser_download_url: "https://example.com/latest.yml" },
 	{ name: "latest-linux.yml", browser_download_url: "https://example.com/latest-linux.yml" },
@@ -81,7 +81,7 @@ test("classifyInstallerAsset: 识别三平台安装包并排除非安装包资�
 	assert.equal(classifyInstallerAsset("latest-linux.yml", "linux"), null);
 	assert.equal(classifyInstallerAsset("v0.9.1.zip", "darwin"), null);
 	assert.equal(classifyInstallerAsset("v0.9.1.tar.gz", "linux"), null);
-	assert.equal(classifyInstallerAsset("dsh-runtime-darwin-arm64.tgz", "darwin"), null);
+	assert.equal(classifyInstallerAsset("node-runtime-darwin-arm64.tgz", "darwin"), null);
 	assert.equal(classifyInstallerAsset("node-v24.13.0-win-x64.zip", "win32"), null);
 });
 

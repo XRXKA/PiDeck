@@ -8,7 +8,7 @@ import type { MainProcessTranslationKey } from "../../../shared/i18n/mainProcess
 import type { ProjectStore } from "../../projects/ProjectStore";
 import type { AgentManager } from "../../pi/AgentManager";
 import { isDefaultAgentTitle } from "../../pi/agentUtils";
-import { createNetDownloader } from "../../dsh/runtime/dshRuntimeIo";
+import { createNetDownloader } from "../../fs/archiveIo";
 import type { PiLocator } from "../../pi/PiLocator";
 import type { SessionCatalog } from "../../sessions/SessionCatalog";
 import type { ConfigManager } from "../../config/ConfigManager";
@@ -194,12 +194,12 @@ export function registerMediaStack(ctx: MediaStackContext): MediaStackResult {
 		log: (message, ...args) => appLogger.info("imagegen", message, ...args),
 		readImageBlob: (ref) => imageBlobStore.readPayload(ref),
 		// 生图记录落盘：user 提示词 + assistant 图片两条消息写入 pi 会话文件，
-		// 让「不走 pi/dsh 直连 API」的生图结果也进会话历史（重启后可见）。
-		// DSH 会话无 pi 会话文件且 host 无消息追加 API，跳过（生图仍正常返回）。
+		// 让「不走 pi 直连 API」的生图结果也进会话历史（重启后可见）。
+		// 无 pi 会话文件的会话（如 ACP）跳过（生图仍正常返回）。
 		// agentManager/sessionCatalog 在此处尚未初始化，闭包延迟引用（IPC 调用时已就绪）。
 		persistImageGen: async ({ sessionId, provider, model, prompt, image, size, referenceImages }) => {
 			const entry = sessionCatalog?.get(sessionId);
-			if (!entry || entry.backend === "dsh") return;
+			if (!entry || entry.backend === "acp") return;
 			// 标题更新不依赖会话文件：生图 draft 会话不启动 pi agent，无 filePath，
 			// 但仍要把占位标题（Chat agent）换成首行提示词，否则历史/侧栏永远停在占位名；
 			// 用户已手动改过名（非占位标题）则不覆盖。

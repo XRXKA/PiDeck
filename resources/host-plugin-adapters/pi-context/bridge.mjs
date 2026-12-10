@@ -43,7 +43,7 @@ export async function createPiContextHost() {
 		if (!data.context.projectId) messages.push(zh ? "请先选择项目" : "Select a project first");
 		if (data.status.partial) messages.push(zh ? "已达到读取上限或存在过大条目，当前统计不完整" : "Read limits or oversized entries: statistics are incomplete");
 		if (data.status.missingPrompt) messages.push(zh ? "日志缺少系统提示词或工具定义，空白不代表实际没有" : "Prompt/tool definitions missing from logs; empty does not mean absent in the real request");
-		if (data.status.unavailable) messages.push(zh ? `${data.status.unavailable} 个会话历史不可读（DSH 暂不支持）` : `${data.status.unavailable} histories unavailable (DSH not supported yet)`);
+		if (data.status.unavailable) messages.push(zh ? `${data.status.unavailable} 个会话历史不可读` : `${data.status.unavailable} histories unavailable`);
 		if (code) messages.push(`${zh ? "加载失败" : "Load failed"}: ${/^[a-z-]{1,80}$/.test(code) ? code : "history-unavailable"}`);
 		note.textContent = messages.join(" · ");
 	};

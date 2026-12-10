@@ -27,7 +27,7 @@
 - 上一轮 MCP/codemode 改动还在工作区，包含多个 tracked 修改和新文件。**现有代码是半成品，不能整体丢掉，也不能当作已验收实现。**
 - 开始时先 `git status --short`、`git diff --stat`、读相关 diff；确认 HEAD 是否又前进。保留安装器与其他并行改动，不做全工作区 stash/pop、reset、clean 或切分支来跑基线。
 - 当前没有 stash 条目。历史会话用过多次 stash，这不构成继续使用的理由。
-- 在当前开发分支执行。不要顺手改 DSH、CUA 业务、GUI 桥协议、安装器策略和其他无关功能。
+- 在当前开发分支执行。不要顺手改 CUA 业务、GUI 桥协议、安装器策略和其他无关功能。
 - 用户下一次让快模型“按本计划执行”即是执行计划内代码与测试的任务指令。不要再次询问已确定的技术方案；真实外部登录、部署、发布仍按实际授权处理。
 - 不把“完成一个阶段”理解成自动获准暂存/提交整个工作区；提交遵循用户当次指令和项目规则，绝不带入并行改动。
 
@@ -122,7 +122,7 @@
 | `/mcp` TUI 授权链接改成终端超链接；TUI 长单行结果按视觉行折叠 | 这不是 CLI/RPC wire 改动。独立 `pi mcp login` 仍输出明文 URL；M2 按 CLI 分块/CRLF 测试，不把 OSC 超链接带到 GUI，不移植 TUI renderer | M2/V1 |
 | Windows 独立包 codemode worker、非法 codemode image、model lookup、扩展 provider 默认模型、strict schema、Retry-After、Z.AI CN overflow 等修复 | 由实际 pi 0.99.2 runtime 获得。做相关现有启动/事件/显示回归，不在 PiDeck 重写 worker、图像校验、模型选择或供应商重试 | A5/V1 |
 
-本次 compare 没有模型 catalog 源数据变更。PiDeck 构建期 `pi-ai@0.99.1` 只生成静态 catalog，DSH 又有自己的运行时依赖；**不为对齐外部 CLI 版本而顺手 bump 这两条依赖或重新生成 catalog**。以后出现实际模型数据变化再独立更新。
+本次 compare 没有模型 catalog 源数据变更。PiDeck 构建期 `pi-ai@0.99.1` 只生成静态 catalog；**不为对齐外部 CLI 版本而顺手 bump 这条依赖或重新生成 catalog**。以后出现实际模型数据变化再独立更新。
 
 ## 2. 总体模块边界
 
@@ -488,7 +488,7 @@
 - 基线对照：在 `f9a1c070`（本轮开工前的计划文档提交）的独立 worktree 跑同类目标，
   同样 7 项失败：WSL Git ×5（`gitWslInvocation`/`gitProcessRunGit`）、CUA MCP HTTP host ×1、
   旧会话目录迁移 ×1。**结论：这 7 项是改动前就存在的基线失败，不是本轮引入。**
-- `npm run typecheck`：0 error（此前会话记录的 DSH 报错来自陈旧增量缓存，清掉 `node_modules/.tmp` 后消失）。
+- `npm run typecheck`：0 error。
 - `npm run check:format`：2297 files 通过。
 - 本轮新增测试全部通过：`piResourceRules`(11) / `piConfigFileStore`(6) /
   `piResourceConfigService`(11) / `piResourceMigration`(9) / `piResourceMigrationRunner`(6) /
@@ -497,15 +497,15 @@
 
 ### 12.3 命令和测试限制
 
-- 每个业务阶段先红色复现测试，再实现，再跑对应文件；`npm run typecheck` 保留完整输出，不能过滤掉 DSH 报错后写“通过”。
+- 每个业务阶段先红色复现测试，再实现，再跑对应文件；`npm run typecheck` 保留完整输出，不能过滤掉报错后写“通过”。
 - 格式化仅本次触达文件（Biome），避免全仓 `format --write` 改到并行代码；收尾 `npm run check:format`。
 - 本次跨 IPC/运行时/资源配置，全部针对性测试通过后可在最终收口跑**一次** `npm test`，保留日志与准确失败集；不是每个阶段都跑。
-- **禁止全量编译/打包**：不要跑 `npm run build`、`build:fast`、`test:e2e` 或 `verify` 来绕过范围限制，它们会生成无关 catalog/manifest、构建 DSH 包等。
+- **禁止全量编译/打包**：不要跑 `npm run build`、`build:fast`、`test:e2e` 或 `verify` 来绕过范围限制，它们会生成无关 catalog/manifest 等。
 - UI 验证使用隔离 profile。已有 `npm run build:main` 是 main+preload 目标；renderer 如需重建，使用仅包含现有 renderer 配置的临时验证配置，保留插件/alias，验证后清理。不得假造 `electron-vite build --rendererOnly`，该选项仅存在于 dev 命令。
 - 然后运行 `npx playwright test e2e/config-tabs.spec.ts` 及新增 `e2e/native-resource-management.spec.ts`、`e2e/mcp-management.spec.ts`（名称为计划新增）。只使用本次更新过的产物；不能用旧 out/ 证明新代码。
 - E2E 内容：全局/项目入口固定 scope，包开关四类联动、继承三态、MCP 覆盖/恢复、toolExposure 连续编辑不失焦、OAuth mock 错误/取消/链接内嵌。用现成 mock/隔离 fixture，不连真人供应商、不读真实用户配置。
 - 真实 CLI smoke 使用隔离 agentDir/测试项目和假 MCP server；真实 OAuth 如无可用账号则明确未验证，不能以 mock 宣称真实授权成功。不要修改开发者真实 `~/.pi` 或登录第三方来完成测试。
-- 上一轮历史 typecheck 曾有 3 条 DSH API 错误，全量测试曾有 12 条失败；本轮只做计划，没有重跑它们。执行时重新记录，不能把数量相同等同于同一失败集。
+- 上一轮历史 typecheck 曾有 3 条 API 错误，全量测试曾有 12 条失败；本轮只做计划，没有重跑它们。执行时重新记录，不能把数量相同等同于同一失败集。
 
 ### 12.4 能力对照与最终交付
 

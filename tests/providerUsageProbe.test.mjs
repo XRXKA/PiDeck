@@ -164,7 +164,7 @@ test("内置候选包含 DeepSeek balance 与 opencode periods", () => {
 	const deepseek = probe.USAGE_PROBE_CANDIDATES.find((c) => c.baseUrlContains?.includes("api.deepseek.com"));
 	assert.ok(opencode);
 	assert.ok(deepseek);
-	// 1.3.0 的 host 改名不能把旧路径的匹配挤掉（用户 models.json / DSH 侧仍是 zen）。
+	// 1.3.0 的 host 改名不能把旧路径的匹配挤掉（用户 models.json 里仍是 zen）。
 	assert.ok(opencode.baseUrlContains.includes("opencode.ai/zen"));
 	assert.ok(opencode.baseUrlContains.includes("opencode.ai/inference"));
 	assert.equal(deepseek.parse.kind, "balance");

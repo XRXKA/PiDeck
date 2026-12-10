@@ -23,7 +23,6 @@ node --test tests/cloudSync*.test.mjs tests/rendererProductCopyI18n.test.mjs
 | `cloudSyncOneDrive.test.mjs` | OneDrive 适配器 + **真实回环 OAuth 端到端** |
 | `cloudSyncGoogleDrive.test.mjs` | Google Drive 适配器 + 真实回环 OAuth |
 | `cloudSyncExportImport.test.mjs` | `.pideckbackup` 容器/往返/三种导入模式 |
-| `cloudSyncDshSessions.test.mjs` | DSH 会话扫描 + zstd 往返 + 备份恢复 |
 | `cloudSyncManager.test.mjs` / `cloudSyncMerge.test.mjs` / `cloudSyncScanner.test.mjs` / `cloudSyncProviders.test.mjs` / `cloudSyncMounts.test.mjs` | 编排/合并/扫描/边界/挂载 |
 
 ---
@@ -71,8 +70,7 @@ npm run dev -- --user-data-dir=C:\PiDeckDeviceB
 
 1. **扫描**：「同步内容」tab → 点「扫描会话」→ 出现选择树：
    - 全局节点（`~/.pi/agent/sessions` 会话 + prompts/skills/配置）
-   - 项目节点（每个项目下的 `.pi/sessions`、项目资源，以及 **cwd/记录归属该项目的 DSH 会话**）
-   - 无匹配项目的 DSH 会话按工作区目录显示为独立节点（**不再有单独的「DSH 会话」标签**）；会话名应为真实标题（host 投影/日志折叠），不是目录名
+   - 项目节点（每个项目下的 `.pi/sessions`、项目资源）
 2. **勾选**：一键全选 / 逐个勾选 → 「保存选择」。
 3. **立即同步**：状态区应显示版本号变化（本地 v1 → 云端 v1…）、「有待同步变更」消失。
 4. **数据落盘验证**（本地文件夹 provider 时直接看同步目录）：
@@ -80,14 +78,13 @@ npm run dev -- --user-data-dir=C:\PiDeckDeviceB
    D:\PiDeckSync\
    ├── pideck-index.json          # 加密索引（含全部勾选内容元数据）
    ├── pideck-sessions/*.enc      # 每个选中会话一个加密对象
-   ├── pideck-dsh-sessions/*.enc  # DSH 会话对象（如勾选）
    └── pideck-files/*.enc         # 大资源文件对象
    ```
    所有文件内容应为**密文**（不含明文 JSON）。
 5. **双设备同步**（关键链路）：
    - 设备 B（第二个实例）→ 配**同一个**同步后端（本地文件夹指向同一目录，或同一 WebDAV/网盘）
    - 点「立即同步」→ 自动**拉取**（远端有、本地空 → 恢复云端）
-   - 验证：B 的 `~/.pi/agent/sessions` 出现 A 同步的会话；DSH 会话出现在 B 的 `$DSH_HOME/sessions`（.zstd 重新压缩，内容一致）
+   - 验证：B 的 `~/.pi/agent/sessions` 出现 A 同步的会话
    - 幂等：再同步一次，文件不应变化（版本号不变）
 6. **冲突测试**：A、B 都改同一个会话（如各加一条消息）→ 双方各同步一次 → 第二次同步进入「有冲突待解决」→ 逐项选本地/云端 → 应用选择并同步。
 7. **自动同步**：开「自动同步」→ 修改本地会话 → 等待间隔后状态区应自动变「已同步」（无需手动点）。
@@ -109,7 +106,6 @@ npm run dev -- --user-data-dir=C:\PiDeckDeviceB
 3. 验证点：
    - 全局会话 → B 的 `~/.pi/agent/sessions/...`
    - 项目会话 → B 有同名项目则落项目目录；没有则落 `userData/cloud-sync-pending/<projectId>/`（结果提示「N 个项目待映射」）
-   - DSH 会话 → B 的 `$DSH_HOME/sessions/...`（zstd 会话自动重新压缩）
    - 导入密码成为新机主密码（后续云同步沿用同一密码）
 
 **错误路径**（可选验证）：错误密码 → 报「密码错误或文件损坏」；损坏文件 → 报「Not a PiDeck backup」。
@@ -141,4 +137,3 @@ npm run dev -- --user-data-dir=C:\PiDeckDeviceB
 | 坚果云同步报错 | 确认用的是**应用密码**而非登录密码；免费版有单文件/流量限制 |
 | Gist 报 1MB 上限 | 大会话不要勾选 Gist；换 WebDAV/S3/本地文件夹 |
 | 导入报「密码与主密码不一致」 | 该机已设过主密码且与备份密码不同；用本机主密码导入或换新机 |
-| 「扫描失败」且是 DSH 会话 | 空 `$DSH_HOME` 会显示 0 会话（正常）；确认路径无权限问题；DSH 会话未归入预期项目时，检查该会话的 `cwd` 是否命中项目路径（跨设备迁移后路径不同属预期，会显示为工作区节点） |

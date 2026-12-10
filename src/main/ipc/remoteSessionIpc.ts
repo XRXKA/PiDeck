@@ -80,9 +80,8 @@ export function registerRemoteSessionIpc(input: RemoteSessionIpcInput): void {
 	/**
 	 * 墓碑查询：这条远端会话是否已被用户「移除记录」。
 	 *
-	 * 与 DSH 的 `dshListForeignSessions` 同一形状：**在 IPC 边界过滤「可导入」列表**，用 catalog 的
-	 * dismissed 集合排掉用户已经移除记录的那几条（否则刷新一下「移掉的又回来了」）。差别只是身份是
-	 * (hostId, remoteSessionId) 对而不是单个 dshSessionId。
+	 * 在 IPC 边界过滤「可导入」列表：用 catalog 的 dismissed 集合排掉用户已经移除记录的那几条
+	 * （否则刷新一下「移掉的又回来了」）。身份是 (hostId, remoteSessionId) 对。
 	 *
 	 * 取不到 catalog（旧装配 / 取 catalog 抛错）时按「没有墓碑」处理：列表原样返回。宁可多列一条
 	 * （用户可再移除一次），也不因为一个可恢复的装配问题把整张列表变成空的。

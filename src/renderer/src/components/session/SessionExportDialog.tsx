@@ -22,7 +22,7 @@ export function SessionExportDialogHost() {
 function SessionExportDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
 	const record = useAtomValue(sessionRecordByIdAtomFamily(sessionId));
 	const state = useSessionShareExport(sessionId, onClose);
-	const supported = isElectronRuntime && record?.locator?.kind !== "ssh" && (!record?.backend || record.backend === "pi" || record.backend === "dsh");
+	const supported = isElectronRuntime && record?.locator?.kind !== "ssh" && (!record?.backend || record.backend === "pi");
 	const inventory = state.inventory;
 	const fields: Array<{ key: keyof SessionShareOptions; label: string; count?: number; visible?: boolean }> = [
 		{ key: "excludeThinking", label: t("sessionShare.excludeThinking"), count: inventory?.thinking },

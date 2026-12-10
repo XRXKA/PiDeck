@@ -25,29 +25,13 @@
 | `/api/agents` | GET | — | `{agents}` | 目录未装配 → 503 `agentsUnavailable` |
 | `/api/agents/<id>/use` | POST | `{projectId}` | `{session, agent}` | 绑定失败 → 草稿已删 + 400 `agentBindFailed` |
 | `/api/models` | GET | `?force=1` 绕过缓存 | `{models}` | 高频调用——每次 fork 一次 `pi --list-models` |
-| `/api/usage/<provider>` | GET | `?backend=dsh` | `{result}` | 探针没开时 `{success:false, disabled:true}` 是正常态，不是故障 |
+| `/api/usage/<provider>` | GET | — | `{result}` | 探针没开时 `{success:false, disabled:true}` 是正常态，不是故障 |
 
 ## 3 会话内检索
 
 | 端点 | 方法 | 参数 | 返回 | 反例 |
 | --- | --- | --- | --- | --- |
 | `/api/sessions/<id>/search` | GET | `?q=` 上限 256 字 | `{result}` | 索引未就绪／空查询／超长 → 一律 `{result:null}`；当成故障重试即错 |
-
-## 4 DSH 后端专用
-
-只有 DSH 后端有这些面板数据。**没有活跃 runtime 时返回空集合，不是 404。**
-
-| 端点 | 方法 | 参数 | 返回 |
-| --- | --- | --- | --- |
-| `/api/sessions/<id>/dsh/subagents` | GET | — | `{subagents: []}` |
-| `/api/sessions/<id>/dsh/subagents/<childId>/history` | GET | `?beforeSeq=&maxMessages=` | `{messages, hasMore}` |
-| `/api/sessions/<id>/dsh/skills` | GET | — | `{skills: []}` |
-| `/api/sessions/<id>/dsh/goal` | GET | — | `{goal}`，没有则 `null` |
-| `/api/dsh/plugins` | GET | — | `{dynamic, static}` |
-| `/api/dsh/plugins/install` | POST | `{sessionId, ...}` | `{receipt}`；缺 sessionId → 400 `pluginInstallRequired` |
-| `/api/dsh/plugins/<id>/run` | POST | `{sessionId, packageId}` | `{ok, value}` |
-| `/api/dsh/plugins/<id>/stop` | POST | `{sessionId, packageId}` | `{ok, value}` |
-| `/api/dsh/plugins/<id>/uninstall` | POST | `{sessionId, packageId}` | `{ok, value}` |
 
 ## 5 杂项
 
@@ -165,9 +149,8 @@
 | --- | --- | --- |
 | `/api/sessions/<id>/subagents` | 503 `stripsUnavailable` | 照常返回 |
 | `/api/sessions/<id>/todo` | 503 `stripsUnavailable` | 照常返回 |
-| `/api/sessions/<id>/dsh/subagents` | 200 `{subagents: []}` | 200 `{subagents: []}` |
 
-同一个「拿不到」，一组 503、一组空数组。原因在调用方：不带前缀的是桌面 IPC 同源数据（拿不到是装配错误，该报）；带 dsh 的是面板轮询（拿不到只该空着）。**写客户端按上表分流，不要统一按 503 重试。**
+「拿不到」在这里是 503 而不是空数组：这两条是桌面 IPC 同源数据，拿不到是装配错误，该报。**写客户端按上表分流，不要当成空结果处理。**
 
 ## 10 口径
 

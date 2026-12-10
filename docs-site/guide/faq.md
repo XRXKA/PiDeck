@@ -77,11 +77,11 @@ npm run dev
 
 ## PiDeck 会收集我的数据吗？
 
-PiDeck 默认发送匿名、低频的 `app_heartbeat` 使用统计，用于了解版本分布、平台兼容性和活跃安装数量，可在设置中关闭。它**不会**收集项目路径、代码、消息内容、会话内容或文件名，也不会上传文件。
+PiDeck 不发送任何使用统计：没有心跳上报，也不会收集版本分布、活跃安装数量。项目路径、代码、消息内容、会话内容与文件名始终只留在本机。
 
 ## 如何参与贡献？
 
-欢迎提交 Issue 和 Pull Request。详细贡献说明请查看 [CONTRIBUTORS.md](/guide/contributors)。
+欢迎提交 Issue 和 Pull Request。
 
 ## 遇到问题怎么办？
 

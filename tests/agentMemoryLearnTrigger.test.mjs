@@ -1,4 +1,4 @@
-/** 结算触发走真实三后端会话文件与索引；补全是假模型，不联网、不产生费用。 */
+/** 结算触发走真实 pi/ACP 会话文件与索引；补全是假模型，不联网、不产生费用。 */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,15 +39,13 @@ function fixture(t, backend) {
 				return;
 			}
 			const header = { type: "session", id: sessionId, cwd: "/project-alpha", timestamp: "2026-01-01T00:00:00.000Z" };
-			const events = messages.map((message, index) =>
-				backend === "pi" ? { type: "message", id: message.id, message: { role: message.role, content: message.text } } : { type: `${message.role}/message`, seq: index + 1, data: message.role === "user" ? { content: message.text, source: { kind: "user" } } : { message: { content: message.text } } },
-			);
+			const events = messages.map((message) => ({ type: "message", id: message.id, message: { role: message.role, content: message.text } }));
 			writeFileSync(join(dir, "session.jsonl"), [header, ...events].map((event) => JSON.stringify(event)).join("\n"));
 		},
 	};
 }
 
-for (const backend of ["pi", "acp", "dsh"]) {
+for (const backend of ["pi", "acp"]) {
 	test(`${backend} 结算：按后端 ID 索引、catalog ID 选模型，每新增 12 轮学习且失败可重试`, async (t) => {
 		const { root, tab, sources, writeTurns } = fixture(t, backend);
 		const calls = [];

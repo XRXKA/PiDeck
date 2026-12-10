@@ -44,7 +44,7 @@ test("scatteredSubtreeFiles picks flat subagent files and leaves nested dirs to 
 			{ id: "grand", filePath: `${root}/child-flat/grand.jsonl` },
 			// 嵌套布局：`<parent>/` 会随父文件一起搬走，不能单独再处理一次
 			{ id: "nested", filePath: `${root}/parent/child-nested.jsonl` },
-			// 没有本机路径的条目（草稿 / DSH 记录）不参与
+			// 没有本机路径的条目（草稿 / ACP 记录）不参与
 			{ id: "draft", filePath: undefined },
 		],
 	});

@@ -11,7 +11,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  * 背景：catalog 历史上只增改不删，pi 会话文件被外部删除（用户手工 rm、脚本
  * 清理、pi 侧回收）后，侧栏条目永远残留（2026-10-04 实机：12 个 "view" 垃圾
  * 会话文件删了之后列表还在）。现在 mergeScanned 会剔除「磁盘已不存在」的
- * pi 原生/native 条目，WSL、dsh、其它项目、草稿一律不动。
+ * pi 原生/native 条目，WSL、ACP（无本地文件）、其它项目、草稿一律不动。
  */
 
 function loadCatalog() {
@@ -121,20 +121,20 @@ test("never prunes wsl entries (UNC existsSync is unreliable when the distro is 
 	}
 });
 
-test("never prunes dsh backend entries (files live under $DSH_HOME)", async () => {
+test("never prunes ACP entries without a local file (history lives on the agent side)", async () => {
 	const { SessionCatalog } = loadCatalog();
-	const dir = await mkdtemp(join(tmpdir(), "pideck-catalog-prune-dsh-"));
+	const dir = await mkdtemp(join(tmpdir(), "pideck-catalog-prune-acp-"));
 	const catalogFile = join(dir, "sessions.json");
 	try {
 		const seed = {
 			version: 1,
-			sessions: [seedEntry({ id: "dsh-entry", backend: "dsh", dshSessionId: "host-1", filePath: join(dir, "missing-dsh.jsonl") })],
+			sessions: [seedEntry({ id: "acp-entry", backend: "acp", acpSessionId: "agent-side-1" })],
 		};
 		await writeFile(catalogFile, JSON.stringify(seed), "utf8");
 		const catalog = new SessionCatalog(catalogFile);
 		await catalog.load();
 		await catalog.mergeScanned("project-1", []);
-		assert.equal(catalog.listEntries().length, 1, "dsh entry must survive regardless of file presence");
+		assert.equal(catalog.listEntries().length, 1, "ACP entry must survive: it has no pi session file to be probed");
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

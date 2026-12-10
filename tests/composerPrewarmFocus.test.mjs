@@ -53,7 +53,7 @@ const timeline = compile("src/renderer/src/hooks/useSessionTimelineController.ts
 	"../components/session/timeline/useJumpPageFetch": { useJumpPageFetch: () => () => false },
 	// 流式跳转仲裁的纯判定（2026-11 新增）：同样编译真模块，别 stub 成恒 false。
 	"./timelineJumpGuard": timelineJumpGuard,
-	// 控制器用 t() 播报「DSH 已停止」文案，而 i18n.ts 会拉起整份字典 → 给最小 stub；
+	// 控制器用 t() 播报「Agent 已停止」文案，而 i18n.ts 会拉起整份字典 → 给最小 stub；
 	// sessionHistoryAvailability 是纯函数（只有 type import），照 browsePin 的做法编译真模块。
 	// 两个都必须在 stub 表里：缺失时 loader 回落到以 tests/ 为基准的 nodeRequire，解析 .ts 必失败。
 	"../i18n": { t: (key) => key },

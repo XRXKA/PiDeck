@@ -7,14 +7,11 @@ import { ipcChannels } from "../../shared/ipc";
 import { canonicalizeSessionPath, getSessionEnvironment } from "../../shared/sessionIdentity";
 import { createSessionModelPreference } from "../../shared/modelDisplayName";
 import type { SessionBranchTree, SessionMessagePage, SessionModelPreference } from "../../shared/types";
-import { dshUnavailablePageFor } from "../dsh/dshManualStop";
-import { dshRuntimeMissingPageFor } from "../dsh/dshRuntimeMissing";
-import { dshSessionModelPatch } from "../dsh/dshSessionModelSync";
 import { missingSessionFilePage } from "../sessions/sessionFileMissingPage";
 import { downgradeRunningStartedBefore, downgradeStaleRunning } from "../pi/derivedSubagents";
 import { isRecord, parseSessionId } from "./sessionIpcInputGuards";
 import { acpMessagePage } from "../acp/acpMessagePage";
-import type { SessionIpcDeps, DshBackendIpcDeps } from "./sessionIpc";
+import type { SessionIpcDeps } from "./sessionIpc";
 
 function parseSessionPageCursor(value: unknown): number | undefined {
 	if (value === undefined) return undefined;
@@ -39,13 +36,12 @@ function parseSessionPageOptions(value: unknown): { beforeEntryId?: string; incl
 }
 
 export type SessionMessageReadIpcDeps = Pick<SessionIpcDeps, "sessionCatalog" | "sessionRuntimeCoordinator" | "agentManager" | "appLogger" | "getMainWindow" | "readImageSessionMessages" | "readRemoteSessionHistoryPage" | "readVideoSessionMessages"> & {
-	/** 本组用到的 DSH 后端读口（未装配 = 无 DSH 后端）。 */
-	dshBackend?: Pick<DshBackendIpcDeps, "readDshHistoryPage" | "readAcpMessages" | "readDshSessionModel">;
+	/** 本组用到的 ACP 异步读口（运行时投影 → 内存快照 → 磁盘归档逐级回退）。 */
+	readAcpMessages?: SessionIpcDeps["readAcpMessages"];
 };
 
 export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): void {
-	const { sessionCatalog, sessionRuntimeCoordinator, agentManager, appLogger, getMainWindow, readImageSessionMessages, readRemoteSessionHistoryPage, readVideoSessionMessages, dshBackend } = deps;
-	const { readDshHistoryPage, readAcpMessages, readDshSessionModel } = dshBackend ?? {};
+	const { sessionCatalog, sessionRuntimeCoordinator, agentManager, appLogger, getMainWindow, readImageSessionMessages, readRemoteSessionHistoryPage, readVideoSessionMessages, readAcpMessages } = deps;
 	const localSessionFilePath = (sessionId: string) => sessionCatalog.getLocalFilePath(sessionId);
 	/**
 	 * 历史页读取后把文件里的最后模型/思考档位补回 catalog。
@@ -55,12 +51,12 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 	const backfillHistoricalSessionMetadata = async (sessionId: string, metadata: Pick<SessionMessagePage, "model" | "thinkingLevel">): Promise<void> => {
 		if (sessionRuntimeCoordinator.getTarget(sessionId)) return;
 		const entry = sessionCatalog.get(sessionId);
-		if (!entry || entry.backend === "dsh" || !localSessionFilePath(sessionId)) return;
+		if (!entry || !localSessionFilePath(sessionId)) return;
 		if (entry.model && entry.thinkingLevel) return;
 		if (!metadata.model && !metadata.thinkingLevel) return;
 		try {
 			const current = sessionCatalog.get(sessionId);
-			if (!current || current.backend === "dsh" || !localSessionFilePath(sessionId)) return;
+			if (!current || !localSessionFilePath(sessionId)) return;
 			const patch: {
 				model?: SessionModelPreference;
 				thinkingLevel?: string;
@@ -87,46 +83,6 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 	};
 
 	/**
-	 * DSH 历史会话的模型/档位补录（冷读 host 投影，不激活会话）。
-	 *
-	 * 为什么需要：`SessionRecord.model` 只在用户「通过 PiDeck 改模型」时写入，历史/外部
-	 * DSH 会话的模型只存在 host 会话投影（modelSelection.next ?? lastUsed）里。catalog 缺
-	 * model 时底栏回退「部署默认模型」这个全局单值——线上案例：会话实际 magpie/group/free，
-	 * 底栏却显示部署默认 magpie/group/auto（用户表现为「改了一个会话，其他会话的模型显示
-	 * 也跟着变」）。打开会话读历史时顺带冷读一次补回 catalog，之后底栏/选择器就有真值。
-	 *
-	 * 与 pi 的同名补录同纪律：只补缺失字段、不覆盖用户显式选择（dshSessionModelPatch 保证）；
-	 * updatedAt 沿用当前值，避免「打开会话」把侧栏排序搅乱。运行中会话由 runtime state 展示，
-	 * 不参与补录（host 投影的 next 是临时态，不写入持久记录）。失败只记日志、不影响历史展示。
-	 */
-	const backfillDshSessionModel = async (sessionId: string): Promise<void> => {
-		if (!readDshSessionModel) return;
-		const entry = sessionCatalog.get(sessionId);
-		if (!entry || entry.backend !== "dsh" || !entry.dshSessionId) return;
-		if (sessionRuntimeCoordinator.getTarget(sessionId)) return;
-		if (entry.model && entry.thinkingLevel) return;
-		try {
-			const selection = await readDshSessionModel(entry.dshSessionId);
-			const current = sessionCatalog.get(sessionId);
-			if (!current || current.backend !== "dsh") return;
-			const patch = dshSessionModelPatch(current, selection);
-			if (!patch) return;
-			const updated = await sessionCatalog.update(sessionId, { ...patch, updatedAt: current.updatedAt });
-			const window = getMainWindow();
-			if (window && !window.isDestroyed()) {
-				window.webContents.send(ipcChannels.sessionsCatalogRefreshed, {
-					projectId: updated.projectId,
-				});
-			}
-		} catch (error) {
-			void appLogger.warn("session", "DSH session model backfill failed", {
-				sessionId,
-				error: error instanceof Error ? error.message : String(error),
-			});
-		}
-	};
-
-	/**
 	 * 冷启动里程碑（3/3）：首个会话列表返回。前两个里程碑（app ready / first window shown）
 	 * 记在 index.ts，但用户真正看到内容要等这次扫描结束；scanMs 单独拆出来，才能区分
 	 * 「窗口起得慢」和「会话扫描慢」（侧栏扫描是唯一未进 sidecar 的机械成本，见
@@ -136,14 +92,6 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 		const sessionId = parseSessionId(rawSessionId);
 		const entry = sessionCatalog.get(sessionId);
 		const sessionFilePath = localSessionFilePath(sessionId);
-		// DSH 会话没有 pi 会话文件：全量读走 host 历史事件流（一次拉最大页），
-		// 与分页路径同源；未装配 readDshHistoryPage 时返回空数组。
-		if (entry?.backend === "dsh" && entry.dshSessionId && readDshHistoryPage) {
-			const page = await readDshHistoryPage(entry.dshSessionId, undefined, { maxMessages: 1000 });
-			// 与分页路径同源：打开会话顺带补录 host 会话模型（冷读，不激活）。
-			void backfillDshSessionModel(sessionId);
-			return page.messages;
-		}
 		// ACP 会话历史:agent 侧 load 重放(权威) + 运行时内存投影 + deck 侧归档(重启/换机后
 		// 的唯一来源)。无 runtime 时读归档,仍是空才返回空数组(渲染层显示起始页)。
 		if (entry?.backend === "acp") {
@@ -166,12 +114,12 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 		await backfillHistoricalSessionMetadata(sessionId, metadata);
 		return messages;
 	});
-	/** 会话分支树（右侧抽屉「分支」面板）：只读文件索引，无需活 runtime；DSH/imagegen 无 pi 文件返回 null。 */
+	/** 会话分支树（右侧抽屉「分支」面板）：只读文件索引，无需活 runtime；imagegen/videogen/acp 无 pi 文件返回 null。 */
 	ipcMain.handle(ipcChannels.sessionsGetBranchTree, async (_event, sessionId: unknown): Promise<SessionBranchTree | null> => {
 		if (typeof sessionId !== "string" || !sessionId.trim()) throw new Error("Invalid branch-tree request");
 		const entry = sessionCatalog.get(sessionId);
-		// DSH / imagegen / videogen 会话没有 pi JSONL：面板按空态处理，不报错。
-		if (!entry?.filePath || entry.backend === "dsh" || entry.backend === "imagegen" || entry.backend === "videogen" || entry.backend === "acp") return null;
+		// imagegen / videogen / acp 会话没有 pi JSONL：面板按空态处理，不报错。
+		if (!entry?.filePath || entry.backend === "imagegen" || entry.backend === "videogen" || entry.backend === "acp") return null;
 		return agentManager.readSessionBranchTree(entry.filePath);
 	});
 	/** 子代理列表：从会话文件 subagents:record + catalog 子会话回填合成。 */
@@ -239,8 +187,8 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 	ipcMain.handle(ipcChannels.sessionsListSessionTodo, async (_event, rawSessionId: unknown) => {
 		const sessionId = parseSessionId(rawSessionId);
 		const entry = sessionCatalog.get(sessionId);
-		// DSH/生图/生视频会话无 pi 会话文件，无 todo 快照
-		if (!entry?.filePath || entry.backend === "dsh" || entry.backend === "imagegen" || entry.backend === "videogen") return undefined;
+		// 生图/生视频会话无 pi 会话文件，无 todo 快照
+		if (!entry?.filePath || entry.backend === "imagegen" || entry.backend === "videogen") return undefined;
 		return agentManager.readSessionTodo(entry.filePath);
 	});
 
@@ -282,33 +230,11 @@ export function registerSessionMessageReadIpc(deps: SessionMessageReadIpcDeps): 
 				throw error;
 			}
 		}
-		if (options?.afterEntryId && (entry?.backend === "acp" || entry?.backend === "dsh")) throw new Error("SESSION_NEWER_PAGE_UNSUPPORTED");
+		if (options?.afterEntryId && entry?.backend === "acp") throw new Error("SESSION_NEWER_PAGE_UNSUPPORTED");
 		if (entry?.backend === "acp") return acpMessagePage((await readAcpMessages?.(entry.acpSessionId ?? "")) ?? [], before, pageSize);
 		// 顺序要求（2026-10 修复）：本机路径解析必须在远端分流之后 —— ssh 条目的 filePath 在规范化时
 		// 已被清空，一旦远端分支被挪到它后面就会变成不可达的死代码。合并后本机路径就是 dev 的
 		// `entry.filePath`（不再额外调 localSessionFilePath：它对 ssh 抛稳定码，且夹具无需提供该端口）。
-		// DSH 会话没有 pi 会话文件：历史浏览走 host 的 session.history 事件流翻页
-		// （游标 = 事件 seq），与 pi 的磁盘分页同形状（messages/total/nextBefore）；
-		// 第三条参数在 pi 路径是「轮数」，所以 DSH 这里按 turnCount 传（main 侧换算消息预算）。
-		if (entry?.backend === "dsh" && entry.dshSessionId && readDshHistoryPage) {
-			try {
-				const page = await readDshHistoryPage(entry.dshSessionId, before, { turnCount: pageSize });
-				// 打开会话（首屏/上翻）顺带把 host 会话模型补录回 catalog：
-				// 冷会话真值只在 host 投影里，缺 model 时底栏会错误显示全局部署默认。
-				void backfillDshSessionModel(sessionId);
-				return page;
-			} catch (error) {
-				// 手动停止态下历史读取必然失败且不会自愈（预热/按需兜底/崩溃重启全被门控）：
-				// 转成带原因的空页，让渲染层出「运行时已停止 + 启动 host」专态，而不是把
-				// host 未运行报成「会话文件已删除/路径失效」——DSH 会话没有 pi 会话文件。
-				// 其余错误（host 崩溃 / 文件损坏）继续抛，渲染层按普通失败处理。
-				// 运行时未安装（#375）与手动停止一样属于「可解释的不可用」，同样不该把原始
-				// MODULE_NOT_FOUND 抛给渲染层；其余错误（host 崩溃 / 文件损坏）继续抛。
-				const unavailable = dshUnavailablePageFor(error) ?? dshRuntimeMissingPageFor(error);
-				if (unavailable) return unavailable;
-				throw error;
-			}
-		}
 		if (entry?.backend === "imagegen" || entry?.backend === "videogen" || !entry?.filePath) {
 			// imagegen/videogen 后端会话（可能残留无意义 pi filePath）或纯生图草稿：
 			// 走独立存储恢复历史（生图 ImageSession / 生视频 VideoSession），避免落到不存在的 pi 文件

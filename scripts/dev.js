@@ -11,17 +11,13 @@ const { formatProbeFailure, probeElectronBinary } = require("./electronBinaryPro
 const ELECTRON_VITE_BIN = path.join(__dirname, "..", "node_modules", "electron-vite", "bin", "electron-vite.js");
 const STALE_ELECTRON_VITE_ENV_KEYS = ["ELECTRON_RENDERER_URL", "ELECTRON_CLI_ARGS", "ELECTRON_EXEC_PATH", "ELECTRON_MAJOR_VER", "NODE_ENV_ELECTRON_VITE", "VITE_DEV_SERVER_URL"];
 
-function createDevEnvironment({ platform = process.platform, env = process.env, nodeExecPath = process.execPath } = {}) {
+function createDevEnvironment({ platform = process.platform, env = process.env } = {}) {
 	const nextEnv = { ...env };
 	for (const key of STALE_ELECTRON_VITE_ENV_KEYS) {
 		delete nextEnv[key];
 	}
 	if (platform === "linux" && nextEnv.PIDECK_DEV_ENABLE_SANDBOX !== "1" && nextEnv.ELECTRON_DISABLE_SANDBOX == null) {
 		nextEnv.ELECTRON_DISABLE_SANDBOX = "1";
-	}
-	// Windows DSH 沙箱 runner 的 CUI sidecar：dev 直接用本机 node.exe，不必先下载随包副本。
-	if (platform === "win32" && nextEnv.PIDECK_DSH_RUNNER_NODE == null) {
-		nextEnv.PIDECK_DSH_RUNNER_NODE = nodeExecPath;
 	}
 	return nextEnv;
 }
@@ -84,13 +80,6 @@ function checkElectronBinaryBeforeDev({ probe = probeElectronBinary, env = proce
 }
 
 function runDev() {
-	// 先构建本地 workspace 包（如 dsh-tool-pwsh-persistent 的 lib/），
-	// 否则 DSH host 启动时 require.resolve 命中缺失的 lib/index.js 会以 code=1 退出。
-	require("node:child_process").execSync("npm run build:packages", {
-		cwd: path.join(__dirname, ".."),
-		stdio: "inherit",
-		shell: true,
-	});
 	// Go xue-index sidecar：fail-open（脚本内部已色容无 Go/构建失败，仅告警），
 	// 产物缺失时应用自动回退 sql.js 路径，不阻断 dev 启动。
 	try {

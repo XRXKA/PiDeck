@@ -12,7 +12,7 @@ Wave 7 六项施工中，Wave 1/2 已提前消化大部分：
 
 - **施工 4（信任/强制流程安全出口）已达标**：TrustConfirmModal/DataModeChoiceDialog/DataImportProgressDialog 全部屏蔽被动关闭、显式三选一；DataEnvMismatchDialog Wave 1 已修。
 - **施工 5（z-layer/焦点）基本达标**：ImageLightbox（捕获 Esc+圈定+归还）、SessionFindOverlay、WebBottomSheet（Wave 1 焦点圈定）齐；残留 2 处硬编码 z-index。
-- **施工 3（Web 共享数据与关闭语义）半成**：数据层同源（/api/prompts、/api/models 同后端）；WebDshToolsPanel 注释明确声明分叉；WebThinkingSelector 档位表手抄桌面。
+- **施工 3（Web 共享数据与关闭语义）半成**：数据层同源（/api/prompts、/api/models 同后端）；Web 组件注释明确声明分叉；WebThinkingSelector 档位表手抄桌面。
 - **施工 1–2（五类模板全迁）主体未做**：FormDialog 不存在；WorkbenchDialog 仅尺寸常量；十数个业务弹窗仍裸 Dialog——但逐个检视后发现它们大多**各有成熟交互模型**（导入弹窗已统一 SessionImportModal 泛型 + 搜索/进度/结果报告；ProviderLoginModal 有完整 phase 机 + 重试；RenameModals 有 IME/Enter/saving 语义）。
 
 ## 实施（按缺口最小集）
@@ -29,7 +29,7 @@ Wave 7 六项施工中，Wave 1/2 已提前消化大部分：
 
 ### 3. WebPromptPicker 失败态可行动（施工 2/6）
 
-加载失败从一行红字升格 `role=alert` + 重试按钮（`common.retry`，重发 `load(debounced, category)`）——对齐桌面 Picker（CommandPickerPanel/DshConfigTab RawTab）的错误重试模式。
+加载失败从一行红字升格 `role=alert` + 重试按钮（`common.retry`，重发 `load(debounced, category)`）——对齐桌面 Picker（CommandPickerPanel RawTab）的错误重试模式。
 
 ### 4. 新契约测试
 

@@ -11,7 +11,6 @@ import vm from "node:vm";
  * | 场景 | 结果 |
  * | pi 有文件（persisted）+ 编辑/重发 | fork-mutation（fork 到该消息 entry 重试；activate=!live：冷会话先激活） |
  * | pi 有文件 + 删除 | catalog, live=…（删除无 fork 语义，仍走文件墓碑） |
- * | DSH 有文件 + 编辑/重发/删除 | catalog, live=…（DSH 保持 legacy，主进程本就拒绝编辑） |
  * | 匿名（无文件）+ 编辑/删除 | unsupported-anonymous（诚实告知不支持） |
  * | 匿名 + 重发 | runtime-anonymous-resend（重新提交原文本） |
  * | 生图 draft + 重发 | imagegen-resend（提示词放回输入框） |
@@ -92,14 +91,6 @@ test("imagegen draft resend: restore prompt into composer instead of truncating 
 	expectPath(resolve("delete", { live: false, persisted: false, isImageGenSession: true }), { path: "unsupported-anonymous", reason: "delete" });
 });
 
-test("persisted DSH session edit/resend: legacy catalog path (fork migration skips DSH)", () => {
-	// DSH 先不动：编辑/重发维持旧路径（主进程本就拒绝 DSH 编辑，行为不变）。
-	expectPath(resolve("edit", { persisted: true, isDshSession: true }), { path: "catalog", live: true });
-	expectPath(resolve("resend", { persisted: true, isDshSession: true }), { path: "catalog", live: true });
-	expectPath(resolve("edit", { live: false, persisted: true, isDshSession: true }), { path: "catalog", live: false });
-	expectPath(resolve("delete", { persisted: true, isDshSession: true }), { path: "catalog", live: true });
-});
-
 test("persisted remote SSH session edit/resend: catalog remote-writer path (fork only accepts user entries)", () => {
 	// 远端会话文件在主机上，RemoteSessionHistoryWriter 原地追加 context_edit 并做外部改动检测；
 	// pi 的 fork RPC 只接受 user 条目，而编辑目标是 assistant 回复 → 远端绝不能走 fork-mutation
@@ -108,8 +99,6 @@ test("persisted remote SSH session edit/resend: catalog remote-writer path (fork
 	expectPath(resolve("resend", { persisted: true, isRemoteSession: true }), { path: "catalog", live: true });
 	expectPath(resolve("edit", { live: false, persisted: true, isRemoteSession: true }), { path: "catalog", live: false });
 	expectPath(resolve("delete", { persisted: true, isRemoteSession: true }), { path: "catalog", live: true });
-	// DSH + remote 同时命中时仍以 catalog 收敛（两者都走文件路径）。
-	expectPath(resolve("edit", { persisted: true, isDshSession: true, isRemoteSession: true }), { path: "catalog", live: true });
 });
 
 test("resend rollback hint only for definite send failure (not unknown delivery)", () => {

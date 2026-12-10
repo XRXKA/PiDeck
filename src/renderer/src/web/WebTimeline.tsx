@@ -64,7 +64,7 @@ export type { AssistantTurn, TimelineEntry, TurnSegment, WebToolPart } from "./w
 /** 用户消息右对齐气泡（结构与桌面 UserBubble 一致；P1/P2 增加图片与 hover 操作）。 */
 export const WebUserBubble = memo(function WebUserBubble(props: {
 	message: UIMessage;
-	/** 编辑/重发可用（pi 会话 fork 化后冷会话也可用；DSH 需 runtime 存活） */
+	/** 编辑/重发可用（pi 会话 fork 化后冷会话也可用） */
 	canManage?: boolean;
 	/** 删除可用（delete-message 是 runtime 命令，必须 runtime 存活） */
 	canDelete?: boolean;
@@ -217,7 +217,7 @@ function TurnMetaDivider() {
 }
 
 /** 思考折叠卡片（复用桌面 ThinkingBlock 视觉：Brain + 耗时/标题 + 同行预览）。
- * 默认永远单行；流式时预览尾部跟随，不自动撑开正文（对齐 dsh-web ReasoningRow）。 */
+ * 默认永远单行；流式时预览尾部跟随，不自动撑开正文。 */
 export const WebThinkingBlock = memo(function WebThinkingBlock(props: {
 	text: string;
 	/** 思考是否仍在流式：折叠预览尾部跟随，不驱动自动展开 */
@@ -718,7 +718,7 @@ export function WebTimeline(props: {
 	exitingMessageIds?: ReadonlySet<string>;
 	/** 编辑保存成功的确认反馈：气泡闪一拍品牌色环 */
 	flashMessageId?: string | null;
-	/** P1：编辑/重发（pi 会话 fork 化后冷会话也可用；DSH 需 runtime 存活） */
+	/** P1：编辑/重发（pi 会话 fork 化后冷会话也可用） */
 	canManageMessages?: boolean;
 	/** P1：删除（delete-message 是 runtime 命令，必须 runtime 存活） */
 	canDeleteMessage?: boolean;

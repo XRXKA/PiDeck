@@ -26,9 +26,6 @@ const CONFIG_LAST_TAB_KEY = "pideck-config-last-tab";
 /** localStorage 键：Pi 环境上次选择（重开弹窗时恢复：用户选过的机器不该每次被打回本机）。 */
 const CONFIG_LAST_TARGET_KEY = "pideck-config-last-target";
 
-/** localStorage 键：配置管理顶层后端分页（Pi/DSH）上次选择（重开弹窗时恢复）。 */
-const CONFIG_BACKEND_PANE_KEY = "pideck-config-backend-pane";
-
 /**
  * 主机清单结构等价：分区重新可见时会重读一次清单，但「内容没变」不应换来一个新数组身份
  * （状态条按 hosts 变化自动确保连接，身份一变就会重发连接/重弹密码框）。
@@ -66,24 +63,6 @@ export function rememberConfigTarget(target: PiConfigTarget): void {
 		localStorage.setItem(CONFIG_LAST_TARGET_KEY, JSON.stringify(target));
 	} catch {
 		/* 静默失败：记忆位置是锦上添花，不能影响切换本身 */
-	}
-}
-
-/** 读取上次选定的配置管理后端分页；无记录/值失效时回退 Pi（默认后端，Pi 标签在左）。 */
-export function loadLastConfigBackendPane(): "dsh" | "pi" {
-	try {
-		return localStorage.getItem(CONFIG_BACKEND_PANE_KEY) === "dsh" ? "dsh" : "pi";
-	} catch {
-		return "pi";
-	}
-}
-
-/** 记住本次选定的后端分页。 */
-export function rememberConfigBackendPane(pane: "dsh" | "pi"): void {
-	try {
-		localStorage.setItem(CONFIG_BACKEND_PANE_KEY, pane);
-	} catch {
-		/* localStorage 不可用（隐私模式等）时静默失败，仅本次会话内不记忆 */
 	}
 }
 

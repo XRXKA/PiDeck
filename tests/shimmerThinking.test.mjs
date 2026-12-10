@@ -49,7 +49,7 @@ test("RespondingIndicator 使用 beUI ReasoningText（swap）轮播状态短语"
 	assert.match(fn, /ReasoningText/);
 	assert.match(fn, /variant="swap"/);
 	assert.match(fn, /key=\{kind\}/);
-	// 状态判定抽到 deriveRespondingKind（pi / DSH 共用），组件只接线
+	// 状态判定抽到 deriveRespondingKind（各后端共用），组件只接线
 	assert.match(fn, /deriveRespondingKind/);
 	assert.match(fn, /liveTextStreaming/);
 	assert.match(fn, /liveThinkingStreaming/);
@@ -95,7 +95,7 @@ test("thinking.duration 文案中英同步", () => {
 test("ThinkingBlock 折叠态把耗时和预览放在同一行，流式默认单行打字机", () => {
 	const block = cardsSource.match(/function ThinkingBlock[\s\S]*?\n\t\},\n/)?.[0] ?? "";
 	assert.ok(block, "ThinkingBlock must exist");
-	// 对齐 dsh-web：默认永远收起；流式不 setExpanded(true)，点开才展开正文
+	// 默认永远收起；流式不 setExpanded(true)，点开才展开正文
 	assert.match(block, /useState\(props\.defaultExpanded \?\? false\)/);
 	assert.doesNotMatch(block, /defaultExpanded \?\? Boolean\(props\.isStreaming\)/);
 	assert.doesNotMatch(block, /if \(props\.isStreaming\) setExpanded\(true\)/);

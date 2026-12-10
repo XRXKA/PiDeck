@@ -11,20 +11,12 @@ import { ImageIcon } from "lucide-react";
 import type { AgentBackend } from "../../../shared/types";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { AcpToolLogo, DshLogo } from "@/components/session/SessionSourceBadge";
+import { AcpToolLogo } from "@/components/session/SessionSourceBadge";
 import type { WebAcpTool } from "./webTypes";
 
 export function WebBackendMark(props: { backend?: AgentBackend; acpToolId?: string; acpTools?: WebAcpTool[]; className?: string }) {
 	const className = cn("shrink-0", props.className ?? "size-4");
 	switch (props.backend) {
-		case "dsh": {
-			const label = t("sessionBackend.dsh");
-			return (
-				<span role="img" aria-label={label} title={label} className={cn("inline-flex", className)}>
-					<DshLogo className="size-3.5" />
-				</span>
-			);
-		}
 		case "acp": {
 			const tool = props.acpTools?.find((item) => item.id === props.acpToolId);
 			const label = tool?.name || t("sessionBackend.acp");

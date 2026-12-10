@@ -40,7 +40,7 @@ PiDeck 应采用「本地 Electron UI + 系统 SSH + PiDeck 远端 helper + 远�
 8. 按目标主机管理 Pi models/settings，并在目标主机执行 provider 连接测试和模型目录拉取；秘密不回传本机。
 9. 远端连接中断、版本不兼容和依赖缺失的可诊断错误。
 10. 本地项目行为、旧设置和旧 Session catalog 完全兼容。
-11. 远端首发仅支持 `backend: "pi"`、`source: "pi"`；DSH、imagegen 和其他来源的导入 Session 保持本地能力。
+11. 远端首发仅支持 `backend: "pi"`、`source: "pi"`；imagegen 和其他来源的导入 Session 保持本地能力。
 
 ### 2.2 后续能力
 
@@ -857,7 +857,7 @@ Phase 1 是全计划风险最高的契约迁移（全库 path-bearing contract �
 
 ## 13. 能力对照与发布门禁
 
-先看总账：本地完整、远端 v1 明确缺失或降级的能力——checkpoint/rewind、worktree 与 cherry-pick/revert/reset/drop 等历史改写、Git clone、用量查询、本机路径附件/拖入文件、外部编辑器跳转、端口转发/浏览器面板、DSH/imagegen 等其他来源会话。发布沟通、功能开关文案和发布说明必须与这份总账对齐，不能只宣传「远程可用」而不列降级面；其中 checkpoint/rewind 是本地完整能力，属于最显著的体验落差，发布说明需单独说明并给出预期。
+先看总账：本地完整、远端 v1 明确缺失或降级的能力——checkpoint/rewind、worktree 与 cherry-pick/revert/reset/drop 等历史改写、Git clone、用量查询、本机路径附件/拖入文件、外部编辑器跳转、端口转发/浏览器面板、imagegen 等其他来源会话。发布沟通、功能开关文案和发布说明必须与这份总账对齐，不能只宣传「远程可用」而不列降级面；其中 checkpoint/rewind 是本地完整能力，属于最显著的体验落差，发布说明需单独说明并给出预期。
 
 | 能力 | 本地现状 | 远端首发 | 允许差异 |
 | --- | --- | --- | --- |
@@ -878,10 +878,10 @@ Phase 1 是全计划风险最高的契约迁移（全库 path-bearing contract �
 | inline image/文本粘贴 | 完整 | 必须 | 走现有有界 Pi RPC content，不创建路径 |
 | 本机路径附件/拖入文件 | 本地路径可达 | v1 禁用 | 不把本机 path 发远端；后续需受管上传、sha256、大小/TTL 和清理 |
 | checkpoint/rewind | 完整 | 首发禁用 | 必须先实现远端 backend，不能回落本地 fs |
-| DSH/imagegen/外部来源 Session | 完整 | 首发不支持远端 | 只允许 local location |
+| imagegen/外部来源 Session | 完整 | 首发不支持远端 | 只允许 local location |
 | 浏览器服务 | 本地 | 可后续 | 需端口转发设计 |
 
-> **状态（2026-10-18，file-mgmt 赛道）**：Phase 5 远端会话数据删除已交付，范围是**已归档**远端会话（id-only 请求 → main PendingConfirmationBroker 一次性确认 → 有界 Node rm + canonical containment → 归档索引/墓碑清理；回执丢失=RESULT_UNCONFIRMED 不重试、不自动刷新掉）。活动/未归档远端会话的远端文件删除仍 fail-closed（必须先归档，才有显式永久删除入口；本机归档与 DSH 行保持回收站删除不变）。证据：tests/remoteSessionDelete.test.mjs（POSIX 真实脚本 + 真实 SessionCatalog/sessionIpc + 假 SSH exec）、tests/remoteSessionDeleteUi.test.mjs；真机 e2e 已作者化（remoteSessionAcceptance 归档步骤），未由本赛道执行。
+> **状态（2026-10-18，file-mgmt 赛道）**：Phase 5 远端会话数据删除已交付，范围是**已归档**远端会话（id-only 请求 → main PendingConfirmationBroker 一次性确认 → 有界 Node rm + canonical containment → 归档索引/墓碑清理；回执丢失=RESULT_UNCONFIRMED 不重试、不自动刷新掉）。活动/未归档远端会话的远端文件删除仍 fail-closed（必须先归档，才有显式永久删除入口；本机归档行保持回收站删除不变）。证据：tests/remoteSessionDelete.test.mjs（POSIX 真实脚本 + 真实 SessionCatalog/sessionIpc + 假 SSH exec）、tests/remoteSessionDeleteUi.test.mjs；真机 e2e 已作者化（remoteSessionAcceptance 归档步骤），未由本赛道执行。
 
 > **状态（2026-10-18，task-18 远端 provider 模型目录 v1）**：host 级 `remote:pi-models` 已交付——渲染层只传 `hostId`，main 从 ProjectStore 解析该主机的远端项目、经窄 `AgentManager.findLiveRemoteAgentId(projectIds)` 找到**存活**远端 runtime，再用既有 `getAvailableModels(agentId)` 做**单次 60s 有界**探测；返回 allowlist `{id,name?,provider,contextWindow?,maxTokens?,reasoning?,input?,images?}`，按 provider+id 去重、上限 1000、provider 排序，不含 apiKey/baseUrl/raw runtime/agentId。闭集码 `REMOTE_MODEL_PROBE_TARGET_INVALID/NO_PROJECT/NO_RUNTIME/UNAVAILABLE/FAILED/EMPTY`；`NO_RUNTIME` 文案要求“请先打开该主机的远端会话”。renderer 只在远端 models 面板提供“拉取远端模型目录（测试连接）”（loading / provider 分组+计数 / EMPTY / 稳定码错误），auth/trust/mcp/raw 与用量查询仍禁用；**逐供应商合成 HTTP 探测不在 v1**，UI 文案已声明。证据：tests/remotePiModelProbe.test.mjs、tests/remotePiModelWiring.test.mjs、tests/remoteModelCatalogModel.test.mjs；e2e 已作者化到产品路（settings→models→ssh target→fetch，未由本赛道执行）。
 

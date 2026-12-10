@@ -111,15 +111,15 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 
 ### 5.2 设置中心：逐 Tab / 逐功能组
 
-设置入口为 `src/renderer/src/components/app/SettingsModal.tsx`，共享行原语为 `src/renderer/src/components/app/settings/SettingRows.tsx`。实际包含 **22 个系统设置 Tab + Pi/DSH 配置管理**；没有独立“关于”Tab，版本与更新位于“开发”。
+设置入口为 `src/renderer/src/components/app/SettingsModal.tsx`，共享行原语为 `src/renderer/src/components/app/settings/SettingRows.tsx`。实际包含 **22 个系统设置 Tab + Pi 配置管理**；没有独立“关于”Tab，版本与更新位于“开发”。
 
 #### 先解决的设置壳问题
 
 当前并存四种合理但未被清楚区分的语义：顶栏草稿保存、独立配置草稿、选择/动作立即生效、只读状态与运维动作。目标不是强迫全部使用一个保存按钮，而是让用户始终知道“是否已生效、能否取消、何时生效”。
 
 - **P0：dirty 统计不完整。** `SettingsModal.tsx` 的直接关闭、保存关闭、安装前检查漏算 `videoGenDirty/acpDirty`，未保存摘要漏生视频；必须建立统一 dirty 注册，而不是继续手工堆条件。
-- **P0：编辑器草稿可静默丢失。** `src/renderer/src/ConfigModal.tsx`、`src/renderer/src/config/DshConfigTab.tsx` 的 Raw 切文件无保护；技能/提示词编辑器关闭与背板点击的未保存行为不一致。
-- **P0：错误反馈缺失。** DSH Raw 保存失败仅 `console.error`；用量安装失败也需要可见错误，不得只写日志。
+- **P0：编辑器草稿可静默丢失。** `src/renderer/src/ConfigModal.tsx` 的 Raw 切文件无保护；技能/提示词编辑器关闭与背板点击的未保存行为不一致。
+- **P0：错误反馈缺失。** 用量安装失败需要可见错误，不得只写日志。
 - 顶栏保存只应服务于真正的草稿；即时 IPC、资源管理、统计和运维页不显示无意义保存动作。即时动作标记“立即生效”，新会话/reload/重启项标明真实时机。
 
 #### 系统设置 22 Tab
@@ -143,13 +143,13 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 | Web / 远程 `settings/WebTab.tsx` + `WebRemoteAccessSection.tsx` | 本地 Web/Token/有效期/host/port/网卡/二维码；Cloudflare；Tailscale；EasyTier CLI/IP/network/secret/peers/托管与分享 | 即时 Token 与服务草稿分区；EasyTier 不得让“未保存草稿启动”与取消语义冲突；外网表单统一 SettingRow。该区域有并行改动，执行前必须重读最新代码 |
 | 外部编辑器 `settings/EditorsTab.tsx` | 各编辑器启用、命令、浏览、清除、重新检测 | 启用统一 Switch；命令、检测和清除的行宽/操作位置一致；空命令与检测失败就地说明 |
 | Git `settings/GitTab.tsx` | 管理开关、Git 路径、检测/浏览/清空/系统路径、提交模型与提示词 | 补 dirty；保留“检测当前路径草稿”；路径状态和提交辅助分区 |
-| 开发与更新 `settings/DevTab.tsx` + `AppUpdateCard.tsx` + `UpdateSourceSetting.tsx` | Pi/DSH 环境、WSL、路径；应用版本/通道/日志/下载/安装/更新源；dev 数据、模型目录、RPC timeout、文件上限、sandbox、offline/no-extensions/no-skills、standby、诊断、遥测 | 偏好、环境状态、停止/重启和更新运维分区；数字草稿允许逐字编辑；恢复目录等即时动作确认；WSL 检测不得暗中持久化不一致草稿 |
+| 开发与更新 `settings/DevTab.tsx` + `AppUpdateCard.tsx` + `UpdateSourceSetting.tsx` | Pi 环境、WSL、路径；应用版本/通道/日志/下载/安装/更新源；dev 数据、模型目录、RPC timeout、文件上限、sandbox、offline/no-extensions/no-skills、standby、诊断、遥测 | 偏好、环境状态、停止/重启和更新运维分区；数字草稿允许逐字编辑；恢复目录等即时动作确认；WSL 检测不得暗中持久化不一致草稿 |
 | 用量 `UsageStatsTab.tsx` | 日志路径、刷新、pi-tracker 安装；tokens/cost/turns、热力图及每日/模型/项目统计 | 作为只读统计页隐藏保存概念；安装与加载失败可见；统一时间范围、空态、单位与加载骨架 |
-| 进程 `ProcessMetricsTab.tsx` | Agent 数、内存、pi/DSH host 表、刷新、停止 | 作为运维页隐藏保存；保留停止 danger 确认；局部 busy、刷新时间和进程消失状态清楚 |
+| 进程 `ProcessMetricsTab.tsx` | Agent 数、内存、pi host 表、刷新、停止 | 作为运维页隐藏保存；保留停止 danger 确认；局部 busy、刷新时间和进程消失状态清楚 |
 | 存储 `SettingsStorageTab.tsx` | localStorage/RPC/粘贴文件/通知/应用日志清理及查看 | 全部即时动作继续确认；按数据类型说明影响与可逆性；执行中与完成结果就近显示 |
 | 备份 `SettingsBackupTab.tsx` | 立即备份、脱敏详情、按文件恢复、单项/批量删除 | 保持恢复中禁止关闭；备份/恢复/删除分区，显示时间、范围与结果；不使用顶栏草稿保存 |
 
-#### Pi / DSH 配置管理
+#### Pi 配置管理
 
 入口为 `src/renderer/src/ConfigModal.tsx`。顶栏“保存”只保存当前 Tab，“保存并关闭”遍历全部 dirty，这两个动作必须在文案和关闭保护中保持一致。
 
@@ -163,7 +163,6 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 | Raw `config/RawTab.tsx` | 五类 JSON CodeMirror | **P0** 切文件/关闭草稿保护；语法错误、保存失败、外部变化就地显示；不能用静默重置代替恢复 |
 | 安全 `components/config/SecuritySection.tsx` | 安全门/默认等级、工具 allow/ask/deny、Bash/pathPolicy、目录、defaultAction、敏感路径 | 权限矩阵统一标签与危险说明；明确保存后约 2 秒热更新；高风险默认值变化需确认 |
 | 技能/提示词/扩展 `SkillsTab.tsx` / `PromptsTab.tsx` / `ExtensionsTab.tsx` | scope、本地/商店、新建、启停、编辑、重命名、删除、更新、导入、目录 | 即时资源管理不显示伪保存；编辑器统一 dirty/关闭保护；保留商店项目作用域，避免误改安装目标 |
-| DSH `config/DshConfigTab.tsx` | runtime/host、自动导入、DSH_HOME、归档、模型、预设、插件、安全、Raw YAML | 即时 Switch 与统一保存分区；停止 host、改 HOME 等终止/重启动作二次确认；Raw **P0** 草稿保护与可见保存错误 |
 
 #### 所有设置项共同验收
 
@@ -194,12 +193,12 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 | 远端 / 重命名 / 表单 | `RemoteProjectEnrollDialog.tsx`、`RemoteProjectEntryDialogs.tsx`、`RenameModals.tsx`、`WorktreeCreateDialog` | 单字段与多阶段表单共用 FormDialog；Enter 提交继续避开 IME；删除/清空回收站迁到 AlertDialog 模板 |
 | 内容选择 / 分享 / 反馈 | `SessionReferenceModal.tsx`、`MessageShareModal.tsx` 共用 `MessageSelectionTree`；`features/feedback/FeedbackDialog.tsx` 为四页反馈台 | 复用选择树、步骤指示、主行动和结果反馈；统一内容高度、长文本和复制成功反馈 |
 | 插件 / 信息 / 更新 | `HostPluginPanelHost.tsx`、`HostPluginDockButtons.tsx`、`HostPluginPageOverlay.tsx`、`AboutPopover.tsx`、`ChangelogDialog.tsx`、`PiChangelogDialog.tsx`、`UpdateInstallUnsavedDialog.tsx` | 插件按 manifest 选共享尺寸；两个 Changelog 合并阅读壳；更新安装三操作保持明确主次和未保存处理 |
-| 模型 / Agent / 分支 | `ComposerComponents.tsx` 的 `ModelPicker`、`DshAgentPresetControl.tsx`、`ComposerBackendPicker`、`ComposerBranchSwitcher`、`SessionBranchBar.tsx` | 模型大选择器保留搜索/收藏/供应商/用量；短枚举用 Select，长列表用 CommandPickerPanel；分支切换继续先确认，会话 fork 与 Git 分支不可混称 |
+| 模型 / Agent / 分支 | `ComposerComponents.tsx` 的 `ModelPicker`、`ComposerBackendPicker`、`ComposerBranchSwitcher`、`SessionBranchBar.tsx` | 模型大选择器保留搜索/收藏/供应商/用量；短枚举用 Select，长列表用 CommandPickerPanel；分支切换继续先确认，会话 fork 与 Git 分支不可混称 |
 | 审批 / 公告 / 轻量覆盖 | `CuaApprovalDialog.tsx`、`SecurityConfirmCard.tsx`、`SessionRuntimeUiOverlay.tsx`、`AnnouncementCenter.tsx`、`ImageLightbox.tsx`、`SessionFindOverlay.tsx`、`AskPanelOverlay.tsx` | 阻塞会话的审批保留内联/ApprovalCard，不能降级为自动消失 Toast；公告 Dialog+Drawer、Lightbox 和查找统一叠层、焦点与关闭规则 |
 
 #### P0 / P1 明确问题
 
-- **P0：可访问名称缺失。** `DshAgentToolsPanel.tsx`、`WebDshToolsPanel.tsx` 的 Dialog 缺少 Title/aria-label；`SessionProxyDialog.tsx` 只有手写 `h2`；`SessionHistoryPanel.tsx` 渲染空 `DialogTitle`。
+- **P0：可访问名称缺失。** 工具面板 Dialog 缺少 Title/aria-label；`SessionProxyDialog.tsx` 只有手写 `h2`；`SessionHistoryPanel.tsx` 渲染空 `DialogTitle`。
 - **P0：焦点与键盘模型不统一。** `WebBottomSheet.tsx`、`motion/drawer.tsx` 缺焦点圈定/归还；`ExternalEditorOverlay.tsx` 自绘 `role="menu"` 但无方向键管理；`AskPanelOverlay.tsx` 的关闭控件是 `tabIndex=-1` 的 `span role="button"`。
 - **P0：取消/推进语义有风险。** 共享 `ConfirmDialog.tsx` 的 Root `onOpenChange(false)` 与 Cancel 都调用 `onCancel`，需保证单次取消；`DataEnvMismatchDialog.tsx` 将 Esc/被动关闭等同“继续”，必须改成显式选择。
 - **P0：危险确认分裂。** `RemoteProjectEntryDialogs.tsx` 使用普通 Dialog + destructive Button，其他域用 AlertDialog/ConfirmDialog；统一对象、后果、错误区、busy 锁关闭和危险按钮。
@@ -249,8 +248,8 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 
 **施工：**
 
-1. **设置草稿与错误：** 修正 `SettingsModal.tsx` 对 `videoGenDirty`、`acpDirty` 的关闭保护；为 Pi Raw、技能 Markdown、DSH 提示词与 DSH 配置编辑器补 dirty/丢弃确认；DSH Raw 保存失败必须可见并保留草稿。
-2. **Dialog 安全：** 补齐 `DshAgentToolsPanel.tsx`、`WebDshToolsPanel.tsx`、`SessionProxyDialog.tsx`、`SessionHistoryPanel.tsx` 的可访问名称；保证 `ConfirmDialog.tsx` 取消只触发一次；`DataEnvMismatchDialog.tsx` 的 Esc 不得等同继续。
+1. **设置草稿与错误：** 修正 `SettingsModal.tsx` 对 `videoGenDirty`、`acpDirty` 的关闭保护；为 Pi Raw、技能 Markdown 补 dirty/丢弃确认。
+2. **Dialog 安全：** 补齐工具面板、`SessionProxyDialog.tsx`、`SessionHistoryPanel.tsx` 的可访问名称；保证 `ConfirmDialog.tsx` 取消只触发一次；`DataEnvMismatchDialog.tsx` 的 Esc 不得等同继续。
 3. **焦点与键盘：** 为 `WebBottomSheet.tsx`、`motion/drawer.tsx` 补焦点圈定/初始聚焦/归还；`ExternalEditorOverlay.tsx` 使用具备键盘能力的菜单；`AskPanelOverlay.tsx` 关闭控件改为正常 Button。
 4. **危险动作：** 远端删除/清空回收站、权限提升、归档删除、更新安装采用同一危险确认语义，明确 busy 时是否允许关闭。
 5. **真实错误态：** `FileTreeRows.tsx` 区分空目录和读取失败并允许重试；`BrowserPanel.tsx` 补非 `-3` 加载失败页面、错误说明与重试，不能把失败留在无反馈的空白页。
@@ -334,7 +333,7 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 
 ### Wave 6 — 设置与配置工作台全量统一（P0 修缺后做 P1）
 
-**目标：** 22 个系统 Tab、Pi/DSH 配置都遵循同一套“即时生效 / 保存生效 / 新会话生效 / 需重启”语义和 dirty 生命周期。
+**目标：** 22 个系统 Tab、Pi 配置都遵循同一套“即时生效 / 保存生效 / 新会话生效 / 需重启”语义和 dirty 生命周期。
 
 **主要文件：** `components/app/SettingsModal.tsx`、`components/app/sections/**`、`src/renderer/src/ConfigModal.tsx`、`components/config/**`。
 
@@ -342,7 +341,7 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 
 1. **6A 即时偏好：** General、Appearance、Titlebar、Sidebar、Background、Chat/Usage 等复用 SettingsSection/Field 和状态反馈；导入、编辑、实时预览、恢复默认有明确结果。
 2. **6B 项目与系统：** Git、Projects、Env、Update、Data 等统一路径控件、保存动作、平台提示和危险操作；不因统一 UI 擅自改变既有设置语义。
-3. **6C 引擎与扩展：** Tools/Plugins/MCP/Pi/DSH/ACP/生图/生视频统一连接、权限、发现、Raw、保存、重启与错误状态；弹窗中的第三方执行能力必须保留显式同意。
+3. **6C 引擎与扩展：** Tools/Plugins/MCP/Pi/ACP/生图/生视频统一连接、权限、发现、Raw、保存、重启与错误状态；弹窗中的第三方执行能力必须保留显式同意。
 4. 顶部或分组级显示生效方式；有 dirty 才显示保存，保存中锁定重复提交，失败后不清空编辑值。
 5. 所有自动保存域/标签页切换必须 flush 或保护；无 change 回调的编辑区接入统一草稿生命周期。
 6. 统一表单控件宽度、标签/帮助/错误、Toggle/Checkbox/Radio/Select 的使用场景；危险区与普通设置视觉分离。
@@ -361,7 +360,7 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 3. 模型、Agent、Prompt/Skill、ACP 参数及 Web BottomSheet 共享数据和关闭语义，只保留桌面/Web 容器差异。
 4. 信任、数据模式、环境不匹配、权限提升等强制流程使用明确安全出口；禁止被动关闭变成默认危险选择。
 5. 公告 Dialog+Drawer、ImageLightbox、SessionFind、AskPanel、HostPlugin 覆盖统一 z-layer、焦点、Esc、外点和 Toast 叠层。
-6. Web 搜索、技能扩展、DSH 工具、模型/后端/思考选择同步验收，不只检查桌面。
+6. Web 搜索、技能扩展、模型/后端/思考选择同步验收，不只检查桌面。
 
 **验收：** 五类模板覆盖全部业务弹窗；导入/分享/授权/更新/远端删除等主流程可用键盘完成；嵌套浮层无遮挡、无焦点逃逸、无误关闭；Toast 均可追踪且审批不会自动消失。
 

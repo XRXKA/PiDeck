@@ -1,8 +1,8 @@
 /**
  * WebBackendSelector — 会话后端选择器（Composer 工具行驻留，对齐桌面端能力）。
  *
- * 语义与桌面一致：后端（pi / dsh / acp / 生图）仅在草稿期可切换——pi 会话文件、
- * DSH session log、ACP CLI 会话三者格式不同，会话激活（有 runtime）后锁定禁用；
+ * 语义与桌面一致：后端（pi / acp / 生图）仅在草稿期可切换——pi 会话文件、
+ * ACP CLI 会话格式不同，会话激活（有 runtime）后锁定禁用；
  * 切换草稿会话后端时由父级同时清空跨后端的模型/思考偏好
  * （见 UpdateSessionRecordInput.model 注释）。
  *
@@ -17,25 +17,22 @@
 import { useState } from "react";
 import { Bot, Check, ChevronsUpDown, Image as ImageIcon, SquareTerminal } from "lucide-react";
 import type { AgentBackend } from "../../../shared/types";
-import { AgentPresetLogo } from "@/components/session/SessionSourceBadge";
 import { Button } from "@/components/ui-shadcn/button";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { WebBottomSheet } from "./WebBottomSheet";
 import type { WebAcpTool } from "./webTypes";
 
-/** 非 ACP 的后端选项元数据；label 里 Pi/DSH 是品牌名不本地化，生图走 i18n。 */
+/** 非 ACP 的后端选项元数据；label 里 Pi 是品牌名不本地化，生图走 i18n。 */
 function backendOptions(): { value: AgentBackend; label: string; desc: string }[] {
 	return [
 		{ value: "pi", label: "Pi", desc: t("web.backendPiDesc") },
-		{ value: "dsh", label: "DSH", desc: t("web.backendDshDesc") },
 		{ value: "imagegen", label: t("web.backendImagegen"), desc: t("web.backendImagegenDesc") },
 	];
 }
 
-/** 后端行首图标：pi=终端（本地编码助手）、dsh=官方预设 logo、生图=图片。 */
+/** 后端行首图标：pi=终端（本地编码助手）、生图=图片。 */
 function BackendOptionMark(props: { backend: AgentBackend }) {
-	if (props.backend === "dsh") return <AgentPresetLogo className="size-4" />;
 	if (props.backend === "imagegen") return <ImageIcon className="size-4 text-[var(--color-identity-agent)] " aria-hidden="true" />;
 	return <SquareTerminal className="size-4" aria-hidden="true" />;
 }

@@ -123,7 +123,7 @@ test("相邻命令与保护区组合：块内不动、块外两个都展开", ()
 	assert.ok(out.message.includes("REVIEW-TEMPLATE-BODY"));
 });
 
-test("后端接管的命令不展开（DSH host 命令 / pi 扩展命令）", () => {
+test("后端接管的命令不展开（pi 扩展命令）", () => {
 	const { expandPromptTemplates } = composerBehavior();
 	const out = expandPromptTemplates("/commit", templates, { reservedNames: new Set(["commit"]) });
 	assert.equal(out.message, "/commit", "被后端接管的命令必须原样保留，否则命令永远不会执行");

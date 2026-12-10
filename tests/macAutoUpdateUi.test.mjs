@@ -39,7 +39,6 @@ function renderDevTab(deliveryMode) {
 			"./UpdateSourceSetting": { UpdateSourceSetting: () => null },
 			"./DiagnosticsPanel": { DiagnosticsPanel: () => null },
 			"./CatalogSection": { CatalogSection: () => null },
-			"./DshRunnerNodeRow": { DshRunnerNodeRow: () => null },
 			"../PiCommandSourcePanel": { PiCommandSourcePanel: () => null },
 			"./PiChangelogDialog": { PiChangelogDialog: () => null },
 		},

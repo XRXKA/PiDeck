@@ -15,7 +15,7 @@
 
 发版前机器能判的门禁全部收口在 `scripts/release-preflight.mjs`，泳道并行、不首错即停、失败只打尾部输出、完整 JSON 报告落盘 `release-preflight/`（gitignored）兼存 `latest.json`：
 
-- `npm run preflight` —— typecheck + 全量单测 + biome 格式 + 发布一致性（版本号/CHANGELOG/README 一致、全部 `--check` 型生成器同步、提示词库可检索、DSH wire payload 形状）四泳道并行；
+- `npm run preflight` —— typecheck + 全量单测 + biome 格式 + 发布一致性（版本号/CHANGELOG/README 一致、全部 `--check` 型生成器同步、提示词库可检索）四泳道并行；
 - `npm run preflight -- --e2e` —— 追加 Playwright E2E 泳道（慢，含完整构建）；
 - `npm run preflight -- --skip unit-tests` —— 日常快速通道；`--only <ids>` 只跑指定泳道；`--list` 列泳道；`--test-concurrency N` 调单测并发。
 - 门禁红灯时按提示先跑对应 `--apply`（如 `node scripts/sync-release-notes.js --apply`）再重试；发版期 `CHANGELOG` 仍是 `(Unreleased)` 只提醒不拦截。
@@ -42,7 +42,7 @@
 
 ## latest 指针（release.yml 的 finalize-release 作业）
 
-新版本先作为 draft 上传资产，`scripts/release-staging.mjs` 在重跑既有版本时保留原可见性，不把已发布版本重新隐藏。安装包、DSH runtime 与合并后的 `latest-mac.yml` 全部上传后，`finalize-release` 才通过 `gh release edit --draft=false` 公开版本；stable 同时显式 `--latest` 并读回 `/releases/latest` 验证，dev 使用 `--prerelease=true --latest=false`。独立 `build-dev.yml` 同样等待 mac 清单后才公开预发布草稿。
+新版本先作为 draft 上传资产，`scripts/release-staging.mjs` 在重跑既有版本时保留原可见性，不把已发布版本重新隐藏。安装包与合并后的 `latest-mac.yml` 全部上传后，`finalize-release` 才通过 `gh release edit --draft=false` 公开版本；stable 同时显式 `--latest` 并读回 `/releases/latest` 验证，dev 使用 `--prerelease=true --latest=false`。独立 `build-dev.yml` 同样等待 mac 清单后才公开预发布草稿。
 
 为什么不能只靠 `softprops/action-gh-release`：Release 若是先建成 draft/预发布暂存、之后由 build 矩阵补资产并把 `prerelease` 翻成 false，GitHub **不会**把已存在的 release 提升为 latest，latest 会静默停在上一版——存量客户端（Windows electron-updater、macOS/Linux 手动更新都读 `/releases/latest`）就完全收不到这次更新，而 CI 全绿。2026-10-31 的 v0.9.9 正是这样漏出去的。
 
@@ -91,13 +91,13 @@ gh api "repos/XRXKA/PiDeck/issues/<N>/timeline?per_page=100" \
 
 ## 打包验证
 
-发版前的核心自动验收：先准备**当前代码**的 Electron 构建产物 `out/` 和本平台 `dist-runtime/dsh-runtime-<平台>-<架构>.tgz`（归档缺失时只运行 `npm run runtime:pack`；不要用旧构建/旧归档冒充本次版本），再运行：
+发版前的核心自动验收：先准备**当前代码**的 Electron 构建产物 `out/`（不要用旧构建冒充本次版本），再运行：
 
 ```bash
 npm run e2e -- e2e/release-core.spec.ts e2e/smoke.spec.ts e2e/session-bootstrap-tabs.spec.ts e2e/git-panel.spec.ts e2e/settings.spec.ts e2e/drawer.spec.ts e2e/file-tree-dom-budget.spec.ts
 ```
 
-`release-core` 分别走 pi mock CLI、DSH 真 host + 隔离 DSH_HOME + 本机 HTTP 模型、ACP 真 stdio 子进程：每个后端都要首发、续发并显示各轮回复；DSH runtime 归档缺失/导入失败直接红灯，不跳过。其余现有 spec 覆盖启动、会话 Tab、Git、设置、抽屉与文件树。全程使用临时配置，不读取真实模型凭据；**不证明真实供应商联网/认证、SSH/WSL、安装包或自动更新可用**，仍需目标平台安装包人工 smoke。此命令只跑发版核心集；`preflight --e2e` 仍是现有全量 E2E，不能当成它的替代。
+`release-core` 分别走 pi mock CLI 与 ACP 真 stdio 子进程：每个后端都要首发、续发并显示各轮回复。其余现有 spec 覆盖启动、会话 Tab、Git、设置、抽屉与文件树。全程使用临时配置，不读取真实模型凭据；**不证明真实供应商联网/认证、SSH/WSL、安装包或自动更新可用**，仍需目标平台安装包人工 smoke。此命令只跑发版核心集；`preflight --e2e` 仍是现有全量 E2E，不能当成它的替代。
 
 时间线相关的改动（历史翻页 / 刻度跳转 / 加载更多）打包前额外过一遍 [`docs/timeline-manual-qa.md`](timeline-manual-qa.md) 的五条动作。
 
@@ -123,7 +123,7 @@ Linux 的 stable 与 Dev 发布流水线均须在 `npm ci` 后、打包前按目
 - **CSC_LINK 签名的 keychain 密码补丁（临时，随 electron-builder 升级删除）**：固定的 electron-builder 26.15.3 把 `.p12` 导入密码当成临时 keychain 密码传给 `security set-key-partition-list -k`，macOS 26（Darwin 25）runner 会直接拒绝，任何走 `CSC_LINK` 的 mac 签名都在导入证书阶段失败（`SecKeychainUnlock: The user name or passphrase you entered is not correct.`；2026-11-09 Build macOS arm64 即此，x64 的 macos-15 镜像侥幸容忍）。上游 issue electron-userland/electron-builder#10066、修复 PR #10101，**26.17.0 起正式发布修复**；在此之前由 `scripts/patch-electron-builder-keychain-password.js` 在 postinstall 里按同一处修复打补丁（把随机 keychain 密码透传给 `importCerts`，只用于 `-k`；`security import -P` 仍用 `.p12` 密码）。升级到 ≥26.17.0 后删除该脚本与 postinstall 调用，`tests/electronBuilderKeychainPasswordPatch.test.mjs` 会因锚点消失而红灯提醒。
 - CI secrets（仓库 Settings → Secrets）：`MAC_CSC_LINK`（`base64 -i cert.p12`）、`MAC_CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`（appleid.apple.com 生成的 app 专用密码，不是账号密码）、`APPLE_TEAM_ID`。workflow 里只给 mac job 注入 `CSC_LINK`（`matrix.platform == 'macos'` 门控）——CSC_LINK 对 Windows 同样生效，泄到 win job 会拿 mac 证书签 exe 而失败。
 - 沿用可选 `MAC_CSC_NAME` 证书选择器。构建与门禁均将 `vars.MAC_TEAM_ID || secrets.APPLE_TEAM_ID` 注入 `PIDECK_MAC_TEAM_ID`：现有五项 Apple Secrets 已包含 Team，无需重复设置变量；也可用 `MAC_TEAM_ID` 显式固定发布身份。固定 Team 与 `APPLE_TEAM_ID` 同时存在时必须一致，防止签名/公证团队配置漂移。API key/keychain profile 方式则需显式提供固定 Team。
-- entitlements 沿用 app-builder-lib 默认模板（allow-jit / allow-unsigned-executable-memory / disable-library-validation），`hardenedRuntime` 默认 true。这三条就是 Electron + 原生模块（koffi / node-pty）+ Go sidecar + DSH runtime 内 node 二进制所需的全部；不开 App Sandbox，所以不需要 network.client/server 等沙箱 entitlement。@electron/osx-sign 会递归签掉 bundle 内所有 Mach-O（含 `Resources/` 下的 sidecar 和 `app.asar.unpacked` 的 `.node`），公证对「所有二进制都签名 + hardened runtime + 时间戳」的要求由它满足。
+- entitlements 沿用 app-builder-lib 默认模板（allow-jit / allow-unsigned-executable-memory / disable-library-validation），`hardenedRuntime` 默认 true。这三条就是 Electron + 原生模块（koffi / node-pty）+ Go sidecar 所需的全部；不开 App Sandbox，所以不需要 network.client/server 等沙箱 entitlement。@electron/osx-sign 会递归签掉 bundle 内所有 Mach-O（含 `Resources/` 下的 sidecar 和 `app.asar.unpacked` 的 `.node`），公证对「所有二进制都签名 + hardened runtime + 时间戳」的要求由它满足。
 - **mac 自动更新**：运行时 `src/main/update/macCodeSignature.ts` 用 `codesign -dv` 探测当前 .app 是否 Developer ID 签名，是则 `deliveryPlan` 走 automatic（electron-updater MacUpdater，读 `latest-mac.yml` + zip），否则仍是 manual（推荐 dmg 一键下载）。x64 / arm64 两个 job 的 `latest-mac.yml` 各含一半文件，直接上传会互相覆盖（x64 用户报 ZIP file not provided / arm64 用户装到 x64 包），所以 mac job `skip_yml` + 上传 artifact，由 `merge-mac-update-manifest` job 跑 `scripts/merge-latest-mac-yml.mjs` 合并后 `gh release upload --clobber`（release.yml 与 build-dev.yml 同款）。合并失败阻止新草稿公开及 latest 提升，避免客户端拿到缺失的清单。
 - 本地打签名包：证书装进登录钥匙串后 `CSC_NAME="<证书名不含 Developer ID Application: 前缀>" APPLE_ID=... APPLE_APP_SPECIFIC_PASSWORD=... APPLE_TEAM_ID=... npm run dist:mac`，然后 `node scripts/verify-mac-signature.mjs`（同一组环境变量下跑，它才知道要按 Developer ID 判）。
 - 历史背景（仍有效）：`package.json` 的 `build.mac.identity: "-"` 是裸跑 electron-builder 时的安全底线。**不要删这一行**：electron-builder 26.15 起找不到证书时不再回退 ad-hoc（26.8.1 的 `fallBackToAdhoc` 已删除，`scheme.json` 的 identity 说明也写明 "no automatic ad-hoc fallback"），省略它只会得到「签名静默跳过、CI 全绿」的假绿包——0.9.0 的 arm64 包就是这样：没有 `Contents/_CodeSignature`、`Info.plist` 未封印（CodeDirectory identifier 仍是 Electron），Apple Silicon 上停在 `_dyld_start` 打不开（#347）。

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { createStore } from "jotai";
-import { dshRuntimeStatusAtom, sessionRecordByIdAtomFamily } from "../../atoms";
+import { sessionRecordByIdAtomFamily } from "../../atoms";
 import { desktopApi as api } from "../../desktopApi";
 import { t } from "../../i18n";
 import { isReplacementForPendingAgent, migrateAgentRecord, type PendingAgentTab } from "../../rendererUtils";
@@ -20,7 +20,7 @@ import type { useWorkspacePanels } from "../useWorkspacePanels";
  *   信任请求 / 焦点目标）。焦点目标里的 projectId 分支由 useSessionWorkspaceChrome 自己订阅，
  *   这里只接 sessionId 旧链路，不重复消费；
  * - 首拉设置：挂载时一次性拉 settings + imagegen 配置 + 外部编辑器，并在需要时触发
- *   「没有 pi」的首次检测（默认后端已是可用 DSH 时跳过）。
+ *   「没有 pi」的首次检测（settings.piEnvironmentChecked 为假时触发）。
  */
 export interface AppStartupWiringDeps {
 	store: ReturnType<typeof createStore>;
@@ -152,9 +152,6 @@ export function useAppStartupWiring(deps: AppStartupWiringDeps): AppStartupWirin
 				if (!next.piEnvironmentChecked) {
 					// 首次检测延后一帧启动,先让主界面完成绘制,避免 packaged app 打开时出现几秒白屏。
 					window.setTimeout(() => {
-						// 默认后端已是可用 DSH 时不再弹出「没有 pi」：只装 DSH 的用户不需要每次启动都被催装 pi。
-						// 探针可能还没落地（checking），那就照常检测——宁可多问一次，不能把真正缺后端的用户闷死。
-						if (next.defaultAgentBackend === "dsh" && store.get(dshRuntimeStatusAtom).state === "installed") return;
 						void piUpdate.checkPiInstall("startup");
 					}, 300);
 				}

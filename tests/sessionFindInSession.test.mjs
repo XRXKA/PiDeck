@@ -49,7 +49,7 @@ function hookHarness() {
 	const host = quickMessageHookHost();
 	const calls = [];
 	const timers = manualTimers();
-	// IPC 入参是 SessionRecord.id（主进程按 catalog 的后端分派 pi/DSH 检索源），不是会话文件路径。
+	// IPC 入参是 SessionRecord.id（主进程按 catalog 的后端分派 pi/ACP 检索源），不是会话文件路径。
 	const windowStub = {
 		piDesktop: {
 			sessions: {
@@ -101,7 +101,7 @@ test("输入停顿防抖后按会话 id 发起检索，并落命中结果", asyn
 	h.host.unmount();
 });
 
-test("主进程返回 null（pi 索引未就绪 / DSH host 不可用）标为 unavailable，而不是「没有匹配」", async () => {
+test("主进程返回 null（pi 索引未就绪 / 后端不可用）标为 unavailable，而不是「没有匹配」", async () => {
 	const h = hookHarness();
 	h.render("s1", "alpha");
 	h.timers.runNext();
@@ -177,9 +177,9 @@ test("渠道与契约接线：IPC 常量、preload 白名单、主进程 handler
 	assert.match(handler, /import\s*\{\s*isSessionSearchFilePath\s*\}\s*from\s*["']\.\.\/sessions\/sessionSearchPath["']/);
 	assert.match(handler, /!isSessionSearchFilePath\(entry\.filePath\)\)\s*return null/);
 	assert.match(handler, /trimmed\.length > 256/);
-	// DSH 分支：没有 pi JSONL，走 host 历史投影（装配点由 dshBackend 分组注入）
-	assert.match(handler, /entry\.backend\s*===\s*"dsh"/);
-	assert.match(handler, /searchDshSessionMessages/);
+	// ACP 分支：没有 pi JSONL，走运行时投影 / deck 侧归档
+	assert.match(handler, /entry\.backend\s*===\s*"acp"/);
+	assert.match(handler, /searchAcpSessionInSession\(entry, trimmed\)/);
 	assert.match(handler, /const\s+searcher\s*=\s*deps\.sessionMessageSearch/);
 	// 短路：未装配 / 校验不过一律 null（渲染层据此显示不可用态）
 	assert.match(handler, /!searcher\s*\|\|\s*!entry\.filePath\s*\|\|\s*!isSessionSearchFilePath\(entry\.filePath\)\)\s*return null/);
@@ -189,7 +189,6 @@ test("渠道与契约接线：IPC 常量、preload 白名单、主进程 handler
 	assert.match(wiring, /sessionMessageSearch: async \(sessionPath, query\) => \{[\s\S]{0,200}?sessionMessageSearchInFile\(sessionPath, query\)/);
 	// helper 内先取 sessionIndexService 快照为 service，后续各步都走该局部变量（退出清理置空时不炸）
 	assert.match(wiring, /function sessionMessageSearchInFile\(sessionPath: string, query: string\): Promise<SessionSearchResult \| null> \{[\s\S]{0,1200}?service\.searchInSession\(roots, sessionPath, query\)/);
-	assert.match(wiring, /searchDshSessionMessages:\s*\(\s*dshSessionId,\s*query\s*\)\s*=>\s*dshAgentManager\.searchSessionMessages\(\s*dshSessionId,\s*query\s*\)/);
 	// 主进程快捷键分支 + 聚焦栏响应
 	assert.match(wiring, /isShortcutInput\("findInSession", input\)[\s\S]{0,200}?"findInSession"/);
 	const shortcuts = read("src/shared/shortcuts.ts");
@@ -286,18 +285,14 @@ test("浮层收起态不渲染任何常驻入口：没有 portal、没有可见�
 // ── 入口（#390：快捷键有反应但找不到按钮）────────────────────────────────
 // 常驻放大镜放在会话头部工具条（与运行控制/「⋯」同列），点击写「按会话累加的打开请求」，
 // 浮层与快捷键读同一份计数。入口与浮层必须共用 supportsSessionFind，否则会出现
-// 「按钮点了没反应」（按钮挂上、浮层没挂）或「DSH 会话挂着永远没有匹配的搜索框」。
+// 「按钮点了没反应」（按钮挂上、浮层没挂）或「没有检索源的会话挂着永远没有匹配的搜索框」。
 
-test("入口判据：pi 已落盘、DSH 已建 host 会话才支持会话内查找", async () => {
+test("入口判据：pi 已落盘、ACP 已握手才支持会话内查找", async () => {
 	const { supportsSessionFind } = loadTsCommonJs("src/renderer/src/utils/sessionFindSupport.ts");
 	assert.equal(supportsSessionFind(undefined), false);
 	// 旧 catalog 记录 backend 缺省 = pi
 	assert.equal(supportsSessionFind({ backend: undefined, filePath: "C:/s/a.jsonl" }), true);
 	assert.equal(supportsSessionFind({ backend: "pi", filePath: "C:/s/a.jsonl" }), true);
-	// DSH 没有 pi JSONL，但有 host 会话历史可查（与 pi 走同一条 IPC，主进程按后端分派）
-	assert.equal(supportsSessionFind({ backend: "dsh", dshSessionId: "dsh-1" }), true);
-	// DSH 草稿还没建 host 会话：没有可检索内容，不挂入口
-	assert.equal(supportsSessionFind({ backend: "dsh", dshSessionId: undefined, filePath: "C:/s/a.jsonl" }), false);
 	// ACP 没有 pi JSONL，检索源是 deck 侧归档（userData/acp-sessions）+ 运行时投影：
 	// 已握手（有 acpSessionId）才支持；草稿还没握手 → 没有归档可查，不挂入口
 	assert.equal(supportsSessionFind({ backend: "acp", filePath: "C:/s/a.jsonl", acpSessionId: "a1" }), true);

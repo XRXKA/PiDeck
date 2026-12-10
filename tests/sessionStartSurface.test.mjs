@@ -73,7 +73,7 @@ test("ACP history restore window mounts the bottom composer instead of the cente
 	assert.match(view, /<SessionAcpRestoreStrip sessionId=\{sessionId\} \/>/);
 });
 
-test("pi and DSH keep the existing behavior (no restore window)", () => {
+test("pi keeps the existing behavior (no restore window)", () => {
 	// 只有 ACP 会话（有 acpSessionId 且尚未激活）才判为待恢复；其他后端 hint 为 undefined
 	const hint = readFileSync("src/renderer/src/utils/acpSessionRestore.ts", "utf8");
 	assert.match(hint, /if \(!record \|\| record\.backend !== "acp"\) return undefined;/);
@@ -81,7 +81,7 @@ test("pi and DSH keep the existing behavior (no restore window)", () => {
 
 test("shouldMountBottomComposer: 空消息 + 历史待恢复时挂底部栏，否则保持原语义", () => {
 	const { shouldMountBottomComposer } = loadTsCommonJs("src/renderer/src/rendererUtils.ts");
-	// pi/dsh 的历史首帧就有消息，或处于 loading：沿用原行为
+	// pi/生图的历史首帧就有消息，或处于 loading：沿用原行为
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 0, isConversationLoading: true }), true);
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 3, isConversationLoading: false }), true);
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 0, isConversationLoading: false }), false);

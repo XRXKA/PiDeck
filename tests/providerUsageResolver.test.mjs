@@ -41,7 +41,7 @@ test("auth.json 兜底给 key（内联缺失时）", async () => {
 	assert.equal(res.matched, true);
 });
 
-test("catalog 兜底命中（DSH route 名如 opencode-go）", async () => {
+test("catalog 兜底命中（route 名如 opencode-go）", async () => {
 	const lookup = makeLookup({
 		catalog: {
 			"opencode-go": {

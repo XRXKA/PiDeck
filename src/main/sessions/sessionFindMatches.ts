@@ -3,7 +3,7 @@ import type { ChatMessage, SessionSearchMatch } from "../../shared/types";
 /**
  * 会话内查找（Ctrl/Cmd+Shift+F）的中立匹配层（纯函数，可单测）。
  *
- * 为什么放在 main/sessions：同一个快捷键在 pi / DSH / ACP 三种后端上必须有同一套
+ * 为什么放在 main/sessions：同一个快捷键在 pi / ACP 两种后端上必须有同一套
  * 命中语义，否则「换后端就换规则」——同一个词在 pi 能搜到、在 ACP 搜不到，用户只
  * 会认为是坏的。语义的源头是 pi 的 Go sidecar（native/session-index/search.go）：
  * - 词元按空白拆分，多词 AND（每个词都要出现，顺序无关、可跨段落）；超过 16 个词
@@ -14,8 +14,7 @@ import type { ChatMessage, SessionSearchMatch } from "../../shared/types";
  * - 命中按时间线顺序返回（会话内是「上一条/下一条」导航），超过上限截断。
  *
  * 调用方各自解释命中 id 的形态：pi 是会话文件条目 id（渲染层再归一到投影 id），
- * DSH 用投影消息 id（`dsh:<seq>`），ACP 用投影消息 id（`acp:<agentId>-...`）；
- * 三者都能直接喂给 jumpToMessage。正文只取 user/assistant（工具卡片、系统提示
+ * ACP 用投影消息 id（`acp:<agentId>-...`）；两者都能直接喂给 jumpToMessage。正文只取 user/assistant（工具卡片、系统提示
  * 不参与），与 host session.search 的面一致。
  */
 

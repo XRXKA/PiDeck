@@ -3,7 +3,7 @@
  * Phase 3.7: extracted from src/main/index.ts registerIpc().
  */
 
-import { app, dialog, ipcMain, shell } from "electron";
+import { app, ipcMain, shell } from "electron";
 import { execFile } from "node:child_process";
 
 import { ipcChannels } from "../../shared/ipc";
@@ -39,10 +39,6 @@ import { setConfiguredGitPath } from "../git/gitExecutable";
 import { openSystemPath } from "../fs/openPath";
 import { applyTrayLogoStyle, applyWindowLogoStyle } from "../appWindowLogo";
 import { syncTaskbarShortcutIcon } from "../appTaskbarIdentity";
-import { detectDshRunnerNode } from "../dsh/dshRunnerNode";
-import { DSH_RUNNER_NODE_ENV } from "../dsh/dshRunnerNodeSidecar";
-import { installDshRunnerNodeSidecar } from "../dsh/dshRunnerNodeInstall";
-import { createNetDownloader, fetchDshRunnerNodeIndex } from "../dsh/runtime/dshRuntimeIo";
 import { refreshShortcutBindings } from "../appShortcuts";
 
 import type { SkillManager } from "../skills/SkillManager";
@@ -59,12 +55,9 @@ import type { PiModelCapabilityCache } from "../pi/PiModelCapabilityCache";
 import { getPiAiCatalogIndex } from "../pi/piAiBuiltinCatalog";
 import { resolveModelSpecFromCatalogs } from "../pi/modelCapabilityResolver";
 import { getProcessSnapshot } from "../process/ProcessMonitor";
-import { buildDshHostMonitorRow, isDshHostMonitorId } from "../process/dshHostMonitor";
 import type { AgentProcessMetric, ArchStatus, DiagnosticsSnapshot, ProcessMetricsSnapshot } from "../../shared/types";
 import type { DiagnosticsMonitor } from "../diagnostics/DiagnosticsMonitor";
 import { getWslExe, decodeWslOutput, parseWslDistroList } from "../wsl/wslExe";
-
-import { type ProviderMigrationDeps } from "../config/providerMigrationService";
 
 import type { McpConfigFile, McpServerDefinition } from "../../shared/types/mcp";
 import type { HealthExportResult, HealthReport } from "../../shared/types";
@@ -149,7 +142,7 @@ export type SystemIpcDeps = {
 	 */
 	afterSettingsUpdate?: (settings: AppSettings) => void;
 	/**
-	 * WSL 来源/发行版/用户变化后重放一次全局 WSL 环境切换（会话扫描、Agent/DSH spawn、
+	 * WSL 来源/发行版/用户变化后重放一次全局 WSL 环境切换（会话扫描、Agent spawn、
 	 * 技能/提示词/扩展/配置目录），保存即生效，无需重启。未装配时保持旧行为（下次启动生效）。
 	 */
 	applyWslSettings?: () => Promise<void>;
@@ -174,28 +167,12 @@ export type SystemIpcDeps = {
 	 * 使项目 MCP 读写不会在缺少门禁的路径上放开。
 	 */
 	isProjectTrusted?: (projectId: string, projectRoot: string) => Promise<boolean>;
-	/** pi 环境引导：便携 Node 安装器（下载/解压 IO 由 index.ts 装配 DSH 同源实现）；未装配 = 引导入口降级不可用。 */
+	/** pi 环境引导：便携 Node 安装器（下载/解压 IO 由 index.ts 装配）；未装配 = 引导入口降级不可用。 */
 	piRuntimeNodeInstaller?: import("../pi/runtimeNodeInstall").RuntimeNodeInstallerDeps;
-	/** DSH 后端判定（G17：RPC 日志按 backend 分流）。 */
-	isDshAgent?: (agentId: string) => boolean;
-	/** DSH RPC 日志开关（G17；未装配 = 无 DSH 后端）。 */
-	setDshRpcLogging?: (agentId: string, enabled: boolean) => void;
-	/** DSH RPC 日志状态查询（G17）。 */
-	isDshRpcLogging?: (agentId: string) => boolean;
-	/** DSH 实时日志观看登记（面板挂载/卸载成对调用；未装配 = 无 DSH 后端）。 */
-	setDshRpcLogWatching?: (agentId: string, watching: boolean) => void;
 	/** 开发诊断采样（设置开关热启停） */
 	diagnosticsMonitor?: DiagnosticsMonitor;
 	/** 进程监控停止 agent：按 agentId 走完整会话停止链路（含 detach 推送），装配层注入 */
 	stopAgentFromMonitor: (agentId: string) => Promise<SessionCommandResult<SessionRuntimeTarget | undefined>>;
-	/** DSH host utilityProcess pid；未 fork 返回 undefined。 */
-	getDshHostPid?: () => number | undefined;
-	/** 当前挂在 host 上的 DSH 会话（监控行展示用，不各自占 pid）。 */
-	listDshMonitorSessions?: () => Array<{ title?: string }>;
-	/** 停止 DSH host：先卸会话再 dispose，不能走 pi stopAgentById。 */
-	stopDshHostFromMonitor?: () => Promise<SessionCommandResult<undefined>>;
-	/** 单供应商 pi↔DSH 互迁（不为此拉起 host）。 */
-	providerMigration?: ProviderMigrationDeps;
 	/** 全局 Pi 模型 capability snapshot（启动/配置变更时 hydration，picker 只读）。 */
 	modelCapabilityCache: PiModelCapabilityCache;
 	/**
@@ -213,7 +190,7 @@ export type SystemIpcDeps = {
 	tokendanceAuth?: TokendanceAuthStore;
 	/** 内置 TokenDance 充值会话（创建 + 状态查询，Key 不出主进程）；未装配 = 充值入口不可用。 */
 	tokendancePayment?: TokendancePaymentStore;
-	/** TokenDance 一键安装（写入 pi models.json + DSH llm-pi-ai）；未装配 = 配置入口不可用。 */
+	/** TokenDance 一键安装（写入 pi models.json）；未装配 = 配置入口不可用。 */
 	tokendanceInstall?: (apiKey?: string) => Promise<TokendanceInstallResult>;
 	/** 环境体检编排器（问题反馈页一键排障）。 */
 	environmentDoctor?: EnvironmentDoctor;
@@ -255,10 +232,6 @@ export type SystemIpcDeps = {
 	applyWebServiceSettings?: (settings: AppSettings) => Promise<void>;
 	/** Restart the running Web service without changing persisted settings. */
 	restartWebService?: (settings: AppSettings) => Promise<void>;
-	/** DSH host 重启（改 runner node 路径后写入 fork env）。 */
-	restartDshHost?: () => Promise<boolean>;
-	/** host 是否已 fork；未启动时改路径不必立刻重启。 */
-	dshHostIsStarted?: () => boolean;
 	/** Session command IPC error converter */
 	sessionCommandIpcError?: (error: import("../../shared/types").SessionCommandError) => Error;
 	/** 读取技能 SKILL.md 正文（装配层注入：路径白名单校验由 readSkillContent 完成）。 */
@@ -278,8 +251,6 @@ export type SystemIpcDeps = {
 	RELEASES_URL?: string;
 	/** 开发态 git 分支名（多 worktree 并行区分窗口）；正式包/共享分支为空。 */
 	devBranch?: string;
-	/** DSH 运行时管理器（读取启用中的 runtime 版本，随包 bundled manifest 兜底）。 */
-	dshRuntimeManager?: import("../dsh/runtime/DshRuntimeManager").DshRuntimeManager;
 	/** 后台更新检查服务（定时检查快照推送 / 已提示 / 跳过版本 / 立即检查 / 下载 / 安装）。 */
 	updateService?: {
 		getSnapshot: () => import("../../shared/types").AppUpdateStatusSnapshot;
@@ -318,10 +289,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		remoteModelCatalogForProject,
 		remoteModelCatalog,
 		isProjectTrusted,
-		isDshAgent,
-		setDshRpcLogging,
-		isDshRpcLogging,
-		setDshRpcLogWatching,
 		getMainWindow,
 		getTray,
 		mainCopy,
@@ -342,8 +309,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		testPiProxy,
 		applyWebServiceSettings,
 		restartWebService,
-		restartDshHost,
-		dshHostIsStarted,
 		sessionCommandIpcError,
 		readSkillContent,
 		extensionManager,
@@ -352,7 +317,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		isQuitting,
 		RELEASES_URL,
 		devBranch,
-		providerMigration,
 		modelCapabilityCache,
 		tokendanceCatalog,
 		tokendancePricing,
@@ -401,7 +365,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		settingsStore,
 		configManager,
 		remotePiConfig,
-		providerMigration,
 		modelCapabilityCache,
 		piLocator,
 		appLogger,
@@ -686,7 +649,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		openExternalUrl: doOpenExternalUrl,
 		RELEASES_URL,
 		devBranch,
-		dshRuntimeManager: deps.dshRuntimeManager,
 		updateService,
 		isQuitting,
 		webServiceManager,
@@ -732,22 +694,12 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 	});
 
 	ipcMain.handle(ipcChannels.processMetrics, async (): Promise<ProcessMetricsSnapshot> => {
-		const agents: Array<Pick<AgentProcessMetric, "agentId" | "pid" | "kind" | "sessionId" | "sessionTitle" | "sessionTitles">> = deps.agentManager.listAgentPids().map((agent) => {
+		const agents: Array<Pick<AgentProcessMetric, "agentId" | "pid" | "kind" | "sessionId" | "sessionTitle">> = deps.agentManager.listAgentPids().map((agent) => {
 			// 进程监控表展示会话身份：按 agentId 反查关联的会话 id/标题，
 			// 让用户知道每个 agent 对应哪个会话（而不是只看到内部 id）
 			const sessionInfo = deps.sessionRuntimeCoordinator.getSessionInfoForAgent(agent.agentId);
 			return { ...agent, kind: "pi" as const, ...(sessionInfo ?? {}) };
 		});
-		// DSH 会话共享一个 utilityProcess：有 pid 时追加一行，不按会话伪造多个 pid。
-		const dshPid = deps.getDshHostPid?.();
-		if (dshPid) {
-			agents.push(
-				buildDshHostMonitorRow({
-					pid: dshPid,
-					sessions: deps.listDshMonitorSessions?.() ?? [],
-				}),
-			);
-		}
 		return getProcessSnapshot(agents);
 	});
 
@@ -755,17 +707,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		// 输入校验：agentId 必须是字符串，否则拒绝（渲染层数据不可信）
 		if (typeof agentId !== "string" || !agentId) {
 			throw new Error("invalid agentId");
-		}
-		// DSH host 行：停全部 DSH 会话 + dispose utilityProcess，不能当 pi agentId。
-		if (isDshHostMonitorId(agentId)) {
-			if (!deps.stopDshHostFromMonitor) {
-				throw new Error("DSH host stop is not available");
-			}
-			const hostResult = await deps.stopDshHostFromMonitor();
-			if (!hostResult.ok) {
-				throw new Error(hostResult.error.debugDetails ?? "failed to stop DSH host");
-			}
-			return;
 		}
 		// 走完整会话停止链路（coordinator 反查会话 + 解绑 + detach 推送），
 		// 不能只调 agentManager.stop——那会跳过会话状态收尾，渲染层运行标记不熄灭
@@ -776,7 +717,7 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 	});
 
 	// 应用日志 / RPC 日志域已拆到 ./systemLogsIpc.ts。
-	registerSystemLogsIpc({ appLogger, rpcLogger, agentManager, sessionRuntimeCoordinator, sessionCommandIpcError, isDshAgent, setDshRpcLogging, isDshRpcLogging, setDshRpcLogWatching });
+	registerSystemLogsIpc({ appLogger, rpcLogger, agentManager, sessionRuntimeCoordinator, sessionCommandIpcError });
 
 	// ── 环境体检（问题反馈页一键排障）──────────────────────────────
 	// 依赖在装配层注入；未装配时（如 headless 测试）返回明确的降级错误，不静默失败。
@@ -804,65 +745,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 
 	// ── 设置 ─────────────────────────────────────────────────────────
 
-	ipcMain.handle(ipcChannels.dshDetectRunnerNode, async (_event, configuredPath?: unknown) => {
-		const configured = typeof configuredPath === "string" ? configuredPath : settingsStore.get().dshRunnerNodePath;
-		return detectDshRunnerNode({
-			configuredPath: configured,
-			envPath: process.env[DSH_RUNNER_NODE_ENV],
-			userDataPath: app.getPath("userData"),
-			resourcesPath: process.resourcesPath,
-			appPath: app.getAppPath(),
-		});
-	});
-	let runnerNodeInstallInflight: Promise<import("../../shared/types/dshRunnerNode").DshRunnerNodeInstallResult> | null = null;
-	ipcMain.handle(ipcChannels.dshInstallRunnerNode, async () => {
-		if (process.platform !== "win32") {
-			return { ok: false, error: "仅 Windows 需要单独的 Node 24 沙箱副本" };
-		}
-		if (runnerNodeInstallInflight) return runnerNodeInstallInflight;
-		runnerNodeInstallInflight = (async () => {
-			const settings = settingsStore.get();
-			const result = await installDshRunnerNodeSidecar({
-				userDataPath: app.getPath("userData"),
-				platform: process.platform,
-				indexUrl: process.env.DSH_RUNNER_NODE_INDEX_URL || settings.dshRunnerNodeIndexUrl,
-				download: createNetDownloader((scope, message, detail) => {
-					void appLogger.info(scope, message, detail);
-				}),
-				fetchIndex: (url) =>
-					fetchDshRunnerNodeIndex(url, (scope, message, detail) => {
-						void appLogger.info(scope, message, detail);
-					}),
-			});
-			if (result.ok && restartDshHost && dshHostIsStarted?.()) {
-				void restartDshHost().catch((error) => {
-					void appLogger.warn("dsh", "Failed to restart DSH host after installing runner node", {
-						error: error instanceof Error ? error.message : String(error),
-					});
-				});
-			}
-			return result;
-		})().finally(() => {
-			runnerNodeInstallInflight = null;
-		});
-		return runnerNodeInstallInflight;
-	});
-	ipcMain.handle(ipcChannels.dshChooseRunnerNode, async () => {
-		const options = {
-			properties: ["openFile" as const],
-			filters:
-				process.platform === "win32"
-					? [
-							{ name: "Node", extensions: ["exe"] },
-							{ name: "All Files", extensions: ["*"] },
-						]
-					: [{ name: "All Files", extensions: ["*"] }],
-		};
-		const mainWindow = getMainWindow();
-		const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
-		return result.canceled ? null : (result.filePaths[0] ?? null);
-	});
-
 	ipcMain.handle(ipcChannels.settingsGet, () => settingsStore.get());
 
 	ipcMain.handle(ipcChannels.settingsUpdate, async (_event, patch: Partial<AppSettings>) => {
@@ -877,16 +759,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		// Git 可执行文件路径：立即同步给 git 子进程解析器，保存后无需重启即生效。
 		if ("gitExecutablePath" in patch) {
 			setConfiguredGitPath(settings.gitExecutablePath);
-		}
-		// DSH runner 的 node 路径写入 host fork env：已运行的 host 必须重启才生效。
-		if ("dshRunnerNodePath" in patch && prevSettings.dshRunnerNodePath !== settings.dshRunnerNodePath) {
-			if (restartDshHost && dshHostIsStarted?.()) {
-				void restartDshHost().catch((error) => {
-					void appLogger.warn("dsh", "Failed to restart DSH host after runner node path change", {
-						error: error instanceof Error ? error.message : String(error),
-					});
-				});
-			}
 		}
 		// 自动下载更新开关：立即下发到 electron-updater（含检查期间的 autoDownload 切换）。
 		if ("autoDownloadUpdates" in patch) {

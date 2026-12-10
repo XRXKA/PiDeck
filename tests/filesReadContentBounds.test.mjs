@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 // 守卫背景（2026-12 filesReadContent 无界读修复）：filesReadContent 在调用方不传
-// maxBytes 时（技能/提示词/DSH 配置小文件路径）过去完全没有字节上界——渲染层一旦
+// maxBytes 时（技能/提示词等小文件路径）过去完全没有字节上界——渲染层一旦
 // 指到任意大文件，readFile 整读会把主进程内存打爆（与「大会话闪退」同族）。
 // 修复后：不传参 → 默认 16MiB；显式入参 → 钳到 64MiB 天花板；stat 拦截对两条路径统一生效。
 // 本测试静态钉扎契约：任何回退到「不传参即无上界」的改动会在 CI 红灯。

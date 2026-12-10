@@ -46,8 +46,3 @@ test("填了 Key 后两条提示都不出现（无论 auth.json 里有没有）"
 		assert.doesNotMatch(html, /config\.field\.apiKeyFromAuth/);
 	}
 });
-
-test("DSH 后端不渲染 auth.json 提示（凭据语义不同）", () => {
-	const html = render({ apiKey: "", authKeyHint: { length: 51, tail: "abcd" }, backend: "dsh" });
-	assert.doesNotMatch(html, /config\.field\.apiKeyFromAuth/);
-});

@@ -82,7 +82,7 @@ export type SessionDisplayEntry = {
 	 *
 	 * 为什么建索引时顺手带走：整行本来就要 JSON.parse（正文已在内存），事后再为
 	 * 导轨标题回读同一行是纯浪费。持久化进条目表后，未加载的历史也能显示真实提问文本
-	 * （对齐 dsh session-turn-outline 的 prompt 预览口径；Go 侧镜像见 table.go）。
+	 * （Go 侧镜像见 table.go）。
 	 */
 	preview?: string;
 	summary?: string;
@@ -1251,7 +1251,7 @@ export class SessionHistoryReader {
 	/**
 	 * 直接从历史会话 JSONL 读取最近 N 轮对话。
 	 * 必须走会 yield 的显示索引：attach 时若再整文件 split + JSON.parse，
-	 * 主进程事件循环会被堵住，窗口关闭/最小化都点不了（pi 会话卡死、DSH 没事）。
+	 * 主进程事件循环会被堵住，窗口关闭/最小化都点不了（pi 会话卡死）。
 	 * 返回兼容 get_messages 的 RpcResponse，供 loadMessages 复用。
 	 */
 	async readRecentMessages(sessionPath: string, maxTurns: number): Promise<RpcResponse> {

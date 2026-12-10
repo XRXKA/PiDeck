@@ -13,8 +13,6 @@ import { Button } from "@/components/ui-shadcn/button";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { WebBackendMark } from "./WebBackendMark";
-import { DSH_PERMISSION_PRESETS } from "@/components/session/DshPermissionMenu";
-import { permissionStrengthIcon } from "@/utils/permissionLevelIcon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui-shadcn/dropdown-menu";
 import { WebBottomSheet } from "./WebBottomSheet";
 import { WebSecurityMenu } from "./WebSecurityMenu";
@@ -70,19 +68,15 @@ export function WebHeader(props: {
 	 * 缺失或该供应商未开启用量探针时详情弹层不渲染额度区块。
 	 */
 	usageProvider?: string;
-	/** 额度用量链路：DSH 会话走 dsh 后端探针，其余走 pi（默认 pi，省略即为 pi）。 */
+	/** 额度用量链路（默认 pi，省略即为 pi）。 */
 	usageBackend?: UsageProbeBackend;
-	/** P1：DSH 当前权限预设。 */
-	permissionPreset?: string;
-	/** Pi 会话安全等级（/api/state 的 security 投影；DSH/ACP 不渲染）。 */
+	/** Pi 会话安全等级（/api/state 的 security 投影；ACP 不渲染）。 */
 	security?: WebSecurityState;
 	/** 当前会话 id：安全等级菜单用它查会话级覆盖。 */
 	sessionId?: string;
 	onSecurityLevelChange?: (levelId: string | null) => void;
 	/** P0-P3：会话/runtime/workspace 操作回调。 */
 	actions?: WebHeaderActions;
-	/** 第三批：模型/思考已迁 composer，不再由头部渲染。 */
-	onOpenDshTools?: () => void;
 	/** 第二批：全局入口（搜索/主题/PWA 安装/技能扩展面板）。 */
 	onOpenSearch?: () => void;
 	themePreference?: WebThemePreference;
@@ -97,14 +91,9 @@ export function WebHeader(props: {
 	onOpenAgents?: () => void;
 	headerHidden?: boolean;
 }) {
-	const { title, status, onOpenSidebar, backend, acpToolId, acpTools, contextUsage, usageProvider, usageBackend, permissionPreset, actions, onOpenDshTools, onOpenSearch, themePreference, onCycleTheme, canInstall, onInstall, onOpenAssets, onOpenAgents } = props;
+	const { title, status, onOpenSidebar, backend, acpToolId, acpTools, contextUsage, usageProvider, usageBackend, actions, onOpenSearch, themePreference, onCycleTheme, canInstall, onInstall, onOpenAssets, onOpenAgents } = props;
 	// 上下文详情弹层：移动端无悬停 title 提示，环必须可点开详情（对齐桌面 SessionContextMeter 点开面板语义）。
 	const [contextSheetOpen, setContextSheetOpen] = useState(false);
-	// DSH 权限预设：图标按统一保护强度语义取（#214 与桌面 DshPermissionMenu 同源），
-	// 触发钮只显示一个盾牌 logo——宽 Select 曾在窄屏把标题挤没。
-	const knownPreset = DSH_PERMISSION_PRESETS.find((item) => item.id === permissionPreset);
-	const PermissionIcon = permissionStrengthIcon(knownPreset?.strength ?? "unknown");
-	const permissionLabel = permissionPreset ? (knownPreset ? t(knownPreset.labelKey) : t("dshPermission.custom")) : t("dshPermission.unknown");
 	// 一键明暗按钮：图标=当前实际状态（亮 Sun / 暗 Moon），文案=点击后的目标态。
 	const themeToggleLabel = t(props.resolvedTheme === "dark" ? "web.themeSwitchToLight" : "web.themeSwitchToDark");
 	// 2026-10 评审：会话动作与全局入口原是两个相邻溢出菜单（横…/竖⋮），触屏没有 tooltip，
@@ -123,7 +112,7 @@ export function WebHeader(props: {
 						<div className="web-title-block flex min-w-0 flex-1 flex-row items-center gap-2 sm:flex-col sm:items-start sm:gap-0.5">
 							{/* 语义标题：整页唯一的 h1（会话名/空态文案），屏幕阅读器靠它定位主区 */}
 							<h1 className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-semibold tracking-tight text-foreground sm:flex-none sm:self-stretch" title={title}>
-								{/* 后端标记（WebBackendMark）：dsh 鲸鱼 / acp 品牌图标 / imagegen 图标，pi 不署名 */}
+								{/* 后端标记（WebBackendMark）：acp 品牌图标 / imagegen 图标，pi 不署名 */}
 								{backend && <WebBackendMark backend={backend} acpToolId={acpToolId} acpTools={acpTools} className="size-4 shrink-0" />}
 								<span className="min-w-0 truncate">{title}</span>
 							</h1>
@@ -142,34 +131,8 @@ export function WebHeader(props: {
 							{/* P2：上下文用量环（无窗口数据时隐藏；超限变红；点击开详情弹层） */}
 							{contextUsage && (contextUsage.contextWindow ?? 0) > 0 ? <ContextRing usage={contextUsage} onClick={() => setContextSheetOpen(true)} /> : null}
 							{/* Pi 会话安全等级：与桌面 SecurityLevelMenu 同源（SecurityStore 全局默认 + 会话覆盖）。
-							    DSH 走下面的权限预设、ACP 由 agent CLI 自管，两者都不渲染本入口。 */}
-							{backend !== "dsh" && backend !== "acp" && props.sessionId && props.security && props.onSecurityLevelChange ? <WebSecurityMenu sessionId={props.sessionId} security={props.security} onChange={props.onSecurityLevelChange} /> : null}
-							{/* S6.3：DSH 会话的 goals/subagents/skills 工具面板入口（仅 dsh 后端显示） */}
-							{backend === "dsh" && onOpenDshTools && (
-								<Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2 text-caption text-muted-foreground hover:bg-muted/60 hover:text-foreground" onClick={onOpenDshTools} aria-label={t("web.dshTools")} title={t("web.dshTools")}>
-									<Target size={14} aria-hidden="true" />
-									<span className="hidden sm:inline">{t("web.dshTools")}</span>
-								</Button>
-							)}
-							{/* P1：DSH 权限预设——单盾牌图标（强度语义：read-only=ShieldAlert / workspace-write=ShieldCheck /
-						full-access=ShieldOff），下拉选档；与桌面 DshPermissionMenu 同一交互族。 */}
-							{backend === "dsh" && actions?.onPermissionChange ? (
-								<DropdownMenu>
-									<DropdownMenuTrigger asChild>
-										<Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground hover:bg-muted/60 hover:text-foreground pointer-coarse:size-9" aria-label={t("web.permission")} title={`${t("web.permission")} · ${permissionLabel}`}>
-											<PermissionIcon className="size-4" aria-hidden="true" />
-										</Button>
-									</DropdownMenuTrigger>
-									<DropdownMenuContent align="end" className="w-56">
-										{DSH_PERMISSION_PRESETS.map((preset) => (
-											<DropdownMenuItem key={preset.id} onClick={() => actions?.onPermissionChange?.(preset.id)}>
-												<span className="min-w-0 flex-1 truncate">{t(preset.labelKey)}</span>
-												{preset.id === permissionPreset ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}
-											</DropdownMenuItem>
-										))}
-									</DropdownMenuContent>
-								</DropdownMenu>
-							) : null}
+							    ACP 由 agent CLI 自管，不渲染本入口。 */}
+							{backend !== "acp" && props.sessionId && props.security && props.onSecurityLevelChange ? <WebSecurityMenu sessionId={props.sessionId} security={props.security} onChange={props.onSecurityLevelChange} /> : null}
 							{/* P3：工作区抽屉（Git / 文件）入口 */}
 							{actions?.onOpenWorkspace ? (
 								<Button

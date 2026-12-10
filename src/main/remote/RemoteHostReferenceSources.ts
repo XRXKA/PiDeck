@@ -72,7 +72,7 @@ async function readReferenceFile(filePath: string): Promise<string | undefined> 
  * The per-locator verdict is `SessionCatalog.isSessionLocator` itself (ssh 分支 → shared
  * `readSshSessionLocator`), so "catalog loads it, scan refuses it" cannot happen for the same record.
  * A refused locator makes the whole source incomplete: an unreadable record must never be read as
- * "this session references nothing". Absent locators stay legal (draft / no-session / DSH records).
+ * "this session references nothing". Absent locators stay legal (draft / no-session records).
  */
 async function scanPersistedSessions(filePath: string): Promise<RemoteHostReferenceScan> {
 	const text = await readReferenceFile(filePath);

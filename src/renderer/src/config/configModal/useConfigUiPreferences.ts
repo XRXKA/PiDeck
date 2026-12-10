@@ -15,7 +15,7 @@ type ConfigUiPreferencesDeps = {
 
 /**
  * 供应商卡片 / 模型的隐藏与排序偏好：全部落在 AppSettings，属于纯 UI 展示偏好，
- * 不写进 models.json / DSH 配置，因此无需担心被外部改写 pi 配置的工具覆盖。
+ * 不写进 models.json，因此无需担心被外部改写 pi 配置的工具覆盖。
  * 本地立即生效 + 持久化，读盘时机沿用「打开配置页读一次」。
  */
 export function useConfigUiPreferences({ api, modelsData, authData }: ConfigUiPreferencesDeps) {
@@ -26,12 +26,11 @@ export function useConfigUiPreferences({ api, modelsData, authData }: ConfigUiPr
 	/** 用户隐藏的认证供应商列表（持久化到 AppSettings.hiddenAuthProviders）。 */
 	const [hiddenAuthProviders, setHiddenAuthProviders] = useState<string[]>([]);
 	/**
-	 * 供应商卡片自定义顺序（Pi 页与 DSH 页各存一份，持久化到 AppSettings）。
-	 * 与 hiddenProviders 同类：属于 UI 展示偏好，不写进 models.json / DSH 配置，
+	 * 供应商卡片自定义顺序（持久化到 AppSettings）。
+	 * 与 hiddenProviders 同类：属于 UI 展示偏好，不写进 models.json，
 	 * 因此无需担心被外部改写 pi 配置的工具覆盖。
 	 */
 	const [providerOrder, setProviderOrder] = useState<string[]>([]);
-	const [dshProviderOrder, setDshProviderOrder] = useState<string[]>([]);
 	/** 切换供应商隐藏状态：本地立即生效 + 持久化到 AppSettings（不影响 models.json 配置本身）。 */
 	const handleToggleHiddenProvider = useCallback((name: string) => {
 		setHiddenProviders((prev) => {
@@ -66,20 +65,10 @@ export function useConfigUiPreferences({ api, modelsData, authData }: ConfigUiPr
 		setProviderOrder(next);
 		void api.settings.update({ providerOrder: next }).catch(() => undefined);
 	}, []);
-	/** DSH 模型页的供应商卡片重排（与 Pi 页分开存，两页的供应商集合不同）。 */
-	const handleReorderDshProviders = useCallback((next: string[]) => {
-		setDshProviderOrder(next);
-		void api.settings.update({ dshProviderOrder: next }).catch(() => undefined);
-	}, []);
-	/** 恢复默认顺序：清空自定义顺序（空数组）——两页与模型选择器立即回到配置本身的顺序。 */
+	/** 恢复默认顺序：清空自定义顺序（空数组）——模型选择器立即回到配置本身的顺序。 */
 	const handleResetProviderOrder = useCallback(() => {
 		setProviderOrder([]);
 		void api.settings.update({ providerOrder: [] }).catch(() => undefined);
-	}, []);
-	/** DSH 页的「恢复默认顺序」（与 Pi 页分开清，避免改一页把另一页也重置）。 */
-	const handleResetDshProviderOrder = useCallback(() => {
-		setDshProviderOrder([]);
-		void api.settings.update({ dshProviderOrder: [] }).catch(() => undefined);
 	}, []);
 	/**
 	 * 「模型」与「认证」页共享的排序作用域：两页的供应商集合可能不同（models.json 与 auth.json
@@ -98,7 +87,6 @@ export function useConfigUiPreferences({ api, modelsData, authData }: ConfigUiPr
 					setHiddenModels(settings.hiddenModels ?? []);
 					setHiddenAuthProviders(settings.hiddenAuthProviders ?? []);
 					setProviderOrder(settings.providerOrder ?? []);
-					setDshProviderOrder(settings.dshProviderOrder ?? []);
 				}
 			})
 			.catch(() => undefined);
@@ -113,14 +101,11 @@ export function useConfigUiPreferences({ api, modelsData, authData }: ConfigUiPr
 		setHiddenModels,
 		hiddenAuthProviders,
 		providerOrder,
-		dshProviderOrder,
 		handleToggleHiddenProvider,
 		handleToggleHiddenModel,
 		handleToggleHiddenAuthProvider,
 		handleReorderProviders,
-		handleReorderDshProviders,
 		handleResetProviderOrder,
-		handleResetDshProviderOrder,
 		providerOrderScope,
 	};
 }

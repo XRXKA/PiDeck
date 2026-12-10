@@ -1,6 +1,6 @@
 /**
  * 会话/资源对象的传输域（上传 → 加密信封 → 云端对象；云端对象 → 解密 → 原子落位）。
- * 从 `CloudSyncManager` 原样搬出：对象键、DSH `.zstd` 文本管线、M9 落位目标解析、
+ * 从 `CloudSyncManager` 原样搬出：对象键、M9 落位目标解析、
  * 挂载映射与 pending 待映射区选择一律保持原行为。
  *
  * 宿主只提供四处只读事实（主密码、设备标识、挂载映射），写入的状态推进仍留在宿主。
@@ -15,8 +15,8 @@ import type { CloudSyncInternalResource, CloudSyncInternalSession } from "../Clo
 import { CLOUD_SYNC_SCANNER_LIMITS } from "../CloudSyncScanner.ts";
 import type { CloudSyncMount } from "../../../shared/types/cloudSync.ts";
 import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
-import { dshSessionObjectKey, GLOBAL_SYNC_PROJECT_ID, resolveGlobalSessionPath, resolveProjectSessionPath, sessionObjectKey } from "../payload.ts";
-import { decryptObject as decryptObjectEnvelope, encryptObject as encryptObjectEnvelope, ensureNoSymlinkEscape, hashFile, readDshSessionText, readDshSessionTextHash, readTextBounded, writeDshSessionContent, writeFileAtomic } from "./objectIo.ts";
+import { GLOBAL_SYNC_PROJECT_ID, resolveGlobalSessionPath, resolveProjectSessionPath, sessionObjectKey } from "../payload.ts";
+import { decryptObject as decryptObjectEnvelope, encryptObject as encryptObjectEnvelope, ensureNoSymlinkEscape, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
 import type { PiDeckCloudObjectStorage } from "../objectStorage.ts";
 import { resolvePiAgentDir } from "../../pi/piAgentDir.ts";
 
@@ -39,14 +39,6 @@ export class CloudSyncSessionObjectTransfer {
 	}
 
 	async uploadSessionObject(item: CloudSyncInternalSession, provider: PiDeckCloudObjectStorage): Promise<void> {
-		// DSH 会话：.zstd 先解压成文本再走统一加密管线（contentHash 也是对文本计算）。
-		if (item.candidate.scope === "dsh") {
-			const content = await readDshSessionText(item.filePath);
-			const key = dshSessionObjectKey(item.candidate.sessionId);
-			const file = await this.encryptObject(content);
-			await provider.writeObject(key, Buffer.from(JSON.stringify(file), "utf8"));
-			return;
-		}
 		const content = await readTextBounded(item.filePath, CLOUD_SYNC_SCANNER_LIMITS.maxSessionBytes);
 		const key = sessionObjectKey(item.candidate.sessionId);
 		const file = await this.encryptObject(content);
@@ -71,10 +63,6 @@ export class CloudSyncSessionObjectTransfer {
 
 	/** 下载单个会话对象并写入目标路径（hash 相同则跳过）。 */
 	async downloadSessionRef(sessionRef: import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef, provider: PiDeckCloudObjectStorage): Promise<void> {
-		if (sessionRef.scope === "dsh") {
-			await this.downloadDshSession(sessionRef, provider);
-			return;
-		}
 		const target = await this.resolveSessionTarget(sessionRef);
 		const root = this.sessionTargetRoot(sessionRef);
 		if (!target || !root) return;
@@ -86,21 +74,6 @@ export class CloudSyncSessionObjectTransfer {
 		if (existing === sessionRef.contentHash) return;
 		const content = await this.decryptObject(object.bytes);
 		await writeFileAtomic(target, content);
-	}
-
-	/** DSH 会话恢复：解密文本后按原格式写回（.zstd 重新压缩，hash 比较基于解压文本）。 */
-	private async downloadDshSession(sessionRef: import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef, provider: PiDeckCloudObjectStorage): Promise<void> {
-		const target = await this.resolveSessionTarget(sessionRef);
-		const root = this.sessionTargetRoot(sessionRef);
-		if (!target || !root) return;
-		const existingHash = await readDshSessionTextHash(target);
-		if (existingHash === sessionRef.contentHash) return;
-		const object = await provider.readObject(sessionRef.objectKey);
-		if (!object.found || !object.bytes) return;
-		const content = await this.decryptObject(object.bytes);
-		await mkdir(dirname(target), { recursive: true });
-		await ensureNoSymlinkEscape(root, target);
-		await writeDshSessionContent(target, content);
 	}
 
 	/**
@@ -142,10 +115,6 @@ export class CloudSyncSessionObjectTransfer {
 		if (sessionRef.scope === "global") {
 			return resolveGlobalSessionPath(this.options.homeDir, sessionRef.relativePath);
 		}
-		if (sessionRef.scope === "dsh") {
-			// DSH 会话：$DSH_HOME/sessions/<relativePath>；无 DSH_HOME 则跳过。
-			return this.options.dshHomeDir ? join(this.options.dshHomeDir, "sessions", sessionRef.relativePath) : null;
-		}
 		const project = this.options.listProjects().find((candidate) => candidate.id === sessionRef.projectId);
 		const projectPath = project ? localProjectPath(project) : undefined;
 		if (projectPath) return resolveProjectSessionPath(projectPath, sessionRef.relativePath, ".pi/sessions");
@@ -158,9 +127,6 @@ export class CloudSyncSessionObjectTransfer {
 	sessionTargetRoot(sessionRef: import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef): string | null {
 		if (sessionRef.scope === "global") {
 			return join(resolvePiAgentDir(this.options.homeDir), "sessions");
-		}
-		if (sessionRef.scope === "dsh") {
-			return this.options.dshHomeDir ? join(this.options.dshHomeDir, "sessions") : null;
 		}
 		const project = this.options.listProjects().find((candidate) => candidate.id === sessionRef.projectId);
 		const projectPath = project ? localProjectPath(project) : undefined;

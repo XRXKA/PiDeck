@@ -120,7 +120,7 @@ export type SshConnectionManager = {
 	reportNeedsAttention(hostId: string, code: string): void;
 	/**
 	 * The remote HOME a successful handshake reported for this host, or undefined while this host never
-	 * handshook (or its session was released). Only a usable absolute POSIX path is ever stored, but the
+	 * completed a handshake (or its session was released). Only a usable absolute POSIX path is ever stored, but the
 	 * value still comes from the remote: callers must re-validate it before use (see
 	 * RemoteHostConnectionService.remoteHome).
 	 */

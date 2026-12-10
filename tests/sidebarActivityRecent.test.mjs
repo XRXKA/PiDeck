@@ -153,18 +153,18 @@ describe("collectRecentActivityRows（最近会话收集）", () => {
 		assert.equal(collectRecentActivityRows({ catalog, activity, activeRows: [], visibleCount: 10 }).rows[0]?.session.id, "running");
 	});
 
-	test("排除匿名会话与无文件且未绑定 runtime 的记录，保留 dsh / 生图 / 已绑定 runtime 的会话", () => {
+	test("排除匿名会话与无文件且未绑定 runtime 的记录，保留 ACP / 生图 / 已绑定 runtime 的会话", () => {
 		const sessions = [
 			makeSession({ id: "no-session", noSession: true }),
-			// 没有会话文件又不是 dsh/生图，且未绑定 runtime：sessionRecordToSummary 返回 undefined，渲染是空标题行
+			// 没有会话文件又不是 ACP/生图，且未绑定 runtime：sessionRecordToSummary 返回 undefined，渲染是空标题行
 			makeSession({ id: "orphan", filePath: undefined, backend: "pi" }),
 			makeSession({ id: "runtime-only", filePath: undefined, backend: "pi" }),
-			makeSession({ id: "dsh", backend: "dsh", filePath: undefined }),
+			makeSession({ id: "acp", backend: "acp", filePath: undefined }),
 			makeSession({ id: "imagegen", backend: "imagegen", filePath: undefined }),
 		];
 		const activity = sessions.map((session, index) => ({ sessionId: session.id, at: 100 - index }));
 		const { rows, totalCount } = collectRecentActivityRows({ catalog: makeCatalog({ sessionsByProject: { p1: sessions }, runtimeBySessionId: { "runtime-only": { agentId: "a1" } } }), activity, activeRows: [], visibleCount: 10 });
-		assert.equal(rows.map((row) => row.session.id).join(","), "runtime-only,dsh,imagegen");
+		assert.equal(rows.map((row) => row.session.id).join(","), "runtime-only,acp,imagegen");
 		assert.equal(totalCount, 3);
 	});
 
@@ -421,7 +421,7 @@ describe("Agent 行会话绑定（resolveBoundSession）", () => {
 		// ACP/草稿记录都没有 filePath：旧实现用 undefined === undefined 会绑到别的无 filePath 记录，
 		// 真正的会话因此留在「最近」，同一会话出现两行（2026-10 ACP 实测）。
 		const acpSession = makeSession({ id: "deck-acp", filePath: undefined, acpSessionId: "ses_x", title: "你好", updatedAt: 7 });
-		const otherDraft = makeSession({ id: "deck-dsh", filePath: undefined, title: "你好", updatedAt: 99 });
+		const otherDraft = makeSession({ id: "deck-plain", filePath: undefined, title: "你好", updatedAt: 99 });
 		const agent = makeAgent({ id: "acp:1", backend: "acp", title: "你好", sessionPath: undefined, deckSessionId: "deck-acp" });
 		const rows = collectActiveSessionRows(makeCatalog({ agents: [agent], sessionsByProject: { p1: [otherDraft, acpSession] }, runtimeBySessionId: {} }));
 		assert.equal(rows[0]?.record?.id, "deck-acp");

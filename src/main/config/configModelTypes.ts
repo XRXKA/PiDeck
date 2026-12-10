@@ -9,14 +9,6 @@
  */
 import type { MainProcessTranslationKey } from "../../shared/i18n/mainProcessCopy";
 
-/** DSH 用量链路的外部读取能力（装配层注入；见 ConfigManager 构造注释）。 */
-export type DshUsageLookup = {
-	/** 生效 DSH_HOME（设置覆盖 > ~/.dsh > 应用私有目录，与 DshHost/resolveDshHomeDir 同一解析）。 */
-	getHomeDir: () => string;
-	/** 按 credential ref 读 DSH 凭据（$DSH_HOME/.credentials.yaml，环境层兜底）；无值返回 undefined。 */
-	readCredential: (ref: string) => Promise<string | undefined>;
-};
-
 // ── models.json 结构 ──────────────────────────────────
 // { providers: { [providerName]: { baseUrl, api, apiKey, models: [...] } } }
 

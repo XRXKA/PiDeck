@@ -10,7 +10,6 @@ import { app, ipcMain } from "electron";
 import { join } from "node:path";
 import { ipcChannels } from "../../shared/ipc";
 import type { AppInfo, ChangelogPayload } from "../../shared/types";
-import { DSH_BUNDLED_RUNTIME_DIRNAME, readBundledRuntime, readDeclaredDshVersion } from "../dsh/runtime/DshRuntimeManager";
 import type { ChangelogLanguage } from "../update/ChangelogService";
 import { ChangelogService } from "../update/ChangelogService";
 import { resolveBuildOrigin } from "../buildIdentity";
@@ -39,8 +38,6 @@ export type SystemAppIpcDeps = {
 	RELEASES_URL?: string;
 	/** 开发态 git 分支名（多 worktree 并行区分窗口）；正式包/共享分支为空。 */
 	devBranch?: string;
-	/** DSH 运行时管理器（读取启用中的 runtime 版本，随包 bundled manifest 兜底）。 */
-	dshRuntimeManager?: import("../dsh/runtime/DshRuntimeManager").DshRuntimeManager;
 	/** 后台更新检查服务（定时检查快照推送 / 已提示 / 跳过版本 / 立即检查 / 下载 / 安装）。 */
 	updateService?: {
 		getSnapshot: () => import("../../shared/types").AppUpdateStatusSnapshot;
@@ -59,25 +56,11 @@ export type SystemAppIpcDeps = {
 };
 
 export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
-	const { settingsStore, piLocator, appLogger, agentManager, getMainWindow, openExternalUrl: doOpenExternalUrl, RELEASES_URL, devBranch, dshRuntimeManager, updateService, isQuitting, webServiceManager, terminalManager } = deps;
-
-	/**
-	 * 解析「关于」面板要展示的 DSH 运行时版本：优先用户已激活/安装的 runtime（resolveActive），
-	 * 无则回退到随包 bundled runtime 清单；两者都没有（如 dev 模式未接 dsh-runtime）返回 undefined。
-	 */
-	function resolveDshRuntimeVersion(manager: SystemAppIpcDeps["dshRuntimeManager"]): string | undefined {
-		const active = manager?.resolveActive();
-		if (active?.manifest.runtimeVersion) return active.manifest.runtimeVersion;
-		const bundled = readBundledRuntime(join(typeof process.resourcesPath === "string" ? process.resourcesPath : "", DSH_BUNDLED_RUNTIME_DIRNAME), app.getVersion());
-		if (bundled?.manifest.runtimeVersion) return bundled.manifest.runtimeVersion;
-		// 兜底：版本依赖（package.json 声明的 @deepseek-ai/dsh）。无论用户是否安装 runtime、
-		// dev 还是打包态（asar 内 package.json 可读），都能给出「本版本配套」的 dsh 版本。
-		return readDeclaredDshVersion(app.getAppPath());
-	}
+	const { settingsStore, piLocator, appLogger, agentManager, getMainWindow, openExternalUrl: doOpenExternalUrl, RELEASES_URL, devBranch, updateService, isQuitting, webServiceManager, terminalManager } = deps;
 
 	// ── 应用信息 ─────────────────────────────────────────────────────
 
-	// appInfo 现在包含 pi / DSH runtime / pi-ai 目录版本探测（pi 需要 spawn 一次进程），
+	// appInfo 包含 pi / pi-ai 目录版本探测（pi 需要 spawn 一次进程），
 	// 结果按进程生命周期缓存：并发请求共享同一 in-flight promise，失败也缓存，
 	// 避免每次打开/启动反复 spawn `pi --version` 拖慢路径。
 	let appInfoPromise: Promise<AppInfo> | undefined;
@@ -108,7 +91,6 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 				homeDir: app.getPath("home"),
 				devBranch: devBranch,
 				piVersion,
-				dshRuntimeVersion: resolveDshRuntimeVersion(dshRuntimeManager),
 				piAiVersion: readBuiltinPiAiCatalogVersion(),
 				electronVersion: process.versions.electron ?? "",
 				chromeVersion: process.versions.chrome ?? "",

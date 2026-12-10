@@ -308,7 +308,7 @@
   --shadow-popover: 0 4px 6px -1px rgba(9, 9, 11, 0.1), 0 2px 4px -2px rgba(9, 9, 11, 0.1);
   --shadow-modal: 0 10px 15px -3px rgba(9, 9, 11, 0.1), 0 4px 6px -4px rgba(9, 9, 11, 0.1);
   --shadow-composer: 0 1px 2px 0 rgba(9, 9, 11, 0.05);
-  /* 输入框默认浮起阴影（参考 dsh-web composer 的 shadow-lv2）：比 shadow-composer 更柔和的
+  /* 输入框默认浮起阴影（参考 composer 的 shadow-lv2）：比 shadow-composer 更柔和的
      双层扩散，让输入卡片与消息区拉开层级；focus 时叠加 focus-ring 使用。 */
   --shadow-composer-lifted: 0 2px 12px rgba(9, 9, 11, 0.06), 0 1px 3px rgba(9, 9, 11, 0.04);
   --shadow-drawer: -4px 0 12px rgba(9, 9, 11, 0.06);
@@ -1898,7 +1898,7 @@ select:focus-visible {
 .avatar-status-idle .avatar-status-indicator { background: var(--color-info); }
 .agent-avatar-mark { display: grid; place-items: center; }
 
-/* 项目行不再有选中态：dsh-web 只给叶子会话灰底，父容器不跟着重色。 */
+/* 项目行不再有选中态：只给叶子会话灰底，父容器不跟着重色。 */
 .chat-project .project-avatar {
   color: var(--color-accent);
 }
@@ -3201,7 +3201,7 @@ select:focus-visible {
 .mini-overlay-mode .chat-pane {
   border-radius: 0;
 }
-/* 浮窗模式：精简输入底栏——隐藏安全等级/DSH 权限、快捷消息、分支展示与语音输入，
+/* 浮窗模式：精简输入底栏——隐藏安全等级、快捷消息、分支展示与语音输入，
    保留模型 chip（见下方截断规则）。锚点是组件上的语义 class（composer-bar-btn.*），
    旧版曾用 .composer-hints/.branch-badge 等不存在的类名，从未生效（2027-02 重写）。 */
 .mini-overlay-root .composer-bar-btn.security,

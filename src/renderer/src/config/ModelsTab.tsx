@@ -20,7 +20,6 @@ import { showNotice } from "../utils/notice";
 import { applyModelPatches, computeModelSpecPatches, looksDeepSeekBacked } from "../utils/modelSpecAutoFill";
 import { pickManagedCompatFlags } from "./modelCompatFields";
 import type { FetchedModel, ConfigProxyMode } from "../../../shared/types/fetchedModel";
-import { ProviderMigrationButton } from "./ProviderMigrationButton";
 import { ProviderUsageInline } from "../components/app/ProviderUsageInline";
 import { UsageQueryEntryButton } from "../components/app/UsageQueryEntryButton";
 import { ProviderConnectionForm } from "./ProviderConnectionForm";
@@ -255,7 +254,7 @@ export function ModelsTab(props: {
 		[props.onReorderProviders],
 	);
 
-	// 复用 DSH 的排序状态机；作用域覆盖模型与认证的供应商并集，键盘以可见邻居为锚点。
+	// 复用模型页的排序状态机；作用域覆盖模型与认证的供应商并集，键盘以可见邻居为锚点。
 	const providerReorder = useProviderReorder({ names: props.providerOrderScope?.length ? props.providerOrderScope : orderedProviderNames, visibleNames: searchedProviderNames, onReorder: reorderProviders });
 	const [highlightProvider, setHighlightProvider] = useState<string | null>(null);
 	useEffect(() => {
@@ -542,7 +541,6 @@ export function ModelsTab(props: {
 												>
 													<Eye size={14} />
 												</Button>
-												{!remote && <ProviderMigrationButton direction="pi-to-dsh" provider={name} />}
 												{/* 用量查询配置（内置支持的供应商零配置自动生效，不渲染；其余可配通用/New API 模板） */}
 												{!remote && <UsageQueryEntryButton provider={name} onOpen={() => props.onOpenUsageProbeDialog(name)} />}
 												<Button

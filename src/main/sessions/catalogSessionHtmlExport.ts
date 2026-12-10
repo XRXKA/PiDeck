@@ -4,14 +4,12 @@ import { isAbsolute, join } from "node:path";
 import type { SessionCatalog } from "./SessionCatalog";
 import type { ProjectStore } from "../projects/ProjectStore";
 import type { AgentManager } from "../pi/AgentManager";
-import type { DshAgentManager } from "../dsh/DshAgentManager";
-import { renderDshSessionHtml, sanitizeExportFileName } from "../dsh/dshSessionHtmlExport";
+import { renderSessionHtml, sanitizeExportFileName } from "./sessionHtmlExport";
 
 type Ports = {
 	catalog: Pick<SessionCatalog, "get" | "getLocalFilePath">;
 	projects: Pick<ProjectStore, "get">;
 	pi: Pick<AgentManager, "exportSessionHtml" | "readSessionLoadWindow">;
-	dsh: Pick<DshAgentManager, "exportSessionHtml">;
 	exportDir: () => string;
 	copy: (key: "session.fileNotFound" | "session.exportFailed") => string;
 };
@@ -19,10 +17,6 @@ type Ports = {
 /** 原完整导出保持官方 pi RPC 所有权；仅提取装配层既有逻辑，不套用安全分享策略。 */
 export async function exportCatalogSessionHtmlWithPorts(ports: Ports, sessionId: string): Promise<{ path: string; truncated?: boolean }> {
 	const entry = ports.catalog.get(sessionId);
-	if (entry?.backend === "dsh") {
-		if (!entry.dshSessionId) throw new Error(ports.copy("session.fileNotFound"));
-		return ports.dsh.exportSessionHtml(entry.dshSessionId, entry.title, ports.projects.get(entry.projectId)?.path);
-	}
 	const filePath = ports.catalog.getLocalFilePath(sessionId);
 	if (!entry || !filePath) throw new Error(ports.copy("session.fileNotFound"));
 	const result = await ports.pi.exportSessionHtml(entry.projectId, filePath);
@@ -33,7 +27,7 @@ export async function exportCatalogSessionHtmlWithPorts(ports: Ports, sessionId:
 	if (existsSync(absolutePath)) return { path: absolutePath };
 	// 保持旧版 pi 临时会话未落盘时的投影回退，不将它标为已安全处理。
 	const loadWindow = await ports.pi.readSessionLoadWindow(filePath, sessionId, { projectId: entry.projectId });
-	const html = renderDshSessionHtml(loadWindow.messages, { title: entry.title, cwd: projectRoot, exportedAt: Date.now() });
+	const html = renderSessionHtml(loadWindow.messages, { title: entry.title, cwd: projectRoot, exportedAt: Date.now() });
 	const dir = ports.exportDir();
 	await mkdir(dir, { recursive: true });
 	const outPath = join(dir, sanitizeExportFileName(entry.title || sessionId, sessionId));

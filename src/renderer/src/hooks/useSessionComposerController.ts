@@ -51,7 +51,6 @@ import {
 	currentSessionIdAtom,
 	acpEnabledAtom,
 	acpToolsAtom,
-	dshRuntimeStatusAtom,
 	type PastedTextFile,
 } from "../atoms";
 import {
@@ -70,7 +69,7 @@ import {
 	deriveComposerAgentMode,
 	type PromptTemplateInfo,
 } from "../composerBehavior";
-import { applySuggestion, buildSuggestionItems, clearSuggestionTrigger, detectTrigger, DSH_COMMAND_SUGGESTIONS, fileNodeDragPayloadToRef, flattenFiles, mergeCommands, PI_FILE_NODE_DRAG_MIME, PI_FILE_PATH_DRAG_MIME, readFileNodeDragPayload, type SuggestionItem } from "../components/app/AppUtils";
+import { applySuggestion, buildSuggestionItems, clearSuggestionTrigger, detectTrigger, fileNodeDragPayloadToRef, flattenFiles, mergeCommands, PI_FILE_NODE_DRAG_MIME, PI_FILE_PATH_DRAG_MIME, readFileNodeDragPayload, type SuggestionItem } from "../components/app/AppUtils";
 import { SESSION_TAB_DRAG_MIME } from "../utils/sessionSplitEdge";
 import { loadAtFileNameSearch, mergeAtFileNameSearchFiles, shouldSearchFileNames, type AtFileNameSearchSnapshot } from "../utils/fileTreeLazy";
 import { formatFilePathRef, type ComposerChip } from "../components/session/composer/chips";
@@ -88,13 +87,13 @@ import { t } from "../i18n";
 import { COMPOSER_ATTACHMENT_BUDGET_BYTES, COMPOSER_IMAGE_MAX_BYTES, ComposerImageError, attachmentBytes, base64DataBytes, dataUrlToFile, getClipboardImageFiles, getDroppedImageFiles, imageMimeTypeFromPath, isImageFilePath, processComposerImageFile } from "../utils/composerImages";
 import { PASTE_TO_FILE_MIN_CHARS } from "../rendererUtils";
 import { resolveBackendSwitchDefaults } from "../utils/backendSwitchDefaults";
-import { GUIDE_BOOTSTRAP_SESSION_ID, readWelcomeDshModelPreference, readWelcomeModelPreference, resolveGuidePageBackend, resolveNewSessionTarget, type NewSessionBackendTarget } from "../utils/chatSessionBootstrap";
+import { GUIDE_BOOTSTRAP_SESSION_ID, resolveGuidePageBackend, resolveNewSessionTarget, type NewSessionBackendTarget } from "../utils/chatSessionBootstrap";
 import { expandSessionReferences } from "../sending/outgoingExpansion";
 import { showNotice } from "../utils/notice";
 import { requireSessionCommand, toSessionRuntimeTarget } from "../utils/sessionCommands";
 import { collectReservedCommandNames, needsTemplateRefetch } from "../utils/reservedCommandNames";
 import { assembleTemplates, mergeRuntimeTemplates } from "../utils/templateCatalog";
-import { buildDraftResourceCommands, draftResourceCommandsForProject, mergeDshSkillCommands, selectComposerSuggestionCommands, standbyPreviewCommandsForProject, type DraftResourceCommandSnapshot, type StandbyPreviewCommandSnapshot } from "../utils/draftResourceCommands";
+import { buildDraftResourceCommands, draftResourceCommandsForProject, selectComposerSuggestionCommands, standbyPreviewCommandsForProject, type DraftResourceCommandSnapshot, type StandbyPreviewCommandSnapshot } from "../utils/draftResourceCommands";
 import { isAcpComposerInitializing } from "../utils/composerInitializing";
 import { isSessionRuntimeBusy, isUserFacingSessionStart } from "./useSessionTimelineController";
 import { truncateQuoteLabel } from "../components/session/composer/quoteChip";
@@ -309,8 +308,8 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	// 统一经 projectId 反查项目清单，拿到已登记的项目根路径，避免把有项目会话
 	// 误当成匿名会话（用户反馈：粘贴大文本发送后消息里被展开成普通文本）。
 	const composerProject = useAtomValue(projectByIdAtomFamily(effectiveProjectId ?? ""));
-	// 远端项目只跑主机上的 pi：底栏不提供后端切换，引导页也不能把 dsh/acp 偏好带进来。
-	// （dsh/acp 是本地 runtime，绑到远端项目上必然起不来；创建侧在 App.ensureSessionForSend 同源钳制。）
+	// 远端项目只跑主机上的 pi：底栏不提供后端切换，引导页也不能把 acp 偏好带进来。
+	// （acp 是本地 runtime，绑到远端项目上必然起不来；创建侧在 App.ensureSessionForSend 同源钳制。）
 	const isRemoteProjectSession = composerProject !== undefined && isRemoteProject(composerProject);
 	const runtime = useAtomValue(sessionRuntimeBySessionIdAtomFamily(sessionId));
 	const runtimeUi = useAtomValue(sessionRuntimeUiBySessionIdAtomFamily(sessionId));
@@ -342,12 +341,11 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	const setSendStateAtom = useSetAtom(setSessionSendStateAtom);
 	const setCacheMessages = useSetAtom(cacheSessionMessagesAtom);
 
-	// DSH：plan 由 host 持有；goal 由本地选择或进行中/阻塞的目标驱动（切回普通会 pause）。
-	// 生图为独立供应商配置，不属于 pi/dsh 任一后端，两种后端均可用。
+	// 生图为独立供应商配置，不属于任何 Agent 后端，两种后端均可用。
 	// 引导页虚拟会话的后端显式选择：无 record、不落 catalog，切换只写本页 state。
 	// 刻意不从 localStorage 恢复「上次选择」：新建会话默认后端只跟随设置项——
 	// 自动沿用 ACP 会在冷启动把握手加载态塞进输入框（用户反馈体验差），用户要
-	// 换后端就在输入框里手动切；pi/DSH 首次发送按当前选择创建真实会话，
+	// 换后端就在输入框里手动切；pi 首次发送按当前选择创建真实会话，
 	// ACP 选择即创建（configOptions 需要 runtime 握手，见 changeBackend）。
 	const defaultAgentBackend = useAtomValue(effectiveAgentBackendAtom);
 	const isGuideBootstrapSession = sessionId === GUIDE_BOOTSTRAP_SESSION_ID;
@@ -356,9 +354,8 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	// setGuideBackendOverride("acp") 同值不触发重渲染，trigger 回显会停在旧工具；
 	// 工具 id 必须自己有 state 才能让受控 Select 刷新。
 	const [guideAcpToolOverride, setGuideAcpToolOverride] = useState<string | undefined>(undefined);
-	// 引导页当前展示/将创建的后端：本页手动切换优先，否则设置默认（已按 DSH 安装态钳制）。
+	// 引导页当前展示/将创建的后端：本页手动切换优先，否则设置默认。
 	const guideBackend: AgentBackend = isGuideBootstrapSession ? (guideBackendOverride ?? defaultAgentBackend) : defaultAgentBackend;
-	const isDshBackend = record?.backend === "dsh" || runtime?.backend === "dsh" || (isGuideBootstrapSession && guideBackend === "dsh");
 	// ACP 后端：忙碌投递恒收敛为 followUp（协议无 steer 通道，插队必被 manager 拒收），
 	// 拆分菜单的「插入当前回合」项也整体隐藏。
 	const isAcpBackend = record?.backend === "acp" || runtime?.backend === "acp" || (isGuideBootstrapSession && guideBackend === "acp");
@@ -374,72 +371,19 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			: isVideoGenBackend
 				? "videogen"
 				: deriveComposerAgentMode({
-						backend: isDshBackend ? "dsh" : isAcpBackend ? "acp" : "pi",
+						backend: isAcpBackend ? "acp" : "pi",
 						localMode: localMode,
-						planModeActive: runtime?.state?.planModeActive === true,
-						goalPhase: runtime?.state?.goal?.phase,
 					});
 	// 生图判据（与 ComposerComponents 的 imageGenComposer 同义）：模式 or 引导页选中的生图后端。
 	// 生图附件是参考图，@path 引用不会被解析：选图/拖入都统一进附件栏。
 	const imageGenComposer = mode === "imagegen" || (isGuideBootstrapSession && guideBackend === "imagegen");
-	// DSH 部署默认模型选择（settings.yaml agent-default-model）：草稿/未激活会话
-	// 的底栏与选择器用它展示默认模型/思考档位（host 会话创建前没有 runtime state）。
-	// settings.yaml 未配 reasoningEffort 时，回退到默认模型自身的 defaultEffort
-	// （DSH 官方语义：每个模型都有 reasoning.defaultEffort）。
-	const [dshDefault, setDshDefault] = useState<
-		| {
-				provider: string;
-				model: string;
-				reasoningEffort?: string;
-				defaultEffort?: string;
-		  }
-		| undefined
-	>(undefined);
-	useEffect(() => {
-		if (!isDshBackend) {
-			// 离开 dsh 后端（切回 pi/生图）时清掉残留的 DSH 部署默认模型：
-			// 底栏 defaultModel = dshDefaultModel ?? bootstrapDefaultModel，
-			// 残留会让 pi 会话误显示 DSH 的默认模型（用户反馈「切回 pi 默认模型变了」）。
-			setDshDefault(undefined);
-			return;
-		}
-		let cancelled = false;
-		void (async () => {
-			try {
-				const next = await desktopApi.sessions.getDshDefaultModel();
-				if (!next || cancelled) {
-					if (!cancelled) setDshDefault(next);
-					return;
-				}
-				let defaultEffort = next.reasoningEffort;
-				if (!defaultEffort) {
-					try {
-						const models = await desktopApi.sessions.listDshModels();
-						const defaultModel = models.find((model) => model.provider === next.provider && model.id === next.model);
-						defaultEffort = defaultModel?.defaultEffort;
-					} catch {
-						// 目录读取失败不影响 settings.yaml 的默认模型展示。
-					}
-				}
-				if (!cancelled) setDshDefault({ ...next, defaultEffort });
-			} catch {
-				if (!cancelled) setDshDefault(undefined);
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [isDshBackend]);
 	// 引导页虚拟会话（无 record）：预取主进程解析的启动默认（与 createDraft 缺省
 	// 同一解析器 launchDefaults），让底栏/选择器在用户从未设置欢迎页偏好时也能
 	// 显示当前默认模型/思考档位。真实会话的默认值写在 record 里走原链路，
 	// 不需要这里重复解析。
 	// 后端必须取「引导页实际展示的后端」（用户显式切换优先），不能只看设置项
-	// （issue #253）：引导页切到 DSH 后若仍按 pi 解析，launchDefaults 会返回 pi 的
-	// 默认模型，底栏就显示一个 DSH 下永远不会用的模型（用户报告的
-	// 「切到 dsh 后底栏显示 pi 模型」）。按 dsh 解析时该 IPC 不返回模型（模型归属
-	// host settings），底栏自然回落到 dshDefaultModel。
-	// 仍然经 effectiveAgentBackendAtom 取默认值（DSH runtime 安装态钳制）。
+	// （issue #253）：引导页切到 ACP 后若仍按 pi 解析，launchDefaults 会返回 pi 的
+	// 默认模型，底栏就显示一个 ACP 下永远不会用的模型。
 	const guidePageBackend: AgentBackend = isRemoteProjectSession ? "pi" : isGuideBootstrapSession ? resolveGuidePageBackend({ override: guideBackendOverride, effectiveDefault: defaultAgentBackend }) : defaultAgentBackend;
 	const [bootstrapDefaults, setBootstrapDefaults] = useState<ResolvedLaunchDefaults | undefined>(undefined);
 	useEffect(() => {
@@ -568,74 +512,9 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			if ((hasImageGenHistory || record?.backend === "imagegen") && nextMode !== "imagegen") return;
 			// videogen 同为独立后端：会话一旦是生视频后端，不允许切回普通/计划/目标（命令语义不适用）。
 			if (record?.backend === "videogen" && nextMode !== "videogen") return;
-			// DSH：plan 走 host /plan；goal 走 create/resume/pause IPC（切回普通暂停，不清除）。
-			// 本地 atom 仍写入 goal，让选择器立刻切到目标模式；首条用户消息再 /goal 创建。
-			if (isDshBackend) {
-				const currentPhase = runtime?.state?.goal?.phase;
-				const agentId = runtime?.agentId;
-				if (nextMode === "plan" || (nextMode === "normal" && mode === "plan")) {
-					const command = nextMode === "plan" ? "/plan" : "/plan off";
-					void desktopApi.sessions
-						.sendPrompt({
-							sessionId,
-							requestId: crypto.randomUUID(),
-							message: command,
-						})
-						.then((result) => {
-							if (!result.accepted) {
-								showNotice(result.error ?? t("dshPlan.switchFailed"), 4000);
-							} else if (nextMode === "plan") {
-								showNotice(t("dshPlan.pendingNotice"), 3000);
-							}
-						})
-						.catch((error) => {
-							showNotice(error instanceof Error ? error.message : String(error), 4000);
-						});
-					if (nextMode === "plan") {
-						setModeAtom({ sessionId, mode: "normal" });
-						// 模式选择器互斥：进 plan 时暂停进行中的 goal，不清除。
-						if (agentId && (currentPhase === "active" || currentPhase === "blocked")) {
-							void desktopApi.sessions.runDshGoalAction(agentId, "pause").catch((error) => {
-								showNotice(error instanceof Error ? error.message : String(error), 4000);
-							});
-						}
-					}
-					return;
-				}
-				if (nextMode === "goal") {
-					if (mode === "plan") {
-						void desktopApi.sessions
-							.sendPrompt({
-								sessionId,
-								requestId: crypto.randomUUID(),
-								message: "/plan off",
-							})
-							.catch((error) => {
-								showNotice(error instanceof Error ? error.message : String(error), 4000);
-							});
-					}
-					setModeAtom({ sessionId, mode: "goal" });
-					if (agentId && (currentPhase === "paused" || currentPhase === "blocked")) {
-						void desktopApi.sessions.runDshGoalAction(agentId, "resume").catch((error) => {
-							showNotice(error instanceof Error ? error.message : String(error), 4000);
-						});
-					} else if (!currentPhase || currentPhase === "complete") {
-						showNotice(t("dshGoal.pendingNotice"), 3000);
-					}
-					return;
-				}
-				if (nextMode === "normal" && mode === "goal") {
-					setModeAtom({ sessionId, mode: "normal" });
-					if (agentId && (currentPhase === "active" || currentPhase === "blocked")) {
-						void desktopApi.sessions.runDshGoalAction(agentId, "pause").catch((error) => {
-							showNotice(error instanceof Error ? error.message : String(error), 4000);
-						});
-					}
-					return;
-				}
-			}
-			// pi：切回普通立刻发 /goal pause，不要等下一条无标记消息才停。
-			if (!isDshBackend && nextMode === "normal" && mode === "goal") {
+			// pi：首条消息时的 goal 由 /goal 创建；切回普通立刻发 /goal pause，不要等下一条无标记消息才停。
+			// 本地 atom 仍写入 goal，让选择器立刻切到目标模式。
+			if (nextMode === "normal" && mode === "goal") {
 				setModeAtom({ sessionId, mode: "normal" });
 				void desktopApi.sessions
 					.sendPrompt({
@@ -650,7 +529,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			}
 			setModeAtom({ sessionId, mode: nextMode });
 		},
-		[hasImageGenHistory, isDshBackend, mode, runtime?.agentId, runtime?.state?.goal?.phase, sessionId, setModeAtom],
+		[hasImageGenHistory, mode, sessionId, setModeAtom],
 	);
 
 	const loadTemplates = useCallback(async () => {
@@ -831,57 +710,6 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	}, [effectiveProjectId]);
 
 	useEffect(() => {
-		// D15：DSH 会话的命令补全优先走 live 注册表（host 侧 ctx.commands.list，
-		// 含用户/插件注册的命令）；会话未激活（无 live Agent）或桥失败时降级为
-		// 已知命令建议集（与 dsh-web 命名空间一致；slash 桥未命中会放行给模型）。
-		if (isDshBackend) {
-			const staticCommands = DSH_COMMAND_SUGGESTIONS.map((command) => ({
-				name: command.name,
-				description: t(command.descriptionKey),
-				source: command.source,
-			}));
-			const dshTarget = toSessionRuntimeTarget(sessionId, runtime);
-			if (!dshTarget) {
-				setCommands(staticCommands);
-				return;
-			}
-			let current = true;
-			// 命令表与技能目录并行：命令先到先出，技能后到再合并，避免 skill.list 拖慢 `/` 菜单。
-			let liveCommands: PiCommand[] = staticCommands;
-			let skillCommands: ReadonlyArray<{ name: string; description?: string }> = [];
-			const publish = () => {
-				if (current) setCommands(mergeDshSkillCommands(liveCommands, skillCommands));
-			};
-			void desktopApi.sessions
-				.listRuntimeCommands(dshTarget)
-				.then((result) => {
-					if (!current) return;
-					const live = requireSessionCommand(result).value;
-					// live 清单可能不含 help 等基础命令（部分命令仅桌面侧存在）：
-					// 与静态建议集合并去重，优先 live 描述。
-					const names = new Set(live.map((command) => command.name));
-					liveCommands = [...live, ...staticCommands.filter((command) => !names.has(command.name))];
-					publish();
-				})
-				.catch(() => {
-					liveCommands = staticCommands;
-					publish();
-				});
-			if (!isRendererVirtualSessionId(sessionId)) {
-				void desktopApi.sessions
-					.listDshSkills({ sessionId })
-					.then((skills) => {
-						skillCommands = skills;
-						publish();
-					})
-					.catch(() => {
-						// 技能目录失败不影响命令补全；鼠标选择器仍有独立的加载/报错路径。
-					});
-			}
-			return () => {
-				current = false;
-			};
-		}
 		const target = toSessionRuntimeTarget(sessionId, runtime);
 		if (!target) {
 			setCommands([]);
@@ -899,14 +727,14 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		return () => {
 			current = false;
 		};
-	}, [isDshBackend, runtime?.agentId, runtime?.runtimeGeneration, sessionId, commandsRefreshTick]);
+	}, [runtime?.agentId, runtime?.runtimeGeneration, sessionId, commandsRefreshTick]);
 
 	// Draft sessions have no Pi process to ask for get_commands. Discover the same local
 	// skills/prompts Pi will load; as soon as a runtime exists, its RPC list is authoritative.
 	// ACP 草稿除外：这些 /skill:*、/prompt 命令是 pi 进程的，ACP CLI 不认识，
 	// 列进建议只会发出无效文本（keep snapshot empty）。
 	useEffect(() => {
-		if (isDshBackend || isAcpBackend || runtime?.agentId) {
+		if (isAcpBackend || runtime?.agentId) {
 			setDraftResourceCommandSnapshot({ projectId: effectiveProjectId, commands: [] });
 			return;
 		}
@@ -934,14 +762,14 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		return () => {
 			current = false;
 		};
-	}, [effectiveProjectId, isAcpBackend, isDshBackend, runtime?.agentId, templates]);
+	}, [effectiveProjectId, isAcpBackend, runtime?.agentId, templates]);
 
 	// Issue #316：草稿会话在 standby 池里有同项目已握手进程时，只读借用其 get_commands
 	// 预览扩展注册的命令（本地技能/提示词发现覆盖不到）。拿不到预览就保持空快照，
 	// 建议列表回退上面的本地发现；runtime 建立后上面 RPC 拉取的命令表重新成为唯一来源。
 	// ACP 草稿除外：standby 池是 pi 进程，预览出的命令对 ACP CLI 无效。
 	useEffect(() => {
-		if (isDshBackend || isAcpBackend || runtime?.agentId || !effectiveProjectId) {
+		if (isAcpBackend || runtime?.agentId || !effectiveProjectId) {
 			setStandbyPreviewCommandSnapshot({ projectId: effectiveProjectId, commands: [] });
 			return;
 		}
@@ -956,7 +784,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		return () => {
 			current = false;
 		};
-	}, [effectiveProjectId, isAcpBackend, isDshBackend, runtime?.agentId]);
+	}, [effectiveProjectId, isAcpBackend, runtime?.agentId]);
 
 	useEffect(() => {
 		templateRequestGateRef.current.invalidate(templateKey);
@@ -996,7 +824,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	}, [sessionQuotes]);
 	const draftResourceCommands = draftResourceCommandsForProject(draftResourceCommandSnapshot, effectiveProjectId);
 	const standbyPreviewCommands = standbyPreviewCommandsForProject(standbyPreviewCommandSnapshot, effectiveProjectId);
-	const suggestionCommands = selectComposerSuggestionCommands(isDshBackend, Boolean(runtime?.agentId), commands, draftResourceCommands, standbyPreviewCommands);
+	const suggestionCommands = selectComposerSuggestionCommands(Boolean(runtime?.agentId), commands, draftResourceCommands, standbyPreviewCommands);
 	const suggestionItems = useMemo(() => (suggestionsOpen ? buildSuggestionItems(draft, cursor, suggestionCommands, suggestionFiles, projectSessions) : []), [cursor, draft, projectSessions, suggestionCommands, suggestionFiles, suggestionsOpen]);
 
 	useComposerDirectoryDrilldown({ sessionId, effectiveProjectId, draft, cursor, files, setFiles, validSessionRefs });
@@ -1098,7 +926,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			const match = /^\/([^\s]+)/.exec(message.trim());
 			if (!match) return;
 			const name = match[1];
-			// 后端接管的命令（DSH host / pi 扩展 / 技能）永远不在模板表里：补拉只会白跑三趟
+			// 后端接管的命令（pi 扩展 / 技能）永远不在模板表里：补拉只会白跑三趟
 			// IPC，而且它本来就不该被展开。
 			if (!needsTemplateRefetch(name, templatesRef.current, reservedCommandNamesRef.current)) return;
 			// 来源 A（prompts:list）不依赖 runtime/项目，因此不再按这两者早退：
@@ -1171,7 +999,6 @@ export function useSessionComposerController(options: UseSessionComposerControll
 									requested: guideBackendOverride,
 									requestedAcpToolId: guideAcpToolOverride,
 									defaultBackend: defaultAgentBackend,
-									dshAvailable: store.get(dshRuntimeStatusAtom).state === "installed",
 									acpEnabled: store.get(acpEnabledAtom),
 									acpTools: store.get(acpToolsAtom),
 								})
@@ -1186,17 +1013,6 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			// 否则这条消息会退回「交给 pi 展开」，模板名不进会话文件（chip 随之丢失）。
 			await ensureTemplatesForMessage(message);
 			const resolved = await resolveSessionReferences(message);
-			// 条上暂停后 composer 仍可能停在目标模式：发送前先 resume，否则 host 不会续轮。
-			if (isDshBackend && mode === "goal") {
-				const phase = runtime?.state?.goal?.phase;
-				if (runtime?.agentId && (phase === "paused" || phase === "blocked")) {
-					try {
-						await desktopApi.sessions.runDshGoalAction(runtime.agentId, "resume");
-					} catch (error) {
-						showNotice(error instanceof Error ? error.message : String(error), 4000);
-					}
-				}
-			}
 			return resolved;
 		},
 		onDraftMutation: markDraftMutation,
@@ -1304,8 +1120,6 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		suggestionRef,
 		setAttachments,
 		record,
-		isDshBackend,
-		dshDefault,
 		bootstrapDefaults,
 		sessionTurnRunning,
 		hasContent,
@@ -1361,10 +1175,10 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	const upsertSession = useSetAtom(upsertSessionAtom);
 
 	/**
-	 * 切换后端（pi ↔ dsh ↔ imagegen/videogen/acp）：仅「未开始对话」期可用。
+	 * 切换后端（pi ↔ imagegen/videogen/acp）：仅「未开始对话」期可用。
 	 * 首发投递期间、catalog 抬 active 或缓存里已有用户消息时锁定。
 	 * 与引导页项目切换共用同一判据，避免发送已确定目标而目录/后端仍能变动。
-	 * 一旦有内容即锁定：pi 会话文件（JSONL）、DSH host session log、生图/生视频历史
+	 * 一旦有内容即锁定：pi 会话文件（JSONL）、生图/生视频历史
 	 * 格式互不相同，中途切换会导致时间线消息来源混乱、同步渲染不可靠。
 	 * 不再看 runtime 绑定：预热/认领出来的进程还没产生任何消息，此时切换是安全的
 	 * （旧实现把「Agent 已启动」当锁定条件，导致新建会话一切到生图/生视频就永久锁死，
@@ -1379,7 +1193,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			// 引导页虚拟会话（无 catalog record）：与 pickModel/pickThinking 的引导页
 			// 分支同构——显式选择写 localStorage 偏好并本地即时回显，不走 IPC。
 			// 直接 updateRecord("renderer:guide-bootstrap") 在主进程必然查不到会话，
-			// 报「会话不存在，请刷新会话列表后重试」（2026-09 用户反馈的新建页切 DSH 报错）。
+			// 报「会话不存在，请刷新会话列表后重试」（2026-09 用户反馈的新建页切后端报错）。
 			// 首次发送时 App.ensureSessionForSend 读取同一份偏好创建真实会话，选择不丢失。
 			if (isGuideBootstrapSession) {
 				// acp 偏好携带工具 id（"acp:<toolId>"）；工具表为空/未选时不切也不存
@@ -1440,8 +1254,8 @@ export function useSessionComposerController(options: UseSessionComposerControll
 				}
 				// 切回 pi 时按 pi 配置重新解析默认模型/思考档位（与 createDraft 缺省填充
 				// 同一解析器 launchDefaults），而不是直接清空——否则用户 pi 配置里的
-				// defaultProvider/defaultModel 不会出现在切回后的会话（底栏回退残留 DSH 默认）。
-				// dsh/imagegen/acp 后端模型由各自部署默认决定，record 保持清空。
+				// defaultProvider/defaultModel 不会出现在切回后的会话（底栏回退残留默认）。
+				// imagegen/acp 后端模型由各自部署默认决定，record 保持清空。
 				const resolved = next === "pi" ? await desktopApi.sessions.resolveLaunchDefaults({ backend: "pi" }).catch(() => undefined) : undefined;
 				if (store.get(sessionComposerContextLockedAtomFamily(sessionId))) return;
 				const defaults = resolveBackendSwitchDefaults(next, resolved);
@@ -1509,11 +1323,10 @@ export function useSessionComposerController(options: UseSessionComposerControll
 	);
 
 	// 技能选择器选中后插入技能斜杠命令到草稿尾（与 insertTemplate 同构）：
-	// pi 用 /skill:名称（裸 /名称 pi 当未知命令拒绝——斜线命令与技能冲突的根因），
-	// DSH 由宿主把裸 /名称注册成技能命令；插入后光标落末尾，回车即可发送。
+	// pi 用 /skill:名称（裸 /名称 pi 当未知命令拒绝——斜线命令与技能冲突的根因）。
 	const insertSkillInvocation = useCallback(
 		(name: string) => {
-			const token = toSkillInvocationToken(isDshBackend ? "dsh" : "pi", name);
+			const token = toSkillInvocationToken(name);
 			const next = appendSlashCommandToDraft(draft, token);
 			liveDomDraftRef.current = { sessionId, value: next };
 			setDraft(next);
@@ -1521,7 +1334,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			setPicker(null);
 			requestAnimationFrame(() => editorRef.current?.focus());
 		},
-		[draft, isDshBackend, sessionId, setDraft],
+		[draft, sessionId, setDraft],
 	);
 
 	// 「一键插入全文」：选择器条目上的插入按钮把提示词/技能正文整段塞进草稿
@@ -1597,11 +1410,6 @@ export function useSessionComposerController(options: UseSessionComposerControll
 				: isGuideBootstrapSession && guideBackendOverride === "acp" && guideAcpToolOverride
 					? store.get(acpToolsAtom).find((candidate) => candidate.id === guideAcpToolOverride)?.name
 					: undefined,
-		/** DSH 部署默认模型（settings.yaml agent-default-model）；仅 dsh 后端时展示，
-		 *  离开 dsh 时清空（否则残留值会随 defaultModel 泄漏到 pi 会话底栏）。 */
-		dshDefaultModel: isDshBackend && dshDefault ? { provider: dshDefault.provider, modelId: dshDefault.model, modelName: dshDefault.model } : undefined,
-		/** DSH 部署默认思考档位：settings.yaml 的 reasoningEffort 优先，缺省用模型自身 defaultEffort。 */
-		dshDefaultThinkingLevel: isDshBackend ? (dshDefault?.reasoningEffort ?? dshDefault?.defaultEffort) : undefined,
 		/** 引导页（无 record）预选默认：主进程按 pi 配置/模型目录解析（显式默认 > 切换列表 > 上次使用），展示用。
 		 *  注：该 IPC 不传 welcomeModel（偏好只存在于渲染层 localStorage），引导页点选由
 		 *  resolveGuideDisplayModel 在本值之上叠加，次序与主进程 resolveLaunchDefaultOptions 一致。 */
@@ -1609,7 +1417,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		bootstrapDefaultThinkingLevel: bootstrapDefaults?.thinkingLevel,
 		/** 每模型默认思考档位表（pi settings.modelThinkingLevels）：引导页改选模型后，
 		 *  底栏/选择器按当前展示的模型反查，与 createDraft 按最终模型查表同序。
-		 *  非 DSH 后端才会带上（主进程已按后端裁剪）。 */
+		 *  仅 pi 后端才会带上（主进程已按后端裁剪）。 */
 		bootstrapModelThinkingLevels: bootstrapDefaults?.modelThinkingLevels,
 		draft,
 		attachments,
@@ -1682,7 +1490,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 		},
 		delivery: {
 			// 发送/追问都算主动交互：先把预览 Tab 晋升常驻，再投递（幂等，非预览无副作用）。
-			// 忙碌时按「忙碌时投递行为」设置决定语义（pi/dsh 统一，不再按后端分叉）；
+			// 忙碌时按「忙碌时投递行为」设置决定语义（pi 统一，不再按后端分叉）；
 			// 空闲直发。排队项的插入/排队切换走输入框上方队列面板的行内按钮。
 			send: () => {
 				void promoteAndSend(resolveBusySendDelivery(isBusy, store.get(busySendDeliveryAtom), isAcpBackend ? "acp" : undefined));
@@ -1714,13 +1522,13 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			 * 快捷消息的正文来自清单，发它的时候输入框通常是空的。
 			 * submittingVideo 与 canSend 一致纳入（Wave 4 状态统一）：视频提交中任何发送入口都应锁。
 			 */
-			canSendQuickMessage: !isStarting && !generatingImage && !submittingVideo && (!isDshBackend || runtime?.state?.modelRoutable !== false),
+			canSendQuickMessage: !isStarting && !generatingImage && !submittingVideo,
 			// 并行发送（拆分菜单）：当前草稿文本进独立 Ask 会话后台处理，成功后清空草稿。
 			// 上下文由 useAskPanel 按 originSessionId 自动生成（与队列面板共用同一口径），
 			// 这里只负责把来源会话传下去；不要在本入口另建一份 context，否则会再次分叉。
 			// 仅投递纯文本：并行问询不支持图片附件（与队列面板 onSendAsk 的 canAsk 判据一致），
 			// 带图时 ComposerSendControls 端按 canSendParallel=false 置灰。
-			// 不查 modelRoutable（并行走 Ask 会话独立后端，不吃当前 DSH 绑定）；
+			// 不查 modelRoutable（并行走 Ask 会话独立后端，不吃当前会话的模型绑定）；
 			// submittingVideo 纳入（Wave 4 状态统一）：视频提交中任何发送入口都应锁。
 			canSendParallel: Boolean(draft.trim()) && attachments.length === 0 && !isStarting && !generatingImage && !submittingVideo && Boolean(effectiveProjectId),
 			sendParallel: () => {
@@ -1786,8 +1594,7 @@ export function useSessionComposerController(options: UseSessionComposerControll
 			unknown: sendState.status === "unknown",
 			unknownError: sendState.error,
 			acknowledgeUnknown: acknowledgeUnknownDelivery,
-			// DSH 只在 host 明确报告 routable=false 时锁住发送；undefined 代表尚未确认或目录加载失败。
-			canSend: hasContent && !isStarting && !generatingImage && !submittingVideo && (!isDshBackend || runtime?.state?.modelRoutable !== false),
+			canSend: hasContent && !isStarting && !generatingImage && !submittingVideo,
 			generatingImage,
 		},
 		pickers: {

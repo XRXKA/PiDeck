@@ -1,7 +1,7 @@
 /**
  * 模型规格自动补全纯函数测试（utils/modelSpecAutoFill.ts）。
  *
- * 与 dsh-web 对齐：只填空字段；listing/pi-ai 没给的容量留空，不写 128k/8k。
+ * 与上游 listing 对齐：只填空字段；listing/pi-ai 没给的容量留空，不写 128k/8k。
  * 例外：自适应未匹配时默认开放思考（reasoning:true + 全部档位），用户至少有得选。
  */
 

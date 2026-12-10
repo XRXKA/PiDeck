@@ -5,32 +5,15 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const model = loadTsCommonJs("src/renderer/src/sessionManagerModel.ts");
 const hostId = "11111111-1111-4111-8111-111111111111";
-function remoteProject(id) {
-	return { id, name: id, locator: { kind: "ssh", hostId, remotePath: "/work/shared" } };
-}
 function archived(id, projectId) {
 	return { archivedRemoteSessionId: id, summary: { id, projectId, filePath: "", name: id, preview: "", updatedAt: 1, messageCount: 0 } };
 }
 
-test("remote archives belong to the exact catalog project, not a local path or another host's identical path", () => {
-	const own = archived("own", "remote-a");
-	const other = archived("other", "remote-b");
-	const missingProject = archived("missing", undefined);
-	assert.equal(
-		model
-			.filterArchivedPiByFamily([own, other, missingProject], [remoteProject("remote-a")])
-			.map((item) => item.summary.id)
-			.join(","),
-		"own",
-	);
-	assert.equal(model.filterArchivedPiByFamily([own], [{ id: "local", name: "local", path: "/work/shared" }]).length, 0);
-});
-
-test("remote worktree archive label uses project identity without requiring originalPath", () => {
-	const root = remoteProject("root");
-	const child = { ...remoteProject("child"), worktreeParentId: root.id, name: "feature" };
-	assert.equal(model.archivedPiWorkspaceLabel(archived("child-session", "child"), [root, child]), "feature");
-	assert.equal(model.archivedPiWorkspaceLabel(archived("root-session", "root"), [root, child]), undefined);
+test("worktree workspace label uses project identity without requiring originalPath", () => {
+	const root = { id: "root", name: "root", path: "/work/shared", locator: { kind: "ssh", hostId, remotePath: "/work/shared" } };
+	const child = { ...root, id: "child", name: "feature", worktreeParentId: root.id };
+	assert.equal(model.sessionWorkspaceLabel(archived("child-session", "child").summary.projectId, [root, child]), "feature");
+	assert.equal(model.sessionWorkspaceLabel(archived("root-session", "root").summary.projectId, [root, child]), undefined);
 });
 
 test("file-backed SSH sessions appear in the manager but remote drafts do not", () => {
@@ -53,10 +36,8 @@ test("catalog summary projection preserves SSH identity for the real manager inp
 test("remote archived rows are not eligible for single or bulk permanent deletion", () => {
 	const remote = { kind: "pi", item: archived("remote", "remote-a") };
 	const local = { kind: "pi", item: { summary: { ...archived("local", "local").summary, filePath: "/archive/local.jsonl" }, originalPath: "/local.jsonl" } };
-	const dsh = { kind: "dsh", item: { dshSessionId: "dsh", cwd: "/work", archivedAt: 1 } };
 	assert.equal(model.canDeleteManagerArchivedRow(remote), false);
 	assert.equal(model.canDeleteManagerArchivedRow(local), true);
-	assert.equal(model.canDeleteManagerArchivedRow(dsh), true);
 });
 
 const { restoreArchivedPiSession } = loadTsCommonJs("src/renderer/src/utils/sessionArchiveActions.ts");

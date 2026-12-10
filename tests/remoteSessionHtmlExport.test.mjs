@@ -11,7 +11,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  * 不连真机、不连真 ssh：远端侧的假 exec 按命令形状（`tail -c N` / `tail -c +K | head -c C`）在一个内存
  * 字节串上执行真实语义（与 `remoteSessionHistoryRead.test.mjs` 同一套命令形状契约），而读端口用的是**真实**
  * `RemoteSessionHistoryReader`——分页、窗口边界、投影这些最易写错的东西因此被真正跑到，而不是被 mock 掩盖。
- * 渲染侧断言的是「与 DSH 投影式导出同一套模板」的可执行证据（同一份 markup/footer），而不是随便一段 HTML。
+ * 渲染侧断言的是「与 pi 桌面导出同一套模板」的可执行证据（同一份 markup/footer），而不是随便一段 HTML。
  */
 
 const { createRemoteSessionHistoryReader } = loadTsCommonJs("src/main/remote/RemoteSessionHistoryReader.ts");
@@ -109,7 +109,7 @@ function exportInput(dir, reader, extra = {}) {
 	};
 }
 
-test("远端导出：分页直到取尽，HTML 里同时有 prompt 与回复正文（与 DSH 导出同一套渲染器）", async (t) => {
+test("远端导出：分页直到取尽，HTML 里同时有 prompt 与回复正文（与桌面导出同一套渲染器）", async (t) => {
 	const dir = await exportDir(t);
 	const remote = fakeRemote(conversation(30));
 	const result = await exportRemoteSessionHtml(exportInput(dir, remoteReader(remote, 512)));
@@ -126,7 +126,7 @@ test("远端导出：分页直到取尽，HTML 里同时有 prompt 与回复正�
 	for (const marker of ["question-0", "answer-0", "question-29", "answer-29"]) assert.ok(html.includes(marker), `missing ${marker}`);
 	// 顺序证据：时间正序（分页是从新往旧，拼接必须倒过来）。
 	assert.ok(html.indexOf("question-0") < html.indexOf("question-29"));
-	// 同一套渲染器（不是远端自造的简化 HTML）：DSH 导出模板的 markup/页脚都在。
+	// 同一套渲染器（不是远端自造的简化 HTML）：导出模板的 markup/页脚都在。
 	assert.ok(html.includes('<div class="msg user">'));
 	assert.ok(html.includes('<div class="msg assistant">'));
 	assert.ok(html.includes(`<footer class="footer">${FOOTER}</footer>`));

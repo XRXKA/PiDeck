@@ -10,11 +10,10 @@ function createHarness(initial = {}) {
 	const notices = [];
 	let writes = 0;
 	let options = { sessionId: "catalog-session", backend: "pi", projectId: "project-a", enabled: true, ...initial };
-	// pi 的目录走会话级通道（sessions:list-models，主进程按 location 分流），
-	// DSH 仍走 host 级 listDshModels；两者都在这里用一个 request 队列表达。
-	const request = (backend, projectId, force, sessionId) => {
+	// 目录走会话级通道（sessions:list-models，主进程按 location 分流）；这里用一个 request 队列表达。
+	const request = (force, sessionId) => {
 		const deferred = Promise.withResolvers();
-		requests.push({ ...deferred, backend, projectId, force, sessionId });
+		requests.push({ ...deferred, force, sessionId });
 		return deferred.promise;
 	};
 	const { useBackendModelCatalog } = createTsSandbox({
@@ -34,10 +33,7 @@ function createHarness(initial = {}) {
 				},
 			},
 			"../desktopApi": {
-				desktopApi: {
-					projects: { listModelsReport: (projectId, force) => request("pi-projects", projectId, force) },
-					sessions: { listDshModels: () => request("dsh"), listModels: (sessionId, force) => request("pi", undefined, force, sessionId) },
-				},
+				desktopApi: { sessions: { listModels: (sessionId, force) => request(force, sessionId) } },
 			},
 			"../i18n": { t: (key) => `localized:${key}` },
 			"../utils/notice": { showNotice: (...args) => notices.push(args) },
@@ -109,21 +105,6 @@ test("Pi catalog publishes its report and does not refetch on unchanged renders"
 	h.unmount();
 });
 
-test("DSH catalog publishes the host model list as a successful report", async () => {
-	const h = createHarness({ backend: "dsh" });
-	h.render();
-	const models = report("dsh-route").models;
-	assert.equal(h.requests[0].backend, "dsh");
-	h.requests[0].resolve(models);
-	await settle();
-	const value = h.render();
-	assert.equal(value.models, models);
-	assert.equal(value.report.ok, true);
-	assert.equal(value.report.source, "cli");
-	assert.equal(value.loading, false);
-	h.unmount();
-});
-
 for (const outcome of ["success", "failure"]) {
 	for (const retirement of ["close", "unmount"]) {
 		test(`late catalog ${outcome} cannot write state or show a notice after ${retirement}`, async () => {
@@ -168,7 +149,7 @@ for (const outcome of ["success", "failure"]) {
 }
 
 for (const enabled of [true, false]) {
-	for (const patch of [{ backend: "dsh" }, { projectId: "project-b" }]) {
+	for (const patch of [{ backend: "acp" }, { projectId: "project-b" }]) {
 		const dimension = Object.keys(patch)[0];
 		test(`switching ${dimension} hides an accepted old catalog on the first render (enabled=${enabled})`, async () => {
 			const h = createHarness();
@@ -183,7 +164,7 @@ for (const enabled of [true, false]) {
 			assert.equal(h.requests.length, enabled ? 2 : 1);
 			if (enabled) {
 				const next = report("new-scope");
-				h.requests[1].resolve(patch.backend === "dsh" ? next.models : next);
+				h.requests[1].resolve(next);
 				await settle();
 				assert.equal(h.render().models, next.models);
 			}
@@ -192,22 +173,22 @@ for (const enabled of [true, false]) {
 	}
 }
 
-for (const backend of ["pi", "dsh"]) {
+for (const backend of ["pi", "acp"]) {
 	for (const outcome of ["success", "failure"]) {
 		test(`switching away from ${backend} ignores pending ${outcome} without settling the replacement`, async () => {
 			const h = createHarness({ backend });
 			h.render();
-			const replacement = backend === "pi" ? "dsh" : "pi";
+			const replacement = backend === "pi" ? "acp" : "pi";
 			h.render({ backend: replacement, projectId: "project-b" });
 			const retired = report("retired");
-			if (outcome === "success") h.requests[0].resolve(backend === "dsh" ? retired.models : retired);
+			if (outcome === "success") h.requests[0].resolve(retired);
 			else h.requests[0].reject(new Error("retired failure"));
 			await settle();
 			assertNoCatalog(h.render());
 			assert.equal(h.render().loading, true);
 			assert.equal(h.notices.length, 0);
 			const current = report("replacement");
-			h.requests[1].resolve(replacement === "dsh" ? current.models : current);
+			h.requests[1].resolve(current);
 			await settle();
 			assert.equal(h.render().models, current.models);
 			assert.equal(h.render().loading, false);
@@ -289,26 +270,24 @@ test("manual refresh supersedes initial load and owns the mutually exclusive bus
 	h.unmount();
 });
 
-for (const backend of ["pi", "dsh"]) {
-	test(`current ${backend} failure remains visible and a manual retry can recover`, async () => {
-		const h = createHarness({ backend });
-		h.render();
-		const detail = backend === "dsh" ? "Error invoking remote method: DSH host is manually stopped" : "catalog unavailable";
-		h.requests[0].reject(new Error(detail));
-		await settle();
-		const failed = h.render();
-		assert.equal(failed.models.length, 0);
-		assert.equal(failed.report.ok, false);
-		assert.equal(failed.report.reason, backend === "dsh" ? "dsh-host-stopped" : "cli-failed");
-		assert.equal(failed.report.detail, backend === "dsh" ? "" : detail);
-		assert.deepEqual(h.notices, [[backend === "dsh" ? "localized:app.modelListFailDshStopped" : detail, 4000]]);
-		assert.equal(failed.loading, false);
-		failed.reload(true);
-		const recovered = report("recovered");
-		h.requests[1].resolve(backend === "dsh" ? recovered.models : recovered);
-		await settle();
-		assert.equal(h.render().models, recovered.models);
-		assert.equal(h.render().refreshing, false);
-		h.unmount();
-	});
-}
+test("current failure remains visible and a manual retry can recover", async () => {
+	const h = createHarness();
+	h.render();
+	const detail = "catalog unavailable";
+	h.requests[0].reject(new Error(detail));
+	await settle();
+	const failed = h.render();
+	assert.equal(failed.models.length, 0);
+	assert.equal(failed.report.ok, false);
+	assert.equal(failed.report.reason, "cli-failed");
+	assert.equal(failed.report.detail, detail);
+	assert.deepEqual(h.notices, [[detail, 4000]]);
+	assert.equal(failed.loading, false);
+	failed.reload(true);
+	const recovered = report("recovered");
+	h.requests[1].resolve(recovered);
+	await settle();
+	assert.equal(h.render().models, recovered.models);
+	assert.equal(h.render().refreshing, false);
+	h.unmount();
+});

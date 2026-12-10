@@ -12,8 +12,7 @@
 |---|---|---|---|---|
 | 1 | W1-P0 | SettingsModal 关闭/更新确认漏算 `videoGenDirty`/`acpDirty` | `components/app/settings/unsavedChangesSummary.ts`、`components/app/SettingsModal.tsx` | ✅ |
 | 2 | W1-P0 | ConfigModal Raw 切源文件无脏草稿保护 | `src/renderer/src/ConfigModal.tsx` | ✅ |
-| 3 | W1-P0 | DSH RawTab 切文件无保护 + 读失败回退空编辑器 + 保存失败仅 console | `src/renderer/src/config/DshConfigTab.tsx` | ✅ |
-| 4 | W1-P0 | Dialog 可访问名称缺失（4 处） | `DshAgentToolsPanel.tsx`、`web/WebDshToolsPanel.tsx`、`SessionProxyDialog.tsx`、`SessionHistoryPanel.tsx` | ✅ |
+| 4 | W1-P0 | Dialog 可访问名称缺失（2 处） | `SessionProxyDialog.tsx`、`SessionHistoryPanel.tsx` | ✅ |
 | 5 | W1-P0 | ConfirmDialog onCancel 双触发 | `components/ui-shadcn/ConfirmDialog.tsx` | ✅ |
 | 6 | W1-P0 | DataEnvMismatchDialog Esc 等同「继续使用」 | `components/app/DataEnvMismatchDialog.tsx` | ✅ |
 | 7 | W1-P0 | 抽屉/BottomSheet 无焦点圈定；自绘 menu 无方向键；关闭控件不可键盘触达 | `components/motion/drawer.tsx`、`web/WebBottomSheet.tsx`、`components/workspace/ExternalEditorOverlay.tsx`、`components/overlays/AskPanelOverlay.tsx` | ✅ |
@@ -33,11 +32,9 @@
 
 ### 2.2 Raw 编辑器草稿保护（W1）
 - **ConfigModal（Pi 侧）**：`handleRawFileChange` 拆为 guard + `applyRawFileChange`；`config:raw` 有脏时先弹 ConfirmDialog（danger「放弃并切换」），确认后才加载新文件。新增 `pendingRawFile` state 与配套确认弹窗。
-- **DshConfigTab（DSH 侧）**：Select 切文件改经 `handleFileChange`（脏 → `pendingFile` 确认弹窗）；读取失败不再回退空编辑器，显示 `role=alert` 错误面板 + 重试按钮（`retryTick` 驱动重载）；保存失败 `showNotice(t("config.dsh.rawSaveFailed", { file, error }))`，不再只 console.error。
-- i18n 新 key：`config.rawSwitchTitle/rawSwitchMessage/rawSwitchConfirm/rawSaveFailed`、`config.dsh.rawReadFailed/rawSaveFailed`（zh-CN/en-US + 生成的 zh-TW）。
+- i18n 新 key：`config.rawSwitchTitle/rawSwitchMessage/rawSwitchConfirm/rawSaveFailed`（zh-CN/en-US + 生成的 zh-TW）。
 
 ### 2.3 Dialog 可访问名称（W1）
-- `DshAgentToolsPanel` / `WebDshToolsPanel`：补 `<DialogHeader className="sr-only"><DialogTitle>`（新 key `dshTools.title`）。
 - `SessionProxyDialog`：手写 `<h2>` 改 `DialogTitle asChild`（保留视觉结构）。
 - `SessionHistoryPanel`：空 `DialogTitle` 填 `drawer.historyTitle`。
 
@@ -72,7 +69,7 @@
 | 门禁 | 结果 |
 |---|---|
 | `npm run typecheck`（本轮各步后多次运行） | ✅ 通过（末期 node_modules 被外部工具破坏 `.bin` 后改用 `node node_modules/typescript/bin/tsc --noEmit` 全量跑，本任务全部改动文件 0 错误；残余 TS2307 均为依赖缺失的环境问题，与改动无关） |
-| 针对性单测（按域） | ✅ 共 309 pass / 0 fail，覆盖：settingsUnsavedChangesSummary、configUnsavedChangesSummary、configDirtyMarks、remoteProjectEntryState、dataEnvIpc、dataEnvMarker、fileTreeLazy、fileTreeCompact、fileTreeDirectoryAttach、fileTreeGitStatus、customThemes、appearanceThemes、nativeTitlebarThemeSync、sessionFindJumpTarget、sessionFindInSession、dshSessionFind、browserPanelReadiness、browserPanelSecurity、agentMarketFilters、dshProviderHeadersSave、editorEditing、sessionProxyEntrypoints、sessionProxyPolicy、announcementDetailDrawerIsolation、askPanelContext/Geometry/HookContract、drawerHeaderAlignment、drawerWidthPersistence、externalPathOpenGate、layoutResizeAndDialogTimer |
+| 针对性单测（按域） | ✅ 共 309 pass / 0 fail，覆盖：settingsUnsavedChangesSummary、configUnsavedChangesSummary、configDirtyMarks、remoteProjectEntryState、dataEnvIpc、dataEnvMarker、fileTreeLazy、fileTreeCompact、fileTreeDirectoryAttach、fileTreeGitStatus、customThemes、appearanceThemes、nativeTitlebarThemeSync、sessionFindJumpTarget、sessionFindInSession、browserPanelReadiness、browserPanelSecurity、agentMarketFilters、editorEditing、sessionProxyEntrypoints、sessionProxyPolicy、announcementDetailDrawerIsolation、askPanelContext/Geometry/HookContract、drawerHeaderAlignment、drawerWidthPersistence、externalPathOpenGate、layoutResizeAndDialogTimer |
 | `node scripts/genZhTwCopy.mjs`（改 zh-CN 后） | ✅ 每次词典改动后运行 |
 | `git diff --check` | ✅ 干净 |
 | E2E | 未跑全量（并行 agent 占用环境 + node_modules 残缺）；`e2e/remote-file-management.ts` 依赖的 testid 与「无法恢复」文案已逐一核对保持不变 |
@@ -100,8 +97,8 @@
 ## 6. 本轮新增/修改文件清单（本任务自身改动）
 
 **修改**：
-`src/renderer/src/components/app/settings/unsavedChangesSummary.ts`、`src/renderer/src/components/app/SettingsModal.tsx`、`src/renderer/src/ConfigModal.tsx`、`src/renderer/src/config/DshConfigTab.tsx`、`src/renderer/src/components/session/DshAgentToolsPanel.tsx`、`src/renderer/src/web/WebDshToolsPanel.tsx`、`src/renderer/src/components/session/SessionProxyDialog.tsx`、`src/renderer/src/components/session/SessionHistoryPanel.tsx`、`src/renderer/src/components/ui-shadcn/ConfirmDialog.tsx`、`src/renderer/src/components/app/DataEnvMismatchDialog.tsx`、`src/renderer/src/components/motion/drawer.tsx`、`src/renderer/src/web/WebBottomSheet.tsx`、`src/renderer/src/components/workspace/ExternalEditorOverlay.tsx`、`src/renderer/src/components/overlays/AskPanelOverlay.tsx`、`src/shared/types/session.ts`、`src/renderer/src/utils/fileTreeLazy.ts`、`src/renderer/src/hooks/files/useProjectFileTreeController.ts`、`src/renderer/src/components/session/FileTreeRows.tsx`、`src/renderer/src/components/session/WorkspaceSurface.tsx`、`src/renderer/src/components/app/BrowserPanel.tsx`、`src/renderer/src/components/session/RemoteProjectEntryDialogs.tsx`、`src/renderer/src/components/app/settings/CustomThemeSection.tsx`、`src/renderer/src/components/app/wallpaper/WallpaperVideoLayer.tsx`、`src/renderer/src/hooks/useSessionTimelineController.ts`、`src/renderer/src/i18n/rendererCopy.zh-CN.ts`、`src/renderer/src/i18n/rendererCopy.en-US.ts`、`src/renderer/src/i18n/rendererCopy.zh-TW.ts`（生成物）、`tests/settingsUnsavedChangesSummary.test.mjs`
+`src/renderer/src/components/app/settings/unsavedChangesSummary.ts`、`src/renderer/src/components/app/SettingsModal.tsx`、`src/renderer/src/ConfigModal.tsx`、`src/renderer/src/components/session/SessionProxyDialog.tsx`、`src/renderer/src/components/session/SessionHistoryPanel.tsx`、`src/renderer/src/components/ui-shadcn/ConfirmDialog.tsx`、`src/renderer/src/components/app/DataEnvMismatchDialog.tsx`、`src/renderer/src/components/motion/drawer.tsx`、`src/renderer/src/web/WebBottomSheet.tsx`、`src/renderer/src/components/workspace/ExternalEditorOverlay.tsx`、`src/renderer/src/components/overlays/AskPanelOverlay.tsx`、`src/shared/types/session.ts`、`src/renderer/src/utils/fileTreeLazy.ts`、`src/renderer/src/hooks/files/useProjectFileTreeController.ts`、`src/renderer/src/components/session/FileTreeRows.tsx`、`src/renderer/src/components/session/WorkspaceSurface.tsx`、`src/renderer/src/components/app/BrowserPanel.tsx`、`src/renderer/src/components/session/RemoteProjectEntryDialogs.tsx`、`src/renderer/src/components/app/settings/CustomThemeSection.tsx`、`src/renderer/src/components/app/wallpaper/WallpaperVideoLayer.tsx`、`src/renderer/src/hooks/useSessionTimelineController.ts`、`src/renderer/src/i18n/rendererCopy.zh-CN.ts`、`src/renderer/src/i18n/rendererCopy.en-US.ts`、`src/renderer/src/i18n/rendererCopy.zh-TW.ts`（生成物）、`tests/settingsUnsavedChangesSummary.test.mjs`
 
 **新增**：`src/renderer/src/components/common/workbenchDialogSize.ts`、`docs/archive/plans/ui-commercialization-impl-wave1.md`（本文档）
 
-**并行改动（非本任务，未触碰）**：`src/main/pi/AgentManager.ts`、`src/main/pi/AgentMessageProjector.ts`、`src/main/pi/liveStreamChannel.ts`、`src/main/dsh/DshAgentManager.ts`、`src/main/dsh/dshEventProjector.ts`、`src/shared/reasoningText.ts`、`e2e/session-scroll-anchor.spec.ts`、`docs/archive/plans/easytier-managed-channel-plan.md`
+**并行改动（非本任务，未触碰）**：`src/main/pi/AgentManager.ts`、`src/main/pi/AgentMessageProjector.ts`、`src/main/pi/liveStreamChannel.ts`、`src/shared/reasoningText.ts`、`e2e/session-scroll-anchor.spec.ts`、`docs/archive/plans/easytier-managed-channel-plan.md`

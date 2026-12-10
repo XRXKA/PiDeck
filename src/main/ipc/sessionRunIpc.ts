@@ -6,7 +6,6 @@
  */
 import { ipcMain } from "electron";
 import { agentEventTags, ipcChannels } from "../../shared/ipc";
-import { isDshPermissionPreset } from "../../shared/types/agent";
 import { isRewindRestoreScope } from "../../shared/types/rewind";
 import { readRuntimePromptTemplateBodies } from "../prompts/runtimeTemplateBodies";
 import type { SendSessionPromptInput, SessionUiResponseInput, SessionRuntimeTarget, SessionRecord, RewindCheckpointPageParams } from "../../shared/types";
@@ -15,6 +14,9 @@ import type { SettingsStore } from "../settings/SettingsStore";
 import { appendSessionForkSuffix } from "../sessions/sessionForkTitle";
 import { handleSessionCommandResult } from "./sessionIpcInputGuards";
 import type { SessionIpcDeps } from "./sessionIpc";
+
+/** 运行时权限预设白名单（IPC 边界校验，不只靠选择器 UI）。 */
+const PERMISSION_PRESETS = new Set(["read-only", "workspace-write", "danger-full-access"]);
 
 export type SessionRunIpcDeps = Pick<
 	SessionIpcDeps,
@@ -55,14 +57,14 @@ export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
 			// 流程建立，因此 draft = 还没成功发过首条消息。注入点是「发送前」的唯一收口，
 			// 所有来源（桌面输入框/排队投递/Web）都经过这里，渲染层无需每个入口各拼一次。
 			// 只改本轮载荷，不写会话文件：pi 的 agentMessage 对时间线不可见，
-			// dsh/acp 没有该通道，退化为可见前缀。
+			// acp 没有该通道，退化为可见前缀。
 			const persona = resolveSessionAgentInstruction?.(input.sessionId);
 			const boundRecord = persona ? sessionCatalog.get(input.sessionId) : undefined;
 			let promptInput: SendSessionPromptInput = input;
 			let injected = false;
 			if (persona && boundRecord) {
-				// 组合判据（首轮注入 + DSH/ACP 丢弃隐藏载荷）与 Web 发送入口共用同一份纯函数，
-				// 避免两套实现漂移：ACP 曾因这里只认 DSH 而把 agentMessage 发出去被整条拒收。
+				// 组合判据（首轮注入 + ACP 丢弃隐藏载荷）与 Web 发送入口共用同一份纯函数，
+				// 避免两套实现漂移：ACP 曾因这里只认隐藏载荷而把 agentMessage 发出去被整条拒收。
 				const applied = applyBoundAgentPersona({
 					prompt: input,
 					persona,
@@ -86,11 +88,11 @@ export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
 			}
 			// 消息被接受才记「最后一次使用」（选而未发不算）：写入 desktop settings.lastUsedModel，
 			// 新会话默认解析（launchDefaults）以它优先。fire-and-forget，不阻塞发送响应。
-			// DSH 会话跳过：其模型归属 host 设置，不在 models.json 中，记录会污染 pi 侧解析。
+			// ACP 会话跳过：其模型归属 CLI 设置，不在 models.json 中，记录会污染 pi 侧解析。
 			// 同时维护 recentProviders（最新在前，去重截断 8）：模型选择器按此优先排列供应商分组。
 			if (result.accepted) {
 				const record = sessionCatalog.get(input.sessionId);
-				if (record?.backend !== "dsh" && record?.backend !== "acp" && record?.model?.provider && record?.model?.modelId) {
+				if (record?.backend !== "acp" && record?.model?.provider && record?.model?.modelId) {
 					const provider = record.model.provider;
 					const current = settingsStore.get().recentProviders ?? [];
 					// 当前供应商提到首位，其余保持原有相对顺序；SettingsStore 会做去重/截断/无变化早退。
@@ -323,21 +325,21 @@ export function registerSessionRuntimeCommandIpc(deps: SessionRuntimeCommandIpcD
 	});
 	ipcMain.handle(ipcChannels.sessionsRuntimeSetThinking, (_event, target: SessionRuntimeTarget, level: string) => sessionRuntimeCoordinator.setRuntimeThinking(target, level));
 	ipcMain.handle(ipcChannels.sessionsRuntimeSetPermission, (_event, target: SessionRuntimeTarget, preset: string) => {
-		// Renderer input is untrusted: reject values outside DSH's finite preset
+		// Renderer input is untrusted: reject values outside the finite preset
 		// set before they can reach the backend or be persisted in the catalog.
-		if (!isDshPermissionPreset(preset)) {
+		if (!PERMISSION_PRESETS.has(preset)) {
 			return Promise.resolve({
 				ok: false as const,
 				error: {
 					code: "SESSION_COMMAND_FAILED" as const,
-					debugDetails: `Unsupported DSH permission preset: ${String(preset)}`,
+					debugDetails: `Unsupported permission preset: ${String(preset)}`,
 				},
 			});
 		}
 		return sessionRuntimeCoordinator.setRuntimePermission(target, preset);
 	});
 	// fork/clone 命令链已收口到 sessionForkCommands（与 Web HTTP 同源）：重发/编辑
-	// fork 化（mutationFork/branchMode）、supersededBy 隐藏、DSH 分流、catalog 刷新广播
+	// fork 化（mutationFork/branchMode）、supersededBy 隐藏、catalog 刷新广播
 	// 都在那一层维护，两端行为必须一致（Web 重发后出现两个重复会话的教训）。
 	// 命令失败一律经 handleSessionCommandResult 落 session-command 日志。fork 尤其不能静默：
 	// 它前面可能刚花十几秒激活 runtime，失败后渲染层只弹一条 5s 就消失的 toast，

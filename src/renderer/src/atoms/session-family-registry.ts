@@ -17,7 +17,7 @@ const sessionFamilies: RemovableFamily[] = [];
 
 /**
  * 额外的会话级清理 atom（写 atom，入参 sessionId）：给「数据不在 atomFamily 里」
- * 的模块登记（例如 DSH 提问回显的 Record 键，条目里带整段回答文本）。
+ * 的模块登记（例如提问回显的 Record 键，条目里带整段回答文本）。
  * 登记的是 atom 而不是普通回调：清理需要 set 其他 atom，只有写 atom 才有 setter；
  * 仍由本叶子模块中转，避免各 atoms 模块互相 import 成环。
  */

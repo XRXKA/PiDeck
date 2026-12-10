@@ -12,7 +12,7 @@ import { isGtdUnread, projectGtdBucket } from "../../../../shared/gtdProjection"
 
 export type GtdRowMeta = {
 	sessionId?: string;
-	/** 运行态（pi/dsh/acp 同一枚举）。 */
+	/** 运行态（pi/acp 同一枚举）。 */
 	status: AgentStatus;
 	/** 有未答复的 Ask / 审批。 */
 	pendingInteraction?: boolean;

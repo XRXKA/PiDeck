@@ -79,7 +79,7 @@ test("timeline controller exposes surface loading for the bottom composer gate",
 	// 必须读盘核实，否则 loadState 停在 undefined、骨架屏永驻
 	// （2026-10-08 fork/copy 现场、Issue #350）。
 	assert.match(controllerSource, /shouldSkipInitialDiskRead\(\{ previouslyLoaded, cachedEntry, knownEmpty, loadStateStatus \}\)/);
-	// 预热写 filePath/dshSessionId 后仍粘住空会话，避免起始页 / 历史骨架抽搐。
+	// 预热写 filePath/acpSessionId 后仍粘住空会话，避免起始页 / 历史骨架抽搐。
 	assert.match(controllerSource, /stickyEmptyRef/);
 	// 无锚点恢复必须等读盘完成，否则冷会话 scrollHeight≈0 把 restorePhase 钉成 complete。
 	assert.match(controllerSource, /if \(isSurfaceLoading\) return;\s*const requestOwnerKey = ownerKey;\s*if \(!anchor\)/);
@@ -149,8 +149,7 @@ test("isKnownEmptySessionRecord only treats drafts and file-less empty sessions 
 		isKnownEmptySessionRecord({
 			status: "active",
 			messageCount: 0,
-			backend: "dsh",
-			dshSessionId: "sess_1",
+			backend: "videogen",
 		}),
 		false,
 	);
@@ -173,13 +172,13 @@ test("isKnownEmptySessionRecord only treats drafts and file-less empty sessions 
 		}),
 		true,
 	);
-	// 预热已写 host id，但草稿尚未开聊：仍是空会话，不能去拉历史骨架。
+	// 预热已写 CLI 会话 id，但草稿尚未开聊：仍是空会话，不能去拉历史骨架。
 	assert.equal(
 		isKnownEmptySessionRecord({
 			status: "draft",
 			messageCount: 0,
-			backend: "dsh",
-			dshSessionId: "sess_1",
+			backend: "acp",
+			acpSessionId: "sess_1",
 		}),
 		true,
 	);
@@ -223,11 +222,11 @@ test("ready with zero record count and no cache entry still stays loading", () =
 
 test("history availability gate only flags pages main marked unavailable", () => {
 	const { sessionHistoryUnavailableState } = historyAvailability;
-	// DSH host 被手动停止：main 返回带原因的空页，渲染层必须进错误专态而不是写空缓存。
-	const stopped = sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null, unavailable: "dsh-host-stopped" });
+	// 会话文件尚未落盘：main 返回带原因的空页，渲染层必须进错误专态而不是写空缓存。
+	const stopped = sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null, unavailable: "file-missing" });
 	// 跨 realm 对象用字段比较（deepStrictEqual 会拿 prototype 身份，必然不等）
 	assert.equal(stopped?.status, "error");
-	assert.equal(stopped?.reason, "dsh-host-stopped");
+	assert.equal(stopped?.reason, "file-missing");
 	// 真空会话（无 unavailable 字段）不能被误判成不可用——否则空草稿永远进错误态。
 	assert.equal(sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null }), null);
 	assert.equal(sessionHistoryUnavailableState({ messages: [{ role: "user" }], total: 1, nextBefore: 0 }), null);

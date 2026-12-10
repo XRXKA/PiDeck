@@ -7,7 +7,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  * ACP 会话用量指标（底栏「用量」圆环面板的数据源）。
  *
  * 背景（2027-03）：ACP 会话此前只有上下文与费用，输入/输出 tokens、TTFT、耗时、
- * TPS 全部缺失。pi/DSH 的口径不能照搬 agent 上报之外的猜测，所以这里按
+ * TPS 全部缺失。pi 的口径不能照搬 agent 上报之外的猜测，所以这里按
  * 「CLI 有就展示、没有就缺省」实现：session/prompt 的实验性 usage 提供 token，
  * TTFT/总耗时由适配层本地计时。
  */
@@ -30,7 +30,7 @@ test("readAcpTurnUsage: 缺失/非法/全零响应不产生指标", () => {
 	assert.equal(readAcpTurnUsage({ usage: { inputTokens: -1, outputTokens: Number.NaN } }), undefined);
 });
 
-test("readAcpTurnUsage + 命中率: 带缓存拆分的实现按 pi/DSH 同公式计算", () => {
+test("readAcpTurnUsage + 命中率: 带缓存拆分的实现按 pi 同公式计算", () => {
 	const usage = readAcpTurnUsage({ usage: { inputTokens: 100, outputTokens: 50, cachedReadTokens: 300, cachedWriteTokens: 20 } });
 	assert.deepEqual({ ...usage }, { inputTokens: 100, outputTokens: 50, cacheRead: 300, cacheWrite: 20 });
 	// 300 ÷ (100 + 300 + 20) = 71.43%

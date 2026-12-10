@@ -89,10 +89,7 @@ test("thinking picker immediately uses cache or compatibility levels while Pi ru
 	assert.deepEqual(values({ backend: "pi", cachedPiLevels: ["off", "high", "max"], runtimePiLevels: ["off"] }), ["off", "high", "max"]);
 });
 
-test("DSH missing reasoning metadata falls back to selectable full levels", () => {
-	const values = (input) => Array.from(resolveThinkingPickerLevels(input), (level) => level.value);
-	assert.deepEqual(values({ backend: "dsh" }), ["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
-	assert.deepEqual(values({ backend: "dsh", dshReasoningEfforts: [{ id: "off" }, { id: "high" }] }), ["off", "high"]);
+test("thinking picker loading reflects catalog load, not level probing", () => {
 	// 运行中只在 idle 时做没有缓存的后台探测；探测不再是弹窗 loading 的前置条件。
 	assert.match(pickerSource, /runtime\?\.status !== "idle"/);
 	assert.match(pickerSource, /cachedModel\?\.thinkingLevels !== undefined/);
@@ -105,8 +102,8 @@ test("DSH missing reasoning metadata falls back to selectable full levels", () =
 	assert.match(componentsSource, /loading: props\.loading,/);
 });
 
-test("DSH thinking/model failures surface the real host reason", () => {
-	// DSH selectModel 拒绝（如 reasoningEffort 不被模型支持）时 toast 必须带 debugDetails，
+test("thinking/model command failures surface the real host reason", () => {
+	// 主进程拒绝（如 reasoningEffort 不被模型支持）时 toast 必须带 debugDetails，
 	// 否则用户只看到泛化的「会话操作失败，请重试。」且主进程无日志可查。
 	assert.match(pickerSource, /sessionCommandFailureToast\(error\)/);
 });

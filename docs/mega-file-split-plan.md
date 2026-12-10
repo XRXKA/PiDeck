@@ -10,7 +10,7 @@
 
 1. **必须先上机械门禁，否则拆了必回涨**——上一次盘点（2026-10-27，7382 行）到今天 16 天，`main/index.ts` +925 行（7382→8307，同期 156 次提交）、`App.tsx` 3790→4065、`AgentManager.ts` 7139→7304。没有 CI 守卫，任何拆分都会在两周内被回流的新逻辑吃掉。
 2. **1:1 转发表和组合根值得拆**：`preload/index.ts`（2157 行 / 81 个命名空间 / 年 509 次提交）、`previewApi.ts`（2409 行 / 年 555 次提交）、`main/index.ts`（8307 行 / 年 776 次提交）是「加任何功能都得碰」的文件，拆完直接减少并行冲突与上下文成本。
-3. **大类（状态机）放最后、按需拆**：`AgentManager` / `SessionCatalog` / `SessionRuntimeCoordinator` / `DshAgentManager` 的体量来自共享状态跨几十个方法流动，搬迁的风险（时序、字段所有权、事件重入）明显高于收益，年提交数也只有 `index.ts` 的 1/2–1/8。它们继续按 `architecture.md`「不得净增长」管着，谁改到哪块就拆哪块。
+3. **大类（状态机）放最后、按需拆**：`AgentManager` / `SessionCatalog` / `SessionRuntimeCoordinator` 的体量来自共享状态跨几十个方法流动，搬迁的风险（时序、字段所有权、事件重入）明显高于收益，年提交数也只有 `index.ts` 的 1/2–1/8。它们继续按 `architecture.md`「不得净增长」管着，谁改到哪块就拆哪块。
 
 预计总代价：**10–12 个专注会话**（每波独立可验证、可回滚），其中 3 波低风险可并行。
 
@@ -25,8 +25,7 @@
 | `src/renderer/src/App.tsx` | 4065 | 884 | 118 | 单组件：1–3502 是 213 个 hook 调用与 handler，3503–4065 是 JSX 装配 |
 | `src/renderer/src/ConfigModal.tsx` | 3690 | 192 | 27 | 单组件 + 各 Tab 内联表单 |
 | `src/main/sessions/SessionCatalog.ts` | 2972 | 96 | 48 | 单类 83 个顶层声明：`assignTitleOrigin` 303、`mergeScanned` 272 |
-| `src/main/ipc/sessionIpc.ts` | 2891 | 183 | 49 | 134 个 handler：sessions 69 / dsh 40 / 导入器 20 |
-| `src/main/dsh/DshAgentManager.ts` | 2863 | 81 | 13 | 单类 99 方法：`dispatchMuxFrame` 340 |
+| `src/main/ipc/sessionIpc.ts` | 2891 | 183 | 49 | 134 个 handler：sessions 69 / 其余域 40 / 导入器 20 |
 | `src/renderer/src/hooks/useSessionComposerController.ts` | 2767 | 157 | 32 | 单 hook 巨状态 |
 | `src/main/sessions/SessionRuntimeCoordinator.ts` | 2759 | 110 | 20 | 单类 165 个顶层声明：`activate` 167、`sendOnce` 131 |
 | `src/main/ipc/systemIpc.ts` | 2722 | 162 | 39 | 130 个 handler：config 42 / app 24 / pi 13 / rpc-logs 9 |
@@ -116,7 +115,7 @@
 
 ### W7 `App.tsx` JSX 装配 ✅ 4065 → 3461（2026-11-12 完成）
 
-- 落地：`components/workbench/` 4 个组件 —— `WorkbenchShell` 332（FileLinkBaseProvider → AppShell 全 props：simpleShell、compactContent（mini-overlay / quickTask 双分支）、三栏尺寸、drawerRail / drawerFooter / drawerContent、窗控 + children / rootDialogs 槽）、`WorkbenchFileOverlays` 242（文件右键菜单 + ProjectResourcesModal + RenameModals）、`WorkbenchAppOverlays` 301（环境/DSH 引导、远端项目登记、WSL 选择器、SessionActionOverlays、图片预览、代理对话框、11 个 ImportOverlayHost、SelectionToolHost、AskPanel、插件面板、公告历史、外置编辑器）、`WorkbenchDialogs` 54（命令面板 + 数据模式/环境 + CUA 审批）。
+- 落地：`components/workbench/` 4 个组件 —— `WorkbenchShell` 332（FileLinkBaseProvider → AppShell 全 props：simpleShell、compactContent（mini-overlay / quickTask 双分支）、三栏尺寸、drawerRail / drawerFooter / drawerContent、窗控 + children / rootDialogs 槽）、`WorkbenchFileOverlays` 242（文件右键菜单 + ProjectResourcesModal + RenameModals）、`WorkbenchAppOverlays` 301（环境引导、远端项目登记、WSL 选择器、SessionActionOverlays、图片预览、代理对话框、11 个 ImportOverlayHost、SelectionToolHost、AskPanel、插件面板、公告历史、外置编辑器）、`WorkbenchDialogs` 54（命令面板 + 数据模式/环境 + CUA 审批）。
 - props 按「identity / chrome（list·drawer·panes 三个子桶）/ events / children / rootDialogs」分组传递，子组件只在顶部解构，JSX 体内零改动。
 - DOM 零变化核验：把 HEAD 的 3500–4065 段 555 行逐行（trim 后）与新文件做多重集比对，只差 2 行——一处 props 由 `quickTask` 对象改传 `quickTaskActive: quickTask.active`，一处是引用了已删代码的过时注释。
 - 契约：`tests/helpers/rendererAppSources.mjs` 聚合 `App.tsx` + `components/workbench/*.tsx`（目录缺失容忍），99 个测试改读聚合，断言零改动。
@@ -141,7 +140,7 @@
 落地一律**扁平文件**（`src/main/ipc/` 无子目录，`check-ipc-wiring` 与契约 helper 都按目录递归）：`registerXxxIpc(deps)` 原签名不变，新 registrar 只接窄接口。
 
 - **W11 `systemIpc.ts` ✅ 2722 → 1234（2026-11-12）**：7 个扁平文件（systemPiIpc 273 / systemPiRuntimeIpc 290 / systemAppIpc 359 / systemLogsIpc 141 / systemConfigIpc 284 / systemConfigProviderIpc 248 / systemConfigTokensIpc 225），90 个 handle + 2 个 on 通道纯搬迁；共享闭包 `refreshPiModelCatalogs` 留在原文件回调下发，未复制第二份。36 个契约测试改读 `tests/helpers/systemIpcSources.mjs`。
-- **W10 `sessionIpc.ts` ✅ 2891 → 563（2026-11-12）**：两轮共切出 11 个扁平文件 —— `sessionDshIpc` 320 / `sessionDshRuntimeIpc` 172 / `sessionImportersIpc` 336 / `sessionCatalogArchiveIpc` 245 / `sessionHistoryReadIpc` 127 / `sessionListIpc` 307 / `sessionCatalogWriteIpc` 366 / `sessionMessageReadIpc` 355 / `sessionMessageMutationIpc` 119 / `sessionRunIpc` 344 + 共用 `sessionIpcInputGuards` 48；`registerSessionIpc` 签名与 134 个通道的注册顺序不变（用 stub `ipcMain` 实测）。原文件只剩装配与 re-export。契约测试统一读 `tests/helpers/sessionIpcSources.mjs`。
+- **W10 `sessionIpc.ts` ✅ 2891 → 563（2026-11-12）**：两轮共切出 9 个扁平文件 —— `sessionImportersIpc` 336 / `sessionCatalogArchiveIpc` 245 / `sessionHistoryReadIpc` 127 / `sessionListIpc` 307 / `sessionCatalogWriteIpc` 366 / `sessionMessageReadIpc` 355 / `sessionMessageMutationIpc` 119 / `sessionRunIpc` 344 + 共用 `sessionIpcInputGuards` 48；`registerSessionIpc` 签名与 134 个通道的注册顺序不变（用 stub `ipcMain` 实测）。原文件只剩装配与 re-export。契约测试统一读 `tests/helpers/sessionIpcSources.mjs`。
 
 ## 每波固定手法（checklist）
 
@@ -167,7 +166,7 @@
 |---|---|---|
 | `src/**/i18n/**`（4 × ~8300 行词典） | **不拆** | `architecture.md` 明确豁免；按域拆 4 个 locale 的同步成本翻倍，且文案天然按 key 而非按域演进。合并冲突用「只追加到段尾」约定解决。 |
 | `resources/**`、`*.zh-TW.ts`、manifest | **不拆** | 生成物 / 数据表。 |
-| `SessionHistoryReader` / `SessionScanner` / `SessionCatalog` / `SessionRuntimeCoordinator` / `DshAgentManager` / `FeishuBridge` / `CloudSyncManager` | **缓拆** | 体量来自「很多 100–300 行的函数」而非单块；churn 低（年 16–110 次）。按需：谁在一个文件里第二次手工拼装同一批状态，才拆那一域。 |
+| `SessionHistoryReader` / `SessionScanner` / `SessionCatalog` / `SessionRuntimeCoordinator` / `FeishuBridge` / `CloudSyncManager` | **缓拆** | 体量来自「很多 100–300 行的函数」而非单块；churn 低（年 16–110 次）。按需：谁在一个文件里第二次手工拼装同一批状态，才拆那一域。 |
 | `ConfigModal.tsx` / `useSessionComposerController.ts` / `session-atoms.ts` | **缓拆** | 组件/hook/atom 已在正确层级，拆开只是搬家；等它们撞上并行冲突再动。 |
 | `shared/ipc.ts` / `shared/types/settings.ts` | **不拆** | 纯契约单表；拆开会让「同一契约存在两处」的风险上升，行数由生成/追加纪律控制。 |
 
@@ -219,7 +218,6 @@
 - **不要用脚本自动抽取 JSX/TS 块**：ConfigModal 那个子代理前 20 分钟全烧在写 `$TMP/extractPrompts.mjs` 上（脚本自身读写路径错、连挂 3 次），手工 `read` + `edit` 十几分钟就完成了同样的搬迁。
 - **禁止管道**：`grep … | head` / `| cat` / `ls | head` 在此环境（rtk 包装）下会挂死，本轮又踩了两次。统一用 `grep -n/-c/-rl` 直出或 `node -e`。
 - **子代理自验的 typecheck 不可信**：它有 41 个错误来自他人的在飞文件，于是漏报了自己引入的 6 个「调用私有方法」错误（`runtimeStateReader` 的 6 个方法需公开）。→ **父代理必须自己跑一次全量 typecheck**，不能采信「我的文件 0 error」。
-- **契约断言随访问器形态演进**：`dshRuntimeIpc` 断言 `getDshRuntimeStatus: () => dshRuntimeStatus.getStatus()`，迁到 stack 后成了 `() => getDshRuntimeStatus().getStatus()`；断言改成「锁注入了哪个服务方法、不绑访问器写法」。
 
 
 ## 第三轮并行波次（2026-11-13，5 个子代理）
@@ -267,13 +265,12 @@
 | `useSessionComposerController.ts` | 2767 | **1859** | `hooks/session/composer/` 四个子 hook：Generation 349 / SendInteraction 313 / DraftAssist 231 / Paste 337 |
 | `SessionScanner.ts` | 2475 | **1575** | `sessions/scanner/` 七个协作者（摘要 388 / 标题探针 260 / 消息读 196 / 根枚举 142 / 路径推导 122 / 导出 73 / 信息追加 64） |
 | `ConfigModal.tsx` | 2492 | **1899** | 改抽**子组件**：Shell / NavSidebar / Dialogs / McpTab / SkillsTab + `useConfigLoader` + `configModalStorage` |
-| `DshAgentManager.ts` | 2863 | **2382** | `dsh/manager/`：runtime 86 / projectionFrames 166 / muxFrames 268 |
 
 ### 本轮的三个实测结论
 
 1. **「抽 hook」vs「抽子组件」的回收率差 3 倍**：ConfigModal 第四轮抽 hook 搬走 400+ 行宿主只减 204 行；第五轮改抽子组件，同样搬走约 600 行宿主减了 593 行。**状态 hook 适合主进程/无 JSX 的域；带 JSX 的 Tab 一律抽子组件。**
 2. **子代理写盘会带 CRLF**：`ConfigModal.tsx` 被写成 1899 行 CRLF（HEAD 是 LF，`.gitattributes` 要求 `eol=lf`），导致所有跨行正则（`\{\n`）全红，被误判成「断言漂移」。收尾时统一 `\r\n → \n` 后 1 个测试立刻恢复。**验收时要先查行尾**再改断言。
-3. **超时 ≠ 没干活**：本轮 ConfigModal 的子代理 30 分钟超时，但实际把 2492 减到 1899（超出目标），typecheck 全绿；反过来 DshAgentManager 的子代理顺利「完成」但只到 2382（目标 2200）。**行数目标只是参考，门禁与测试才是判据。**
+3. **超时 ≠ 没干活**：本轮 ConfigModal 的子代理 30 分钟超时，但实际把 2492 减到 1899（超出目标），typecheck 全绿。**行数目标只是参考，门禁与测试才是判据。**
 
 ## 第六轮：首次用「关联子会话」跑拆分（2026-11-13）
 
@@ -316,7 +313,7 @@
 
 | 目标 | 前 | 后 | 落地形态 |
 |---|---:|---:|---|
-| `main/index.ts` | 5570 | **4964** | `startup/` 新增 `acpAgents`、`dshAgents`、`dshRuntime`、`cloudSync`、`sessionRuntime`、`selectionTools`、`resourceMigration` + `window/browserPanelHost`（8 个文件，全部 ≤420） |
+| `main/index.ts` | 5570 | **4964** | `startup/` 新增 `acpAgents`、`cloudSync`、`sessionRuntime`、`selectionTools`、`resourceMigration` + `window/browserPanelHost`（6 个文件，全部 ≤420） |
 
 **累计**：`index.ts` 8307 → **4964**（−40%），从全仓第 1 大降到与 `AgentManager 5859` 互换位置。
 
@@ -359,15 +356,11 @@
 ### 两条本轮学到的
 
 1. **父代理给的「方法行数」只是参考，子会话按实读代码有权改方案**。我的扫描把字段声明算进相邻方法，于是 `hasActiveStreaming 285`、`constructor 263` 都不准（前者没那么大，后者是纯装配、无可抽初始化逻辑）。AgentManager 那个会话据此自选了 `bashCommandRunner` / `retryStatusMessages` / `sessionFileWriter` / `sessionMessageEditor` 四个中型方法组，并在报告里明确更正了我的前提。**结论：行数用来排优先级，不用来指定搬哪块。**
-2. **Coordinator 只降到 2162（目标 1800，缺口 362）**：两个域搬走后，host 侧要新增薄包装与 host 接口成员，净减被吃掉一部分。剩下的质量集中在 `activate 167` / `sendOnce 131` / `restartSession 61` 这些编排方法上——**它们和 `AgentManager.handlePiEvent` 同性质，继续硬拆只会得到转发层**。建议该文件就停在 2162 这个量级，转而处理 `session-atoms 2213` / `DshAgentManager 2382`。
+2. **Coordinator 只降到 2162（目标 1800，缺口 362）**：两个域搬走后，host 侧要新增薄包装与 host 接口成员，净减被吃掉一部分。剩下的质量集中在 `activate 167` / `sendOnce 131` / `restartSession 61` 这些编排方法上——**它们和 `AgentManager.handlePiEvent` 同性质，继续硬拆只会得到转发层**。建议该文件就停在 2162 这个量级，转而处理 `session-atoms 2213`。
 
 本轮两个会话都没有改动任何测试文件（只各改了自己的 helper 一行），全量 17384 条测试 0 失败——说明前面九轮铺的聚合 helper 网已经把「拆分就要改测试」这件事基本消掉了。
 
-## 第十一轮：DshAgentManager 拆分 + 冒烟 e2e 的连带收获（2026-11-13）
-
-| 目标 | 前 | 后 | 落地形态 |
-|---|---:|---:|---|
-| `dsh/DshAgentManager.ts` | 2382 | **1788** | `manager/` 新增 `dshRuntimePumps 256`（控制面泵）、`dshHistoryReads 190`（历史分页/子代理历史/进程事件）、`dshModelControl 157`、`dshImageHydration 84`、`dshRuntimeState`、`dshSessionExport`；与既有 `dshMuxFrames 268` / `dshProjectionFrames 166` / `dshAgentRuntime 86` 并列 |
+## 第十一轮：冒烟 e2e 的连带收获（2026-11-13）
 
 ### 本轮真正的收获不在行数上，而是冒烟 e2e 兑现了价值
 
@@ -447,38 +440,36 @@ atom / atomFamily **只能整体搬家**，入口文件用 `export { x } from ".
 
 `scrollToLatestOnSend` 那条 gate 的源码断言差点逼着去改生产形状（把 store 引用改成闭包捕获）。子代理的处理是对的：**保持原形态——注入 `store` + atom keys**，一个字没动断言。反过来（为了迁就正则改生产结构）就是上一批拆分踩过的坑。
 
-## 第十六轮：ConfigManager 与 DshConfigTab（2026-11-13）
+## 第十六轮：ConfigManager 拆分（2026-11-13）
 
 | 目标 | 前 | 后 | 落地形态 |
 |---|---:|---:|---|
 | `src/main/config/ConfigManager.ts` | 1560 | **966** | `configModelTypes 85`（纯类型，宿主 `export type ... from` 转发）、`providerUsageEndpoint`、`providerUsageHost`、`providerUsageProbes`、`providerUsageQueries`（用量与探测域整体外提） |
-| `renderer/src/config/DshConfigTab.tsx` | 1449 | **736** | `config/dsh/` 六个：`DshConfigOverview`（原 `Overview` 子组件整段）、`dshConfigNav`（NAV_ITEMS + localStorage 记忆）、`dshConfigTypes`、`DshConfigEmpty`、`DshConfigPresetsTab`、`DshConfigRawTab` |
 
 ### 边界案例：把内联语句抽成具名函数，算不算纯搬迁
 
-`DshConfigTab` 里原来有两处内联写：
+某个设置页的 Tab 切换里原来有两处内联写：
 
 ```ts
 const selectTab = useCallback((id: string) => {
 	setActiveTab(id);
-	try { localStorage.setItem(DSH_LAST_TAB_KEY, id); } catch { /* 隐私模式 */ }
+	try { localStorage.setItem(LAST_TAB_KEY, id); } catch { /* 隐私模式 */ }
 }, []);
 ```
 
-搬迁时它把 try/catch 抽成了 `rememberDshLastTab(id)` 具名函数。判定标准是三条**同时**满足才算等价、可以接受：
+搬迁时它把 try/catch 抽成了 `rememberLastTab(id)` 具名函数。判定标准是三条**同时**满足才算等价、可以接受：
 
 1. **同步调用**（没变成异步 / 没加防抖节流 / 没延后到 effect）
-2. **key 与值相同**（`DSH_LAST_TAB_KEY` + 同一个 id）
+2. **key 与值相同**（`LAST_TAB_KEY` + 同一个 id）
 3. **时机与顺序相同**（仍在 `setActiveTab` 之后紧邻执行）
 
 三条里任一不成立就必须打回。这条写在这里是因为「为了搬得干净，顺手把内联代码抽成函数」是很容易越界的一步——它看着无害，但把「同步写」悄悄变成「effect 里写」就会改变可观察行为。
 
-## 第十七轮（收尾）：AcpAgentManager 与 DshHost（2026-11-13）
+## 第十七轮（收尾）：AcpAgentManager 拆分（2026-11-13）
 
 | 目标 | 前 | 后 | 落地形态 |
 |---|---:|---:|---|
 | `src/main/acp/AcpAgentManager.ts` | 1289 | **941** | `acpRuntimeDiagnostics`（stderr 尾部 / 超时常量）、`AcpRuntimeLifecycle`（bootstrap/respawn）、`AcpConfigOptions`、`acpRuntimeTeardown`、`acpSessionMessages`；`acpAgentRuntime.ts` 新增 `buildAcpAgentRuntime`（原类内联 runtime 字面量） |
-| `src/main/dsh/DshHost.ts` | 1212 | **808** | `dshHostEnv 35`（纯 helper 第一刀）、`dshHostSettings 238`、`dshHostCatalog 121`、`dshHostArchive 162`、`dshHostPlugins 155`、`dshHostSessions 78` |
 
 ### 一条核对方法：类内联字面量外提成 builder
 
@@ -506,7 +497,7 @@ const selectTab = useCallback((id: string) => {
 
 **文件个数几乎没动，是因为大部分文件是「缩到下一档」而不是「跌出 600」**——真正的成绩是大文件塌方（`≥2000` 从 14 降到 4）与基线内总行数少了 2.3 万行。剩下 `≥1200` 的 23 个已全部属于三类：
 
-1. **编排内核**：`main/index.ts 4964`、`pi/AgentManager.ts 4785`、`App.tsx 2169`、`SessionRuntimeCoordinator 2162`、`SessionCatalog/SessionScanner/SessionHistoryReader/DshAgentManager/FeishuBridge/CloudSyncManager`——再拆只剩转发壳或得改契约。
+1. **编排内核**：`main/index.ts 4964`、`pi/AgentManager.ts 4785`、`App.tsx 2169`、`SessionRuntimeCoordinator 2162`、`SessionCatalog/SessionScanner/SessionHistoryReader/FeishuBridge/CloudSyncManager`——再拆只剩转发壳或得改契约。
 2. **契约单点**：`shared/ipc.ts 1508`、`shared/types/settings.ts 1344`——铁律要求一处定义，拆开即破。
 3. **桶文件**：`SessionTabsBar 1537`、`SurfaceComponents 1532`、`ComposerComponents 1402`、`SidebarComponents 1349`、`SessionMessageTimeline 1223`——能用 `loadTsCommonJs` + 相对说明符 stub 真渲染，搬 JSX 会让 stub 全失配，单文件成本翻倍。
 

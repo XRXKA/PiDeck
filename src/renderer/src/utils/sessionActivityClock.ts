@@ -10,7 +10,7 @@ import type { AgentRuntimeState } from "../../../shared/types";
  * 产品定义（用户要求）：一次计时点 = 「用户最后一条输入」或「上一轮 turn 结束」。
  * 两个边界都能从 runtime 快照的边沿认出来：
  * - 本轮开始：pi/ACP 有权威 `isTurnActive`（agent_start → true）；缺该字段的后端
- *   （DSH/生图等）退回 Agent 运行状态 starting/running——那也发生在用户刚发出输入之后。
+ *   （生图等）退回 Agent 运行状态 starting/running——那也发生在用户刚发出输入之后。
  * - 本轮结束：`isTurnActive === false`（agent_end），或状态回落到 idle/error/closed。
  * 中间态（流式 token、工具调用、自动重试收尾、标题回写、catalog 刷新）一律不推进，
  * 否则还是会被无限重置。
@@ -29,7 +29,7 @@ export function isSessionTurnRunning(state: SessionTurnActivityState | undefined
 /**
  * 发送 IPC 返回后，能否把 runtime status 补写成 running。
  *
- * ACP 的 `sessions.sendPrompt` 要等整个回合结束才返回（pi/DSH 都是派发即返回）：
+ * ACP 的 `sessions.sendPrompt` 要等整个回合结束才返回（pi 是派发即返回）：
  * 返回时 manager 已经推过 idle，再写 running 会把刚结束的回合重新标成运行中。
  * 紧接着预测 ghost 按 isTurnActive=false 出现，用户 Tab 采纳后发送却被判忙碌、
  * 排进 followUp 队列（输入框上方多一条「发送中」）。ACP 的 status 只由 runtime

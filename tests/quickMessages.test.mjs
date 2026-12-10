@@ -303,7 +303,7 @@ test("底栏接线：安全控制位右侧渲染 props.quickMessagesControl，�
 	// isMediaComposer 复用它并覆盖生视频。
 	assert.match(source, /const imageGenComposer = [^;]*isImageGenMode[^;]*props\.backend === "imagegen"/, "生图判据必须同时覆盖模式与后端");
 	assert.match(source, /const isMediaComposer = [^;]*imageGenComposer[^;]*isVideoGenMode[^;]*props\.backend === "videogen"/, "isMediaComposer 必须同时覆盖生图/生视频的模式与后端");
-	// 生图/生视频后端没有对话 runtime，飞书镜像/安全等级/DSH 权限/快捷消息四个控制位都不该出现；
+	// 生图/生视频后端没有对话 runtime，飞书镜像/安全等级/快捷消息三个控制位都不该出现；
 	// 一起判断是为了防止将来只屏蔽其中几个。
 	// 守卫分支内允许夹其它节点（分组竖线 Separator、按需渲染的置空前分隔符等），不锚死「<> 后紧跟第一个控制位」；
 	// 也不锚死外层形状：2027-02 统一底栏间距后三个控制位包进一个 shrink-0 分组 div，外层可能是 <> 也可能是 <div>；

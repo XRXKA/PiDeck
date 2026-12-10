@@ -52,30 +52,16 @@ import { cn } from "../../lib/utils";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../ui-shadcn/dropdown-menu";
 import { Button } from "../ui-shadcn/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui-shadcn/table";
-import type { SessionSummary, Project, AgentTab, ArchivedDshSession, ArchivedPiSession, RemoteArchivedSessionDeleteAnswerResult, RemoteArchivedSessionDeleteRequestResult, SessionSortModeId } from "../../../../shared/types";
+import type { SessionSummary, Project, AgentTab, ArchivedPiSession, RemoteArchivedSessionDeleteAnswerResult, RemoteArchivedSessionDeleteRequestResult, SessionSortModeId } from "../../../../shared/types";
 import { SESSION_SORT_MODES, resolveSessionSortMode } from "../../sessionSortModes";
 import { worktreeSlugify } from "../../../../shared/worktreeSlug";
-import { SessionSourceBadge, SessionBackendMark, SessionChannelMark, SideTaskMark, DshSourceBadge, AcpSourceBadge, ImageGenSourceBadge } from "../session/SessionSourceBadge";
+import { SessionSourceBadge, SessionBackendMark, SessionChannelMark, SideTaskMark, AcpSourceBadge, ImageGenSourceBadge } from "../session/SessionSourceBadge";
 import { SOURCE_FILTER_LABELS } from "./sourceFilterLabels";
 import { Checkbox } from "../ui-shadcn/checkbox";
 import { Input } from "../ui-shadcn/input";
 import { Label } from "../../components/ui-shadcn/label";
 import { SESSION_FILTER_PILLS, filterSessionsByPills, pillsPresentIn, type SessionFilterPill } from "../../sessionFilterPills";
-import {
-	archivedDshWorkspaceLabel,
-	archivedPiWorkspaceLabel,
-	canDeleteManagerArchivedRow,
-	filterArchivedDshByFamily,
-	filterArchivedPiByFamily,
-	isRemoteArchivedPiRow,
-	managerArchivedDshLabel,
-	managerArchivedRowKey,
-	mergeManagerArchived,
-	sessionManagerRowKey,
-	sessionWorkspaceLabel,
-	worktreeFamilyProjects,
-	type ManagerArchivedRow,
-} from "../../sessionManagerModel";
+import { archivedPiWorkspaceLabel, canDeleteManagerArchivedRow, filterArchivedPiByFamily, isRemoteArchivedPiRow, managerArchivedRowKey, mergeManagerArchived, sessionManagerRowKey, sessionWorkspaceLabel, worktreeFamilyProjects, type ManagerArchivedRow } from "../../sessionManagerModel";
 import { remoteArchivedDeleteErrorKey, remoteArchivedDeleteRowPhase } from "../../utils/remoteArchivedDeleteState";
 import { ManagerArchivedLoadErrorRow } from "./ManagerArchivedLoadErrorRow";
 import { shouldShowWorktreeMenuEntry } from "../../utils/worktreeEntryGate";
@@ -112,12 +98,6 @@ export function SessionManagerModal(props: {
 	listArchived: () => Promise<ArchivedPiSession[]>;
 	/** 永久删除已归档会话（pi 文件归档：移入回收站并移出索引） */
 	deleteArchived: (archivedPath: string) => Promise<void>;
-	/** 列出 DSH 归档会话（归档视图用；host 目录已移入 .pideck-archive，含标题） */
-	listArchivedDsh: () => Promise<ArchivedDshSession[]>;
-	/** 恢复 DSH 归档会话（主进程移回 sessions 树并重建 catalog 记录） */
-	onUnarchiveDsh: (dshSessionId: string) => Promise<void>;
-	/** 永久删除已归档 DSH 会话（host 目录移入回收站） */
-	deleteArchivedDsh: (dshSessionId: string) => Promise<void>;
 	/**
 	 * 远端归档行「永久删除」第一步：只传本机 catalog 会话 id（远端路径永不过 IPC）。
 	 * main 校验运行态/归档索引后返回一次性确认 requestId；此调用本身不删任何远端数据。
@@ -128,8 +108,8 @@ export function SessionManagerModal(props: {
 }) {
 	// 弹窗项目上下文 = 整个 worktree 家族（根 + 全部子工作区），与侧栏工作区树语义一致。
 	const family = useMemo(() => worktreeFamilyProjects(props.projects, props.projectId), [props.projects, props.projectId]);
-	// 过滤 pill 集合：来源（pi/codex/claude/opencode）+ DSH 后端。
-	// DSH 会话 source 恒为 "pi"，归属判定必须按 backend 优先（见 sessionFilterPills）。
+	// 过滤 pill 集合：来源（pi/codex/claude/opencode）+ ACP/生图后端。
+	// ACP 会话 source 恒为 "pi"，归属判定必须按 backend 优先（见 sessionFilterPills）。
 	const [activePills, setActivePills] = useState<Set<SessionFilterPill>>(new Set(SESSION_FILTER_PILLS));
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [selectAll, setSelectAll] = useState(false);
@@ -154,7 +134,7 @@ export function SessionManagerModal(props: {
 		onDefiniteFailure: () => loadArchivedRows(),
 	});
 
-	// 按 pill 过滤（一个会话只归属一个 pill，DSH 不与 Pi 重复计数）
+	// 按 pill 过滤（一个会话只归属一个 pill，不与 Pi 重复计数）
 	const filteredSessions = useMemo(() => filterSessionsByPills(props.sessions, activePills), [props.sessions, activePills]);
 
 	const togglePill = (pill: SessionFilterPill) => {
@@ -171,7 +151,7 @@ export function SessionManagerModal(props: {
 		setSelectAll(false);
 	};
 
-	// 全选/取消全选（只在当前过滤后的范围内；行身份用稳定记录 id，DSH 无 filePath 不冲突）
+	// 全选/取消全选（只在当前过滤后的范围内；行身份用稳定记录 id）
 	const handleToggleAll = () => {
 		if (selectAll) {
 			setSelected(new Set());
@@ -216,13 +196,13 @@ export function SessionManagerModal(props: {
 		props.onDelete(toDelete);
 	};
 
-	// 归档视图数据：pi（文件归档）+ DSH（host 目录归档）按家族归属过滤后合并。
-	// 弹窗按项目上下文（整个 worktree 家族）展示归档，不再全量跨项目。
+	// 归档视图数据：pi 文件归档。
 	// 调用点只有三类：进入归档视图（每次都拉）、恢复/永久删除之后（重新拉）、远端删除回执。
 	const loadArchivedRows = () => {
-		void Promise.all([props.listArchived(), props.listArchivedDsh()])
-			.then(([piSessions, dshItems]) => {
-				setArchivedRows(mergeManagerArchived(filterArchivedPiByFamily(piSessions, family), filterArchivedDshByFamily(dshItems, family)));
+		void props
+			.listArchived()
+			.then((piSessions) => {
+				setArchivedRows(mergeManagerArchived(filterArchivedPiByFamily(piSessions, family)));
 				// 数据刷新后清空选中，避免删除/恢复后残留全选或计数。
 				setArchivedSelected(new Set());
 				setArchivedSelectAll(false);
@@ -296,7 +276,7 @@ export function SessionManagerModal(props: {
 												className={`h-auto rounded-full border border-border-subtle bg-transparent px-3 py-1 text-caption font-medium text-text-tertiary transition-colors duration-fast hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]${activePills.has(pill) ? " border-[var(--color-accent)] bg-bg-active font-semibold text-[var(--color-accent)]" : ""}`}
 												onClick={() => togglePill(pill)}
 											>
-												{t(pill === "dsh" ? "sessionBackend.dsh" : pill === "acp" ? "sessionBackend.acp" : pill === "imagegen" ? "sessionBackend.imagegen" : `sessionSource.${pill}`)}
+												{t(pill === "acp" ? "sessionBackend.acp" : pill === "imagegen" ? "sessionBackend.imagegen" : `sessionSource.${pill}`)}
 											</Button>
 										))}
 									</div>
@@ -346,7 +326,7 @@ export function SessionManagerModal(props: {
 										setArchivedSelected(new Set());
 										setArchivedSelectAll(false);
 									} else {
-										// 每次进入都重新拉取归档列表（pi 文件归档 + DSH host 目录归档）。
+										// 每次进入都重新拉取归档列表（pi 文件归档）。
 										// 不缓存：归档/恢复/永久删除都会同时改动两侧列表，上一次的缓存必然过期，
 										// 复用它的表现是「刚归档的会话在已归档里看不到」（#538）。代价只是一次 IPC。
 										setArchivedRows(null);
@@ -396,11 +376,11 @@ export function SessionManagerModal(props: {
 									) : (
 										archivedRows.map((row) => {
 											// 归档行工作区标签：worktree 子项目会话打「目录名」标（与主列表同策略），主工作区不打。
-											const workspaceLabel = row.kind === "pi" ? archivedPiWorkspaceLabel(row.item, family) : archivedDshWorkspaceLabel(row.item, family);
+											const workspaceLabel = archivedPiWorkspaceLabel(row.item, family);
 											const rowKey = managerArchivedRowKey(row);
 											const isChecked = archivedSelected.has(rowKey);
 											// 远端归档行：删除必须走 main 的 id-only 一次性确认；进行中禁用恢复，避免同一文件被并发移动/删除。
-											const remoteSessionId = row.kind === "pi" ? row.item.archivedRemoteSessionId : undefined;
+											const remoteSessionId = row.item.archivedRemoteSessionId;
 											const remotePhase = remoteSessionId === undefined ? "other" : remoteArchivedDeleteRowPhase(remoteArchivedDelete.state, remoteSessionId);
 											const remoteBusy = remotePhase === "requesting" || remotePhase === "confirming" || remotePhase === "deleting";
 											return (
@@ -411,23 +391,11 @@ export function SessionManagerModal(props: {
 														</Label>
 													</TableCell>
 													<TableCell className="w-full max-w-0">
-														{row.kind === "pi" ? (
-															<div className="flex min-w-0 items-center gap-2">
-																<span className="truncate text-control text-text-primary">{row.item.summary.name || row.item.summary.preview?.slice(0, 60) || t("common.untitled")}</span>
-																{workspaceLabel && <WorkspaceTag label={workspaceLabel} />}
-																{row.item.summary.source && row.item.summary.source !== "pi" && <SessionSourceBadge source={row.item.summary.source} />}
-															</div>
-														) : (
-															// DSH 归档行：manifest/日志折叠标题 > cwd 末段 > host id（managerArchivedDshLabel 纯策略）。
-															// 不展示 cwd 路径（同家族下路径信息无益；cwd 末段兜底已含区分能力）。
-															<div className="flex min-w-0 items-center gap-2">
-																<span className="truncate text-control text-text-primary">
-																	<span className="font-medium">{managerArchivedDshLabel(row)}</span>
-																</span>
-																{workspaceLabel && <WorkspaceTag label={workspaceLabel} />}
-																<SessionBackendMark backend="dsh" />
-															</div>
-														)}
+														<div className="flex min-w-0 items-center gap-2">
+															<span className="truncate text-control text-text-primary">{row.item.summary.name || row.item.summary.preview?.slice(0, 60) || t("common.untitled")}</span>
+															{workspaceLabel && <WorkspaceTag label={workspaceLabel} />}
+															{row.item.summary.source && row.item.summary.source !== "pi" && <SessionSourceBadge source={row.item.summary.source} />}
+														</div>
 													</TableCell>
 													<TableCell className="w-40 text-right">
 														<div className="flex flex-col items-end gap-1">
@@ -439,8 +407,7 @@ export function SessionManagerModal(props: {
 																	className="h-auto gap-1 rounded-xs px-2 text-caption text-text-tertiary transition-colors duration-fast hover:bg-bg-hover hover:text-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50"
 																	onClick={() => {
 																		// 恢复后重新拉取归档列表（主列表由 catalog refresh 自动更新）
-																		const restored = row.kind === "pi" ? props.onUnarchive(row.item) : props.onUnarchiveDsh(row.item.dshSessionId);
-																		void restored.then(loadArchivedRows).catch(loadArchivedRows);
+																		void props.onUnarchive(row.item).then(loadArchivedRows).catch(loadArchivedRows);
 																	}}
 																	title={t("sessionManager.restore")}
 																>
@@ -469,7 +436,7 @@ export function SessionManagerModal(props: {
 															</div>
 															{remotePhase === "confirming" && (
 																<div className="flex max-w-72 flex-col items-end gap-1" data-testid="remote-archived-delete-confirm">
-																	<p className="text-caption leading-snug text-[var(--color-danger)]">{t("sessionManager.remoteArchivedDeleteConfirm", { name: row.kind === "pi" ? row.item.summary.name || t("common.untitled") : "" })}</p>
+																	<p className="text-caption leading-snug text-[var(--color-danger)]">{t("sessionManager.remoteArchivedDeleteConfirm", { name: row.item.summary.name || t("common.untitled") })}</p>
 																	<div className="flex items-center gap-1">
 																		<Button variant="ghost" size="sm" data-testid="remote-archived-delete-cancel" className="h-auto rounded-xs px-2 text-caption" onClick={() => remoteArchivedDelete.cancel()}>
 																			{t("common.cancel")}
@@ -539,8 +506,8 @@ export function SessionManagerModal(props: {
 														<span className="truncate text-control text-text-primary">{session.name || session.preview?.slice(0, 60) || t("common.untitled")}</span>
 														{/* worktree 家族聚合：非主工作区会话打目录名标签，让用户一眼区分会话属于哪个工作区 */}
 														{sessionWorkspaceLabel(session.projectId, family) && <WorkspaceTag label={sessionWorkspaceLabel(session.projectId, family)!} />}
-														{session.backend === "dsh" || session.backend === "imagegen" || session.backend === "acp" ? (
-															// DSH/生图会话无来源徽标（source 恒为 pi），用后端徽标区分（与侧栏树一致）
+														{session.backend === "imagegen" || session.backend === "acp" ? (
+															// 生图/ACP 会话无来源徽标（source 恒为 pi），用后端徽标区分（与侧栏树一致）
 															<SessionBackendMark backend={session.backend} />
 														) : (
 															session.source && session.source !== "pi" && <SessionSourceBadge source={session.source} />
@@ -591,12 +558,7 @@ export function SessionManagerModal(props: {
 							{pendingDeleteArchived !== null && pendingDeleteArchived.length > 1
 								? t("sessionManager.deleteArchivedBodyMany", { count: pendingDeleteArchived.length })
 								: t("sessionManager.deleteArchivedBody", {
-										name:
-											pendingDeleteArchived === null || pendingDeleteArchived.length === 0
-												? ""
-												: pendingDeleteArchived[0].kind === "pi"
-													? pendingDeleteArchived[0].item.summary.name || pendingDeleteArchived[0].item.summary.preview?.slice(0, 60) || t("common.untitled")
-													: managerArchivedDshLabel(pendingDeleteArchived[0]),
+										name: pendingDeleteArchived === null || pendingDeleteArchived.length === 0 ? "" : pendingDeleteArchived[0].item.summary.name || pendingDeleteArchived[0].item.summary.preview?.slice(0, 60) || t("common.untitled"),
 									})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -608,7 +570,7 @@ export function SessionManagerModal(props: {
 								const pending = pendingDeleteArchived;
 								setPendingDeleteArchived(null);
 								if (!pending || pending.length === 0) return;
-								const deleting = Promise.all(pending.filter(canDeleteManagerArchivedRow).map((row) => (row.kind === "pi" ? props.deleteArchived(row.item.summary.filePath) : props.deleteArchivedDsh(row.item.dshSessionId))));
+								const deleting = Promise.all(pending.filter(canDeleteManagerArchivedRow).map((row) => props.deleteArchived(row.item.summary.filePath)));
 								void deleting.then(loadArchivedRows).catch(() => loadArchivedRows());
 							}}
 						>
@@ -644,8 +606,8 @@ function MenuShell(props: { x: number; y: number; onClose: () => void; className
 }
 
 export function SessionSourceFilterMenu(props: { menu: { projectId: string; x: number; y: number }; filter: ReadonlySet<SessionFilterPill> | null; onToggleSource: (source: SessionFilterPill) => void; onClear: () => void; onClose: () => void }) {
-	// 过滤类别 = 来源 + DSH/ACP 后端（DSH/ACP 会话 source 恒为 pi，必须按 backend 独立归类，
-	// 否则「只选 Pi」会继续显示 DSH/ACP 会话，用户无法单独过滤）。
+	// 过滤类别 = 来源 + ACP/生图后端（ACP 会话 source 恒为 pi，必须按 backend 独立归类，
+	// 否则「只选 Pi」会继续显示 ACP 会话，用户无法单独过滤）。
 	const sources = SESSION_FILTER_PILLS;
 	// 过滤菜单需要连续勾选，onSelect preventDefault 保持菜单打开
 	return (
@@ -663,7 +625,7 @@ export function SessionSourceFilterMenu(props: { menu: { projectId: string; x: n
 			<DropdownMenuSeparator />
 			{sources.map((pill) => (
 				<DropdownMenuCheckboxItem key={pill} checked={props.filter !== null && props.filter.has(pill)} onSelect={(event) => event.preventDefault()} onCheckedChange={() => props.onToggleSource(pill)}>
-					{pill === "dsh" ? <DshSourceBadge /> : pill === "acp" ? <AcpSourceBadge /> : pill === "imagegen" ? <ImageGenSourceBadge /> : <SessionSourceBadge source={pill} />}
+					{pill === "acp" ? <AcpSourceBadge /> : pill === "imagegen" ? <ImageGenSourceBadge /> : <SessionSourceBadge source={pill} />}
 					<span className="text-body">{SOURCE_FILTER_LABELS[pill]}</span>
 				</DropdownMenuCheckboxItem>
 			))}
@@ -869,7 +831,7 @@ export type SidebarRunControl = {
 	isStopping?: boolean;
 	isRestarting?: boolean;
 	isReloading?: boolean;
-	/** 重载入口语义：pi 热重载 / DSH host 重启 / 不提供。 */
+	/** 重载入口语义：pi 热重载 / 不提供（reloadMode=none）。 */
 	reloadMode?: SessionReloadMode;
 	/**
 	 * 当前绑定运行实例的 agentId（pi 每次 spawn 随机生成）。
@@ -1017,7 +979,7 @@ export function AgentContextMenu(props: {
 					{t("menu.createSideTask")}
 				</DropdownMenuItem>
 			)}
-			{/* DSH 复制走 clone、导出走 host 投影；ACP 没有对应能力，入口仍隐藏。 */}
+			{/* ACP 没有复制能力，入口隐藏。 */}
 			{props.menu.agent.backend !== "acp" && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onCopySession}>
 					{props.actionLoading === "copy" && <span className="mini-loader animate-pideck-spin" />}
@@ -1025,7 +987,7 @@ export function AgentContextMenu(props: {
 					{props.actionLoading === "copy" ? t("menu.copying") : t("menu.copySession")}
 				</DropdownMenuItem>
 			)}
-			{(!props.menu.agent.backend || props.menu.agent.backend === "pi" || props.menu.agent.backend === "dsh") && (
+			{(!props.menu.agent.backend || props.menu.agent.backend === "pi") && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onExport}>
 					{props.actionLoading === "export" && <span className="mini-loader animate-pideck-spin" />}
 					<FileDown className="size-3.5" aria-hidden="true" />
@@ -1038,13 +1000,12 @@ export function AgentContextMenu(props: {
 						<Link2 className="size-3.5" aria-hidden="true" />
 						{t("menu.copySessionFilePath")}
 					</DropdownMenuItem>
-					{/* DSH 会话文件是 zstd 压缩的持久化日志，系统默认程序打开无意义：只留复制 */}
-					{props.menu.agent.backend !== "dsh" && (
+					{
 						<DropdownMenuItem disabled={busy} onSelect={props.onOpenSessionFile}>
 							<FileText className="size-3.5" aria-hidden="true" />
 							{t("menu.openAgentSessionFile")}
 						</DropdownMenuItem>
-					)}
+					}
 				</>
 			)}
 			{/* 会话运行控制：全状态可用（启动/停止/重载三项按策略置灰） */}
@@ -1142,7 +1103,7 @@ export function SessionContextMenu(props: {
 	onOpenProxySetting?: () => void;
 	/** 在该会话所属项目新建一条侧边任务（右侧抽屉「侧边任务」面板承载）；undefined 时隐藏入口 */
 	onCreateSideTask?: () => void;
-	/** 会话是否有文件路径（DSH 会话无 pi 会话文件：隐藏「复制路径/打开文件」） */
+	/** 会话是否有文件路径（无 pi 会话文件时隐藏「复制路径/打开文件」） */
 	hasFilePath?: boolean;
 	/** RPC 日志菜单组（与 AgentContextMenu 同语义）：仅会话有 live runtime 时显示 */
 	canRpcLog?: boolean;
@@ -1194,7 +1155,7 @@ export function SessionContextMenu(props: {
 			)}
 			{/* 运行控制：全状态可用（历史会话未启动时主控项即「启动 Agent」） */}
 			{props.runControl && <SidebarRunControlItems runControl={props.runControl} />}
-			{/* DSH 历史不提供文件复制，但导出可以从 host 读取投影；ACP 仍无导出能力。 */}
+			{/* ACP 无导出能力，入口隐藏。 */}
 			{/* 会话代理：同 agent 菜单；ACP 子进程不消费会话代理，隐藏（审计发现 H） */}
 			{props.onOpenProxySetting && props.menu.session.backend !== "acp" && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onOpenProxySetting}>
@@ -1202,14 +1163,14 @@ export function SessionContextMenu(props: {
 					{t("menu.sessionProxy")}
 				</DropdownMenuItem>
 			)}
-			{props.menu.session.backend !== "dsh" && props.menu.session.backend !== "acp" && (
+			{props.menu.session.backend !== "acp" && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onCopySession}>
 					{props.actionLoading === "copy" && <span className="mini-loader animate-pideck-spin" />}
 					<Copy className="size-3.5" aria-hidden="true" />
 					{props.actionLoading === "copy" ? t("menu.copying") : t("menu.copySession")}
 				</DropdownMenuItem>
 			)}
-			{(!props.menu.session.backend || props.menu.session.backend === "pi" || props.menu.session.backend === "dsh") && (
+			{(!props.menu.session.backend || props.menu.session.backend === "pi") && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onExport}>
 					{props.actionLoading === "export" && <span className="mini-loader animate-pideck-spin" />}
 					<FileDown className="size-3.5" aria-hidden="true" />
@@ -1223,13 +1184,12 @@ export function SessionContextMenu(props: {
 						<Link2 className="size-3.5" aria-hidden="true" />
 						{t("menu.copySessionFilePath")}
 					</DropdownMenuItem>
-					{/* DSH 会话文件是 zstd 压缩的持久化日志，系统默认程序打开无意义：只留复制 */}
-					{props.menu.session.backend !== "dsh" && (
+					{
 						<DropdownMenuItem disabled={busy} onSelect={props.onOpenSessionFile}>
 							<FileText className="size-3.5" aria-hidden="true" />
 							{t("menu.openSessionFile")}
 						</DropdownMenuItem>
-					)}
+					}
 				</>
 			)}
 			{showRpcGroup && (
@@ -1260,7 +1220,7 @@ export function SessionContextMenu(props: {
 				</DropdownMenuItem>
 			)}
 			{/* ACP 无宿主文件可归档（主进程直接回 false，行会被刷新带回、toast 假成功）：
-			    隐藏入口（审计发现 J）。DSH 归档走 host 目录分支，保留 */}
+			    隐藏入口（审计发现 J）。 */}
 			{props.menu.session.backend !== "acp" && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onArchiveSession}>
 					<Archive className="size-3.5" aria-hidden="true" />

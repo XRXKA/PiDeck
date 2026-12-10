@@ -17,7 +17,6 @@ export type { WebForkResult } from "./webApi";
  * 解析 fork 锚点 entryId（同步部分）：
  * 1. UIMessage metadata.entryId（chatMessagesToUiMessages 从 ChatMessage.meta 透传）；
  * 2. 消息 id 的 "-history-" 后缀（历史恢复形态 `xxx-history-<entryId>`）；
- * 3. DSH：消息 id 形如 "dsh:<seq>"，seq 即 fork 锚点。
  * 均不命中返回 undefined，由调用方走 getForkMessages 文本回退。
  */
 export function forkEntryIdFromMessage(message: UIMessage): string | undefined {
@@ -29,8 +28,6 @@ export function forkEntryIdFromMessage(message: UIMessage): string | undefined {
 		const fromId = message.id.slice(historyIndex + marker.length).trim();
 		if (fromId && fromId !== String(metadata?._piDeckMsgSeq ?? "") && !/^\d+$/.test(fromId)) return fromId;
 	}
-	const dshMatch = /^dsh:(\d+)$/.exec(message.id);
-	if (dshMatch) return `seq:${dshMatch[1]}`;
 	return undefined;
 }
 

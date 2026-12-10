@@ -203,7 +203,7 @@ test("sessionTodoSnapshotToItems: undefined / 空快照返回空数组", () => {
 	assert.deepEqual(sessionTodoSnapshotToItems({ planId: 1, todos: [] }), []);
 });
 
-test("runtimeTodosToItems: DSH 结构化 todo 保留三态并为重复正文生成稳定 key", () => {
+test("runtimeTodosToItems: 结构化 todo 保留三态并为重复正文生成稳定 key", () => {
 	assert.deepEqual(
 		runtimeTodosToItems([
 			{ content: "读取会话", status: "pending" },

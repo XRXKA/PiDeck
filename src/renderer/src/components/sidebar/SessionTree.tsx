@@ -43,7 +43,7 @@ const selectedRowClass = SESSION_ROW_SELECTED_CLASS;
 const rowMoreActionsClass = ROW_MORE_ACTIONS_CLASS;
 
 // 操作按钮是 absolute 浮层，出现时所有宽度的标题都必须让出一个按钮位，
-// 不能只依赖窄侧栏断点，否则中等宽度下 DSH 等尾部标记仍会被按钮覆盖。
+// 不能只依赖窄侧栏断点，否则中等宽度下尾部标记仍会被按钮覆盖。
 
 /** 菜单打开期间保持点亮：菜单弹出后行 hover 会丢失（鼠标移向菜单），
  * 若不加此态按钮会瞬间熄灭，用户会误以为菜单与按钮无关。 */
@@ -53,7 +53,7 @@ function rowMoreMenuActiveClass(menuOpen: boolean) {
 
 /** 会话/Agent 行容器：内容行占满 + 三个点按钮浮层（button 不能嵌 button，
  * 且浮层不占位——窄侧栏时标题文字不会被按钮挤窄）。
- * mt-0.5：行间距 2px，参考 dsh-web 会话列表的紧凑行距。 */
+ * mt-0.5：行间距 2px，参考紧凑会话列表的行距。 */
 const rowContainerClass = ROW_CONTAINER_CLASS;
 
 function matchesSearch(value: string, search: string) {
@@ -342,8 +342,8 @@ export function SessionTree(props: {
 							<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
 								<div className="conversation-title flex min-w-0 items-center gap-1.5">
 									{/* 后端/来源身份标放标题左侧（与顶部 Tab 一致，用户反馈原先在标题右侧）：
-                      ACP 用工具品牌图标、DSH/生图用后端标、其余来源用来源徽标。 */}
-									{child.session.backend === "acp" ? <AcpBackendMark acpToolId={child.session.acpToolId} /> : (child.session.backend === "dsh" || child.session.backend === "imagegen") && <SessionBackendMark backend={child.session.backend} />}
+                      ACP 用工具品牌图标、生图用后端标、其余来源用来源徽标。 */}
+									{child.session.backend === "acp" ? <AcpBackendMark acpToolId={child.session.acpToolId} /> : child.session.backend === "imagegen" && <SessionBackendMark backend={child.session.backend} />}
 									{child.session.source && child.session.source !== "pi" && <SessionSourceBadge source={child.session.source} />}
 									{/* 历史会话（无运行态）文字降一级，与活跃 Agent/运行中会话形成层级差；
                   标题被截断时 hover 滚动展示全文（TitleScrollText，未溢出则静止）；

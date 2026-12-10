@@ -194,7 +194,7 @@ export type SessionStatusDetail = {
 	detailRows: SessionDetailRow[];
 	/** 最近一条回复的性能指标（TTFT/总耗时/tps）：与上下文累计量分开展示，避免误读为整段会话均值 */
 	replyPerfRows: SessionDetailRow[];
-	/** DSH 会话统计（host sessionStats 投影：回合/步骤、墙钟、平均首字、生成速度） */
+	/** 会话统计（回合/步骤、墙钟、平均首字、生成速度） */
 	sessionStatRows: SessionDetailRow[];
 	hasDetail: boolean;
 };
@@ -204,7 +204,7 @@ export type SessionStatusDetail = {
  * 纯函数：label/value 已本地化，调用方只负责布局。
  */
 export function buildSessionStatusDetail(
-	state: Pick<AgentRuntimeState, "contextPercent" | "contextTokens" | "contextWindow" | "inputTokens" | "outputTokens" | "cacheRead" | "cacheWrite" | "cacheTotal" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps" | "cost" | "dshSessionStats"> | undefined,
+	state: Pick<AgentRuntimeState, "contextPercent" | "contextTokens" | "contextWindow" | "inputTokens" | "outputTokens" | "cacheRead" | "cacheWrite" | "cacheTotal" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps" | "cost"> | undefined,
 	averageCacheHit: number | undefined,
 	averageCacheHitSampleCount: number,
 	tpsMode: TpsDisplayMode = "streaming",
@@ -276,27 +276,7 @@ export function buildSessionStatusDetail(
 		detailRows.push({ label: t("ctx.detail.cost"), value: `$${state.cost.toFixed(3)}`, emphasis: true, hint: t("ctx.detail.costHint") });
 		detailRows.push({ label: t("ctx.detail.costCny"), value: cnyAmount ?? "-", emphasis: true, hint: t("ctx.detail.costCnyHint") });
 	}
-	// DSH 会话统计（host sessionStats 投影，dsh-web StatsLine 同源）：整段日志的
-	// 回合/步骤计数与墙钟汇总。与 pi 的「上次回复」性能组语义不同，独立成组展示。
-	const sessionStats = state.dshSessionStats;
-	if (sessionStats) {
-		sessionStatRows.push({
-			label: t("ctx.detail.turnsSteps"),
-			value: `${sessionStats.turns} / ${sessionStats.steps}`,
-			hint: t("ctx.detail.turnsStepsHint"),
-		});
-		if (sessionStats.llmMs > 0) {
-			sessionStatRows.push({ label: t("ctx.detail.llmDuration"), value: formatDuration(sessionStats.llmMs), hint: t("ctx.detail.llmDurationHint") });
-		}
-		if (sessionStats.toolMs > 0) {
-			sessionStatRows.push({ label: t("ctx.detail.toolDuration"), value: formatDuration(sessionStats.toolMs), hint: t("ctx.detail.toolDurationHint") });
-		}
-		if (sessionStats.ttftAvgMs != null) {
-			sessionStatRows.push({ label: t("ctx.detail.ttftAverage"), value: formatDuration(sessionStats.ttftAvgMs), hint: t("ctx.detail.ttftAverageHint") });
-		}
-		const throughput = buildTpsDisplay(tpsMode, sessionStats.tokensPerSecond, sessionStats.endToEndTokensPerSecond, "session");
-		sessionStatRows.push({ label: throughput.label, value: throughput.value, hint: throughput.hint });
-	} else if (state.sessionTps != null || state.sessionEndToEndTps != null) {
+	if (state.sessionTps != null || state.sessionEndToEndTps != null) {
 		const sessionThroughput = buildTpsDisplay(tpsMode, state.sessionTps, state.sessionEndToEndTps, "sessionAverage");
 		sessionStatRows.push({ label: sessionThroughput.label, value: sessionThroughput.value, hint: sessionThroughput.hint });
 	}
@@ -672,7 +652,7 @@ export const UserBubble = memo(function UserBubble(props: {
 	onEnterMultiSelect?: () => void;
 	/**
 	 * 本会话发图时视觉桥是否会真正跑。
-	 * false = 模型已支持看图 / DSH 不跑 pi 扩展；null = 模型目录尚未解析。
+	 * false = 模型已支持看图；null = 模型目录尚未解析。
 	 * 未传时保持旧行为（只看视觉桥开关），避免单测/Web 嵌入漏传。
 	 */
 	visionBridgeExpected?: boolean | null;
@@ -759,7 +739,7 @@ export const UserBubble = memo(function UserBubble(props: {
 	// 用户才能直观看到「走了视觉桥」以及转换结果/失败原因，而不是一段方括号文本。
 	const vision = extractVisionBridgeBlocks(stripAnsi(message.text));
 	const visionBlocks = vision.blocks;
-	// 先读取开关再轮询事件文件：视觉桥关闭、DSH、或当前模型已勾选图片能力时，
+	// 先读取开关再轮询事件文件：视觉桥关闭、或当前模型已勾选图片能力时，
 	// 不能把普通图片消息误显示为“转换中”。配置/模型目录都是异步的，
 	// null 表示尚未确认，期间保持静默而不是乐观显示动画。
 	useEffect(() => {

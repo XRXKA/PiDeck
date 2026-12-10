@@ -22,9 +22,9 @@ test("catalog message mutation IPC is wired in shared, main and preload", () => 
 	assert.match(preload, /prepareCatalogResend:/);
 });
 
-test("pi history mutation does not require a live agent; DSH keeps edit/delete/resend hidden", () => {
-	assert.match(injector, /const canEditOrDeleteMessages = !isDshBackend/);
-	assert.match(injector, /const canResend = !isDshBackend/);
+test("pi history mutation does not require a live agent; ACP keeps edit/delete/resend hidden", () => {
+	assert.match(injector, /const canEditOrDeleteMessages = !isAcpBackend/);
+	assert.match(injector, /const canResend = !isAcpBackend/);
 	assert.match(readFileSync("src/renderer/src/hooks/useSessionHistoryMutations.ts", "utf8"), /editCatalogMessage/);
 	assert.match(readSessionRuntimeCoordinatorSources(), /requireStoppedForFileMutation/);
 });

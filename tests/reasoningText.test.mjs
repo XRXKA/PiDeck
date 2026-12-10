@@ -5,7 +5,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 const { reasoningText } = loadTsCommonJs("src/shared/reasoningText.ts");
 
 /**
- * 思考展示净化（对齐 DSH 0.2.1-rc.5 reasoning-text.ts）。
+ * 思考展示净化（对齐上游 reasoning-text.ts）。
  * 供应商把思维签名整块拼在推理正文最前面时，界面只能看到正文；签名未闭合期间整行隐藏。
  */
 

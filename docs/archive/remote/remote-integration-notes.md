@@ -213,7 +213,7 @@ CDP 直连实测；`npm run pack:dev` 的 win-unpacked 产物同法验证。
 ### 11.2 修复
 
 - `SessionRuntimeCoordinator.replaceBoundRuntime`：占位前先 `waitForNoDispatchLease(…, REPLACEMENT_LEASE_GRACE_MS)`。同一纪律仓库里早就有（`restartSession` 用了，注释明写「硬抛对用户只是一次无意义的失败」），**fork 漏了**。宽限 5s：覆盖远端 RTT；真·在途 prompt 回合仍在宽限满后按原语义硬失败（语义不放宽）。
-- `withRuntimeReservation`（DSH fork/clone 路径）同样加宽限。
+- `withRuntimeReservation`（旧后端 fork/clone 路径）同样加宽限。
 - **可观测性**：fork 原先失败零日志（`forkCommandError` 只回码不写日志），这正是它一天查不出来的原因。现补：`Session fork requested` / `Session fork failed`（失败码 + debugDetails + elapsedMs）/ `Session fork rejected (target invalid)`；IPC 层统一经 `handleSessionCommandResult` 落 `session-command` 日志；AgentManager 侧补 `Session replacement RPC failed/rejected`（含 rpcMs）与成功路径的 rpcMs。
 
 ### 11.3 回归守卫
@@ -243,8 +243,8 @@ CDP 直连实测；`npm run pack:dev` 的 win-unpacked 产物同法验证。
 
 | 批次 | 文件 | 关键决策 |
 | --- | --- | --- |
-| A 主进程核心 | sessionIpc / AgentManager / SessionRuntimeCoordinator / sessionForkCommands | DSH fork 取 dev 的 `replaceDsh*Session` 新语义，保留本仓远端 fork 日志（`logger.warn` 改为可选以兼容测试替身）；`sessionsListFileChanges` 随 dev 下线删除；`applyPreferences` 合并「远端静默降级」+「DSH 不重放偏好」两条独立判据 |
-| A2 主进程外围 | preload / atoms/index | `listModels`（远端分流）与 dev 新签名 `listDshSkills(target)` 并存；`remote-trust-atoms` 与 `agent-atoms`/`workspace-page-atoms` 并存；删掉 dev 已下线的 `bridgeText` / `bridgeServices` import |
+| A 主进程核心 | sessionIpc / AgentManager / SessionRuntimeCoordinator / sessionForkCommands | 旧后端 fork 取 dev 的会话替换新语义，保留本仓远端 fork 日志（`logger.warn` 改为可选以兼容测试替身）；`sessionsListFileChanges` 随 dev 下线删除；`applyPreferences` 合并「远端静默降级」+「旧后端不重放偏好」两条独立判据 |
+| A2 主进程外围 | preload / atoms/index | `listModels`（远端分流）与 dev 的新签名并存；`remote-trust-atoms` 与 `agent-atoms`/`workspace-page-atoms` 并存；删掉 dev 已下线的 `bridgeText` / `bridgeServices` import |
 | B 渲染层 | App / ComposerComponents / SessionView / SidebarContent / FileDiffViewer | `SessionFilesStrip`（dev 已删，迁轮末 chip）移除；`LayoutGrid` 取代 `Plus`；侧栏归档失败仍转 toast（dev 改为保持弹窗打开）；`BridgeGuiSlot` 随桥下线移除 |
 | B2 i18n | rendererCopy ×3 + mainProcessCopy.zh-TW | 远端键块与 dev 智能体键块**全保留**（0 重复键、6915 条对齐） |
 | C 测试 | quickMessages / unifiedApi ×4 | `quickMessages` 取更严格的 HEAD 正则（兼容 fragment 与任意标签容器）；unifiedApi 按实跑值刷新 |
@@ -260,7 +260,7 @@ CDP 直连实测；`npm run pack:dev` 的 win-unpacked 产物同法验证。
 - `spinnerUtility`：远端两处 `animate-spin` 改 `animate-pideck-spin`（reduced-motion 才生效）。
 - `settingsFieldAnchors`：登记 dev 新增的 `common-selection-tool` 小节。
 - `configTrustWsl`：补 `./sub2apiPanelSession` stub（dev 新增 ConfigManager 依赖）。
-- `dshRuntimeIpc` / `sub2apiUsage` / `piResourceConfigService` / `remoteNodeResolution` / `sshVerifiedConnection` / `remoteHostVersionGate`：跟随 dev 的条件与归属变更（预热门控去掉 defaultBackend、401 归因下沉、`isPackageSource` 纳入路径形态、`buildBootstrapCommand` 新增必填 `target`）。
+- `sub2apiUsage` / `piResourceConfigService` / `remoteNodeResolution` / `sshVerifiedConnection` / `remoteHostVersionGate`：跟随 dev 的条件与归属变更（预热门控去掉 defaultBackend、401 归因下沉、`isPackageSource` 纳入路径形态、`buildBootstrapCommand` 新增必填 `target`）。
 - `unifiedApi` 快照刷新：通道 676→767 / 前缀 83→88、preload 命名空间 69→77、sessions 方法 112→118、DOMAIN_CATALOG 60→65（补 `local-image` / `agent-profiles` / `selection-tool` / `suggestion` 四域）；`SESSIONS_SUBDOMAINS` 补分组 `listModels` / `readOutline` / `readOutlineTitle`。
 - `remoteExtensionSnapshot`：dev 下线 GUI 桥与扩展点面板（`HIDDEN_BUILT_IN_EXTENSIONS` / `DEFAULT_DISABLED_BUILT_IN_EXTENSIONS` 随之消失），镜像表删除两条并补 `pi-deck-runtime.ts`。
 
@@ -280,7 +280,7 @@ CDP 直连实测；`npm run pack:dev` 的 win-unpacked 产物同法验证。
 
 | 文件 | 决策 |
 | --- | --- |
-| `sessionIpc.ts` | 两边 import 全保留（`ArchivedRemoteSessionEntry` 远端归档 + `SessionCatalogEntry` dev 的 DSH 搜索） |
+| `sessionIpc.ts` | 两边 import 全保留（`ArchivedRemoteSessionEntry` 远端归档 + `SessionCatalogEntry` dev 的会话搜索） |
 | `shared/api/domainCatalog.ts` | 输入预测域取 dev 的 `prompt-suggestion`（与 enhance 同协议独立实例 + redline 标注，语义更准） |
 | `GitPanel.tsx` | 保留 `ProjectFileTarget`（本仓 14 处使用，dev 版完全没有） |
 | `git/GitResourceTree.tsx` | 全部取本仓：`target` 方案 + `readOnly`/`indexActionsOnly` 远端门控；补回 dev 删掉的 `stageable` 定义（`stagedPaths` 过滤是 VS Code 语义，不能丢） |
@@ -323,7 +323,7 @@ CDP 直连实测；`npm run pack:dev` 的 win-unpacked 产物同法验证。
 
 - `AgentManager.resolveSendAgentMessage`：dev 的 Issue #404（纯图片发送不得注入 "Describe this image."）与本仓的智能体隐藏通道/远端模式标记在同一个表达式上冲突。改为保留 `resolveSendAgentMessage` 单一入口，去掉兜底文案并补注释；`tests/agentManagerImageOnlyPrompt.test.mjs` 四条用例全绿。
 - `TerminalSessionManager`：dev 的 `Pty` 类型别名与本仓的 `IPty` 冲突，取 `IPty`（本仓 import 形态）+ dev 的 `TerminalReplayBuffer`；dev 的 `terminalOwnerKeyFor` 本地实现已被本仓移到 `shared/types/terminal.ts`，本地副本删除。
-- `sessionIpc`：dev 已下线 `readOutlineTitle` / `readDshSystemPrompt`（轨迹事实/索引 preview 取代），本仓的两个 handler 一并删除；`sessionsCatalogReadReferenceMessages` 保留本仓的 `localSessionFilePath` 存在性判定（远端/DSH 无本机文件返回空）。
+- `sessionIpc`：dev 已下线 `readOutlineTitle`（轨迹事实/索引 preview 取代），本仓的两个 handler 一并删除；`sessionsCatalogReadReferenceMessages` 保留本仓的 `localSessionFilePath` 存在性判定（远端会话无本机文件返回空）。
 - `src/main/index.ts`：dev 新增的 `import { webContents }` 与首行 electron 具名导入重复（TS2300），删除；`exportCatalogSessionHtml` 的回退分支用 `filePath`（已判空）而非可选的 `entry.filePath`。
 - `SessionDock`：dev 给终端 Tab 加了 `title={tab.cwd}`，但本仓的 `TerminalTab` 已删 `cwd` 字段（项目位置模型），移除该 title。
 - `SidebarComponents`：归档行的远端删除 UI 块与 dev 的 `transition-all → transition-colors` 清理合并时产生重复闭合标签，已修正并统一走 `transition-colors`（`motionTokenDiscipline` 红线）。
@@ -395,7 +395,7 @@ done
 
 dev 把 8 个「只在主进程内部流转」的 `agents:*` 事件标签从 `ipcChannels` 拆到新常量 `agentEventTags`，新增 `scripts/check-ipc-wiring.mjs` 机械校验「主进程 emit + preload 转发」两处齐备。
 
-- 影响本仓：3 个文件的 import 冲突（DshAgentManager / AgentManager / sessionIpc）。全部保留本仓额外 import（`projectLocation` / `fileChanges`）并取 dev 的 `agentEventTags`。
+- 影响本仓：3 个文件的 import 冲突（AgentManager / sessionIpc）。全部保留本仓额外 import（`projectLocation` / `fileChanges`）并取 dev 的 `agentEventTags`。
 - 核对过本仓没有任何 `ipcChannels.agentsState|agentsMessage|agentsThinking|agentsTextStream|agentsNotice|agentsUiRequest|agentsRuntimeState|agentsLog` 旧名引用（`agentsRpcLog` 仍在 `ipcChannels`，是 preload 面）。
 - 快照刷新：703→**769** 通道（dev 703 + 本仓 66 远端通道）、前缀 89→**90**、digest `d5fd02cc…`；`npm run check:ipc-wiring` 独立复核 769 一致。
 
@@ -404,7 +404,7 @@ dev 把 8 个「只在主进程内部流转」的 `agents:*` 事件标签从 `ip
 dev 把 `readAcpMessages` 改成异步（`await`），与本节一直守着的**先后顺序**落在同一段代码上：本仓的远端 locator 分流必须排在 `localSessionFilePath()` 之前（否则 ssh 条目在那里抛稳定码，远端分支变死代码——§8 记录过这个 bug）。合并结果顺序：
 
 ```
-远端 locator 分流 → acp（await）→ dsh → imagegen/videogen → 本地磁盘
+远端 locator 分流 → acp（await）→ imagegen/videogen → 本地磁盘
 ```
 
 ### 14.3 新门禁 scripts/check-test-shape.mjs

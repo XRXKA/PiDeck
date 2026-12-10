@@ -79,7 +79,7 @@ const AGENT = {
 	icon: "🔍",
 	category: "coding",
 	builtin: false,
-	backend: "dsh",
+	backend: "pi",
 	model: { provider: "openai", modelId: "gpt-5" },
 	systemPrompt: "你是审查员",
 	createdAt: 1,
@@ -98,7 +98,7 @@ test("GET /api/agents 投影目录：内置标记布尔化、角色设定一并�
 	assert.equal(agent.id, "agent-1");
 	assert.equal(agent.name, "代码审查");
 	assert.equal(agent.icon, "🔍");
-	assert.equal(agent.backend, "dsh");
+	assert.equal(agent.backend, "pi");
 	assert.deepEqual(agent.model, { provider: "openai", modelId: "gpt-5" });
 	assert.equal(agent.systemPrompt, "你是审查员", "详情面板要展示角色设定");
 	assert.equal(agent.builtin, false);
@@ -130,8 +130,8 @@ test("POST /api/agents/:id/use：按智能体配置建草稿并落绑定", async
 	const draft = calls.created[0];
 	assert.equal(draft.projectId, "p1");
 	assert.equal(draft.title, "🔍 代码审查", "emoji 前缀进标题，侧栏一眼识别");
-	assert.equal(draft.backend, "dsh", "智能体指定后端时透传");
-	assert.equal(draft.model, undefined, "DSH 的模型是 host route，不能塞 pi 的 provider/modelId");
+	assert.equal(draft.backend, undefined, "智能体后端只有 pi，草稿不再透传 backend");
+	assert.deepEqual(draft.model, { provider: "openai", modelId: "gpt-5" }, "智能体偏好模型随草稿带入");
 	assert.deepEqual(bound, [{ sessionId: "session-new", agentId: "agent-1" }]);
 	assert.equal(response.json.session.id, "session-new");
 	assert.equal(response.json.agent.id, "agent-1");

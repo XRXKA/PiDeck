@@ -3,7 +3,7 @@
  *
  * 设计取舍（对照 pi-hermes-memory 的 background-review）：
  * - **不常驻监听消息流**。宿主只需要一条「回合结算」信号（composite gateway 的
- *   onAgentSettled），真正的消息从记忆索引里取——三种后端（pi/DSH/ACP）归一后
+ *   onAgentSettled），真正的消息从记忆索引里取——两种后端（pi/ACP）归一后
  *   都是同一张 messages 表，学习循环不必为每种后端各写一份读取逻辑。
  * - **不静默花钱**。默认关闭；开启后每会话每新增 N 轮用户回合才调用一次模型，
  *   单次最多落 3 条，超出直接丢弃（预算交给 addMemory 的既有闸门）。

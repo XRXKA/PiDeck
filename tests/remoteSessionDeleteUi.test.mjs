@@ -81,14 +81,11 @@ test("row phase / busy / stable-code→copy mapping", () => {
 test("remote archived rows get the explicit path while local rows keep the trash flow", () => {
 	const remotePi = { kind: "pi", item: { summary: { id: "s1", filePath: "", name: "R", preview: "", updatedAt: 1, messageCount: 0, projectId: "p" }, archivedRemoteSessionId: "s1" } };
 	const localPi = { kind: "pi", item: { summary: { id: "s2", filePath: "/tmp/a.jsonl", name: "L", preview: "", updatedAt: 1, messageCount: 0, projectId: "p" }, originalPath: "/tmp/a.jsonl" } };
-	const dsh = { kind: "dsh", item: { dshSessionId: "d1", cwd: "/tmp", archivedAt: 1 } };
 	assert.equal(model.isRemoteArchivedPiRow(remotePi), true);
 	assert.equal(model.isRemoteArchivedPiRow(localPi), false);
-	assert.equal(model.isRemoteArchivedPiRow(dsh), false);
 	// 批量/回收站链路仍然排除远端行（远端只允许单行显式永久删除）。
 	assert.equal(model.canDeleteManagerArchivedRow(remotePi), false);
 	assert.equal(model.canDeleteManagerArchivedRow(localPi), true);
-	assert.equal(model.canDeleteManagerArchivedRow(dsh), true);
 });
 
 test("zh/en copy for the irreversible confirmation exists and matches the closed codes", () => {

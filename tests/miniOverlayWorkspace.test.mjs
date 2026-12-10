@@ -99,14 +99,14 @@ test("新建浮窗会话须明确选项目，选项目本身不创建会话", as
 });
 
 test("浮窗新建页点选模型完整传入所选项目与有效后端", async () => {
-	const { render, calls } = setup({ activeProjectId: "work", backend: "dsh" });
+	const { render, calls } = setup({ activeProjectId: "work", backend: "acp" });
 	let workspace = render();
 	workspace.showNewSession();
 	workspace = render();
 	workspace.selectModel({ provider: "route", id: "model-a", name: "Friendly name" });
 	workspace = render();
 	await workspace.createSession();
-	assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ["work", { model: { provider: "route", modelId: "model-a", modelName: "Friendly name" } }, "dsh"]);
+	assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ["work", { model: { provider: "route", modelId: "model-a", modelName: "Friendly name" } }, "acp"]);
 	assert.equal(render().view, "session");
 });
 

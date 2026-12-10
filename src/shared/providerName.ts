@@ -1,6 +1,5 @@
 /**
- * 供应商名是配置键，不是环境变量名；Pi 与 DSH 均允许中文、数字开头和空格。
- * DSH 凭据引用由 credentialRefFor 单独生成，不能反过来限制 Pi 名称。
+ * 供应商名是配置键，不是环境变量名；允许中文、数字开头和空格。
  *
  * 唯一的例外是 `%`：Windows 下 pi 常经 cmd.exe shim 启动（PiLocator 的 windowsVerbatimArguments
  * 通道），cmd 的 %VAR% 展开不受引号影响（实测 `"a%PATH%b"` 照样展开），供应商名又会被原样送进

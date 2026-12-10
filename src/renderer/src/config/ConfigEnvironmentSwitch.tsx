@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Cloud, LoaderCircle, Monitor, RefreshCw, SquareTerminal } from "lucide-react";
 import type { PiConfigTarget } from "../../../shared/piConfig";
 import { Button } from "../components/ui-shadcn/button";
@@ -9,7 +9,7 @@ import { Label } from "../components/ui-shadcn/label";
 import { t } from "../i18n";
 import { cn } from "../lib/utils";
 import { REMOTE_HOST_TONE_DOT_CLASS, type RemoteHostConnectionTone } from "../utils/remoteHostIdentity";
-import { DshLogo, PiLogo } from "../components/session/SessionSourceBadge";
+import { PiLogo } from "../components/session/SessionSourceBadge";
 import { configTargetKey, environmentScopeHintKey } from "./configEnvironmentModel";
 import { configTargetHostLabel, samePiConfigTarget, wslTargetHostOf, type PiConfigTargetHost, type SshConfigTargetHost } from "./piConfigTargetModel";
 import { remoteHostTone, type RemoteHostConnectionOutcome } from "./remoteHostConnectionModel";
@@ -70,13 +70,12 @@ function EnvironmentIcon(props: { target: PiConfigTarget; tone?: RemoteHostConne
 }
 
 /**
- * 顶层分页条：Pi（带环境下拉）+ DSH。
+ * 配置管理页头：Pi 分页（带环境下拉）。
  *
- * 为什么不再用 Radix TabsTrigger 包住 Pi：下拉的触发按钮不能嵌在 <button> 里（嵌套按钮是非法 HTML，
- * 会把下拉点击变成切换分页）。这里用显式的 role=tablist/tab + aria-selected 保持同一语义，
- * 内容区仍由调用方按 pane 挂载（两页都常驻，切换不丢草稿，与旧 forceMount 语义一致）。
+ * 为什么不用 Radix TabsTrigger 包住 Pi：下拉的触发按钮不能嵌在 <button> 里（嵌套按钮是非法 HTML，
+ * 会把下拉点击变成切换分页）。这里用显式的 role=tablist/tab + aria-selected 保持同一语义。
  */
-export function ConfigBackendSwitch(props: { pane: "pi" | "dsh"; showDsh: boolean; embedded?: boolean; piDirty: boolean; dshDirty: boolean; target: PiConfigTarget; hosts: readonly PiConfigTargetHost[]; disabled?: boolean; onSelectPane: (pane: "pi" | "dsh") => void; onSelectTarget: (target: PiConfigTarget) => void }) {
+export function ConfigBackendSwitch(props: { embedded?: boolean; piDirty: boolean; target: PiConfigTarget; hosts: readonly PiConfigTargetHost[]; disabled?: boolean; onSelectTarget: (target: PiConfigTarget) => void }) {
 	const { snapshot } = useRemoteHostConnection();
 	const target = props.target;
 	const sshTargetId = target.kind === "ssh" ? target.hostId : "";
@@ -84,51 +83,24 @@ export function ConfigBackendSwitch(props: { pane: "pi" | "dsh"; showDsh: boolea
 	const label = configTargetHostLabel(target, props.hosts, t("config.target.local"), t("config.target.unknownHost"));
 	const sshHosts = props.hosts.filter((host) => host.kind === "ssh");
 	const wslHost = props.hosts.find((host) => host.kind === "wsl");
-	const piActive = props.pane === "pi";
-	const piTabRef = useRef<HTMLButtonElement | null>(null);
-	const dshTabRef = useRef<HTMLButtonElement | null>(null);
-
-	/**
-	 * tablist 的键盘语义：左右方向键在两个分页间移动并切换（Radix TabsList 原本提供的基线行为，
-	 * 这里因为 Pi 分页要嵌下拉而手写，不能把这条可访问性基础一起丢掉）。
-	 */
-	const onTablistKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-		if (!props.showDsh) return;
-		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-		event.preventDefault();
-		const gotoDsh = event.key === "ArrowRight";
-		props.onSelectPane(gotoDsh ? "dsh" : "pi");
-		(gotoDsh ? dshTabRef : piTabRef).current?.focus();
-	};
 
 	const selectTarget = (next: PiConfigTarget) => {
-		props.onSelectPane("pi");
 		if (samePiConfigTarget(next, target)) return;
 		props.onSelectTarget(next);
 	};
 
 	return (
-		<div role="tablist" aria-label={t("config.title")} onKeyDown={onTablistKeyDown} className={cn("config-backend-switch flex h-9 shrink-0 items-center gap-1 border-b border-border/60 px-3", props.embedded && "h-auto justify-start border-0 px-0")}>
-			{/* Pi 分页 = 分页按钮 + 环境下拉（split control）：左边切分页，右边选环境。 */}
+		<div role="tablist" aria-label={t("config.title")} className={cn("config-backend-switch flex h-9 shrink-0 items-center gap-1 border-b border-border/60 px-3", props.embedded && "h-auto justify-start border-0 px-0")}>
+			{/* Pi 分页 = 分页按钮 + 环境下拉（split control）：左边是标题，右边选环境。 */}
 			<div
 				className={cn(
 					"config-backend-tab-group flex min-w-0 items-center",
-					// 嵌入设置窗口：下划线挂在两个分页按钮自己身上（与 DSH 同一盒模型，激活线才在同一基线上）；
-					// 独立弹窗：分段条里的白底药丸。
-					props.embedded ? undefined : cn("rounded-md border", piActive ? "border-border-subtle bg-bg-panel shadow-sm" : "border-transparent"),
+					// 嵌入设置窗口：下划线挂在分页按钮自己身上；独立弹窗：分段条里的白底药丸。
+					props.embedded ? undefined : cn("rounded-md border border-border-subtle bg-bg-panel shadow-sm"),
 				)}
 				data-testid="config-backend-pi-group"
 			>
-				<button
-					ref={piTabRef}
-					type="button"
-					role="tab"
-					aria-selected={piActive}
-					tabIndex={piActive ? 0 : -1}
-					data-testid="config-backend-pi"
-					onClick={() => props.onSelectPane("pi")}
-					className={cn("flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-control font-medium transition-colors", props.embedded ? cn("border-b-2", piActive ? "border-primary" : "border-transparent") : "rounded-l-md", piActive ? "text-foreground" : "text-text-secondary hover:text-foreground")}
-				>
+				<button type="button" role="tab" aria-selected tabIndex={0} data-testid="config-backend-pi" className={cn("flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-control font-medium transition-colors", props.embedded ? "border-b-2 border-primary" : "rounded-l-md", "text-foreground")}>
 					<PiLogo className="size-3.5 shrink-0" />
 					<span className="truncate">{t("config.backend.pi")}</span>
 					{/* 环境标签：整页作用域必须在分页上可见，否则用户不知道正在编辑哪台机器 */}
@@ -147,7 +119,7 @@ export function ConfigBackendSwitch(props: { pane: "pi" | "dsh"; showDsh: boolea
 							data-kind={target.kind}
 							data-tone={target.kind === "ssh" ? tone : undefined}
 							disabled={props.disabled}
-							className={cn("flex h-8 shrink-0 items-center justify-center px-1 text-text-secondary transition-colors hover:text-foreground disabled:opacity-50", props.embedded ? cn("border-b-2", piActive ? "border-primary" : "border-transparent") : cn("rounded-r-md", piActive && "border-l border-border-subtle"))}
+							className={cn("flex h-8 shrink-0 items-center justify-center px-1 text-text-secondary transition-colors hover:text-foreground disabled:opacity-50", props.embedded ? "border-b-2 border-primary" : cn("rounded-r-md", "border-l border-border-subtle"))}
 						>
 							<ChevronDown className="size-3.5" aria-hidden="true" />
 						</button>
@@ -203,28 +175,6 @@ export function ConfigBackendSwitch(props: { pane: "pi" | "dsh"; showDsh: boolea
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
-
-			{props.showDsh ? (
-				<button
-					ref={dshTabRef}
-					type="button"
-					role="tab"
-					aria-selected={props.pane === "dsh"}
-					tabIndex={props.pane === "dsh" ? 0 : -1}
-					data-testid="config-backend-dsh"
-					onClick={() => props.onSelectPane("dsh")}
-					className={cn(
-						"flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-control font-medium transition-colors",
-						props.pane === "dsh" ? "text-foreground" : "text-text-secondary hover:text-foreground",
-						// 嵌入时与 Pi 分页同一种下划线：无圆角（圆角会把 2px 下划线的两端往上拉，看起来比对面短一截）。
-						props.embedded ? cn("border-b-2", props.pane === "dsh" ? "border-primary" : "border-transparent") : cn("rounded-md", props.pane === "dsh" ? "border border-border-subtle bg-bg-panel shadow-sm" : "border border-transparent"),
-					)}
-				>
-					<DshLogo className="size-3.5 shrink-0" />
-					{t("config.backend.dsh")}
-					{props.dshDirty ? <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" /> : null}
-				</button>
-			) : null}
 		</div>
 	);
 }

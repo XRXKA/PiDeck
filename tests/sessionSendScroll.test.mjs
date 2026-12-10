@@ -125,7 +125,7 @@ function sendScrollHarness({ height = 2800, viewportHeight = 600, latestTop = he
 			jotai: { atom: (value) => value, useAtomValue: (key) => (typeof key === "function" ? key() : store.get(key)), useStore: () => store, useSetAtom: () => noopAtomSetter },
 			"jotai/utils": { selectAtom: (key, select) => () => select(store.get(key)) },
 			"../atoms": atoms,
-			"../desktopApi": { desktopApi: { sessions: { readRecordMessagePage: () => new Promise(() => {}), startDshHost: async () => false } } },
+			"../desktopApi": { desktopApi: { sessions: { readRecordMessagePage: () => new Promise(() => {}) } } },
 			"../i18n": { t: (key) => key },
 		},
 		globals: {
@@ -429,7 +429,7 @@ test("history mounting alone never replays a send animation", () => {
 	}
 });
 
-// 回归（用户反馈「DSH 会话发消息没有平滑置顶动画」）：DSH 新会话的乐观气泡常在面板
+// 回归（用户反馈「新会话发消息没有平滑置顶动画」）：新会话的乐观气泡常在面板
 // 完成历史恢复前就进缓存；旧实现只在那一帧刷新基线，恢复完成后 id 不再变化，动画被吞。
 test("a send published before the timeline finishes restoring gets positioned afterwards", () => {
 	const h = sendScrollHarness({ startLoading: true });

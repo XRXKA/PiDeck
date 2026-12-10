@@ -14,7 +14,7 @@
 export type MissingAnchorNextStep = "expand" | "load" | "wait" | "bottom";
 
 /** 恢复时最多补几页。backfill 一页 200 轮，正常会话一页覆盖全部更早历史；
- *  给 3 页是留给 host 夹到 10 轮的会话（DSH）与 8000 条消息上限的分页。 */
+ *  给 3 页是留给 host 夹到 10 轮的会话与 8000 条消息上限的分页。 */
 export const RESTORE_ANCHOR_PAGE_LIMIT = 3;
 
 /**

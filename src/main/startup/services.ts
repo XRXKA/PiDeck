@@ -7,8 +7,6 @@ import type { UpdateChannel } from "../../shared/types/app";
 import { resolveBuildOrigin } from "../buildIdentity";
 import { ConfigBackupManager } from "../config/ConfigBackupManager";
 import { ConfigManager } from "../config/ConfigManager";
-import { credentialValueFromDocument } from "../dsh/dshCredentials";
-import { resolveDshHomeDir } from "../dsh/DshHost";
 import { FileSystemService } from "../fs/FileSystemService";
 import { GitRefsWatcher } from "../git/GitRefsWatcher";
 import { GitService } from "../git/GitService";
@@ -222,11 +220,8 @@ export function startCoreServices(ctx: CoreServicesContext): CoreServices {
 	}
 	const rpcLogger = new RpcLogger();
 	// 用量统计：pi-tracker 的 <agentDir>/analytics/usage.jsonl
-	// + dsh-bill 的 <DSH_HOME>/dsh-bill/records.jsonl（采集由插件负责，此处只读）。
-	// DSH_HOME 与 DshHost 同一套解析（设置覆盖 > ~/.dsh > 应用私有目录）。
 	const usageStatsService = new UsageStatsService({
 		agentDir: resolvePiAgentDir(app.getPath("home")),
-		getDshHomeDir: () => resolveDshHomeDir(settingsStore.get().dshHomeDir ?? "", app.getPath("userData")),
 		logger: {
 			info: (message) => void appLogger?.info("usage-stats", message),
 			warn: (message) => void appLogger?.warn("usage-stats", message),
@@ -277,23 +272,7 @@ export function startCoreServices(ctx: CoreServicesContext): CoreServices {
 	// 这里只装配实例——侧车进程仍然是首次真正需要时才拉起。
 	const agentMemoryLearnService = ctx.createCompletionHelperService("agent-memory");
 	quitCleanup.register("agent-memory-learn", () => agentMemoryLearnService?.dispose());
-	// DSH 用量链路（backend="dsh"）：配置落 $DSH_HOME/usage-probes.json、凭据从
-	// $DSH_HOME/.credentials.yaml 读，与 pi 侧链路（~/.pi/agent）完全同构、互不干扰。
-	// DSH_HOME 解析与 DshHost 同一套（设置覆盖 > ~/.dsh > 应用私有目录），getter 每次求值，
-	// 用户改设置立即生效；readCredential 环境层优先、文件层兜底（与 DshHost 相同优先级）。
-	const configManager = new ConfigManager(undefined, mainCopy, {
-		getHomeDir: () => resolveDshHomeDir(settingsStore.get().dshHomeDir ?? "", app.getPath("userData")),
-		readCredential: async (ref) => {
-			const envValue = process.env[ref]?.trim();
-			if (envValue) return envValue;
-			try {
-				const filePath = join(resolveDshHomeDir(settingsStore.get().dshHomeDir ?? "", app.getPath("userData")), ".credentials.yaml");
-				return credentialValueFromDocument(await readFile(filePath, "utf8"), ref);
-			} catch {
-				return undefined;
-			}
-		},
-	});
+	const configManager = new ConfigManager(undefined, mainCopy);
 	// 配置备份：pi 配置文件 + pideck 设置的快照（手动模式：仅首次使用自动建 first-run，
 	// 之后备份/恢复都由用户在设置页手动触发）。
 	// 依赖注入生效目录与 userData，WSL 切换后跟随 configManager.getConfigDir()。

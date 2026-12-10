@@ -44,7 +44,7 @@ import { StoppedMessageIdentityCache } from "../pi/stoppedMessageIdentity";
 import type { RemoteSessionMessageMutationResolver, SessionAgentGateway, SessionCatalogGateway, SessionProjectLocatorResolver, SessionRuntimeLogger } from "./runtime/sessionRuntimeGateways";
 
 // 网关契约（catalog / agent / logger）搬进了 `runtime/sessionRuntimeGateways.ts`；
-// 这里只作 re-export，调用方（AgentManager / DSH / ACP / CompositeAgentGateway…）的 import 路径不变。
+// 这里只作 re-export，调用方（AgentManager / ACP / CompositeAgentGateway…）的 import 路径不变。
 export type { RemoteSessionMessageMutationResolver, SessionAgentGateway, SessionCatalogGateway, SessionProjectLocatorResolver, SessionRuntimeLogger };
 import { type AppliedSessionPreferences, SessionRuntimePreferences, snapshotPreferences } from "./runtime/sessionRuntimePreferences";
 import { RemoteMessageMutation } from "./runtime/remoteMessageMutation";
@@ -518,7 +518,7 @@ export class SessionRuntimeCoordinator {
 
 	/**
 	 * 删除路径的停进程收尾：有等待能力的网关必须等进程真正退出再返回。
-	 * 老网关（或 DSH 这类无进程池实现）退回只发 stop，超时也不挡删除。
+	 * 老网关（或 ACP 这类无进程池实现）退回只发 stop，超时也不挡删除。
 	 */
 	private async stopForDelete(agentId: string): Promise<void> {
 		const stopAndWait = this.agents.stopAndWaitForExit;
@@ -640,7 +640,7 @@ export class SessionRuntimeCoordinator {
 	/**
 	 * 热重载 pi 资源（扩展/技能/提示词/主题/上下文文件）。
 	 * 与 `listRuntimeCommands` 同为会话内命令，但会改动扩展运行时，因此只对 live idle
-	 * 进程开放；DSH/ACP 没有对应能力，UI 按 backend 隐藏入口。
+	 * 进程开放；ACP 没有对应能力，UI 按 backend 隐藏入口。
 	 */
 	reloadResources(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionTargetedValue<PiCommand[]>>> {
 		return this.runTargetCommand(target, async (agentId) => {
@@ -671,7 +671,7 @@ export class SessionRuntimeCoordinator {
 
 	listRuntimeThinkingLevels(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionTargetedValue<string[] | undefined>>> {
 		return this.runTargetCommand(target, async (agentId) => {
-			// DSH does not own this Pi-specific RPC; callers use its host catalog instead.
+			// ACP does not own this Pi-specific RPC; callers use its own catalog instead.
 			if (typeof this.agents.getAvailableThinkingLevels !== "function") return undefined;
 			return this.agents.getAvailableThinkingLevels(agentId);
 		});
@@ -898,9 +898,9 @@ export class SessionRuntimeCoordinator {
 	}
 
 	/**
-	 * Apply a DSH permission preset through the active runtime command path.
-	 * The preset is persisted only after the host accepts it, so catalog state
-	 * cannot claim a restricted mode while the live host is still unrestricted.
+	 * Apply a permission preset through the active runtime command path.
+	 * The preset is persisted only after the runtime accepts it, so catalog state
+	 * cannot claim a restricted mode while the live runtime is still unrestricted.
 	 */
 	setRuntimePermission(target: SessionRuntimeTarget, preset: string): Promise<SessionCommandResult<SessionTargetedValue<AgentRuntimeState>>> {
 		return this.runTargetCommand(target, async (agentId) => {
@@ -1280,8 +1280,7 @@ export class SessionRuntimeCoordinator {
 			this.unbindAgentUnchecked(agentId);
 			const runtimeGeneration = this.bind(sessionId, tab.id);
 			tab.runtimeGeneration = runtimeGeneration;
-			// C9：attach patch 收拢 backend 特判（DSH 文件配对分支同时写 dshSessionId，
-			// 标题同步与重启后 attach 恢复依赖它）。
+			// C9：attach patch 收拢 backend 特判（重启后 attach 恢复依赖回写的运行时身份）。
 			const restartPatch = this.buildAttachPatch(sessionId, tab, entry);
 			if (restartPatch) {
 				await this.catalog.attachRuntime(restartPatch);
@@ -1307,8 +1306,8 @@ export class SessionRuntimeCoordinator {
 		const entry = this.catalog.get(sessionId);
 		const expected = entry?.model;
 		if (!entry || !expected?.provider || !expected.modelId) return undefined;
-		// DSH/ACP 的模型由各自 host 管，catalog 里的 model 不代表运行时选择，只核对 pi。
-		if (entry.backend === "dsh" || entry.backend === "acp") return undefined;
+		// ACP 的模型由各自 CLI 管，catalog 里的 model 不代表运行时选择，只核对 pi。
+		if (entry.backend === "acp") return undefined;
 		let actual: SessionRuntimeModelSelection | undefined;
 		try {
 			actual = await this.agents.getRuntimeModelThinkingState?.(agentId);
@@ -1420,14 +1419,14 @@ export class SessionRuntimeCoordinator {
 			if (!currentTab) {
 				return this.unknownDelivery(input, "Session runtime stopped during prompt dispatch");
 			}
-			// C9：attach patch 收拢 backend 特判（DSH 文件配对分支同时回写 dshSessionId）。
+			// C9：attach patch 收拢 backend 特判（回写运行时身份）。
 			const dispatchEntry = this.catalog.get(input.sessionId);
 			const dispatchPatch = dispatchEntry ? this.buildAttachPatch(input.sessionId, currentTab, dispatchEntry) : null;
 			if (dispatchPatch) {
 				// Prompt acceptance is the latency-sensitive boundary. Catalog persistence is
 				// recovery metadata and must not keep the composer in a sending state; failures
 				// are intentionally isolated from the already accepted prompt.
-				// DSH 预热只绑 host id、保持 draft；真正发出去才 promoteToActive。
+				// ACP 预热只绑会话 id、保持 draft；真正发出去才 promoteToActive。
 				void this.catalog
 					.attachRuntime({
 						...dispatchPatch,
@@ -1537,11 +1536,11 @@ export class SessionRuntimeCoordinator {
 		const created = !tab;
 		if (!tab) {
 			// standby 池认领（仅 pi 网关实现，其余返回 null）：只服务「无既有会话文件」的新会话——
-			// 历史会话必须 --session 恢复，dsh 会话与 pi 进程形态不同，都回退正常创建。
+			// 历史会话必须 --session 恢复；ACP 会话与 pi 进程形态不同，回退正常创建。
 			// 认领到的进程模型/扩展是 spawn 时快照：模型/思考档由下面的 applyLatestPreferences
 			// 按 catalog 最新值热补；扩展/代理等 spawn-only 输入靠 AgentManager 的指纹比对，
 			// 不一致根本不会被认领。created 保持 true：认领的进程归本次激活所有，失败清理必须能停掉它。
-			if (entry.backend !== "dsh" && entry.backend !== "acp" && !entry.filePath) {
+			if (entry.backend !== "acp" && !entry.filePath) {
 				tab = (await this.agents.claimStandbyAgent?.({ projectId: entry.projectId, sessionId, noSession: entry.noSession }).catch(() => null)) ?? undefined;
 			}
 		}
@@ -1559,10 +1558,6 @@ export class SessionRuntimeCoordinator {
 				environment: entry.environment,
 				source: entry.source,
 				backend: entry.backend,
-				dshSessionId: entry.backend === "dsh" ? entry.dshSessionId : undefined,
-				// DSH agent 预设（会话「模式」）：草稿期预选，新建 host 会话时随 sessions.create
-				// 应用；attach 已有会话时由 DshAgentManager 从 host list 行读回（本字段被忽略）。
-				agentPreset: entry.backend === "dsh" ? entry.agentPreset : undefined,
 				// ACP：acpSessionId 存在则 session/load 恢复旧会话；工具选择复用 agentPreset
 				// 字段（AcpToolConfig.id），草稿预选优先 acpToolId。
 				acpSessionId: entry.backend === "acp" ? entry.acpSessionId : undefined,
@@ -1589,14 +1584,8 @@ export class SessionRuntimeCoordinator {
 			await this.applyLatestPreferences(sessionId, tab.id);
 		} catch (error) {
 			if (created) {
-				// 激活失败兜底：DSH 的 host 会话已在 $DSH_HOME 创建，先落 dshSessionId
-				// 再停运行时，避免每次重试新建孤儿。保持 draft——还没开聊，不能抬成 active。
-				if (tab.backend === "dsh" && tab.sessionId) {
-					// 连同 host 实际 preset 一起回写：host 会话已存在，胶囊要展示真实模式而不是
-					// 回落默认值（否则界面显示一种、重试时用的又是另一种）。
-					await this.catalog.attachRuntime({ sessionId, dshSessionId: tab.sessionId, ...(tab.agentPreset ? { agentPreset: tab.agentPreset } : {}) }).catch(() => undefined);
-				}
-				// ACP 同理：agent 侧会话可能已创建，先落 acpSessionId 再停，避免重试新建孤儿。
+				// 激活失败兜底：ACP 的 agent 侧会话可能已创建，先落 acpSessionId 再停，
+				// 避免每次重试新建孤儿。
 				if (tab.backend === "acp" && tab.sessionId) {
 					await this.catalog.attachRuntime({ sessionId, acpSessionId: tab.sessionId }).catch(() => undefined);
 				}
@@ -1618,8 +1607,8 @@ export class SessionRuntimeCoordinator {
 
 		const runtimeGeneration = this.bind(sessionId, tab.id);
 		tab.runtimeGeneration = runtimeGeneration;
-		// C9：attach patch 收拢 backend 特判——DSH 会话没有 pi 会话文件，DSH sessionId
-		// 由 host 持久化（$DSH_HOME），回写 catalog 后重启 activate 走 attach 恢复。
+		// C9：attach patch 收拢 backend 特判——非 pi 后端没有本机会话文件，运行时会话 id
+		// 回写 catalog 后重启 activate 走 attach 恢复。
 		const activatePatch = this.buildAttachPatch(sessionId, tab, entry);
 		if (activatePatch) {
 			await this.catalog.attachRuntime(activatePatch);
@@ -1628,8 +1617,8 @@ export class SessionRuntimeCoordinator {
 		// 且在偏好应用（setModel/setThinking）之后执行，渲染层底栏拿到的是真实模型而不是旧残留。
 		await this.agents.publishRuntimeState(tab.id).catch(() => undefined);
 		// standby 补热：本次激活可能消耗了池化进程（或用户正连续开新会话），后台补一个待命。
-		// 仅 pi 后端补（dsh 无进程池概念）；ensure 自身幂等，且受 standbyRuntimeEnabled 设置闸。
-		if (entry.backend !== "dsh" && entry.backend !== "acp") this.agents.ensureStandbyAgent?.(entry.projectId);
+		// 仅 pi 后端补（ACP 无进程池概念）；ensure 自身幂等，且受 standbyRuntimeEnabled 设置闸。
+		if (entry.backend !== "acp") this.agents.ensureStandbyAgent?.(entry.projectId);
 		return tab;
 	}
 
@@ -1637,9 +1626,7 @@ export class SessionRuntimeCoordinator {
 	 * 会话运行时身份 → catalog attach patch（C9 收拢点）。**按 locator 路由**，三条互斥分支：
 	 * - 远端会话（ssh 条目，或属于远端项目的会话）：只回写 ssh 身份（hostId + pi 上报的远端会话文件），
 	 *   **绝不**把远端路径写进本机 `filePath`（那会让同一远端会话在 catalog 里出现两条记录）；
-	 * - DSH：只回写 dshSessionId，**绝不写 filePath/piSessionId**（2026-08 兼容期教训：
-	 *   dsh 的 tab.sessionPath 是 host 的 zstd 会话文件，曾随文件分支落盘导致 pi 侧把
-	 *   zstd 文件当 pi 会话文件启动（pi exited code=1））；
+	 * - ACP：只回写 acpSessionId，**绝不写 filePath/piSessionId**（历史在 agent 侧，无本地文件）；
 	 * - 通用/pi 本机：sessionPath + piSessionId 落「文件配对」分支（行为与以前逐字一致）。
 	 * 返回 null 表示无需回写（匿名会话等）。
 	 */
@@ -1647,18 +1634,7 @@ export class SessionRuntimeCoordinator {
 		sessionId: string,
 		tab: Pick<AgentTab, "sessionPath" | "sessionId" | "backend" | "agentPreset">,
 		entry: Pick<SessionCatalogEntry, "noSession" | "backend" | "projectId">,
-	): { sessionId: string; filePath?: string; piSessionId?: string; dshSessionId?: string; acpSessionId?: string; agentPreset?: string; promoteToActive?: boolean; remoteLocator?: SshSessionLocator } | null {
-		if (entry.backend === "dsh") {
-			return tab.sessionId && !entry.noSession
-				? {
-						sessionId,
-						dshSessionId: tab.sessionId,
-						// DSH 会话的 preset 只在 host 会话 header 里（草稿预选可能被 host 修正），
-						// attach/新建后把实际值回写 catalog，头部胶囊展示真实模式。
-						...(tab.agentPreset ? { agentPreset: tab.agentPreset } : {}),
-					}
-				: null;
-		}
+	): { sessionId: string; filePath?: string; piSessionId?: string; acpSessionId?: string; agentPreset?: string; promoteToActive?: boolean; remoteLocator?: SshSessionLocator } | null {
 		// ACP：只回写 acpSessionId（历史在 agent 侧，无本地文件）；agentPreset（工具 id）
 		// 回写作展示镜像。
 		if (entry.backend === "acp") {
@@ -1723,7 +1699,7 @@ export class SessionRuntimeCoordinator {
 	 * error 终态 agent 的原进程复活：进程仍存活（回复级错误不会杀进程）时把状态
 	 * 回复为 idle 并复用，避免「激活即抛启动失败」或「发消息就杀掉活进程重建」
 	 * （重建在扩展有问题时还会触发无插件回退，Issue #218）。
-	 * 网关未实现该能力（dsh）或进程确已死亡时返回 false，调用方走原终态路径。
+	 * 网关未实现该能力（acp）或进程确已死亡时返回 false，调用方走原终态路径。
 	 */
 	private reviveTerminalAgent(agentId: string): boolean {
 		if (typeof this.agents.reviveIfProcessAlive !== "function") return false;
@@ -2003,7 +1979,7 @@ export class SessionRuntimeCoordinator {
 	}
 
 	/**
-	 * pi 历史会话文件改写：DSH / 未落盘 / 仍在运行一律拒绝。
+	 * pi 历史会话文件改写：未落盘 / 仍在运行一律拒绝。
 	 * 运行中改文件再 switch_session 会和用户「先停再改、下次发送才激活」的产品规则冲突。
 	 * 实现见 `runtime/remoteMessageMutation.ts`（catalog 写面与错误分类同域）。
 	 */

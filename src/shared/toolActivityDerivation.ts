@@ -1,15 +1,15 @@
 /**
  * 工具调用 → 待办 / 子代理 的通用推导（纯函数，零运行时依赖）。
  *
- * 为什么需要这一层：待办与子代理在 pi 走扩展 widget + 会话文件 record，在 DSH 走官方
- * projection，两者都有结构化真源；ACP 两者都没有——CLI 把「待办」和「子代理」当普通工具
+ * 为什么需要这一层：待办与子代理在 pi 走扩展 widget + 会话文件 record，在 ACP 走官方
+ * projection，两者都有结构化真源；另一类后端两者都没有——CLI 把「待办」和「子代理」当普通工具
  * 调用上报（CodeBuddy 的 TaskCreate/TaskUpdate、Claude 的 TodoWrite/Task、Codex 的
  * update_plan……），协议层没有任何专门字段。于是按**工具名 + 参数形状**把工具卡折叠成与
- * pi/DSH 同构的 `TodoItem[]` / `PiSubagentEntry[]`，渲染层直接复用既有展示组件。
+ * 结构化后端同构的 `TodoItem[]` / `PiSubagentEntry[]`，渲染层直接复用既有展示组件。
  *
  * 设计约束：
  * - 只看工具卡（role === "tool"）的 meta：`toolName` / `args` / `status` / `result`，
- *   这是 ACP/DSH/PTC 共用且已经过投影器归一化的形状；不读 CLI 私有帧。
+ *   这是 ACP/PTC 共用且已经过投影器归一化的形状；不读 CLI 私有帧。
  * - 名称匹配一律「小写 + 去分隔符」归一：`TaskCreate` / `task_create` / `TASK-CREATE`
  *   同一把键，避免为每个 CLI 维护拼写表。
  * - **同名不同义必须以参数形状区分**：`TaskCreate`/`TaskUpdate` 是待办（camelCase

@@ -273,8 +273,6 @@ PIDECKBACKUP 容器
 | **P1** | WebDAV 配置引导优化 | 内置坚果云/InfiniCloud 一键模板 + 应用密码指引 | ✅ 已实现 |
 | ~~P2~~ | ~~分块上传~~ | 已评估：不做通用分块层；OneDrive/Google 用各自原生 resumable session 覆盖 | ➖ 取消（按需再议） |
 | **P2** | Google Drive | 海外用户选项（镜像 OneDrive 模式，Drive API + appDataFolder，clientId 用户自备） | ✅ 已实现 |
-| **P3** | DSH 会话同步 | 按用户选择机制同步 `$DSH_HOME/sessions`（.zstd 解压后走文本管线） | ✅ 已实现 |
-| **P3** | DSH 配置同步（settings/credentials） | 稍后 | 待办 |
 | **P3** | 飞书数据同步 | 暂不做 | 待办 |
 
 ---

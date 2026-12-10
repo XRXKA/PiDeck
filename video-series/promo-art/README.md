@@ -79,7 +79,7 @@ python <skill>/scripts/deliver.py ../成片_配乐.mp4 --root .. --qa ../qa/fina
 
 ## 这条管线上踩的坑
 
-1. **`NODE_OPTIONS` + `ELECTRON_RUN_AS_NODE=1` 会污染 Playwright 的 driver**——DSH 运行时注入了这两个变量，Chromium 直接起不来。跑任何 playwright 命令前先 `$env:NODE_OPTIONS=""; $env:ELECTRON_RUN_AS_NODE=""`。
+1. **`NODE_OPTIONS` + `ELECTRON_RUN_AS_NODE=1` 会污染 Playwright 的 driver**——在 Electron 环境里跑 playwright 时会被注入这两个变量，Chromium 直接起不来。跑任何 playwright 命令前先 `$env:NODE_OPTIONS=""; $env:ELECTRON_RUN_AS_NODE=""`。
 2. **Python playwright 1.61 要 chromium-1228，缓存里只有 1208/1234**——用目录联接对齐版本（`New-Item -ItemType Junction`）。
 3. **Windows 目录名带中文会让 spec/素材路径乱码**（GBK 控制台）——项目目录一律用 ASCII。
 4. **skill 侧三个编码 bug**（已修进 skill）：`render.py` 的 `sp.read_text()`、`qa.py` 的 `write_text()`/`read_text()`、`deliver.py` 的 `write_text()` 都没指定 encoding，Windows 上分别导致「中文 spec 全乱码」「报告写不出来崩」「交付说明变成 GBK 乱码」。

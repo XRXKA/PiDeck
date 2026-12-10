@@ -3,14 +3,12 @@
  *
  * 三层模型：门控（providers[name].enabled）→ 模板路由（声明式模板优先，否则内置候选 +
  * 旧 probes 数组按 baseUrl/apiType 自动匹配）→ 超时（per-provider timeoutSecs，默认 10s）。
- * backend="dsh" 时配置/凭据走 DSH 链路（$DSH_HOME），未配置时回退 Pi 侧同 provider 配置
- * （display parity，见 loadUsageSettingsWithFallback）。
+ * backend 决定配置/凭据链路（目前只有 pi 一种）。
  */
-import { normalizeDshDeepseekProvider } from "../../shared/dshProviderNames";
 import type { ProviderUsageResult, UsageProbeBackend, UsageProbeProviderState, UsageProbeRecognition, UsageProbeSettingsResult, UsageProbeStatesResult, UsageProbeTestInput } from "../../shared/types/providerUsage";
 import { getAppLogger } from "../logging/sharedLogger";
 import { getPiAiCatalogIndex } from "../pi/piAiBuiltinCatalog";
-import { piBuiltinSnapshotFromCatalog } from "./providerMigration";
+import { piBuiltinSnapshotFromCatalog } from "./piProviderConfig";
 import type { Sub2ApiPanelContext } from "./providerUsageHost";
 import { ProviderUsageProbes } from "./providerUsageProbes";
 import { candidateApplies, USAGE_PROBE_CANDIDATES } from "./providerUsageProbe";
@@ -31,18 +29,12 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 	 * 2. 模板路由：配置了声明式模板（general/newapi）→ 用模板构建候选（覆盖字段生效）；
 	 *    未配置 → 内置候选表 + 旧 probes 数组按 baseUrl/apiType 自动匹配（内置默认开）；
 	 * 3. 超时：per-provider timeoutSecs（默认 10s）。
-	 * backend="dsh" 时配置/凭据走 DSH 链路（$DSH_HOME）：DSH 侧已配置则该配置为准；
-	 * 未配置时回退 Pi 侧同 provider 配置（display parity，见 loadUsageSettingsWithFallback）。
 	 * 全部失败时返回结构化错误，并对响应做密钥脱敏，避免把 token 回传给渲染层。
 	 */
 	async fetchProviderUsage(provider: string, backend: UsageProbeBackend = "pi"): Promise<ProviderUsageResult> {
-		// DSH 官方 DeepSeek 的 provider 名归一化：llm.models 组 id（deepseek-official）与
-		// 配置面规范名（deepseek）不一致，不归一就读不到 DSH 卡片保存的探针配置/端点。
-		if (backend === "dsh") provider = normalizeDshDeepseekProvider(provider);
 		const settingsDir = this.usageProbeSettingsDir(backend);
 		// 1) 门控：未显式开启（enabled !== true）→ 快速返回，不发请求。
 		// 「默认关」是刻意设计：内置识别/已配模板只表示有可查询路径，自动查询必须用户显式开启；
-		// DSH 未单独配置时回退 Pi 同 provider 配置（display parity：Pi 已配置并显示 → DSH 卡片默认也显示）。
 		const { settings, effectiveDir } = await this.loadUsageSettingsWithFallback(backend, provider, settingsDir);
 		for (const error of settings.errors) {
 			void getAppLogger()?.warn("config", "Usage probe config ignored", { error });
@@ -55,7 +47,7 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 			};
 		}
 
-		// 2) 解析 provider 端点（models.json → catalog 兜底；DSH backend 额外读 DSH 凭据库）。
+		// 2) 解析 provider 端点（models.json → catalog 兜底）。
 		const resolved = await this.resolveUsageEndpoint(provider, backend);
 		if (!resolved.matched || !resolved.baseUrl) {
 			return { success: false, error: this.translate("mainConfig.providerUsageUnsupported") };
@@ -104,11 +96,9 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 	/**
 	 * 打开探针配置弹窗时的数据：该 provider 已保存配置 + 内置模板自动识别结果。
 	 * 识别 = 解析端点后按 baseUrl/apiType 匹配内置候选（带 templateId 的），
-	 * 未命中返回 null（弹窗回落到声明式模板选择）。backend 决定配置目录（pi/dsh）。
+	 * 未命中返回 null（弹窗回落到声明式模板选择）。backend 决定配置目录。
 	 */
 	async getUsageProbeSettings(provider: string, backend: UsageProbeBackend = "pi"): Promise<UsageProbeSettingsResult> {
-		// 同 fetchProviderUsage：DSH 组 id 别名先归一，才能读回以规范名保存的配置。
-		if (backend === "dsh") provider = normalizeDshDeepseekProvider(provider);
 		const { settings: loaded, effectiveDir } = await this.loadUsageSettingsWithFallback(backend, provider, this.usageProbeSettingsDir(backend));
 		// 旧版 probes 数组命中回显：手写/历史探针没有声明式配置，弹窗据此预填 Cookie 模板字段迁移。
 		// 回退语义下旧版 probes 也来自 effectiveDir（Pi 目录），弹窗看到的迁移源与实际查询一致。
@@ -179,16 +169,11 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 	async listUsageProbeStates(backend: UsageProbeBackend = "pi", providers: string[] = []): Promise<UsageProbeStatesResult> {
 		const settingsDir = this.usageProbeSettingsDir(backend);
 		const [saved, modelsRes, authRes] = await Promise.all([loadUsageProbeProviderConfigs(settingsDir), this.getModelsConfig(), this.getAuthConfig()]);
-		// DSH 未单独配置时回退 Pi 侧同 provider 配置（与 loadUsageSettingsWithFallback 同语义，
-		// 否则 DSH 卡片会显示「未配置/关闭」而实际查询走 Pi 配置——两处不一致）。
-		const piSaved = backend === "dsh" ? (await loadUsageProbeProviderConfigs(this.configDir)).providers : undefined;
 
 		const names = new Set<string>();
-		if (backend === "pi") {
-			// 卡片来源 = 模型页（models.json）+ 认证页（auth.json）并集，两边都要有徽章状态。
-			for (const name of Object.keys(modelsRes.parsed?.providers ?? {})) names.add(name);
-			for (const name of Object.keys(authRes.parsed ?? {})) names.add(name);
-		}
+		// 卡片来源 = 模型页（models.json）+ 认证页（auth.json）并集，两边都要有徽章状态。
+		for (const name of Object.keys(modelsRes.parsed?.providers ?? {})) names.add(name);
+		for (const name of Object.keys(authRes.parsed ?? {})) names.add(name);
 		for (const name of Object.keys(saved.providers)) names.add(name);
 		for (const name of providers) {
 			const trimmed = name.trim();
@@ -205,14 +190,9 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 
 		const states: Record<string, UsageProbeProviderState> = {};
 		for (const name of names) {
-			const config = saved.providers[name] ?? piSaved?.[name];
-			let recognized: UsageProbeRecognition | null;
-			if (backend === "pi") {
-				const resolved = await resolveProviderUsageEndpoint(lookup, name);
-				recognized = resolved.matched && resolved.baseUrl ? this.matchBuiltinRecognition(resolved.baseUrl, resolved.apiType) : null;
-			} else {
-				recognized = await this.recognizeUsageTemplate(name, backend);
-			}
+			const config = saved.providers[name];
+			const resolved = await resolveProviderUsageEndpoint(lookup, name);
+			const recognized: UsageProbeRecognition | null = resolved.matched && resolved.baseUrl ? this.matchBuiltinRecognition(resolved.baseUrl, resolved.apiType) : null;
 			const template = config?.template ?? recognized?.templateId;
 			states[name] = {
 				enabled: config?.enabled ?? false,
@@ -242,7 +222,7 @@ export class ProviderUsageQueries extends ProviderUsageProbes {
 		const timeoutMs = (input.timeoutSecs ?? 10) * 1000;
 
 		// 显式模板优先；否则走内置自动识别（测「识别命中」这条零配置路径）。
-		// 注意 backend 必须透传：DSH 弹窗测的是 DSH 链路的识别结果。
+		// 注意 backend 必须透传：弹窗测的是目标链路的识别结果。
 		const template = input.template?.trim() || (await this.recognizeUsageTemplate(input.provider, backend))?.templateId;
 		if (!template) {
 			return { success: false, error: this.translate("mainConfig.providerUsageUnsupported") };

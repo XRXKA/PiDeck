@@ -4,7 +4,7 @@
  * 职责：按需下载官方预编译二进制与 ggml 模型到 userData/voice-runtime/，
  * 提供「已装状态」查询、删除模型、解析生效 CLI 路径。安装包零增长。
  *
- * 三条硬约束（与 DshRuntimeManager 同源）：
+ * 三条硬约束（与 fs/archiveIo 的归档安装同源）：
  * 1. **先校验后落位**：模型用固定 sha256 清单逐一校验；二进制归档优先取 GitHub
  *    Release API 的 digest，拿不到时落到本地「哈希锁定」（首次下载记录 sha256，
  *    重装时比对）——挡住镜像被篡改后反复感染。

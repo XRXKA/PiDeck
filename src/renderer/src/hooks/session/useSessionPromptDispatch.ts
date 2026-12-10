@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 import { useStore } from "jotai";
 import { t, translateI18nDescriptor } from "../../i18n";
 import { desktopApi as api } from "../../desktopApi";
-import { applyDshGoalSendTransform, buildComposerPromptSubmission } from "../../composerBehavior";
+import { buildComposerPromptSubmission } from "../../composerBehavior";
 import { resolveBusySendDelivery } from "../../../../shared/busySendDelivery";
 import { PromptDeliveryUnknownError, PromptDeferralError } from "../../utils/promptErrors";
 import { busySendDeliveryAtom, bumpNewTurnCollapseTickAtom, sessionDraftByIdAtom, sessionRecordByIdAtomFamily, sessionRuntimeBySessionIdAtomFamily } from "../../atoms";
@@ -24,8 +24,8 @@ export interface SessionPromptDispatchDeps {
  * - livePromptByAgentRef：contentEditable 实时值镜像（发送路径读这里，权威源是 sessionDraft atom）；
  * - setPromptForAgent / setPrompt：写指定会话/当前会话的草稿（函数式更新从 atom 权威源取 previous，
  *   避免镜像滞后把已删除内容带回输入框）；
- * - dispatchPromptSnapshot：IPC sendPrompt 唯一出口——DSH 目标改写（agentMessage 拒绝 → /goal）、
- *   unknown 投递不降级（网络/IPC 抖动不可重试，防止重复发送）、成功后 bump 新一轮折叠 tick；
+ * - dispatchPromptSnapshot：IPC sendPrompt 唯一出口——投递不降级（网络/IPC 抖动不可重试，
+ *   防止重复发送）、成功后 bump 新一轮折叠 tick；
  * - submitPromptSnapshot：非队列入口——忙碌时按 busySendDelivery 设置解析投递语义（steer/followUp/直发）；
  * - isAgentCurrentlyBusy / translateAgentErrorMessage：忙碌判定与 BUSY_ 错误码本地化。
  *
@@ -66,17 +66,8 @@ export function useSessionPromptDispatch({ store, setSessionDraft, currentSessio
 
 	const dispatchPromptSnapshot = useCallback(
 		async (sessionId: string, message: string, images?: ImageContent[], streamingBehavior?: "steer" | "followUp", agentMode: ComposerAgentMode = "normal", templateDescription?: string, options?: { requireAppliedModel?: boolean }) => {
-			// 排队投递与输入框同一套规则：DSH 拒绝 agentMessage，首次目标改写成 /goal。
-			const record = store.get(sessionRecordByIdAtomFamily(sessionId));
-			const isDsh = record?.backend === "dsh";
-			const visibleMessage = isDsh
-				? applyDshGoalSendTransform({
-						message,
-						mode: agentMode,
-						goal: store.get(sessionRuntimeBySessionIdAtomFamily(sessionId))?.state?.goal,
-					})
-				: message;
-			const submission = buildComposerPromptSubmission(visibleMessage, isDsh ? "normal" : agentMode);
+			// 排队投递与输入框同一套规则：同一份 agentMode 生成可见消息与提交载荷。
+			const submission = buildComposerPromptSubmission(message, agentMode);
 			let result: Awaited<ReturnType<typeof api.sessions.sendPrompt>>;
 			try {
 				result = await api.sessions.sendPrompt({
@@ -125,7 +116,7 @@ export function useSessionPromptDispatch({ store, setSessionDraft, currentSessio
 			options?: { requireAppliedModel?: boolean },
 		) => {
 			// 非队列入口：当前选中 agent 忙碌时按「忙碌时投递行为」设置决定投递语义
-			//（pi/dsh 统一；ACP 协议无 steer，resolve 内部恒收敛为 followUp）；空闲直发（undefined）。
+			//（pi 统一；ACP 协议无 steer，resolve 内部恒收敛为 followUp）；空闲直发（undefined）。
 			// 客户端队列 drain 直接调用 dispatchPromptSnapshot，并显式指定其投递语义。
 			const behavior = resolveBusySendDelivery(isAgentCurrentlyBusy(sessionId), store.get(busySendDeliveryAtom), store.get(sessionRecordByIdAtomFamily(sessionId))?.backend);
 			try {

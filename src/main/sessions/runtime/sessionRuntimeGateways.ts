@@ -32,7 +32,7 @@ import type { SessionCatalogEntry } from "../SessionCatalog";
  * 会话链路的两个注入网关契约 + 运行时业务日志接口（`SessionRuntimeCoordinator` 的依赖面）。
  *
  * 为什么独立成文件：协调器只经这两个接口同 catalog 与 agent 域通信，接口本身是跨域的**公共契约**
- * （`AgentManager` / `DshAgentManager` / `AcpAgentManager` / `CompositeAgentGateway` 都实现
+ * （`AgentManager` / `AcpAgentManager` / `CompositeAgentGateway` 都实现
  * `SessionAgentGateway`）。契约与协调器状态机放在同一文件里，会让「改契约」和「改协调逻辑」
  * 变成同一份 diff；搬出去后协调器文件只剩行为。宿主原样 re-export，调用方无需改动。
  */
@@ -61,7 +61,6 @@ export interface SessionCatalogGateway {
 		sessionId: string;
 		filePath?: string;
 		piSessionId?: string;
-		dshSessionId?: string;
 		acpSessionId?: string;
 		agentPreset?: string;
 		promoteToActive?: boolean;
@@ -92,16 +91,16 @@ export type SessionProjectLocatorResolver = (projectId: string) => ProjectLocato
 export type RemoteSessionMessageMutationResolver = () => RemoteSessionMessageMutationPort | undefined;
 
 export interface SessionAgentGateway {
-	/** 本网关的运行时后端身份（pi/dsh）；CompositeAgentGateway 按它路由。 */
+	/** 本网关的运行时后端身份（pi/acp）；CompositeAgentGateway 按它路由。 */
 	readonly backend: AgentBackend;
 	/** 本网关持有的可选能力；缺失项由 UI 按能力禁用，禁止硬造等价物。 */
 	readonly capabilities: ReadonlySet<AgentGatewayCapability>;
 	list(): AgentTab[];
-	/** 发送提示词到 agent（pi: stdio RPC；dsh: session.prompt）。 */
+	/** 发送提示词到 agent（pi: stdio RPC；acp: session/prompt）。 */
 	sendPrompt(input: SendPromptInput): Promise<SendPromptResult>;
 	getMessages(agentId: string): ChatMessage[];
 	create(input: CreateAgentInput): Promise<AgentTab>;
-	/** 可选能力：standby 池认领（pi 提供；dsh 无进程池概念不实现）。命中返回已握手 idle tab。 */
+	/** 可选能力：standby 池认领（pi 提供；ACP 无进程池概念不实现）。命中返回已握手 idle tab。 */
 	claimStandbyAgent?(input: { projectId: string; sessionId: string; noSession?: boolean }): Promise<AgentTab | null>;
 	/** 可选能力：standby 池补热（fire-and-forget，幂等）。 */
 	ensureStandbyAgent?(projectId: string): void;
@@ -124,10 +123,10 @@ export interface SessionAgentGateway {
 	 * 可选能力：error 终态但进程仍存活时的原进程复活（error → idle，Issue #218）。
 	 * 回复级错误（API 400/模型报错/投递未知）不会杀死 pi 进程，此前被标成终态后，
 	 * 下一次激活要么抛「启动失败」、要么停掉活进程重建（扩展有问题时还会触发无插件回退）。
-	 * pi 网关实现进程存活探测；dsh 未实现则保持原终态语义。
+	 * pi 网关实现进程存活探测；未实现的后端保持原终态语义。
 	 */
 	reviveIfProcessAlive?(agentId: string): boolean;
-	/** 可选能力：会话内命令列表（pi 经 get_commands RPC；dsh 经 host 命令注册表枚举桥 D15）。 */
+	/** 可选能力：会话内命令列表（pi 经 get_commands RPC；ACP 侧见 AcpAgentManager）。 */
 	getCommands?(agentId: string): Promise<unknown[]>;
 	/**
 	 * 可选能力：热重载 pi 的扩展/技能/提示词/主题/上下文文件（内部 `reload` 扩展命令）。
@@ -137,21 +136,21 @@ export interface SessionAgentGateway {
 	getAvailableModels(agentId: string): Promise<AvailableModel[]>;
 	/** 可选能力：Pi 按当前模型返回可用 thinking levels；旧 Pi 返回 undefined 走 UI 兼容回退。 */
 	getAvailableThinkingLevels?(agentId: string): Promise<string[] | undefined>;
-	/** 可选能力：导出 HTML（pi 经 export_html RPC；dsh 投影式导出 G10）。 */
+	/** 可选能力：导出 HTML（pi 经 export_html RPC；ACP 走投影导出）。 */
 	exportHtml?(agentId: string): Promise<unknown>;
-	/** 可选能力：checkpoint 列表（refs/pi-checkpoints；纯 git，pi 提供，dsh 暂缺）。支持分页。 */
+	/** 可选能力：checkpoint 列表（refs/pi-checkpoints；纯 git，pi 提供）。支持分页。 */
 	listCheckpoints?(agentId: string, params?: RewindCheckpointPageParams): Promise<RewindCheckpointPage>;
 	/** 可选能力：checkpoint 与当前 index 树的 diff 摘要（回退预览）。 */
 	getCheckpointDiff?(agentId: string, checkpointId: string): Promise<string>;
 	/** 可选能力：回退到 checkpoint（scope 决定回退范围；当前仅 files 实现）。 */
 	restoreCheckpoint?(agentId: string, checkpointId: string, scope: RewindRestoreScope): Promise<RewindRestoreResult>;
-	/** 可选能力：编辑历史消息（pi 提供；dsh 缺失，capabilities 不含 editMessage）。 */
+	/** 可选能力：编辑历史消息（pi 提供；其余后端缺失，capabilities 不含 editMessage）。 */
 	editMessage?(agentId: string, messageId: string, newText: string): Promise<void>;
-	/** 可选能力：删除历史消息（pi 提供；dsh 缺失，capabilities 不含 deleteMessage）。 */
+	/** 可选能力：删除历史消息（pi 提供；其余后端缺失，capabilities 不含 deleteMessage）。 */
 	deleteMessage?(agentId: string, messageId: string): Promise<void>;
 	/**
 	 * 可选能力：无 runtime 时直接改 pi 会话 JSONL（编辑/删除/重发截断）。
-	 * DSH 无会话文件，不得实现；运行中不得调用（先 stopRuntime）。
+	 * 只有持有会话文件的后端可实现；运行中不得调用（先 stopRuntime）。
 	 */
 	mutatePersistedSessionMessage?(
 		sessionPath: string,
@@ -170,16 +169,16 @@ export interface SessionAgentGateway {
 	getRuntimeModelThinkingState?(agentId: string): Promise<SessionRuntimeModelSelection | undefined>;
 	setModel(agentId: string, provider: string, modelId: string): Promise<unknown>;
 	setThinking(agentId: string, level: string): Promise<unknown>;
-	/** 可选能力：DSH 会话权限预设（/permission 命令）；pi 后端不持有。 */
+	/** 可选能力：会话权限预设（/permission 命令）；pi 后端不持有。 */
 	setPermission?(agentId: string, preset: string): Promise<unknown>;
 	/**
 	 * 可选能力：会话内系统提示——catalog 保存的模型偏好已失效（模型被重命名/删除）
-	 * 被跳过，本次沿用 runtime 当前模型。DSH 后端不需要（降级无提示）。
+	 * 被跳过，本次沿用 runtime 当前模型。没有该能力的后端不需要（降级无提示）。
 	 */
 	notifyModelPreferenceIgnored?(agentId: string, provider: string, modelId: string): void;
 	/**
 	 * 可选能力：catalog 保存的权限预设重放失败（host 拒绝 / 投影迟迟不落地）时告知用户，
-	 * 本次沿用 host 当前策略继续投递消息、不阻断发送（#548）。DSH 实现；pi 无权限预设。
+	 * 本次沿用 host 当前策略继续投递消息、不阻断发送（#548）。ACP 实现；pi 无权限预设。
 	 */
 	notifyPermissionPreferenceIgnored?(agentId: string, preset: string): void;
 	/** 主动推送一次完整 runtime state（get_state）给渲染层：懒启动/重启链路在偏好应用后调用。 */
@@ -192,7 +191,7 @@ export interface SessionAgentGateway {
 	notifyAskPending(agentId: string, sessionId: string, sessionTitle: string, question: string): void;
 	/**
 	 * 可选能力：本轮成功收口（用户停止 / 失败 / 压缩不算）。
-	 * 桌宠完成气泡与 ACP/DSH 的会话完成通知都订阅它；pi 早在 AgentManager 内部实现。
+	 * 桌宠完成气泡与 ACP 的会话完成通知都订阅它；pi 早在 AgentManager 内部实现。
 	 */
 	onAgentSettled?(listener: (info: { agentId: string; title: string }) => void): () => void;
 	/** 统一的事件出口（agents:* 通道推送），主进程桥接进 sessions:runtime-event 用。 */

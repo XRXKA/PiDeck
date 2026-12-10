@@ -319,7 +319,7 @@ export function useQueuedPrompt(options: UseQueuedPromptOptions) {
 	function canFlushQueuedPrompt(sessionId: string) {
 		const runtime = store.get(sessionRuntimeByIdAtom)[sessionId];
 		const record = store.get(sessionRecordsAtom)[sessionId];
-		// drain 门禁：accepted 只代表后端收下了消息（pi/dsh 入队即回），回合未必已经开始。
+		// drain 门禁：accepted 只代表后端收下了消息（pi 入队即回），回合未必已经开始。
 		// 这段窗口里 runtime 仍是 idle，任何再次触发（队列 state 变化、状态投影、续排 timer）
 		// 都会把下一条也发出去 —— 表现就是「排队的消息连发两条」。解除只有两条：真的观测到
 		// 忙起来，或超时兜底（事件丢了也不能让队列永久卡住）。
@@ -375,7 +375,7 @@ export function useQueuedPrompt(options: UseQueuedPromptOptions) {
 	}
 
 	/** ACP 的 `session/prompt` 回包就是整个回合的结算：投递确认在回合结束才到，
-	 *  没有 pi/dsh 那种「入队即回」。对它套 30s 投递窗口只会把已经上屏的消息误判成
+	 *  没有 pi 那种「入队即回」。对它套 30s 投递窗口只会把已经上屏的消息误判成
 	 *  「未确认」，并把队首钉成一条既不能撤回也不能丢弃的屏障。 */
 	function acksAtTurnEnd(sessionId: string): boolean {
 		const record = store.get(sessionRecordsAtom)[sessionId];
@@ -483,7 +483,7 @@ export function useQueuedPrompt(options: UseQueuedPromptOptions) {
 	 *
 	 * - 空闲：置顶后直接走 idle drain，并解除「停止响应」的自动投递抑制——
 	 *   抑制挡的是「自动发」，用户点名要发这条就不该再挡（否则停一次后队列只能靠编辑发）。
-	 * - 忙且后端有 steer 通道（pi/dsh）：切成 steer 并立即插入当前回合。
+	 * - 忙且后端有 steer 通道（pi）：切成 steer 并立即插入当前回合。
 	 * - 忙且 ACP：协议无 steer，只能「停当前回合 → 当作新回合发」；调用方须先停止
 	 *   （abortAgent 会同步置抑制，所以顺序是先停后调这里），回合结算后由 idle drain 发出。
 	 */

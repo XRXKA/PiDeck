@@ -1,96 +1,38 @@
 import type { AcpModelCallMetric } from "./acp";
+import type { TodoItem } from "./todo";
 import type { ThinkingLevelMap } from "./modelSpecs";
 import type { SessionEnvironment, SessionLocator, RemoteSessionExtensions, SessionSource } from "./session";
-import type { TodoItem } from "./todo";
-
-/**
- * DSH host inbox 排队项（官方 `inbox` projection 的归一化形态；
- * `session/updateQueue` 的操作目标）。与 PiDeck 客户端排队队列
- * （utils/queuedPromptQueue 的 QueuedPrompt）是两个数据源：这里是
- * 已经送达 host、因运行中回合而滞留 inbox 的消息。
- */
-export type DshQueuedMessage = {
-	/** host 侧队列项 id（updateQueue 的 itemId）。 */
-	id: string;
-	/** 排队目标：next-turn = 当前回合结束后；next-step = 当前回合中途插入。 */
-	target: "next-turn" | "next-step";
-	/** 展示文本（content 的 text 块拼接；非文本块仅计入计数后缀）。 */
-	text: string;
-};
-
-/** DSH agent-team 成员（官方 `agentTeam` projection 的 TeamMemberProjection 归一化形态）。 */
-export type DshTeamMember = {
-	/** 成员会话 id（host 侧 SessionId）。 */
-	id: string;
-	name: string;
-	role: "lead" | "teammate";
-	/** 持久生命周期（lead 行恒为 active；进行态看会话状态，不在投影里）。 */
-	phase: "provisioning" | "active" | "failed";
-	/** failed 相的失败原因（phase=failed 时可能有）。 */
-	error?: string;
-};
-
-/** DSH agent-team 任务（TeamTaskView 归一化：只留面板展示字段）。 */
-export type DshTeamTask = {
-	id: string;
-	subject: string;
-	description: string;
-	status: "pending" | "in_progress" | "completed" | "deleted";
-	/** 承接成员名（任务未分配时缺省）。 */
-	ownerName?: string;
-	/** 依赖是否就绪（blockedBy 全部完成且无写入范围告警）。 */
-	ready: boolean;
-};
-
-/**
- * DSH agent-team 团队状态（官方 `agentTeam` projection 的 TeamProjection 归一化）。
- * 发布在 lead 会话的投影 map 上：PiDeck 里每个会话各自是自己团队的 lead，
- * 按会话订阅即天然隔离。`failure` 是官方持久化记录被拒的首个错误名。
- */
-export type DshTeamState = {
-	members: DshTeamMember[];
-	tasks: DshTeamTask[];
-	failure?: string;
-};
 
 export type AgentStatus = "starting" | "idle" | "running" | "error" | "closed";
 
 /**
- * 运行时后端：pi（stdio JSON-RPC，现有）、dsh（DeepSeek Harness，无 web 内嵌形态）、
- * imagegen（生图，无 LLM agent、无 pi/DSH 会话文件，历史独立存 ImageSessionStore）
- * 或 videogen（生视频，同为直连供应商 API 的无 agent 后端，历史独立存 VideoSessionStore）。
+ * 运行时后端：pi（stdio JSON-RPC）、imagegen（生图，无 LLM agent、无 pi 会话文件，
+ * 历史独立存 ImageSessionStore）或 videogen（生视频，同为直连供应商 API 的无 agent 后端，
+ * 历史独立存 VideoSessionStore）。
  * 与 `SessionSource`（历史导入来源）是两个维度：source 描述会话文件从哪来，
  * backend 描述会话由哪个引擎驱动。缺省视为 "pi"，旧数据天然兼容。
  * 生图/生视频是后端维度的独立类型（不等价于 pi 的一种模式），互不影响。
  */
-export type AgentBackend = "pi" | "dsh" | "imagegen" | "videogen" | "acp";
+export type AgentBackend = "pi" | "imagegen" | "videogen" | "acp";
 
 /**
  * IM 渠道（微信 / 飞书桥）可选的运行时后端。
  *
- * 只开放 pi 与 dsh：两个后端都有可用的模型目录、thinking 开关与消息读取；
- * 渠道指令（AgentChannelInstructions）在 dsh 上被拒（降级为不传），其余能力等价。
+ * 目前只开放 pi：有可用的模型目录、thinking 开关与消息读取。
  * ACP 刻意不在此放开（二期）：模型来自会话 configOptions、不接受渠道指令、无流式，
  * 需要单独设计一套模型选择路径，先给半个选项比不给更糟。
  */
-export type ImChannelBackend = Extract<AgentBackend, "pi" | "dsh">;
+export type ImChannelBackend = "pi";
 
 /** 设置/绑定里持久化的 backend 一律经此解析：非法值返回 undefined（缺省 = pi），不抛错。 */
 export function parseImChannelBackend(value: unknown): ImChannelBackend | undefined {
-	return value === "pi" || value === "dsh" ? value : undefined;
+	return value === "pi" ? "pi" : undefined;
 }
 
 /**
  * 后端可选能力（核心接口方法之外的可选扩展）。
  * 能力缺失的后端必须显式声明不持有，UI 按能力禁用入口，禁止硬造等价物。
  */
-export type DshPermissionPreset = "read-only" | "workspace-write" | "danger-full-access";
-
-/** Keep permission validation at the IPC/runtime boundary, not only in the picker UI. */
-export function isDshPermissionPreset(value: unknown): value is DshPermissionPreset {
-	return value === "read-only" || value === "workspace-write" || value === "danger-full-access";
-}
-
 export type AgentGatewayCapability =
 	| "compact" // 手动压缩
 	| "fork" // 从消息 fork 新会话
@@ -125,17 +67,17 @@ export type AgentTab = {
 	 * 未决策则一个 flag 都不传。渲染层把本标记当作「这是远端会话，该显示 trust 条」的判据，四种展示态
 	 * （未决策 / 已信任 / 已拒绝 / 因 endpoint 变更作废）由决策表决定——**不以 pi 事件为准**：目标远端 pi
 	 * 版本没有 `project_trust` 事件，本机 pi 版本又与之不同，事件既拿不到也不可信。
-	 * 名字保留是为了跨层契约兼容（`SessionRuntimeCoordinator` 透传 + 旧 payload）；本机/WSL/DSH/生图
+	 * 名字保留是为了跨层契约兼容（`SessionRuntimeCoordinator` 透传 + 旧 payload）；本机/WSL/生图
 	 * 会话不带它（undefined 或 false = 无此状态），旧 payload 缺字段时按「无标记」处理（不显示、不报错）。
 	 */
 	remoteTrustUnhandled?: boolean;
 	/**
-	 * 远端会话实际注入的 PiDeck 内置扩展（P4.4 扩展面）。本机/WSL/DSH/生图会话不带。
+	 * 远端会话实际注入的 PiDeck 内置扩展（P4.4 扩展面）。本机/WSL/生图会话不带。
 	 * 每次 spawn / reattach 由远端运行时端口给出，随 `agents:state` 与 runtime 快照下发；
 	 * 渲染层的计划/目标/安全等级能力门只认这里的 `applied`。
 	 */
 	remoteExtensions?: RemoteSessionExtensions;
-	/** DSH agent 预设（会话「模式」）：新建/attach 时从 host 解析，回写 catalog 供头部只读展示。 */
+	/** agent 预设（会话「模式」）；ACP 后端用它承载 AcpToolConfig.id（选了哪个 CLI）。 */
 	agentPreset?: string;
 	wslDistro?: string;
 	wslUser?: string;
@@ -155,49 +97,12 @@ export type AgentRuntimeState = {
 	modelName?: string;
 	provider?: string;
 	modelId?: string;
-	/** DSH sessions.models().routable；undefined 表示尚未确认，不能据此阻塞输入。 */
-	modelRoutable?: boolean;
 	thinkingLevel?: string;
-	/** DSH 会话当前权限预设（read-only / workspace-write / danger-full-access / custom）；
-	 *  pi 后端无此概念。 */
-	permissionPreset?: string;
-	/** DSH 会话 plan 模式是否生效（/plan 命令，可能延迟到下一条消息的步骤生效）。 */
-	planModeActive?: boolean;
-	/** DSH 当前目标（goal/change 事件投影；无目标时为 undefined）。 */
-	goal?: {
-		refId: string;
-		revision: number;
-		objective: string;
-		phase: "active" | "paused" | "blocked" | "complete";
-		maxGoalRounds: number;
-		roundsStarted: number;
-	};
-	/**
-	 * 当前待办计划（DSH 官方 `todos` projection / `todo/write` 快照的归一化形态）：
-	 * 最新一次 `todo/write` 的整表（last-wins），下一轮 `turn/start` 清为 `null`
-	 * （standing plan 语义，与 dsh-web 一致）；`undefined` 表示投影未到达/插件未挂载。
-	 * pi 后端无此字段（仍走 widget 行快照），渲染层按后端数据源分别消费。
-	 */
-	todos?: TodoItem[] | null;
-	/**
-	 * DSH agent-team 团队状态（官方 `agentTeam` projection：成员 roster + 任务板）。
-	 * 仅启用了 agent-team 实验预设的会话才会有值：members 为空数组 = 已启用但尚未
-	 * spawn 成员；null = 显式清空；undefined = 投影未到达/插件未挂载（面板隐藏）。
-	 * pi 后端无此字段。
-	 */
-	dshTeam?: DshTeamState | null;
-	/**
-	 * DSH host 侧排队中的消息（官方 `inbox` projection：next-turn/next-step 合并视图，
-	 * 按入队顺序）。补齐本地排队队列（queuedPromptQueue，waitForIdle 前的客户端暂存）
-	 * 之外的盲区：waitForIdle 判定与 host 真实状态之间的竞态窗口内，已发出的消息
-	 * 可能滞留 host inbox 而客户端无感知。pi 后端无此字段；空数组 = host 确认无排队。
-	 */
-	queuedMessages?: DshQueuedMessage[];
 	isStreaming?: boolean;
 	/**
 	 * pi 的逻辑模型回合状态（agent_start → true，agent_end → false）。
 	 * false 表示本轮回答已结束；runtime 仍可能因为上下文压缩、自动重试收尾或
-	 * 队列检查保持 busy。undefined 兼容不提供该边界的旧 pi / DSH 快照。
+	 * 队列检查保持 busy。undefined 兼容不提供该边界的旧 pi 快照。
 	 */
 	isTurnActive?: boolean;
 	isCompacting?: boolean;
@@ -217,26 +122,10 @@ export type AgentRuntimeState = {
 	/** 对话段 token：优先「总占用 − 系统 − 工具」差值（提供商上报的 prompt 即三段之和），
 	 *  差值不可用时为会话文件里的消息文本估算。UI 用它展示「对话 vs 系统/工具」占比。 */
 	contextMessageTokens?: number;
-	/** 系统提示词 token 估算（pi：会话文件里重放出的提示词 sections；DSH：host contextBreakdown 投影。
-	 *  缺失 = 无测量值；0 表示确实为 0）。 */
+	/** 系统提示词 token 估算（会话文件里重放出的提示词 sections；缺失 = 无测量值，0 表示确实为 0）。 */
 	contextSystemTokens?: number;
-	/** 工具定义/schema token 估算（pi：会话文件里重放出的工具声明；DSH：host contextBreakdown 投影。
-	 *  缺失 = 无测量值；0 表示确实为 0）。 */
+	/** 工具定义/schema token 估算（会话文件里重放出的工具声明；缺失 = 无测量值，0 表示确实为 0）。 */
 	contextToolsTokens?: number;
-	/** DSH 会话统计（host sessionStats 投影：整段日志回合/步骤计数与墙钟汇总；
-	 *  dsh-web StatsLine 同源；pi 无此概念，pi 用「上次回复」性能组）。 */
-	dshSessionStats?: {
-		turns: number;
-		steps: number;
-		llmMs: number;
-		toolMs: number;
-		/** 平均首 token 延迟（ms；ttftMs ÷ ttftSteps），无首字样本时为 undefined */
-		ttftAvgMs?: number;
-		/** 生成速度（tokens/s；decodeTokens ÷ decode 时长），无输出样本时为 undefined */
-		tokensPerSecond?: number;
-		/** 端到端速度（tokens/s；decodeTokens ÷ (ttftMs + decodeMs)），含首 token 等待、不含工具执行 */
-		endToEndTokensPerSecond?: number;
-	};
 	inputTokens?: number;
 	outputTokens?: number;
 	cacheRead?: number;
@@ -269,6 +158,11 @@ export type AgentRuntimeState = {
 	perfModelName?: string;
 	/** 性能指标结算时刻（Date.now()），渲染层据此判断是否为近期数据 */
 	perfAt?: number;
+	/**
+	 * 当前待办计划（`todos` 快照的归一化形态）：ACP 的 plan 更新走这一格，
+	 * 渲染层待办条按它出内容；null = 宿主明确表示「没有待办」。
+	 */
+	todos?: TodoItem[] | null;
 };
 
 /**
@@ -300,16 +194,9 @@ export type AvailableModel = {
 	thinkingLevels?: string[];
 	/** Pi capability hydration 返回的模型特有思考映射；保留给配置补全，不能由静态级别表推断。 */
 	thinkingLevelMap?: ThinkingLevelMap;
-	/** 该模型支持的思考档位（DSH models catalog 的 reasoning.efforts；
-	 *  选择器按它过滤档位——DSH deepseek 适配器只接受 off/high/max，
-	 *  pi-ai provider 按模型声明，选不支持的档位会在下次请求抛 UNSUPPORTED_REASONING_EFFORT）。 */
-	reasoningEfforts?: Array<{ id: string; name?: string; description?: string }>;
-	/** DSH 模型自己的默认思考档位（reasoning.defaultEffort）；settings.yaml 未配
-	 *  agent-default-model.reasoningEffort 时，底栏/选择器应回退到这个值。 */
-	defaultEffort?: string;
 	/**
 	 * 供应商公开报价徽章（当前只有 TokenDance 提供）：由渲染层目录 hook 从主进程价格表补上，
-	 * pi / DSH 目录本身不带价格字段。缺失 = 没拉到价格或该模型无折扣，不要当成免费。
+	 * pi 目录本身不带价格字段。缺失 = 没拉到价格或该模型无折扣，不要当成免费。
 	 */
 	priceTag?: ModelPriceTag;
 };
@@ -326,11 +213,6 @@ export type ModelListFailReason =
 	 * 可操作动作是换代理或配 UA，而不是改配置——混在一起会把用户引向错误方向。
 	 */
 	| "waf-blocked"
-	/**
-	 * DSH 会话专用：host 被用户手动停止，模型目录（host 级 llm.models）读不到。
-	 * 与 cli-failed 的区别：不是运行时故障，重试永远无效，可操作动作是「启动 host」。
-	 */
-	| "dsh-host-stopped"
 	/**
 	 * 远端会话没有任何可用的目录来源：既没装配远端目录通道（实验开关关闭/项目位置读不出来），
 	 * 也没有活着的远端 pi 进程可以问。正常情况下远端目录由主机上的 `pi --list-models` 提供，
@@ -386,13 +268,11 @@ export type CreateAgentInput = {
 	sessionPath?: string;
 	/** 运行时后端；缺省走当前装配的默认后端（pi），旧调用方无需改动。 */
 	backend?: AgentBackend;
-	/** DSH 会话身份（DSH host 的 sessionId）：backend=dsh 且已持久化时，attach 旧会话而非新建。 */
-	dshSessionId?: string;
-	/** DSH agent 预设（会话「模式」）；ACP 后端复用本字段承载 AcpToolConfig.id（选了哪个 CLI）。 */
+	/** agent 预设（会话「模式」）；ACP 后端复用本字段承载 AcpToolConfig.id（选了哪个 CLI）。 */
 	agentPreset?: string;
 	/**
 	 * ACP 会话身份（agent 侧 sessionId）：backend=acp 且已持久化时，attach 旧会话
-	 * （session/load 恢复，agent 重放历史）而非新建。与 dshSessionId 语义平行。
+	 * （session/load 恢复，agent 重放历史）而非新建。
 	 */
 	acpSessionId?: string;
 	/**

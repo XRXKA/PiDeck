@@ -26,7 +26,7 @@ export class HostPluginSessions {
 	}
 
 	private path(entry: SessionCatalogEntry): string | undefined {
-		if (!entry.filePath || entry.noSession || entry.backend === "dsh") return undefined;
+		if (!entry.filePath || entry.noSession) return undefined;
 		if (process.platform === "win32" && entry.environment === "wsl") {
 			if (!entry.wslDistro) return undefined;
 			return toWindowsHostPath(entry.filePath, { distro: entry.wslDistro });
@@ -41,7 +41,7 @@ export class HostPluginSessions {
 
 	/**
 	 * 归属判定：读列表、单会话、搜索、历史、跳转五条路径共用一套口径。
-	 * 只看目录归属与归档状态——**不**要求会话有可读历史文件（DSH/ACP/生图等会话没有 JSONL，
+	 * 只看目录归属与归档状态——**不**要求会话有可读历史文件（ACP/生图等会话没有 JSONL，
 	 * 但一样能列出、能点击跳转）；历史正文能力仍由 `path()` 决定。
 	 */
 	private owns(context: HostPluginContext, entry: SessionCatalogEntry): boolean {

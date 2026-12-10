@@ -85,8 +85,8 @@ function createSession(overrides = {}) {
 	return { session, sockets, partials };
 }
 
-/** 走完握手：连接建立 → 服务端 ACK。 */
-function handshake(socket) {
+/** 走完连接升级：连接建立 → 服务端 ACK。 */
+function completeUpgrade(socket) {
 	socket.emit("open", undefined);
 	socket.emit("message", ackFrame({ sequence: 1 }));
 }
@@ -100,7 +100,7 @@ test("握手成功才回 ok，鉴权头与资源 ID 挂在升级请求上，首�
 	assert.equal(socket.headers["X-Api-Access-Key"], "tok-1");
 	assert.equal(socket.headers["X-Api-Resource-Id"], "volc.bigasr.sauc.duration");
 	assert.match(socket.headers["X-Api-Request-Id"], /^[0-9a-f-]{36}$/);
-	handshake(socket);
+	completeUpgrade(socket);
 	assert.deepEqual({ ...(await started) }, { ok: true });
 	const init = socket.sent[0];
 	assert.equal(init[1] >> 4, MESSAGE_INIT, "连接建立后第一个上行包必须是整包");
@@ -125,7 +125,7 @@ test("没有 Access Token 时用新版单密钥头", async () => {
 		ENDPOINT,
 	);
 	const started = session.open();
-	handshake(sockets[0]);
+	completeUpgrade(sockets[0]);
 	await started;
 	assert.equal(sockets[0].headers["X-Api-Key"], "key-1");
 	assert.equal("X-Api-App-Key" in sockets[0].headers, false);
@@ -174,7 +174,7 @@ test("中间结果整段上抛，final 只在收尾时给一次", async () => {
 	const { session, sockets, partials } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	socket.emit("message", resultFrame("你好", { sequence: 2 }));
@@ -193,7 +193,7 @@ test("finish 幂等：只发一个收尾包，且收尾包序号为负", async (
 	const { session, sockets, partials } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	socket.emit("message", resultFrame("半句", { sequence: 2 }));
@@ -238,7 +238,7 @@ test("全程静音：无文本收尾按 empty，而不是谎报成功", async ()
 	const { session, sockets } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	const finished = session.finish();
@@ -252,7 +252,7 @@ test("收尾超时但已有中间文本：按已识别内容收口并断开连�
 	const { session, sockets, partials } = createSession({ finishTimeoutMs: 5 });
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	socket.emit("message", resultFrame("已经上屏的字", { sequence: 2 }));
@@ -267,7 +267,7 @@ test("取消后不再上抛中间结果，也不回结果", async () => {
 	const { session, sockets, partials } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	session.cancel();
@@ -281,7 +281,7 @@ test("连接中途断开：已识别的文本仍然交付", async () => {
 	const { session, sockets } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	session.push(new Uint8Array([1, 2]));
 	socket.emit("message", resultFrame("说到一半", { sequence: 2 }));
@@ -294,7 +294,7 @@ test("没拿到任何文本就异常断开，按 network 失败而不是静默�
 	const { session, sockets } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	const finished = session.finish();
 	socket.emit("close", 1006);
@@ -305,7 +305,7 @@ test("超过帧数上限时止损收口，后续 push 回 false", async () => {
 	const { session, sockets, partials } = createSession();
 	const started = session.open();
 	const socket = sockets[0];
-	handshake(socket);
+	completeUpgrade(socket);
 	await started;
 	socket.emit("message", resultFrame("说了很久", { sequence: 1 }));
 	let accepted = true;

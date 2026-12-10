@@ -84,7 +84,7 @@ const TURN_WINDOW_AUTO_EXPAND_COOLDOWN_MS = 300;
 
 let nextLoadSequence = 0;
 /** 新建空会话的跨挂载粘性：切 Tab 时 ChatSessionPane/hook 会销毁重建，useRef 粘性会丢失导致切回闪骨架。
- *  模块级 Set 跨实例保持：某会话一旦被判定为空，则在出现第一条消息前始终视为空，即使预热写入 filePath/dshSessionId 也不翻回。 */
+ *  模块级 Set 跨实例保持：某会话一旦被判定为空，则在出现第一条消息前始终视为空，即使预热写入 filePath 也不翻回。 */
 const stickyEmptySessionIds = new Set<string>();
 /** sticky 空会话集上限（LRU 裁剪）：会话从 catalog 删除后条目无人清理，
  *  桌面进程长运行下无界增长；与 latestLoadBySession 同构，超限删最早插入键。 */
@@ -194,7 +194,7 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 	const sessionRecord = useAtomValue(sessionRecordByIdAtomFamily(options.sessionId ?? ""));
 	const knownEmptyFromRecord = isKnownEmptySessionRecord(sessionRecord);
 	// 空会话粘性（跨挂载）：新建会话输入一半切走再切回时，hook 实例已销毁重建，
-	// 旧的 useRef 粘性会丢失。若此时预热已写入 filePath/dshSessionId，knownEmptyFromRecord
+	// 旧的 useRef 粘性会丢失。若此时预热已写入 filePath，knownEmptyFromRecord
 	// 仍为 true（draft 始终 true），但对非 draft 的匿名/活跃空会话也需保持起始页，
 	// 避免切回时变骨架、输入框从居中跳到底部（用户反馈）。
 	const stickySessionId = options.sessionId;
@@ -239,7 +239,7 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 		void readSessionFirstScreenPage((id, before, pageSize) => desktopApi.sessions.readRecordMessagePage(id, before, pageSize), sessionId, sessionRecord?.parentSessionPath)
 			.then((page: SessionMessagePage) => {
 				if (latestLoadBySession.get(sessionId) !== sequence) return;
-				// DSH host 被手动停止：历史暂时读不了——不是空历史、也不是会话文件失效。
+				// 后端被手动停止：历史暂时读不了——不是空历史、也不是会话文件失效。
 				// 必须进专态而不是写空缓存，写缓存会把它显示成空会话 + 起始页，
 				// 用户看到「这个会话没了」而真实原因是运行时被自己停了（2026-09 反馈）。
 				const unavailable = sessionHistoryUnavailableState(page);
@@ -300,7 +300,7 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 	/**
 	 * 恢复阶段收到的用户提交：先挂起，等 restorePhase 完成再补一次发送定位。
 	 *
-	 * DSH 新会话（引导页首发 / host 冷启动）会在面板完成历史恢复前就把乐观气泡写进
+	 * 新会话（引导页首发 / 冷启动）会在面板完成历史恢复前就把乐观气泡写进
 	 * 缓存——旧实现只在这一帧记基线，之后 id 不再变化，整段「发送平滑置顶」被吞掉。
 	 * 只登记发送态 in-flight（activating/sending）的变化，避免把冷会话读盘塞进来的
 	 * 历史末条误当成一次发送（那会重播历史定位）。
@@ -632,7 +632,7 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 	});
 
 	// ── 历史窗口加载与分页（子 hook：请求编排 + 游标 + 失败文案）──
-	const { diskPage, historyHasMore, hasEarlierPages, visibleMessages, isLoadingMessagePage, setIsLoadingMessagePage, loadMoreError, setLoadMoreError, loadMoreMessages, loadNewerMessages, reloadFromDisk, startDshHostAndReload } = useTimelineHistoryPaging({
+	const { diskPage, historyHasMore, hasEarlierPages, visibleMessages, isLoadingMessagePage, setIsLoadingMessagePage, loadMoreError, setLoadMoreError, loadMoreMessages, loadNewerMessages, reloadFromDisk } = useTimelineHistoryPaging({
 		sessionId: options.sessionId,
 		controllerEnabled,
 		messages,
@@ -657,7 +657,6 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 		isTimelineAtBottom,
 		ports: {
 			readRecordMessagePage: desktopApi.sessions.readRecordMessagePage,
-			startDshHost: () => desktopApi.sessions.startDshHost(),
 			setLoadState,
 			cacheMessages,
 			prependMessagePage,
@@ -1047,6 +1046,5 @@ export function useSessionTimelineController(options: { sessionId?: string; mess
 		jumpPending: pendingJump !== undefined,
 		knownEmpty,
 		reloadFromDisk,
-		startDshHostAndReload,
 	};
 }

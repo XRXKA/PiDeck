@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { ANNOUNCEMENT_RAW_URL } from "../../shared/announcementSources";
 import type { AnnouncementItem, AnnouncementLevel, AnnouncementSnapshot, AnnouncementState } from "../../shared/types/announcement";
-import { compareSemver } from "../../shared/types/dshRuntimeManifest";
+import { compareSemver } from "../pi/piAiCatalogGenerate";
 
 /** 定时拉取间隔：2 小时（用户指定）。 */
 export const ANNOUNCEMENT_REFRESH_INTERVAL_MS = 2 * 60 * 60 * 1000;

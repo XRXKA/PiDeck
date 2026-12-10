@@ -72,7 +72,7 @@ test("两行工具区：操作行只放工具，发送钮下沉到模型行右�
 	assert.doesNotMatch(composer, /web\.composerHintTouch|app\.composerPlanStatus|web\.composerHint/);
 	// 锁定后端（已有 runtime / 历史会话）不再摆点不动的下拉。
 	assert.match(composer, /props\.onBackendChange && !props\.backendLocked \? <WebBackendSelector/);
-	// 计划标记只对 pi 有效：DSH/ACP 会拒收隐藏 agentMessage，不摆必然失败的按钮。
+	// 计划标记只对 pi 有效：ACP 会拒收隐藏 agentMessage，不摆必然失败的按钮。
 	assert.match(composer, /const modeAvailable = \(props\.backend \?\? "pi"\) === "pi";/);
 	// 切到非 pi 后端必须清掉残留计划模式：否则按钮已隐藏，发送仍会带隐藏标记。
 	assert.match(composer, /if \(!modeAvailable && mode !== "normal"\) setMode\("normal"\)/);

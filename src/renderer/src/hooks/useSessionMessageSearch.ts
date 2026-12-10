@@ -11,7 +11,7 @@ export type SessionMessageSearchState = {
 	result: SessionSearchResult | null;
 	isSearching: boolean;
 	/**
-	 * true = 检索源暂时不可用（pi 索引缺失/未就绪/WSL，或 DSH host 启动失败/未就绪），
+	 * true = 检索源暂时不可用（pi 索引缺失/未就绪/WSL，或后端启动失败/未就绪），
 	 * 渲染层显示「暂时读不到」而不是「没有匹配」——这两件事故意区分开，否则用户会
 	 * 以为会话里真没这个词。
 	 */
@@ -22,7 +22,7 @@ export type SessionMessageSearchState = {
  * 会话内查找：输入停顿后问主进程在**当前会话**里找关键词。
  *
  * 入参是 SessionRecord.id（不是会话文件路径）：主进程按 catalog 的后端分派——
- * pi 会话走 Go session-index 的单文件检索，DSH 会话走 host 历史投影，渲染层不关心
+ * pi 会话走 Go session-index 的单文件检索，其余后端由主进程投影历史，渲染层不关心
  * 后端差异。范围是单个会话、命中按时间线顺序返回（供上一条/下一条导航）、防抖更短。
  * 请求结果按「代次 + 会话」双重校验：切会话/改词后迟到的回包一律丢弃，不会把上一个
  * 会话的命中贴到当前会话。
@@ -51,7 +51,7 @@ export function useSessionMessageSearch(sessionId: string | null | undefined, qu
 				.searchInSession(sessionId as string, trimmed)
 				.then((value) => {
 					if (requestSeqRef.current !== seq) return;
-					// null = 主进程拿到了 but 检索源不可用（索引未就绪 / DSH host 未就绪 / 失败降级）
+					// null = 主进程拿到了 but 检索源不可用（索引未就绪 / 后端未就绪 / 失败降级）
 					setUnavailable(value === null);
 					setResult(value);
 				})

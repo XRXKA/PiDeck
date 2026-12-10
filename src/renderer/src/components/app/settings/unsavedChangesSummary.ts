@@ -162,7 +162,6 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "wslDistro", tab: "dev", itemKey: "settings.wsl.distro" },
 	{ field: "wslUser", tab: "dev", itemKey: "settings.wsl.user" },
 	{ field: "customPiPath", tab: "dev", itemKey: "settings.customPiPath" },
-	{ field: "dshRunnerNodePath", tab: "dev", itemKey: "settings.dshRunnerNode" },
 	{ field: "autoDownloadUpdates", tab: "dev", itemKey: "settings.autoDownloadUpdates" },
 	{ field: "catalogAutoUpdate", tab: "dev", itemKey: "settings.catalogAutoUpdate" },
 	{ field: "rpcTimeout", tab: "dev", itemKey: "settings.rpcTimeout" },
@@ -184,7 +183,6 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "favoriteModels", tab: "git", itemKey: "settings.gitCommitMessageModel" },
 	{ field: "gitCommitMessagePrompt", tab: "git", itemKey: "settings.gitCommitMessagePrompt" },
 	{ field: "developerDiagnostics", tab: "dev", itemKey: "settings.developerDiagnostics" },
-	{ field: "telemetryEnabled", tab: "dev", itemKey: "settings.telemetry" },
 ];
 
 const UNKNOWN_ITEM: FieldCatalogEntry = {

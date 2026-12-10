@@ -62,12 +62,12 @@ export function useConfigPaneBridge(deps: ConfigPaneBridgeDeps) {
 			saveCurrent: () => handleSaveCurrent(),
 			exportConfig: handleExport,
 			importConfig: handleImport,
-			// 外壳统一关闭确认时调用：把配置分区全部脏来源逐个保存（dsh:<nav> 归并 dsh），
+			// 外壳统一关闭确认时调用：把配置分区全部脏来源逐个保存，
 			// 与独立 ConfigModal「保存并关闭」走同一套 saveByKey 分发，任一失败返回 false 留在窗口。
 			saveAllDirty: async () => {
 				const roots = new Set<string>();
 				for (const key of dirtyTabs) {
-					roots.add(key.startsWith("dsh:") ? "dsh" : key);
+					roots.add(key);
 				}
 				for (const key of orderDirtyKeysForSave(roots)) {
 					if (![...dirtyTabsRef.current].some((dirty) => dirty === key || dirty.startsWith(`${key}:`))) continue;

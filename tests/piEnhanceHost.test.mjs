@@ -118,9 +118,9 @@ test("同一增强进程每次读新 pi 配置；默认不带前文，开启后�
 	assert.ok(second.context.messages[0].content.includes("参考"));
 });
 
-test("DSH 独有模型明确报 model-not-found，不回退其他模型", { timeout: 10_000 }, async (t) => {
+test("未知模型明确报 model-not-found，不回退其他模型", { timeout: 10_000 }, async (t) => {
 	const h = await hostHarness(t);
-	const result = await h.complete("dsh", { provider: "builtin:dsh-only" });
+	const result = await h.complete("unknown-model", { provider: "builtin:no-such-model" });
 	assert.equal(result.type, "error");
 	assert.equal(result.errorKind, "model-not-found");
 });

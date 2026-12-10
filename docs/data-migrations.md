@@ -33,9 +33,7 @@
 | QM-001 | `settings.quickMessages` → `quick-messages.json` | 首读文件缺失或内容无效时，用历史清单作种子；合法新文件（包括空清单）优先 | 原子发布新文件；坏文件尝试备份 `.bak`；读取失败不覆盖；种子写失败告警并可重试 | [QuickMessageStore.ts](../src/main/quickmessages/QuickMessageStore.ts)；`tests/quickMessages.test.mjs` |
 | SC-001 | catalog 时间戳标题、标题锁及标题来源补齐 | `SessionCatalog.load` 按旧字段特征修复；写 `titleLocked/titleOrigin`，防止历史确认标题被自动覆盖 | 无全局标记；快照写失败保留内存结果、下次重试；legacy 标题还可按指纹修复 | [SessionCatalog.ts](../src/main/sessions/SessionCatalog.ts)；`tests/sessionCatalog.test.mjs`、`tests/sessionCatalogTitleOrigin.test.mjs`、`tests/sessionCatalogManualTitleSurvivesRestart.test.mjs` |
 | SC-002 | catalog 相对 `filePath` → 绝对路径及重算 `originKey` | catalog 加载时由注入的 resolver 解析项目路径 | 新路径形态为判据；写失败下次重试；不是改写 pi 历史正文 | [SessionCatalog.ts](../src/main/sessions/SessionCatalog.ts) 的 `repairRelativeFilePaths`；`tests/sessionCatalogLegacyPathHeal.test.mjs` |
-| SC-003 | DSH/ACP catalog 被 pi 字段污染的身份修复 | 加载时先给 DSH 补 `dshSessionId`，再清除 DSH/ACP 的 `filePath/piSessionId/originKey` | 字段形态为判据；写失败下次重试；会话原文件由对应后端拥有 | [SessionCatalog.ts](../src/main/sessions/SessionCatalog.ts)；`tests/sessionCatalog.test.mjs` |
-| DS-001 | DSH_HOME 根的 PiDeck 私有文件 → `.pideck/` | DSH host 初始化前：`.pideck-archive/`、`usage-probes.json`、`.pideck-host.lock` 各自搬到新布局 | 目标存在则跳过并保留源；异常静默、无完成记录；代码称旧布局仅开发/试用存在，退役证据待确认 | [pideckDshHome.ts](../src/main/dsh/pideckDshHome.ts)、[DshHost.ts](../src/main/dsh/DshHost.ts)；`tests/pideckDshHome.test.mjs` |
-| DS-002 | 共享 `settings.yaml` → PiDeck 私有 profile patch | 首次初始化 `.pideck/profile/cordis.patch.yml`；只导入用户配置并转换旧 namespace/default 字段 | 原 settings 永远保留；同目录临时文件原子发布；已有 profile 为判据，错误不发布半截文件 | [dshProfileSettings.ts](../src/main/dsh/dshProfileSettings.ts)；`tests/dshProfileSettings.test.mjs`；[DSH 升级对照](dsh-0.2.0-migration.md) |
+| SC-003 | ACP catalog 被 pi 字段污染的身份修复 | 加载时清除 ACP 的 `filePath/piSessionId/originKey` | 字段形态为判据；写失败下次重试；会话原文件由对应后端拥有 | [SessionCatalog.ts](../src/main/sessions/SessionCatalog.ts)；`tests/sessionCatalog.test.mjs` |
 | IM-001 | 生图 JSONL 内联 base64 → `blobs/<ref>` + 消息引用 | 每个会话首次读/追加时有界探测，流式转换；与追加共用文件锁 | 无完成 ledger；按格式继续探测。转换失败的图片行原样保留；原子替换并受历史预算限制，损坏行尽量保留 | [ImageSessionStore.ts](../src/main/imagegen/ImageSessionStore.ts)；`tests/imageGenLegacyMigrationNoLoss.test.mjs`、`tests/imageGenMigrationAppendRace.test.mjs`；[生图存储细则](maintenance-domains.md#生图会话存储userdataimagegensessions-索引--blobs-图片) |
 | DR-001 | 单文件 `scratch-pad.md` → `drafts/<旧mtime>.md` | 首次访问草稿接口；只接受普通源文件与普通 drafts 目录，以独占发布完整副本后再删除源 | 同名目标保留两份，源变化或删除失败时保留源；重试复用同内容副本。目录链接拒绝。空旧文件保留。文件硬链接不可用时不迁移并记录错误；创建同秒草稿以 `wx` 和唯一后缀防截断 | [scratchPadIpc.ts](../src/main/ipc/scratchPadIpc.ts)、[legacyDraftMigration.ts](../src/main/scratchpad/legacyDraftMigration.ts)；`tests/scratchPadIpcBoundary.test.mjs`、`tests/scratchPadMigration.test.mjs` |
 | SK-001 | 内置技能 `~/.pi/agent/skills/<name>` → `~/.pi/agent/pideck-skills/<name>` | 启动安装内置技能模板前（0.13 之前的 usage-probe / image-gen / pideck-doctor；现仅剩 pideck）：目标不存在且源是普通目录时整目录 rename | 无完成记录，以目标目录存在为判据；软链/普通文件不动（技能库工具的东西），rename 失败保留旧副本并继续写新副本、下次启动重试 | [SkillManager.ts](../src/main/skills/SkillManager.ts) 的 `migrateLegacyBundledSkill`；`tests/skillManager.test.mjs` |
@@ -74,8 +72,6 @@
 
 | ID | 对象与 owner | PiDeck 责任及验收 |
 | --- | --- | --- |
-| UP-001 | DSH 0.1.5-rc.1 → 0.2.0-rc.2；会话 V3 → V4 由 DSH runtime 负责 | PiDeck 做 RPC/配置/投影适配及真实 runtime 隔离验收。只读时内存转换，写租约后发布独立 V4、保留 V3；不能只降 npm 版本回退，V4 新消息不会回填 V3。owner、验证证据与各平台未验收项统一见 [DSH 0.2.0 升级对照](dsh-0.2.0-migration.md) |
-| UP-002 | DSH 0.2.0-rc.2 → 0.2.1-rc.5（经 0.2.1-rc.1/rc.2）；会话格式不变，仍由 DSH runtime 负责 V3/V4 | PiDeck 适配依赖布局、PeerScope 必填、wire 描述符与预设变化，并显式声明过去靠 hoist 出现在顶层的 profile 插件包；rc.1 → rc.2 为补丁级（新增 web-deepseek-api provider 行、`WebRuntimeConfig` 字段改 Volatile），rc.3 → rc.5 同样只动 web 客户端/ACP 附属面（「更多」菜单、ACP stdout、思考展示），不改会话/RPC 契约，回退边界同 UP-001。验证证据与未验收项见 [DSH 0.2.1 升级对照](./archive/plans/dsh-0.2.1-migration.md) |
 | UP-003 | pi 自身会话格式、认证存储及 MCP 凭据迁移由 pi 负责 | PiDeck 保持 stdio RPC/既有认证边界；升级 pi 时验证会话恢复、读写及已有凭据可用，不另外实现 pi 存储迁移器 |
 
 ## 用户主动导入与复制
@@ -84,7 +80,6 @@
 
 | ID | 操作与入口 | 当前完成/失败边界 |
 | --- | --- | --- |
-| OP-001 | pi ↔ DSH 单供应商复制；[providerMigrationService.ts](../src/main/config/providerMigrationService.ts)、[providerMigration.ts](../src/main/config/providerMigration.ts)；`tests/providerMigration.test.mjs` | 先预览、同名覆盖由 UI 确认。只复制 API Key，OAuth 拒绝；DSH 已就绪用官方 API，否则合并 profile/credentials。多文件写入不是整体事务，出错可能已写部分，需检查目标后重试；不删源供应商 |
 | OP-002 | 正式共用数据 → Dev 独立数据导入；[channelDataImport.ts](../src/main/dataEnv/channelDataImport.ts)、[dataEnvMarker.ts](../src/main/dataEnv/dataEnvMarker.ts)；`tests/channelDataImport.test.mjs` | 按白名单复制、排除可重建运行时/锁/日志等；重复导入可覆盖目标。取消/失败保留已复制部分，`phase:done` 表示该批结束；`pideck-env.json` 是环境选择指针，不是所有数据完成迁移的证明 |
 | OP-003 | 旧用量 probes 数组 → 声明式 provider 配置；[ConfigManager.ts](../src/main/config/ConfigManager.ts)、[userUsageProbes.ts](../src/main/config/userUsageProbes.ts)；`tests/userUsageProbes.test.mjs` | 读取旧探针给弹窗回显/预填，用户保存新配置才写盘；仍保留旧探针兼容。没有启动期批量转换/总完成标记；检查 `saveUsageProbeForProvider` 结果及目标 provider 配置 |
 | OP-004 | 外部 MCP 配置导入的字段转换；[mcpImport.ts](../src/main/resourceImport/mcpImport.ts) | 用户选择导入时转换旧 `disabled` 等字段，冲突/不保留字段给 warnings；配置写入属于用户确认的导入，不自动执行整仓迁移 |
@@ -98,7 +93,6 @@
 | 飞书 legacy base64 / `v2:` safeStorage 密文 | [FeishuConfig.ts](../src/main/feishu/FeishuConfig.ts) 按前缀解密，新写入按 safeStorage 可用性处理；旧数据不会首读批量重加密 | 旧格式支持范围与真实 OS 密钥环验收；`tests/feishuSecretStorage.test.mjs` 仅证明模拟存储行为 |
 | 应用安装/加密/浏览器存储身份 | [appBrand.ts](../src/main/utils/appBrand.ts) 保留 Electron 初始化时的历史名；bundle ID、AUMID 和历史 `pi-desktop:*` localStorage key 保持兼容 | 名称统一不等于身份更换；必须证明确有安全转换路径，不能全局字符串替换 |
 | 模型 API 历史别名 | [ConfigManager.ts](../src/main/config/ConfigManager.ts) 保存时把 `anthropic`、`openai-chat-completions` 转成官方名，未知 API ID 保留 | 用户仍可导入旧配置；移除前明确支持的配置格式，不能用网络探测兜底改写保存值 |
-| DSH 凭据旧扁平布局 / v1 `refs` 布局 | [dshCredentials.ts](../src/main/dsh/dshCredentials.ts) 先读 refs、再兼容扁平值；供应商复制沿用官方写格式 | 核实旧布局使用范围及转换成功证据；读兼容本身不证明磁盘已完成格式改写 |
 | 技能重命名后的禁用列表同步 | [SkillManager.ts](../src/main/skills/SkillManager.ts)、[ProjectResourceManager.ts](../src/main/projects/ProjectResourceManager.ts) 在用户重命名时替换旧 name | 属资源操作的数据维护；不能用启动迁移记录跳过后续重命名 |
 
 ## 待回顾处理的事项

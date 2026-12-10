@@ -14,7 +14,7 @@
 | 2 | AsyncState（§3.1） | 新建 `components/common/AsyncState.tsx`：`AsyncLoadingBlock`（role=status live region）+ `AsyncEmptyBlock`（图标/标题/说明/action 四槽） | FavoritesWorkspace、AutomationTaskList、AgentMarketGrid 3 处 |
 | 3 | Dialog 尺寸单源（§5.3） | 新建 `components/common/workbenchDialogSize.ts`（`WORKBENCH_DIALOG_SIZE_CLASS`），SettingsModal/ConfigModal 引用同一常量 | 2 处 |
 | 4 | Changelog 阅读壳合并（§5.3） | 新建 `ChangelogReaderDialog.tsx` 共享壳（ScrollArea+markdown-body+footer+unavailable 降级），`ChangelogDialog.tsx`（216→151 行）与 `PiChangelogDialog.tsx`（115→79 行）重写为消费方，各自保留领域差异（版本切分/展开/来源 vs releaseNotes IPC/truncated） | 2 处 |
-| 5 | Picker 统一（§312） | `CommandPickerDialog` 导出复用；`ComposerSkillPicker` 列表态迁移到 `CommandPickerPanel` + 两个 `CommandPickerGroup`（项目/全局技能分组）；`PromptTemplatePicker`（ComposerComponents 内）列表态迁移到共享壳；预览态保留 `PickerDialog` | 2 列表 + 面板复用（模型选择器/DshAgentPresetControl 原有） |
+| 5 | Picker 统一（§312） | `CommandPickerDialog` 导出复用；`ComposerSkillPicker` 列表态迁移到 `CommandPickerPanel` + 两个 `CommandPickerGroup`（项目/全局技能分组）；`PromptTemplatePicker`（ComposerComponents 内）列表态迁移到共享壳；预览态保留 `PickerDialog` | 2 列表 + 面板复用（模型选择器原有） |
 | 6 | Toast 单通道（§4） | `CustomThemeSection.tsx`（9 处）、`WallpaperVideoLayer.tsx`（1 处）、`useSessionTimelineController.ts`（1 处）sonner 旁路全部迁移到 `showNotice` | 3 文件 11 处 |
 | 7 | z-layer 语义化（§5） | `GitPanel.tsx` 分支下拉 `zIndex: 9999` → `var(--z-popover)`；`popover-morph.tsx` `z-[9999]` → `z-[var(--z-drawer)]`（980，压过弹窗 950、低于 1000 旧浮层） | 2 处旁路清零 |
 
@@ -40,7 +40,7 @@
 
 ### 2.2 AsyncState
 
-`AsyncLoadingBlock`（`role="status" aria-live="polite"` + Loader2 自旋 + `t("common.loading")`）与 `AsyncEmptyBlock`（图标槽默认色块底、收藏传裸色；title/description/action 三槽）。错误态**不在**此文件——错误带重试语义，走 Wave 1 建立的 role=alert 错误行口径（文件树/DSH Raw/浏览器错误页同款）。
+`AsyncLoadingBlock`（`role="status" aria-live="polite"` + Loader2 自旋 + `t("common.loading")`）与 `AsyncEmptyBlock`（图标槽默认色块底、收藏传裸色；title/description/action 三槽）。错误态**不在**此文件——错误带重试语义，走 Wave 1 建立的 role=alert 错误行口径（文件树/Raw/浏览器错误页同款）。
 
 ### 2.3 Dialog 尺寸与 Changelog 壳
 
@@ -81,7 +81,7 @@
 2. **Wave 4**：会话/Composer 状态统一（布局冻结；模型选择器用量/收藏已具备，Agent/分支/思考选择器统一 Picker 语义）。
 3. **Wave 5**：文件/Git/终端/浏览器——Toolbar 分域统一（本轮调查结论：GitPanel 工具行 CSS 变量主题化、Terminal 无边框工具行，需分域设计而非全局硬抽）；自绘菜单（FeishuLinkIndicator/GitGraph）迁 Radix。
 4. **Wave 6**：设置 22 Tab 统一（PageHeader/AsyncState 模式可复用到设置页空态）。
-5. **Wave 7**：Web 端同步（WebPromptPicker 数据通道统一、WebDshToolsPanel 等 Web 组件的模式对齐）。
+5. **Wave 7**：Web 端同步（WebPromptPicker 数据通道统一、Web 组件的模式对齐）。
 6. **Wave 8**：视觉验收（Ink Workbench 字档/圆角校准、对比度、键盘全检、八态一致性巡检）。
 
 ## 5. 本轮新增/修改文件清单

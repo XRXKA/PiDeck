@@ -34,16 +34,15 @@ const importerCatalogMod = loadTsCommonJs("src/shared/api/importerCatalog.ts");
 const DOMAIN_CATALOG = domainCatalogMod.DOMAIN_CATALOG;
 const IMPORTER_CATALOG = importerCatalogMod.IMPORTER_CATALOG;
 
-// 仓库真实通道面：853 通道 → 96 前缀；preload 真实命名空间面：84 键。
+// 仓库真实通道面：813 通道 → 94 前缀；preload 真实命名空间面：84 键。
 const allChannelValues = Object.values(ipcChannels);
 const actualPrefixes = new Set(allChannelValues.map((value) => value.split(":")[0]));
 const actualNamespaces = new Set(exposedNamespaces);
 
 // 命名空间认领的唯一冻结例外（伴生行，见 domainCatalog.ts 头注与行内裁决注释）：
-// settings 由 settings/web 两行认领、sessions 由 sessions/dsh 两行认领。
+// settings 由 settings/web 两行认领。
 const NAMESPACE_CLAIM_EXCEPTIONS = {
 	settings: ["settings", "web"],
-	sessions: ["sessions", "dsh"],
 };
 
 /**
@@ -131,10 +130,10 @@ test("F1-6 反向闭合：84 命名空间每个被恰好一行认领（冻结例
 	}
 });
 
-test('F1-7 红线行（pi-auth / standby / model-trace / enhance / DSH 插件体系对应行）aggregation === "redline"', () => {
+test('F1-7 红线行（pi-auth / standby / model-trace / enhance 对应行）aggregation === "redline"', () => {
 	const byId = new Map(DOMAIN_CATALOG.map((row) => [row.id, row]));
-	// standby 池与模型快照端点宿主 pi 行、DSH 插件体系宿主 dsh 行（裁决见 domainCatalog.ts 行内注释）。
-	for (const id of ["pi", "pi-auth", "enhance", "dsh"]) {
+	// standby 池与模型快照端点宿主 pi 行（裁决见 domainCatalog.ts 行内注释）。
+	for (const id of ["pi", "pi-auth", "enhance"]) {
 		const row = byId.get(id);
 		assert.ok(row, `缺少行 ${id}`);
 		assert.equal(row.aggregation, "redline", `${id}.aggregation 必须是 redline`);

@@ -33,7 +33,7 @@ export type PiDeckMcpAccess = {
 	/**
 	 * ACP 调用开关（默认关）：开启后客户端可新建 ACP 会话、发送消息、等待回合、读取消息与停止运行时。
 	 * 只作用于 backend=acp 的会话，且只能引用用户已登记的 acpToolId——不接受命令/参数/环境变量，
-	 * 也不能驱动 pi/DSH 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度。
+	 * 也不能驱动 pi 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度。
 	 */
 	allowAcpInvoke: boolean;
 };

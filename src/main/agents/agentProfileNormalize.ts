@@ -314,7 +314,7 @@ export function isAgentProfileCategory(value: unknown): value is AgentProfileCat
 	return AGENT_PROFILE_CATEGORIES.some((category) => category === value);
 }
 
-/** 智能体后端白名单：只接受 pi / dsh，其余（acp/imagegen/脏数据）视为「未设置 = 跟随默认后端」。 */
+/** 智能体后端白名单：只接受 pi，其余（acp/imagegen/脏数据）视为「未设置 = 跟随默认后端」。 */
 export function isAgentProfileBackend(value: unknown): value is AgentProfileBackend {
 	return AGENT_PROFILE_BACKENDS.some((backend) => backend === value);
 }

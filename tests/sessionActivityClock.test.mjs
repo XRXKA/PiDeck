@@ -34,9 +34,9 @@ test("terminal statuses close the turn even with a stale isTurnActive", () => {
 });
 
 test("send result only marks running for backends that ack on dispatch", () => {
-	// pi/DSH 的 IPC 在派发时返回：补写 running 让底栏立刻进入运行态。
+	// pi 的 IPC 在派发时返回：补写 running 让底栏立刻进入运行态。
 	assert.equal(shouldMarkRuntimeRunningAfterSend({ accepted: true, backend: "pi" }), true);
-	assert.equal(shouldMarkRuntimeRunningAfterSend({ accepted: true, backend: "dsh" }), true);
+	assert.equal(shouldMarkRuntimeRunningAfterSend({ accepted: true, backend: undefined }), true);
 	// ACP 的 IPC 要等整轮结束才返回：此时 status 已由 manager 推成 idle，绝不能再写 running；
 	// 否则下一次预测采纳后的发送会被误判忙碌、排进 followUp 队列。
 	assert.equal(shouldMarkRuntimeRunningAfterSend({ accepted: true, backend: "acp" }), false);

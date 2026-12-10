@@ -263,19 +263,16 @@ test("renderer picker flow shows restart confirm on needsRestart", () => {
 test("picker flow loads models on welcome page (no record)", () => {
 	// 欢迎页/未启动 Agent 时 record 为 undefined，模型列表也必须加载：
 	// 加载逻辑收敛到 useBackendModelCatalog（listModels 是全量的，不依赖 projectId），
-	// enabled 由「选择器打开 / 快捷键首次按下武装」驱动；Pi/DSH 思考选择器都要加载，
-	// 以便 Pi 欢迎页读取 startup capability snapshot、DSH 按 reasoningEfforts 过滤。
+	// enabled 由「选择器打开 / 快捷键首次按下武装」驱动；思考选择器也要加载，
+	// 以便欢迎页读取 startup capability snapshot。
 	const hook = readFileSync("src/renderer/src/hooks/useBackendModelCatalog.ts", "utf8");
 	assert.match(pickerHost, /pickerOpen: props\.picker === "model" \|\| props\.picker === "thinking"/);
 	// 目录刻意懒加载：Ctrl+M/Ctrl+T 首次按下才武装（cycleArmed），避免每个会话栏开机就拉一次；
 	// 未启动的会话（引导页/草稿）例外——底栏要在打开选择器前就拿到当前模型能力（#545）。
 	assert.match(preferenceController, /const catalogEnabled = options\.pickerOpen \|\| options\.cycleArmed \|\| !record \|\| record\.status === "draft"/);
 	assert.match(preferenceController, /useBackendModelCatalog\(\{[\s\S]*?enabled: catalogEnabled/);
-	// 后端分支收敛在 hook 内：DSH 走 host 目录，pi 走诊断报告通道（含失败原因分类）
-	// pi 目录按会话取（sessions:list-models，主进程分流远端/本机），DSH 仍走 host 目录
+	// 目录按会话取（sessions:list-models，主进程分流远端/本机）；失败原因分类由诊断报告带出
 	assert.match(hook, /desktopApi\.sessions\.listModels\(options\.sessionId, force, options\.projectId\)/);
-	assert.match(hook, /desktopApi\.sessions\.listDshModels\(\)/);
-	assert.match(hook, /options\.backend === "dsh"/);
 });
 
 test("welcome page explicit model/thinking selections persist and are promoted into the first session", () => {
@@ -287,8 +284,8 @@ test("welcome page explicit model/thinking selections persist and are promoted i
 	// 无 record 的引导页仍是一个可交互 composer：用户点选必须覆盖静态默认值，
 	// 并同时贯通「选择后立即显示」与「首次发送创建真实会话」两条链路。
 	// setItem 的 key 实参可能被格式化换行：容忍 ( 与 key 之间的空白。
-	// 模型偏好按后端写到各自的键（issue #253）：DSH 的 route 名不能进 pi 的偏好。
-	assert.match(picker, /localStorage\.setItem\(\s*isDshSession \? WELCOME_DSH_MODEL_KEY : WELCOME_MODEL_KEY/);
+	// 模型偏好写到唯一的引导页偏好键。
+	assert.match(picker, /localStorage\.setItem\(\s*WELCOME_MODEL_KEY/);
 	assert.match(picker, /localStorage\.setItem\(WELCOME_THINKING_KEY, level\)/);
 	// 思考展示直接消费唯一偏好 owner；底栏不再自己计算另一份默认值。
 	assert.match(pickerHost, /current=\{preference\.currentThinkingLevel\}/);
@@ -296,7 +293,7 @@ test("welcome page explicit model/thinking selections persist and are promoted i
 	assert.match(picker, /readWelcomeThinkingPreference\(\)\?\.thinkingLevel/);
 	// 每模型默认插在显式点选与全局默认之间，必须按当前展示的模型查表。
 	assert.match(picker, /modelThinkingLevelOfMap\(\s*options\.modelThinkingLevels,\s*resolvedLiveModel\.provider,\s*resolvedLiveModel\.modelId\s*\)/);
-	assert.match(picker, /fallback:\s*welcomeThinking\s*\?\?\s*perModelThinkingDefault\s*\?\?\s*options\.defaultThinkingLevel\s*\?\?\s*currentModelEntry\?\.defaultEffort/);
+	assert.match(picker, /fallback:\s*welcomeThinking\s*\?\?\s*perModelThinkingDefault\s*\?\?\s*options\.defaultThinkingLevel/);
 	assert.match(app, /const welcomeThinking = draftBackend === "acp" \? undefined : readWelcomeThinkingPreference\(\)\?\.thinkingLevel/);
 	// ACP 的模型/思考由 agent CLI 自持，不得把 pi 的 welcome 偏好写进 ACP 草稿（8899a3bc5）。
 	assert.doesNotMatch(app, /draftBackend === "acp" \? readWelcome(Thinking|Model)Preference/);

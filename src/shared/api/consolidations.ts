@@ -6,20 +6,15 @@
  * （FIND-2 方案 a）：门面按组做 Pick 视图，缺失方法静默缺席（S3：不 throw）。
  *
  * 方法名全集与 src/preload/index.ts 的 sessions/config 命名空间逐一核对
- * （sessions 122、config 54，探针快照 tests/unifiedApiChannelSnapshot.test.mjs 锚定通道数）。
+ * （sessions 70、config 53，探针快照 tests/unifiedApiChannelSnapshot.test.mjs 锚定通道数）。
  */
 import type { ConfigSubstoreId, SessionSubdomainId } from "./domainTypes";
 
 /**
- * sessions 命名空间 122 方法 → 四子域。
+ * sessions 命名空间 70 方法 → 四子域。
  *
  * 裁决（#546）：GTD 分诊账本两法（gtdState / gtdPatch）归 catalog——按会话 id 读写的
  * 记录层水位（已结清 / 稍后提醒），不碰运行时进程，与安全分享三法同型。
- *
- * 裁决（S5，沉默清单，PLAN.md:202）：DSH 方法按语义分组——运行时查询面
- * （listDshModels / discoverDshModels / listDshProviders / listDshAgentPresets / getDshDefaultModel /
- * getDshStatus 等）归 runtime；DSH 互导入口及其 describe 配对
- * （importDsh* / describeDsh* / syncDsh* / listDshForeignSessions / searchDshSessions）归 import。
  */
 export const SESSIONS_SUBDOMAINS = {
 	catalog: [
@@ -57,15 +52,9 @@ export const SESSIONS_SUBDOMAINS = {
 	runtime: [
 		"abortRuntime",
 		"activateRuntime",
-		"cancelDshQueuedMessage",
-		"chooseDshRunnerNode",
 		"cloneRuntime",
 		"compactRuntime",
-		"createDshGoal",
-		"deleteArchivedDshSession",
 		"deleteRuntimeMessage",
-		"detectDshRunnerNode",
-		"discoverDshModels",
 		"draftCommands",
 		// 2027-02 补齐基线遗漏：这两个方法在 preload sessions 命名空间里一直存在，
 		// 但从未归入任何子域，导致「四组并集 ≡ 全集」锚点长期偏差 2。
@@ -74,26 +63,8 @@ export const SESSIONS_SUBDOMAINS = {
 		"editRuntimeMessage",
 		"exportRuntimeHtml",
 		"forkRuntimeSession",
-		"getDshDefaultModel",
-		"getDshRuntimeStatus",
-		"getDshSessionPath",
-		"getDshStatus",
 		"getRuntimeForkMessages",
 		"getRuntimeState",
-		"installDshPlugin",
-		"installDshRunnerNode",
-		"installDshRuntime",
-		"installDshUserPlugin",
-		"listArchivedDshSessions",
-		"listDshAgentPresets",
-		"listDshDynamicPlugins",
-		"listDshModels",
-		"listDshOrphans",
-		"listDshProviders",
-		"listDshSkills",
-		"listDshStaticPlugins",
-		"listDshSubagents",
-		"listDshUserPlugins",
 		"listRuntimeCommands",
 		"listModels",
 		"listRuntimeModels",
@@ -102,44 +73,25 @@ export const SESSIONS_SUBDOMAINS = {
 		"listRuntimes",
 		"listSessionSubagents",
 		"listSessionTodo",
-		"mutateDshSettings",
-		"onDshRuntimeInstallProgress",
-		"onDshRuntimeStatusChanged",
 		"onRuntimeEvent",
-		"openDshDocument",
 		"prepareRuntimeResend",
-		"readDshCredential",
-		"readDshSubagentHistory",
 		"readMessageFullText",
 		"readOutline",
 		"readProcessEvents",
 		"readReferenceMessages",
 		"reloadResources",
 		"resolveLaunchDefaults",
-		"restartDshHost",
 		"restartRuntime",
-		"runDshGoalAction",
-		"runDshPlugin",
-		"searchDshPluginMarket",
 		"sendPrompt",
 		"sendUiResponse",
-		"setDshCredential",
 		"setRuntimeModel",
 		"setRuntimePermission",
 		"setRuntimeThinking",
 		"setVisibleSessions",
-		"startDshHost",
-		"stopDshHost",
-		"stopDshPlugin",
 		"stopRuntime",
-		"unarchiveDshSession",
-		"uninstallDshPlugin",
-		"uninstallDshRuntime",
-		"uninstallDshUserPlugin",
-		"unsetDshCredential",
-		"updateDshSettings",
 	],
-	import: ["describeDshCredentials", "describeDshSettings", "importDshForeignSession", "importDshRuntimeDir", "importDshRuntimeFile", "listDshForeignSessions", "searchDshSessions", "syncDshForeignSessions"],
+	// import 子域暂无方法（导入器能力表在 importerCatalog.ts），保留空组以维持四子域契约。
+	import: [],
 	rewind: ["getBranchTree", "getRewindCheckpointDiff", "listRewindCheckpoints", "restoreRewindCheckpoint"],
 } as const satisfies Record<SessionSubdomainId, readonly string[]>;
 
@@ -158,7 +110,7 @@ export const CONFIG_SUBSTORES = {
 	usageProbes: ["fetchUsage", "getUsageProbes", "saveUsageProbes", "installUsageSkill", "listUsageProbeStates", "testUsageProbe"],
 	resources: ["piResourcesSetBuiltin", "piResourcesSummary"],
 	vision: ["visionClearEvents", "visionClearLog", "visionGetConfig", "visionGetEvents", "visionGetLog", "visionSaveConfig"],
-	maintenance: ["applyProviderMigration", "previewProviderMigration", "installImageGenSkill", "testProvider", "export", "import"],
+	maintenance: ["installImageGenSkill", "testProvider", "export", "import"],
 } as const satisfies Record<ConfigSubstoreId, readonly string[]>;
 
 /** 子域方法名字面量联合（facadeTypes 的 Pick 视图用）。 */

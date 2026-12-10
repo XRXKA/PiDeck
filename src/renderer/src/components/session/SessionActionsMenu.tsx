@@ -26,7 +26,7 @@ export type SessionMenuRunControl = {
 	isStopping?: boolean;
 	isRestarting?: boolean;
 	isReloading?: boolean;
-	/** 重载入口语义：pi 热重载 / 不提供（DSH、ACP 无会话级 reload） */
+	/** 重载入口语义：pi 热重载 / 不提供（ACP 无会话级 reload） */
 	reloadMode?: SessionReloadMode;
 	/** 当前绑定运行实例的 agentId：仅用于「复制 Agent ID」，无绑定时隐藏该项 */
 	agentId?: string;

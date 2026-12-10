@@ -65,33 +65,6 @@ test("供应商中文名可新建和重命名，窄窗添加/编辑表单不横�
 	expect(names).not.toContain("中文供应商");
 });
 
-test("引导页清空预选只移除当前后端模型，不覆盖另一后端偏好", async ({ window }, testInfo) => {
-	await window.evaluate(() => {
-		localStorage.setItem("pideck:welcome-backend", "pi");
-		localStorage.setItem("pideck:welcome-model", JSON.stringify({ provider: "mock", modelId: "mock-model", modelName: "预选模型" }));
-		localStorage.setItem("pideck:welcome-dsh-model", JSON.stringify({ provider: "dsh-provider", modelId: "dsh-model", modelName: "DSH预选" }));
-		localStorage.setItem("pideck:command-palette-onboarding", "1");
-	});
-	await window.reload();
-	await expect(window.locator("#boot-overlay")).toHaveCount(0, { timeout: 25_000 });
-	const settings = window.locator(".settings-modal");
-	if (await settings.isVisible()) await settings.getByRole("button", { name: "关闭", exact: true }).click();
-	const composer = window.locator(".composer");
-	await composer.locator(".model-thinking").click();
-	const picker = window.locator(".model-picker");
-	// 模型芯片现在可能直接开选择器（不再中间夹一层「选择模型」popover），两种形态都兼容。
-	if ((await picker.count()) === 0) {
-		await window.locator('[data-slot="popover-content"]').getByTitle("选择模型").click();
-	}
-	await expect(picker.getByRole("button", { name: "清空预选", exact: true })).toBeVisible();
-	await window.screenshot({ path: testInfo.outputPath("model-clear-selection.png") });
-	await picker.getByRole("button", { name: "清空预选", exact: true }).click();
-	await expect(picker).toHaveCount(0);
-	const preferences = await window.evaluate(() => ({ pi: localStorage.getItem("pideck:welcome-model"), dsh: localStorage.getItem("pideck:welcome-dsh-model") }));
-	expect(preferences.pi).toBeNull();
-	expect(preferences.dsh).toContain("dsh-model");
-});
-
 test("保存被校验拒绝时给 toast 提示（供应商缺 API 类型）", async ({ window }) => {
 	test.setTimeout(90_000);
 	await expect(window.locator("#boot-overlay")).toHaveCount(0, { timeout: 25_000 });

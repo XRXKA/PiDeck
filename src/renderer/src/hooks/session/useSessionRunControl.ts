@@ -2,15 +2,12 @@ import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { useStore, useSetAtom } from "jotai";
 import { applySessionRuntimeEventAtom, cacheSessionMessagesAtom, sessionHistoryMutationOverlayByIdAtom, sessionMessageLoadStateAtom, sessionMessagesCacheAtom, sessionRecordsAtom, setSessionHistoryMutationOverlayAtom, setSessionMessageLoadStateAtom, type SessionLoadState } from "../../atoms/session-atoms";
 import { sessionIdByRuntimeAgentIdAtomFamily, sessionRuntimeBySessionIdAtomFamily } from "../../atoms/session-selectors";
-import { dshRuntimeStatusAtom } from "../../atoms/dsh-atoms";
 import { openSettingsAtom } from "../../atoms/app-ui-atoms";
 import { sessionExportRequestAtom } from "../../atoms/session-export-atoms";
 import { sessionCommandsAtomFamily, sessionCommandsRefreshTickAtom, sessionReloadingByIdAtom } from "../../atoms/session-commands-atoms";
 import { canRunSessionAction, isLiveRuntimeStatus, requireSessionCommand, resolveSessionRunState, sessionCommandFailureToast, sessionRunCapabilities, SessionCommandFailure, toSessionRuntimeTarget, type SessionRunCapabilities, type SessionRunAction } from "../../utils/sessionCommands";
 import { sessionHistoryUnavailableState } from "../../utils/sessionHistoryAvailability";
 import { sessionDiskPageCursor } from "../../utils/sessionDiskPageCursor";
-import { DSH_INSTALL_SETTINGS_TARGET, maybeHintMissingDshRunnerNode, showDshRuntimeBlockHint } from "../../utils/dshRuntimeHint";
-import { dshSendBlockReason } from "../../../../shared/types/dshRuntime";
 import { isPendingAgentId, type PendingAgentTab } from "../../rendererUtils";
 import { desktopApi as api } from "../../desktopApi";
 import { t } from "../../i18n";
@@ -188,7 +185,7 @@ export function useSessionRunControl({
 		try {
 			const page = await api.sessions.readRecordMessagePage(sessionId, undefined, 100);
 			if (!isCurrentReload()) return;
-			// DSH host 被手动停止：读盘返回带原因的空页，不是「空会话」。
+			// 后端被手动停止：读盘返回带原因的空页，不是「空会话」。
 			// 必须早退，否则 force 写空缓存会把这个会话洗成空白（看着像数据丢了）。
 			const unavailable = sessionHistoryUnavailableState(page);
 			if (unavailable) {
@@ -230,7 +227,7 @@ export function useSessionRunControl({
 	/**
 	 * 热重载 pi 资源（扩展/技能/提示词/主题/上下文文件）。
 	 *
-	 * 只对 live idle 的 pi 会话开放；DSH/ACP 没有这个能力（UI 按 backend 隐藏入口）。
+	 * 只对 live idle 的 pi 会话开放；ACP 没有这个能力（UI 按 backend 隐藏入口）。
 	 * 与 `reloadSessionMessages` 共用 `replacingSessionIdsRef` 互斥：热重载会重建扩展
 	 * 运行时，期间不允许重启/克隆/磁盘重载并发抢绑定。
 	 */
@@ -280,7 +277,7 @@ export function useSessionRunControl({
 	}
 
 	/**
-	 * 关闭 Agent：杀掉绑定的 pi/DSH 进程并解绑（会话记录、历史消息与 Tab 全部保留，
+	 * 关闭 Agent：杀掉绑定的 pi 进程并解绑（会话记录、历史消息与 Tab 全部保留，
 	 * 之后可再「启动 Agent」）。与「停止回答」（abort，只中断当前回合）语义不同。
 	 * 匿名会话的记录会被主进程丢弃，因此入口走 requestCloseAgent 先确认。
 	 */
@@ -507,20 +504,6 @@ export function useSessionRunControl({
 				}
 			}
 			// 未启动/已解绑：激活会话（ensureRuntime 对无绑定会话 create 新 Agent，幂等去重防重复点击）。
-			// DSH 会话 runtime 不可用（未安装/损坏）时 host 无法 fork，activateRuntime 只会抛
-			// 模块解析裸报错——给「去安装」提示（含直达入口）而不是把底层错误甩给用户。
-			const restartRecord = store.get(sessionRecordsAtom)[sessionId];
-			if (restartRecord?.backend === "dsh") {
-				const dshStatus = store.get(dshRuntimeStatusAtom);
-				if (dshSendBlockReason(dshStatus.state)) {
-					showDshRuntimeBlockHint(() => store.set(openSettingsAtom, DSH_INSTALL_SETTINGS_TARGET), dshStatus.state, dshStatus.reason, {
-						installed: dshStatus.runtimeVersion,
-						declared: dshStatus.declaredRuntimeVersion,
-					});
-					return;
-				}
-				maybeHintMissingDshRunnerNode(() => store.set(openSettingsAtom, { tab: "dev", section: "dsh-runner-node" }));
-			}
 			// 重启活会话走 restartRuntimeTarget→restartingAgentId→SessionSurfaceStage 的 isRestarting 遮罩；
 			// 这里（无绑定）没有 restartingAgentId，需显式设置 activating 遮罩，让会话消息区域也有加载动画。
 			activatingSessionIdsRef.current.add(sessionId);

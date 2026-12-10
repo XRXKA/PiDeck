@@ -24,7 +24,7 @@ import { isActiveSessionStatus, sessionStatusDotClass } from "@/agentListDisplay
 import { WebBackendMark } from "./WebBackendMark";
 import type { WebAcpTool, WebProject, WebRuntime, WebSession, WebState } from "./webTypes";
 
-/* 行本体透明（dsh-web 列表语言：扁平行融入 layer-2 面，hover/选中才铺填充）。
+/* 行本体透明（列表语言：扁平行融入 layer-2 面，hover/选中才铺填充）。
    项目行与会话行共用 32px 行高（触屏 36px）和 10px 圆角——两者是同一种「可点行」，
    不再一个 32 一个 28、一个 10 一个 8 地各说一套。px-2 + 16px 折叠盒收紧缩进链。 */
 const rowBaseClass = "relative w-full h-8 items-center rounded-lg px-2 text-left text-control text-foreground shadow-none transition-colors duration-150 hover:bg-muted/60 hover:text-foreground pointer-coarse:h-9";
@@ -108,7 +108,7 @@ function SessionRows(props: { sessions: WebSession[]; runtimeFor: (sessionId: st
 							<strong className="min-w-0 flex-1 truncate">{session.title || t("common.untitled")}</strong>
 							{/* P3：fork 徽标（克隆/回退产生的分支会话） */}
 							{session.forked ? <GitFork className="size-3 shrink-0 text-muted-foreground" aria-label={t("web.forkedBadge")} /> : null}
-							{/* 后端标记（WebBackendMark）：dsh 鲸鱼 / acp 品牌图标 / imagegen 图标，pi 不署名 */}
+							{/* 后端标记（WebBackendMark）：acp 品牌图标 / imagegen 图标，pi 不署名 */}
 							<WebBackendMark backend={session.backend} acpToolId={session.acpToolId} acpTools={acpTools} className="size-4 shrink-0" />
 						</div>
 					</div>

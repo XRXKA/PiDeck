@@ -53,11 +53,11 @@
 
 ## 会话数据 API（`sessions.read`）
 
-- `sessions.list(offset?)`：已保存会话，分页 100 条，offset ≤ 100000；默认只有当前项目，声明 `sessions.read.workspace` 后是整个工作区（含 DSH/ACP/生图/生视频等所有后端）。
+- `sessions.list(offset?)`：已保存会话，分页 100 条，offset ≤ 100000；默认只有当前项目，声明 `sessions.read.workspace` 后是整个工作区（含 ACP/生图/生视频等所有后端）。
 - 每条会话带 `id`/`projectId`/`projectName`/`directory`（项目根目录，不是会话文件路径）/`title`/`backend`/`model`/`createdAt`/`updatedAt`/`readable`；`readable` 只表示「有可读的 JSONL 历史」，不影响 list/get/navigate。
 - `sessions.get(id)`：单会话元信息；归属判定与 list 同源，拿不到就 `session-not-authorized`（不泄露范围外会话的存在性）。
 - `sessions.search(query, limit?)`：按标题子串（大小写不敏感）搜当前范围，默认 20 条、上限 100；只查目录标题，不读历史文件。
-- `sessions.entries`：读会话**活跃分支**的历史（含 compaction/custom 条目，不含 provider 输入），带游标分页；单条上限 256 KiB、单页 1 MiB，超限条目以 `truncated` 标记省略；没有 JSONL 的会话（DSH/ACP/生图）报 `history-unavailable`。
+- `sessions.entries`：读会话**活跃分支**的历史（含 compaction/custom 条目，不含 provider 输入），带游标分页；单条上限 256 KiB、单页 1 MiB，超限条目以 `truncated` 标记省略；没有 JSONL 的会话（ACP/生图）报 `history-unavailable`。
 - **范围隔离**：默认会话 id 必须属于当前项目，只有声明 `sessions.read.workspace` 的插件才按整个工作区判定。范围由宿主依 manifest 权限写进 `context.scope`（`project` / `workspace`），面板页伪造该字段无效。fork 祖先链每一跳都按 catalog 重新授权，跨项目祖先自动降级为单文件读（绝不合并外部项目消息）。
 - **资源预算**：单次请求（含祖先链全部文件）扫描上限 64 MiB / 10 万条，超限抛稳定错误码 `history-too-large`；索引内存不保留超长 compaction summary（分页读原始字节不受影响）。
 - 插件索引使用单槽缓存（只随最后访问的会话 bounded），与桌面历史的 LRU 隔离。

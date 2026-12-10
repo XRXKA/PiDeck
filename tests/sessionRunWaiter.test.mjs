@@ -10,7 +10,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  * 这里的每条断言都对应一次真实事故或一个真实后端行为：
  * - 提交前残留的 idle 快照 → 误判完成（自动化有记录：会杀掉还在跑的进程）；
  * - pi 只在 settled/error 时发快照 → 回合开始的证据来自 isTurnActive=true 补丁；
- * - DSH 失败不置 error 状态 → 靠时间线里的 role="error" 消息；
+ * - 回合失败可能不置 error 状态 → 靠时间线里的 role="error" 消息；
  * - 退订必须发生 → 泄漏的监听会唤醒旧等待器重复回信。
  */
 
@@ -75,7 +75,7 @@ test("pi 的回合开始证据是 isTurnActive=true，随后 idle 才算结束",
 	assert.deepEqual(plain(await pending), { kind: "ended", failed: false });
 });
 
-test("running 快照同样证明回合开始过（DSH 控制态只有 idle/running）", async () => {
+test("running 快照同样证明回合开始过（运行态只有 idle/running）", async () => {
 	const rig = makeRig();
 	const pending = waitForOutcome(rig);
 	rig.emit(STATE, { id: AGENT, status: "running" });
@@ -84,8 +84,8 @@ test("running 快照同样证明回合开始过（DSH 控制态只有 idle/runni
 	assert.deepEqual(plain(await pending), { kind: "ended", failed: false });
 });
 
-test("DSH 式失败：idle 收口时按时间线里的 role=error 消息判失败并取原文", async () => {
-	// DSH 的回合失败不置 error 状态，失败是 turn/end 时追加的一条错误消息。
+test("未置 error 的失败：idle 收口时按时间线里的 role=error 消息判失败并取原文", async () => {
+	// 回合失败不置 error 状态时，失败是收口前追加的一条错误消息。
 	const rig = makeRig({
 		messages: [
 			{ role: "user", text: "跑一下" },

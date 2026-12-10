@@ -123,7 +123,7 @@ muted 比面板亮一档，方向正确，无需动。
 
 ### 6.1 任意字号归位语义类（16 处）
 
-- `text-[11px]` → `text-micro`：SelectionToolWindowView ×5、HostPluginRow ×4、TipTapComposer kbd、SelectionToolWindowView reasonHint 等；`text-[13px]` → `text-control`：SelectionInlineToolbar 选区原文、SelectionToolWindowView 结果区；`text-[10px]` → `text-micro`：DshAgentPresetControl 预设 chip（+1px，换来随「界面字号」缩放）；`text-[18px]` → `text-brand`：AppParts/WebBrandLockup 品牌字。
+- `text-[11px]` → `text-micro`：SelectionToolWindowView ×5、HostPluginRow ×4、TipTapComposer kbd、SelectionToolWindowView reasonHint 等；`text-[13px]` → `text-control`：SelectionInlineToolbar 选区原文、SelectionToolWindowView 结果区；`text-[10px]` → `text-micro`：旧后端的 Agent 预设 chip（+1px，换来随「界面字号」缩放）；`text-[18px]` → `text-brand`：AppParts/WebBrandLockup 品牌字。
 - 保留例外：`text-[9px]` ×4（GitPanel ahead/behind 计数 ×2、SessionSourceBadge、SettingsTab 折叠箭头）——徽标计数器低于 token 下限的刻意微型排版；`text-[40px]` App.tsx 空态 hero 大标题——展示型排版不参与 UI 阶梯。
 - 收益：这些文本现在随「界面字号」设置缩放（原来任意 px 完全不缩放， Accessibility 缺口）。
 
@@ -236,7 +236,7 @@ Phase 9 后用户指出右上角仍有色差（截图：窗口控制条/抽屉 r
 - **快捷键提示**：复用 useShortcutBindings + formatAccelerator("cycleThinking")——PiDeck 本就有同款 Ctrl+T（循环思考档位）全局键，kbd 芯片跟随用户自定义键位。
 - **token 驱动**：渐变用 success/info 语义 token（AA 合规的深档在浅色下偏沉稳、暗色 400 档自然鲜亮），皮肤自动跟随；白 thumb 为刻意的浮起身份。
 - i18n：新增 thinking.pickerIntensityLabel/pickerIntensityAria（zh-CN/en-US/zh-TW 生成）；契约测试重写为「渲染捕获桩」模式（组件含 hooks 不可当普通函数调用，SSR + 桩捕获 props 断言交互）。
-- 既有红记录：dsh-models.spec / visual-session.spec 的 `.thinking-picker` 对话框选择器早已失效（旧 ThinkingPicker 弹框在更早重构中移除，单测有「不再导出」守卫），非本批回归。
+- 既有红记录：旧后端的 models spec / visual-session.spec 的 `.thinking-picker` 对话框选择器早已失效（旧 ThinkingPicker 弹框在更早重构中移除，单测有「不再导出」守卫），非本批回归。
 
 ### 13.1 交互模型修正（滑条不再触发关闭）
 

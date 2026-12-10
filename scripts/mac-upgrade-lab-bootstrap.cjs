@@ -25,7 +25,6 @@ process.env.PIDECK_E2E = "1";
 process.env.PIDECK_E2E_USER_DATA_DIR = userData;
 process.env.PIDEK_UPDATE_FEED_URL = config.feedUrl;
 process.env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
-process.env.DSH_HOME = path.join(home, ".dsh");
 // Test installations must not register production deep links or login items.
 app.setAsDefaultProtocolClient = () => false;
 app.removeAsDefaultProtocolClient = () => false;

@@ -25,7 +25,7 @@
 | 导入/重命名 | 548-610 | useImportFlow×7、useDirectoryImport、useRename |
 | 会话记录 getter | 611-670 | getProjectSessionRecords 等纯函数 |
 | 设置加载/主题/locale | 671-760 | settings 状态、4 个 settings-sync effect、resolvedLocale |
-| 终端/DSH/抽屉 | 761-900 | useTerminalDock、DSH×3、expandedDirs、overlays |
+| 终端/抽屉 | 761-900 | useTerminalDock、expandedDirs、overlays |
 | composer 路由 | 900-1057 | setPromptForAgent、queue、runtime bridge |
 | 主题外观 effects | 1059-1246 | systemPrefersDark、schedule 主题定时器、appearance 属性、**壁纸注入 ~120 行**、字体注入 ~50 行 |
 | 文件编辑器链接 | 1247-1411 | useFileEditor、useSessionFilePathOpener、handleOpenLinkedFile、handleToolDrawerAction |
@@ -37,7 +37,7 @@
 | prompt 分发 | 2415-2560 | dispatchPromptSnapshot、submitPromptSnapshot、翻译错误、历史编辑 ×4 |
 | 设置写入 | 2561-2678 | updateSettings ~65 行、restartWebService、switchBranch、createBranch |
 | 文件树操作 | 2679-2786 | drillCompactChain、toggleDirectory、collapseAll |
-| 侧栏归档族 | 2787-2985 | archive/unarchive/list/delete（pi+dsh）×8 |
+| 侧栏归档族 | 2787-2985 | archive/unarchive/list/delete（pi） |
 | sidebarActions | 2986-3111 | ~125 行对象字面量 |
 | 导航/tabs | 3112-3344 | focusSessionPane、buildTabsSessionActions、paneLayoutRefs |
 | sessionPaneServices | 3345-3511 | ~165 行 memo（保留，装配） |
@@ -78,7 +78,7 @@
 
 - Wave 1（六个 hook，4274→3854）：appearance/app 两域 + commandPalette + sidebarArchive + settingsUpdater + useSidebarActions。
 - Wave 2.6：`useSessionRunControl`（运行控制域，3854→3506）；Wave 2.7：`useProjectSync` 收口 + `useProjectFileTreeController`（文件树域，3506→3306）。
-- Wave 3：#9 `useSessionFileLinks`（会话文件链接域 + useDrawerPorts 24 个 any 型化 + DrawerSurface 端口接口型化）、#11 `useSessionDurationTracking`、#8 `useSessionPromptDispatch`（提示词分发域：livePrompt 镜像/草稿写入/DSH 目标改写/unknown 不降级/busy 投递语义/BUSY 错误码本地化，3306→3092）。
-- 契约测试同步：约 20 个测试文件的 App.tsx 源码断言改指新 hook 文件（含 queuedPromptQueue/turnCollapsePolicy/busySendDelivery/editorAttachSelection/sessionComposer/userMessageEdit/fileTreeRequest/abortStreamRegression/dshManualStopWiring/gitPanelUi/tabBarFontSize/toolCallComponents/workspaceDrawer/externalPathOpenGate/sessionDraftRenameGate）。最后一项同时把 onRenameSession 旧契约更新为 onRename 工厂形态（闸门语义不变，形态随 ⋯ 菜单工厂早已演进）。
+- Wave 3：#9 `useSessionFileLinks`（会话文件链接域 + useDrawerPorts 24 个 any 型化 + DrawerSurface 端口接口型化）、#11 `useSessionDurationTracking`、#8 `useSessionPromptDispatch`（提示词分发域：livePrompt 镜像/草稿写入/unknown 不降级/busy 投递语义/BUSY 错误码本地化，3306→3092）。
+- 契约测试同步：约 20 个测试文件的 App.tsx 源码断言改指新 hook 文件（含 queuedPromptQueue/turnCollapsePolicy/busySendDelivery/editorAttachSelection/sessionComposer/userMessageEdit/fileTreeRequest/abortStreamRegression/gitPanelUi/tabBarFontSize/toolCallComponents/workspaceDrawer/externalPathOpenGate/sessionDraftRenameGate）。最后一项同时把 onRenameSession 旧契约更新为 onRename 工厂形态（闸门语义不变，形态随 ⋯ 菜单工厂早已演进）。
 - 验证：typecheck 0 错；673 契约测试 672 绿（唯一失败 webLayout 为用户并行改动 src/renderer/src/web/*，与本拆分无关）。
 - [x] 全量 `npm test` 合并前通过（合并 `origin/dev` 后实测：16846 tests / 16555 pass / 0 fail）

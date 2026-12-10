@@ -55,7 +55,7 @@ test("ACP content diff 经投影后可直接被 collectSessionFileChanges 聚合
 	const { initialAcpProjection, projectAcpSessionUpdate } = loadTsCommonJs("src/main/acp/AcpEventProjector.ts");
 	const { collectSessionFileChanges } = loadTsCommonJs("src/shared/fileChanges.ts");
 	// agent 只把改动放 content（规范路径），标题也不是英文 edit/write：
-	// 投影层必须归一成 pi/DSH 同形的 toolName=edit + {filePath,oldText,newText}。
+	// 投影层必须归一成 pi 同形的 toolName=edit + {filePath,oldText,newText}。
 	const state = projectAcpSessionUpdate(
 		initialAcpProjection(),
 		{

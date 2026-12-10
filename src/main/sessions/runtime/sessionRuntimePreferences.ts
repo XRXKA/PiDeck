@@ -65,7 +65,7 @@ export class SessionRuntimePreferences {
 			return false;
 		}
 		await this.applyPreferences(latest, agentId);
-		// 降级路径（远端/DSH 采纳宿主模型）会在 applyPreferences 内部改写 catalog：
+		// 降级路径（远端采纳宿主模型）会在 applyPreferences 内部改写 catalog：
 		// 这里必须重读，否则会把「采纳前的旧快照」记成已应用，下次激活又重试同一个必然失败的 set_model。
 		const applied = this.catalog.get(sessionId) ?? latest;
 		this.lastAppliedBySession.set(sessionId, { agentId, preferences: snapshotPreferences(applied) });
@@ -74,40 +74,13 @@ export class SessionRuntimePreferences {
 	}
 
 	private async applyPreferences(entry: SessionCatalogEntry, agentId: string): Promise<void> {
-		// DSH 草稿的 entry.model 可能来自 pi 的 models.json（引导页/欢迎页选型在
-		// 创建时不知道后端，或用户切了默认后端）；host 目录没有该 provider/模型时
-		// selectModel 会拒绝。降级为「应用宿主默认模型」并告警，不让整个激活失败
-		// （否则每次重试都新建一个 host 会话 = 孤儿堆积）。pi 保持严格（模型应在 models.json）。
-		const isDsh = entry.backend === "dsh";
 		// 远端会话的偏好可能来自本机目录（引导页默认/旧版本留下的本机选择）——远端 pi 不认识这些模型
 		// 属于预期错配，不是「模型被删」。若按本机 pi 的严格语义抛错，远端会话会直接无法激活；
 		// 若弹「偏好被忽略」，用户会以为自己选错了。统一静默降级 + 把远端真实模型写回 catalog。
-		const isRemote = !isDsh && this.isRemoteSession(entry.id);
-		// DSH 的 session/selectModel 除改会话选择外，还会把选择保存成部署默认模型
-		// （host 侧 agentDefaultModel.saveSelection）。Coordinator 每次激活/重启都会重放
-		// catalog 偏好；不加判断时，「打开/切换 DSH 会话」就会悄悄改写全局默认——新建
-		// DSH 会话（以及 dsh CLI/web）继承最后一次打开会话的模型/档位。这里先读 host
-		// 会话当前选择（投影 next ?? lastUsed），已经一致的字段不再下发；真正变化
-		// （草稿期改选、host 里被外部改过）仍照常应用。pi 不读：set_model/set_thinking
-		// 的持久化与幂等由 AgentManager + lastAppliedBySession 既有链路负责。
-		//
-		// 远端不读这份 runtimeSelection：远端会话每次激活都可能是新主机上的新进程，
-		// 「已应用」由 lastAppliedBySession 与下面的降级分支各自负责，多读一次只增加
-		// 一次跨 ssh RPC 往返；DSH 才有「重放偏好会改全局默认」这个问题。
-		let runtimeSelection: SessionRuntimeModelSelection | undefined;
-		if (isDsh && (entry.model || entry.thinkingLevel)) {
-			try {
-				runtimeSelection = await this.agents.getRuntimeModelThinkingState?.(agentId);
-			} catch {
-				// 读取失败按「未知」处理：宁可照旧应用偏好，也不静默跳过用户选择。
-				runtimeSelection = undefined;
-			}
-		}
-		const modelAlreadyApplied = Boolean(runtimeSelection && entry.model && runtimeSelection.provider === entry.model.provider && runtimeSelection.modelId === entry.model.modelId);
-		const thinkingAlreadyApplied = runtimeSelection?.thinkingLevel !== undefined && runtimeSelection.thinkingLevel === entry.thinkingLevel;
+		const isRemote = this.isRemoteSession(entry.id);
 		/** 本次是否真的把偏好下发给了 runtime（失败但被降级吞掉的不算）。 */
 		let deliveredToRuntime = false;
-		if (entry.model && !modelAlreadyApplied) {
+		if (entry.model) {
 			try {
 				await this.agents.setModel(agentId, entry.model.provider, entry.model.modelId);
 				deliveredToRuntime = true;
@@ -128,47 +101,44 @@ export class SessionRuntimePreferences {
 					}
 				} else {
 					// pi 后端：模型既不在本地 models.json 也不在 pi 目录（AgentManager 不带
-					// needsRestart 标记地抛 "Model not found"）= 模型已被重命名/删除。与 DSH
-					// 同语义降级：保留 catalog 偏好、沿用 runtime 当前模型并给会话内系统提示，
+					// needsRestart 标记地抛 "Model not found"）= 模型已被重命名/删除。
+					// 降级：保留 catalog 偏好、沿用 runtime 当前模型并给会话内系统提示，
 					// 不让整个激活/发送失败——否则每次发送都被 "Failed to apply session
 					// preferences" 挡死（2026-09 用户反馈：models.json 重命名模型后旧会话
 					// 无法再发送，报 Model not found: nacho/gpt-5.6-sol）。
 					// 带 needsRestart 的失败（模型存在但运行中 Agent 快照过期）不降级——
 					// 渲染层会引导用户重启 Agent 加载新配置。
-					// 走到这里 isRemote 恒为 false（远端分支在前面就分走了），所以这里只区分 pi / DSH。
-					const modelGoneOnPi = !isDsh && this.isModelGoneError(error);
-					if (!isDsh && !modelGoneOnPi) throw error;
-					void this.logger?.warn("session-runtime", modelGoneOnPi ? "pi model preference ignored: model no longer exists" : "DSH model preference ignored", {
+					// 走到这里 isRemote 恒为 false（远端分支在前面就分走了）。
+					const modelGoneOnPi = this.isModelGoneError(error);
+					if (!modelGoneOnPi) throw error;
+					void this.logger?.warn("session-runtime", modelGoneOnPi ? "pi model preference ignored: model no longer exists" : "model preference ignored", {
 						sessionId: entry.id,
 						provider: entry.model.provider,
 						modelId: entry.model.modelId,
 						error: errorMessage(error),
 					});
-					// 降级路径两侧行为一致：保留 catalog 偏好、沿用当前模型，并**告知用户**。
-					// DSH 不提示的话，引导页点选（已作为显式 model 带入，issue #253）会在 host
-					// 拒绝时静默失效——底栏显示用户选的模型，实际跑的是部署默认。pi 侧本来就有
-					// 会话内系统消息；DSH 的 gateway 实现走 agentsNotice toast。
-					if (modelGoneOnPi || isDsh) {
+					// 保留 catalog 偏好、沿用当前模型，并**告知用户**（会话内系统消息 / agentsNotice）。
+					if (modelGoneOnPi) {
 						this.agents.notifyModelPreferenceIgnored?.(agentId, entry.model.provider, entry.model.modelId);
 					}
 				}
 			}
 		}
-		if (entry.thinkingLevel && !thinkingAlreadyApplied) {
+		if (entry.thinkingLevel) {
 			try {
 				await this.agents.setThinking(agentId, entry.thinkingLevel);
 				deliveredToRuntime = true;
 			} catch (error) {
-				// 远端会话与 DSH 同语义：档位能力由后端裁决，本机偏好带到远端可能整体不适用，
+				// 远端会话：档位能力由后端裁决，本机偏好带到远端可能整体不适用，
 				// 降级为「沿用 runtime 当前档位」，不阻断激活。
-				if (!isDsh && !isRemote) throw error;
+				if (!isRemote) throw error;
 				const message = errorMessage(error);
-				void this.logger?.warn("session-runtime", isDsh ? "DSH thinking preference ignored" : "remote thinking preference ignored", {
+				void this.logger?.warn("session-runtime", "remote thinking preference ignored", {
 					sessionId: entry.id,
 					thinkingLevel: entry.thinkingLevel,
 					error: message,
 				});
-				// 后端是档位能力的最终裁决者。即使本次 host 拒绝，也保留用户偏好：
+				// 后端是档位能力的最终裁决者。即使本次远端拒绝，也保留用户偏好：
 				// 目录配置、provider 或模型在之后变化时仍可重新应用，不能由 PiDeck
 				// 根据一条当前错误擅自清空用户选择。
 			}
@@ -176,26 +146,13 @@ export class SessionRuntimePreferences {
 		// 落点校准（仅本机 pi）：pi 会按目标模型的 thinkingLevelMap 收敛档位（xhigh→high），
 		// catalog 里留的却是收敛前的选择。不回读就会长期「记录 xhigh、实际 high」——底栏
 		// 显示与实际不一致，点开选择器才跳变（#545）。只在本次真的下发过偏好时读一次；
-		// 远端会话按既有纪律不加跨 ssh 往返，DSH 由 host 自己的选择投影兜底。
-		if (deliveredToRuntime && entry.thinkingLevel && !isDsh && !isRemote) {
+		// 远端会话按既有纪律不加跨 ssh 往返。
+		if (deliveredToRuntime && entry.thinkingLevel && !isRemote) {
 			await this.calibrateThinkingLevel(entry, agentId);
 		}
-		// DSH 权限预设（草稿期预选 / 会话内切换回写）：激活时经 /permission 命令应用。
-		// 这是「尽力应用」的偏好：host 拒绝、或投影迟迟不落地时，不能连带把用户真实消息一起挡掉
-		// （#548：幂等 no-op 等不到事件，5s 超时让该会话每次发送都失败）。沿用 host 当前策略并
-		// 明确告知——权限语义静默不一致比报错更危险。其它后端没有这个能力面，失败照旧抛。
+		// 权限预设（草稿期预选 / 会话内切换回写）：激活时经 /permission 命令应用。
 		if (entry.permissionPreset && this.agents.setPermission) {
-			try {
-				await this.agents.setPermission(agentId, entry.permissionPreset);
-			} catch (error) {
-				if (!isDsh) throw error;
-				void this.logger?.warn("session-runtime", "DSH permission preference ignored", {
-					sessionId: entry.id,
-					permissionPreset: entry.permissionPreset,
-					error: errorMessage(error),
-				});
-				this.agents.notifyPermissionPreferenceIgnored?.(agentId, entry.permissionPreset);
-			}
+			await this.agents.setPermission(agentId, entry.permissionPreset);
 		}
 	}
 

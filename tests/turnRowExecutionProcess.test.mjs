@@ -104,7 +104,7 @@ test("TurnRow uses custom memo compare so unchanged runs skip re-render", () => 
 	// 流式 run 总是重渲染（气泡随独立通道更新）；历史 run 走 memo 跳过
 	assert.match(turnRowSource, /if \(prev\.isStreaming \|\| next\.isStreaming\) return false;/);
 	assert.match(turnRowSource, /prev\.liveThinkingId === next\.liveThinkingId/);
-	// 行头 Pi/DSH 署名随 backend 变化必须重渲染，不能被 memo 吞掉
+	// 行头署名随 backend 变化必须重渲染，不能被 memo 吞掉
 	assert.match(turnRowSource, /prev\.backend === next\.backend/);
 	// 打开文件回调绑定栏级 cwd/project；作用域变化时历史工具卡必须刷新回调。
 	assert.match(turnRowSource, /prev\.onOpenFile === next\.onOpenFile/);

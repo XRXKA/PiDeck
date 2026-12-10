@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 /**
- * 本地展开的让路集合（DSH / pi 通用）。
+ * 本地展开的让路集合（pi / ACP 通用）。
  *
  * 规则：`source === "prompt"` 的是提示词模板（要展开）；其余由后端执行（必须让路）。
  * 背景见 utils/reservedCommandNames 注释：展开后消息不再以 `/` 开头，
- * DSH 的 slash 桥与 pi 的扩展命令都会静默失效。
+ * ACP 的 slash 桥与 pi 的扩展命令都会静默失效。
  */
 
 const { collectReservedCommandNames, needsTemplateRefetch } = loadTsCommonJs("src/renderer/src/utils/reservedCommandNames.ts");
@@ -17,13 +17,13 @@ test("prompt 来源不保留（那是要被展开的模板）", () => {
 	assert.deepEqual(plain(collectReservedCommandNames([{ name: "commit", source: "prompt" }])), []);
 });
 
-test("扩展命令 / 技能 / DSH host 命令都保留", () => {
+test("扩展命令 / 技能 / ACP 命令都保留", () => {
 	assert.deepEqual(
 		plain(
 			collectReservedCommandNames([
 				{ name: "plan", source: "extension" },
 				{ name: "skill:cv-writer", source: "skill" },
-				{ name: "permission", source: "dsh" },
+				{ name: "permission", source: "acp" },
 				{ name: "commit", source: "prompt" },
 			]),
 		),
@@ -60,7 +60,7 @@ test("pi 技能只保留 /skill:名称 形态，不误封同名模板", () => {
 });
 
 test("空名/畸形条目忽略，不产生垃圾保留项", () => {
-	assert.deepEqual(plain(collectReservedCommandNames([{ name: "" }, { name: "ok", source: "dsh" }])), ["ok"]);
+	assert.deepEqual(plain(collectReservedCommandNames([{ name: "" }, { name: "ok", source: "acp" }])), ["ok"]);
 });
 
 test("需要补拉模板表的判定（含已知但正文为空的缓存）", () => {

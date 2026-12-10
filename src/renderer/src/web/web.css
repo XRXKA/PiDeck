@@ -1,7 +1,7 @@
 /**
- * web.css — Web 端专用布局覆盖 + dsh-web 视觉语言（S6.2）。
+ * web.css — Web 端专用布局覆盖 + Web 前端视觉语言（S6.2）。
  *
- * 风格来源：官方 `@deepseek-ai/dsh-web-frontend` dist 的设计 token（用户授权
+ * 风格来源：参考现成 Web 前端 dist 的设计 token（用户授权
  * 「直接抄」）：alias 语义变量名（bg-layer/border-l/label/state/interactive/
  * button/markdown）与亮色值逐字取自 dist CSS；暗色值取同一设计语言的近黑分层
  * （官方暗色值由主题插件运行时注入，dist 内不可静态提取，此处为等价推导值）。
@@ -15,7 +15,7 @@
  * 与旧 A1/A2 的 760px 断点语义保持一致。
  */
 
-/* ── dsh-web 设计 token（浅色：官方 dist 原值）────────────────────────── */
+/* ── Web 设计 token（浅色：原值）───────────────────────────────────── */
 :root {
   /* 官方字体栈（--dsw-font-family / --ds-font-family-code） */
   --font-family-base:
@@ -77,7 +77,7 @@
   --color-code-text: #d1d5db;
 }
 
-/* 暗色：dsh 设计语言的近黑分层（等价推导值，与导出 HTML / 官方暗色观感一致） */
+/* 暗色：近黑分层（等价推导值，与导出 HTML 观感一致） */
 :root[data-theme="dark"] {
   --color-bg-app: #0d0f14;        /* layer-1 */
   --color-bg-sidebar: #131620;    /* layer-2 */
@@ -121,7 +121,7 @@
   --color-code-text: #d1d5db;
 }
 
-/* ── dsh-web 结构精修（仅 Web 页）─────────────────────────────────────── */
+/* ── Web 结构精修（仅 Web 页）─────────────────────────────────────── */
 
 /* 键盘焦点环：Web 页大量交互是「图标按钮 + 自定义会话行」（原生 button 的
    outline 被 shadcn button 的 outline-none 清掉，会话行又不是 button），
@@ -301,7 +301,7 @@
   color: var(--color-text-tertiary);
 }
 
-/* 滚动条（--dsh-scrollbar-* 语义：细滚动条 + 低调 thumb） */
+/* 滚动条（细滚动条 + 低调 thumb） */
 .web-app ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

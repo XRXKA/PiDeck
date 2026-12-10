@@ -90,9 +90,9 @@ export function registerWeChatIpc(deps: WeChatIpcDeps): void {
 		}
 		const backend = source.backend;
 		if (backend !== undefined) {
-			// 只接受 pi / dsh：acp 未接入 IM 渠道（模型来自 configOptions、拒渠道指令），
+			// 只接受 pi：acp 未接入 IM 渠道（模型来自 configOptions、拒渠道指令），
 			// 其他值一律拒绝，不让脏值落到建会话链路。
-			if (backend !== "pi" && backend !== "dsh") return { ok: false, message: "backend is invalid" };
+			if (backend !== "pi") return { ok: false, message: "backend is invalid" };
 			next.backend = backend;
 		}
 		const chain = source.modelChain;

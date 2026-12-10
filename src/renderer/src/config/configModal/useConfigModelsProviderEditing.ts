@@ -152,8 +152,7 @@ export function useConfigModelsProviderEditing(deps: ConfigModelsProviderEditing
 
 	const handleAddProvider = (draft: AddProviderDraft) => {
 		const providerName = draft.name.trim();
-		// 非法字符：提示规则，避免 DSH credentialRefFor 把含特殊字符的名字转成
-		// 非法环境变量名 → 密钥读不到（弹窗内已禁用确定，这里仅兜底）。
+		// 非法字符：提示规则，避免含特殊字符的名字被转成非法环境变量名 → 密钥读不到（弹窗内已禁用确定，这里仅兜底）。
 		if (!isValidProviderName(providerName)) {
 			showNotice(t("config.providerNameRule"));
 			return;

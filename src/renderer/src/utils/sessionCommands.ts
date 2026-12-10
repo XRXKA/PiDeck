@@ -144,7 +144,7 @@ export type SessionRunAction = "start" | "restart" | "reloadResources" | "reload
 
 /**
  * 会话头部运行工具条 / 重载入口的语义：只有 pi 提供（热重载扩展与技能）。
- * DSH 共享 host、ACP 由外部 CLI 托管，都没有会话级 reload；按产品要求整组不显示。
+ * ACP 由外部 CLI 托管，没有会话级 reload；按产品要求整组不显示。
  */
 export type SessionReloadMode = "resources" | "none";
 
@@ -177,7 +177,7 @@ export interface SessionRunCapabilities {
 /**
  * 运行控制视图快照：Tab 菜单、侧栏菜单、会话头部工具条共用。
  * 只携带策略结论与动作回调，不暴露 store/hook；`reloadMode` 由装配层按会话
- * backend 计算（只有 pi 为 resources；DSH/ACP 为 none，头部工具条与重载项都不渲染）。
+ * backend 计算（只有 pi 为 resources；ACP 为 none，头部工具条与重载项都不渲染）。
  */
 export type SessionRunControlView = {
 	capabilities: SessionRunCapabilities;
@@ -280,8 +280,8 @@ export type ProxyApplyStrategy =
 	| "restart-now"
 	/** 无进程：下次启动会话时自然生效，无需额外动作 */
 	| "next-start"
-	/** DSH 共享 host：不能按会话重启（会波及所有 DSH 会话），只提示 */
-	| "dsh-host-restart";
+	/** 无绑定但仍在运行：只提示，不自动重启 */
+	| "next-start-only";
 
 /**
  * 决定「会话代理设置」保存后如何生效（纯函数，可单测）。
@@ -290,11 +290,9 @@ export type ProxyApplyStrategy =
  * 统一提示「重启该会话后生效」，用户得自己走「停止 → 启动」两步；本函数存在的意义就是
  * 把这套判定收敛掉，让 UI 在可重启时直接自动重启（一步生效）。
  *
- * - DSH 优先判定：其会话共享单一 host，按会话重启会杀掉全部 DSH 会话，永远不自动重启。
  * - 只有 live（starting/idle/running）才值得重启：终态进程已死，下次启动自然读新配置。
  */
-export function resolveProxyApplyStrategy(input: { backend?: string; hasBinding: boolean; isLive: boolean }): ProxyApplyStrategy {
-	if (input.backend === "dsh") return "dsh-host-restart";
+export function resolveProxyApplyStrategy(input: { hasBinding: boolean; isLive: boolean }): ProxyApplyStrategy {
 	if (input.hasBinding && input.isLive) return "restart-now";
 	return "next-start";
 }

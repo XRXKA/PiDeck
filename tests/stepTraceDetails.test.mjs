@@ -8,7 +8,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  *
  * 用户反馈：重试/连接超时归入工具调用时间线后「无法点击查看详情」——
  * 根因是 resolveStepDetail 只认 meta.debugDetails/errorMessage，而主进程
- * 多条错误链路（AgentManager 请求失败气泡、DSH turn/end 错误投影）只把原因
+ * 多条错误链路（AgentManager 请求失败气泡、turn/end 错误投影）只把原因
  * 写进 message.text。要求：这类条目必须回退正文，展开才有内容、整行才可点。
  */
 const { resolveStepDetail } = loadTsCommonJs("src/renderer/src/components/session/turn/StepTraceDetails.tsx", {
@@ -54,7 +54,7 @@ test("resolveStepDetail: falls back to meta.errorMessage when debugDetails missi
 });
 
 test("resolveStepDetail: untranslated error row (no i18nKey) falls back to raw text", () => {
-	// AgentManager「请求失败：<原因>」与 DSH turn/end 投影都只有裸 text、无 meta。
+	// AgentManager「请求失败：<原因>」与 turn/end 错误投影都只有裸 text、无 meta。
 	assert.equal(resolveStepDetail(message({ text: "请求失败：Connection timed out (connect ETIMEDOUT)" })), "请求失败：Connection timed out (connect ETIMEDOUT)");
 	assert.equal(resolveStepDetail(message({ role: "system", text: "connect ETIMEDOUT" })), "connect ETIMEDOUT");
 });

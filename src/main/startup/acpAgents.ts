@@ -18,7 +18,7 @@ import type { SettingsStore } from "../settings/SettingsStore";
 /**
  * ACP 后端装配（自 index.ts 的 whenReady 装配体就地外移，行为零变化）。
  *
- * 多后端网关装配：pi + dsh + acp（DSH 在窗口创建后后台预热，失败时按需重试）。
+ * 多后端网关装配：pi + acp。
  * ACP 是 opt-in（settings.acpEnabled，默认 false）：网关常驻注册，开关是运行时读的（deps.isEnabled），
  * 关闭时 create 直接拒绝——保证「未开启的构建不 spawn 任何 ACP CLI」，
  * 又让设置页开关立即生效（不必重启）。

@@ -1,7 +1,7 @@
 /**
  * PiDeck Goal Mode Extension
  *
- * 为 composer「目标模式」提供 pi 侧实现（DSH 走 host ctx.goals，不走本扩展）：
+ * 为 composer「目标模式」提供 pi 侧实现：
  * - renderer 在 agentMessage 里加入隐藏标记，input 钩子识别后进入目标态；
  * - 围绕一条 objective 自动续轮（agent_end → followUp），直到完成 / 暂停 / 阻塞 / 轮次上限；
  * - 切回普通模式发出的下一条无标记消息会暂停目标（不清除，可再切回恢复）。

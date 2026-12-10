@@ -141,12 +141,10 @@ export function useConfigEnvSwitch(deps: ConfigEnvSwitchDeps) {
 	 * 切到 next 环境后会「从此消失」的草稿来源：
 	 * - 所有配置文件草稿（config:* / config:mcp）永远算——它们属于当前环境，不能带到新环境；
 	 * - 资源/安全页草稿只在新环境不再提供那些页时才算（ssh 没有资源页与安全策略页）。
-	 * DSH 的草稿不受环境切换影响，不计入。
 	 */
 	const draftsLostBySwitch = useCallback((next: PiConfigTarget): string[] => {
 		const lost: string[] = [];
 		for (const key of dirtyTabsRef.current) {
-			if (key.startsWith("dsh")) continue;
 			if (key.startsWith("config:") || key === "mcp") {
 				lost.push(key);
 				continue;
@@ -178,7 +176,6 @@ export function useConfigEnvSwitch(deps: ConfigEnvSwitchDeps) {
 	const discardDraftsAndSwitch = () => {
 		if (!pendingEnvSwitch) return;
 		for (const key of dirtyTabsRef.current) {
-			if (key.startsWith("dsh")) continue;
 			clearDirty(key);
 		}
 		setModelsData(deepClone(baselineModelsRef.current));

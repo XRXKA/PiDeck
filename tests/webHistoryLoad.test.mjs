@@ -9,12 +9,12 @@ test("ACP 冷会话需要后台激活以恢复 agent 侧历史", () => {
 	assert.equal(shouldActivateAcpHistory({ backend: "acp", hasRuntime: true, attempted: false }), false, "已有 runtime 时由 session/load 自己重放");
 	assert.equal(shouldActivateAcpHistory({ backend: "acp", hasRuntime: false, attempted: true }), false, "同一页面生命周期只尝试一次，轮询不得反复拉起 CLI");
 	assert.equal(shouldActivateAcpHistory({ backend: "pi", hasRuntime: false, attempted: false }), false, "pi 历史在本地文件，不需要激活");
-	assert.equal(shouldActivateAcpHistory({ backend: "dsh", hasRuntime: false, attempted: false }), false);
+	assert.equal(shouldActivateAcpHistory({ backend: "imagegen", hasRuntime: false, attempted: false }), false, "生图后端历史同样不需要 ACP 激活");
 });
 
 test("非 ACP 会话的空结果就是权威空历史", () => {
 	assert.equal(shouldApplyHistorySnapshot({ backend: "pi", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
-	assert.equal(shouldApplyHistorySnapshot({ backend: "dsh", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
+	assert.equal(shouldApplyHistorySnapshot({ backend: "imagegen", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
 	assert.equal(shouldApplyHistorySnapshot({ backend: undefined, nextCount: 0, previousCount: 0, acpRuntimePending: false }), true);
 });
 

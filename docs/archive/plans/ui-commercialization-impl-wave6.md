@@ -16,7 +16,7 @@
 | 共享行组件 | `SettingRows.tsx`（DirtyMarker/SettingBox/SettingRow 260px 控件列/SettingSwitchRow/SettingTextarea…），15/22 Tab 已用。 |
 | 危险确认 | DevTab/AcpPresetChips/ImTab/ProcessMetricsTab/SettingsBackupTab/SettingsStorageTab/HostPluginsTab 全有 ConfirmDialog/AlertDialog，后者 Action 已带 destructive。 |
 | **缺口 1** | `unsavedChangesSummary.ts` FIELD_CATALOG（~100 条）不含 terminal 10 字段——dirty 落「其他选项」兜底、侧栏无黄点。 |
-| **缺口 2** | 生效方式标注仅 DSH 配置页有徽章（`config.dsh.appliesLive/appliesRestart`）；设置页只有散落 desc 文案，无统一徽章。 |
+| **缺口 2** | 生效方式标注仅少数配置页有徽章；设置页只有散落 desc 文案，无统一徽章。 |
 | **缺口 3** | HostPluginsTab 卸载 AlertDialogAction 无 destructive 变体。 |
 
 ## 实施内容
@@ -32,7 +32,7 @@
 
 ### 2. 生效方式徽章 SettingApplyBadge（缺口 2）
 
-- `SettingRows.tsx` 新增 `SettingApplyBadge(props: { mode: "live" | "newSession" | "restart" })`：`span.rounded-full border px-2 py-0.5 text-micro text-muted-foreground`，key 映射 `settings.apply.live/newSession/restart`。视觉对齐 DSH 配置页徽章，不新造样式。
+- `SettingRows.tsx` 新增 `SettingApplyBadge(props: { mode: "live" | "newSession" | "restart" })`：`span.rounded-full border px-2 py-0.5 text-micro text-muted-foreground`，key 映射 `settings.apply.live/newSession/restart`。视觉沿用既有徽章样式，不新造。
 - 打点（只给有明确证据的非即时段落）：
   - `TerminalTab.tsx`：上下内边距、滚动上限两行 → `newSession`（desc 本就写着「重启会话后生效 / 只影响新建的终端」）。
   - `DevTab.tsx`：Electron 沙箱 → `restart`。

@@ -14,7 +14,7 @@ import type { CloudSyncInternalResource, CloudSyncInternalSession, CloudSyncScan
 import { CLOUD_SYNC_SCANNER_LIMITS } from "../CloudSyncScanner.ts";
 import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
 import { buildCatalogSyncEntry, buildCloudSyncProject, buildGlobalCloudSyncProject, buildPiDeckSyncIndex, buildSyntheticCloudSyncProject, createSessionRef, createTextFileBundle, extractExtensionSources, GLOBAL_SYNC_PROJECT_ID, toPortableRelativePath, type CloudSyncProjectOptions } from "../payload.ts";
-import { ensureNoSymlinkEscape, hashDshSessionText, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
+import { ensureNoSymlinkEscape, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
 import { resolvePiAgentDir } from "../../pi/piAgentDir.ts";
 
 /** 索引构建域的窄接口：全是宿主已有单一事实的只读入口（不引入新状态）。 */
@@ -39,8 +39,7 @@ export class CloudSyncLocalIndexBuilder {
 		const content = this.host.selectionContent();
 		const sessionsByProject = new Map<string, CloudSyncInternalSession[]>();
 		for (const item of selectedSessions) {
-			// DSH 会话按扫描器解析出的所属项目归组（cwd/catalog 匹配），不再单列 __dsh__ 合成节点。
-			const group = item.candidate.scope === "project" || item.candidate.scope === "dsh" ? item.candidate.projectId : GLOBAL_SYNC_PROJECT_ID;
+			const group = item.candidate.scope === "project" ? item.candidate.projectId : GLOBAL_SYNC_PROJECT_ID;
 			const list = sessionsByProject.get(group) ?? [];
 			list.push(item);
 			sessionsByProject.set(group, list);
@@ -90,7 +89,7 @@ export class CloudSyncLocalIndexBuilder {
 			}
 		}
 		projects.unshift(buildGlobalCloudSyncProject(globalOptions));
-		// 本机未注册项目的会话（DSH 工作区合成节点等）：按扫描树里的节点名发出，保持「以项目组织」。
+		// 本机未注册项目的会话：按扫描树里的节点名发出，保持「以项目组织」。
 		for (const [projectId, sessions] of sessionsByProject) {
 			if (emittedProjectIds.has(projectId) || sessions.length === 0) continue;
 			const nodeName = scan.tree.projects.find((node) => node.projectId === projectId)?.name ?? projectId;
@@ -173,12 +172,11 @@ export class CloudSyncLocalIndexBuilder {
 	}
 
 	private async buildSessionRef(item: CloudSyncInternalSession): Promise<import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef> {
-		// DSH 会话：hash 基于解压后文本（与上传/恢复一致）。
-		const contentHash = item.candidate.scope === "dsh" ? await hashDshSessionText(item.filePath) : await hashFile(item.filePath);
+		const contentHash = await hashFile(item.filePath);
 		return createSessionRef({
 			sessionId: item.candidate.sessionId,
 			scope: item.candidate.scope,
-			...(item.candidate.projectId && (item.candidate.scope === "project" || item.candidate.scope === "dsh") ? { projectId: item.candidate.projectId } : {}),
+			...(item.candidate.projectId && item.candidate.scope === "project" ? { projectId: item.candidate.projectId } : {}),
 			filePath: item.filePath,
 			rootPath: item.rootPath,
 			size: item.candidate.size,

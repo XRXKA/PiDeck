@@ -4,7 +4,7 @@
  * 后续接入面：AgentGatewayCapability 加 "rewind"、SessionAgentGateway 加
  * listCheckpoints/getCheckpointDiff/restoreCheckpoint 可选方法、IPC 通道
  * sessions:rewind-list/diff/restore。本模块保持纯 git、零 pi 依赖，
- * 因此文件回退天然跨后端（dsh 会话同一仓库直接可用）。
+ * 因此文件回退天然跨后端（同一仓库的会话直接可用）。
  */
 
 export {

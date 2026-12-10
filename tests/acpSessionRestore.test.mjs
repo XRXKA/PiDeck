@@ -38,9 +38,9 @@ test("激活已终结（error/closed）回到不提示：错误态由时间线/�
 	assert.equal(resolveAcpRestoreHint({ backend: "acp", acpSessionId: "ses-x", acpToolId: "t-gemini" }, { agentId: "acp:agent-1", status: "closed" }, TOOLS), undefined);
 });
 
-test("pi/dsh 等其他后端不显示", () => {
+test("pi/imagegen 等其他后端不显示", () => {
 	assert.equal(resolveAcpRestoreHint({ backend: "pi", acpSessionId: "x" }, undefined, TOOLS), undefined);
-	assert.equal(resolveAcpRestoreHint({ backend: "dsh", acpSessionId: "x" }, undefined, TOOLS), undefined);
+	assert.equal(resolveAcpRestoreHint({ backend: "imagegen", acpSessionId: "x" }, undefined, TOOLS), undefined);
 });
 
 test("绑定工具被删 → 只读降级引导（不发恢复提示误导有新历史）", () => {

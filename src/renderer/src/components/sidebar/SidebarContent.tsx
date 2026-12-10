@@ -1,6 +1,6 @@
 import { Activity, Bolt, ChevronRight, CirclePlus, Clock, Folder, Globe, MessageSquare, Monitor, Moon, Search, Sun } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
-import type { AgentBackend, AgentTab, AppThemeMode, ArchivedDshSession, ArchivedPiSession, Project, SessionRecord, SessionSummary, WorktreeEntry } from "../../../../shared/types";
+import type { AgentBackend, AgentTab, AppThemeMode, ArchivedPiSession, Project, SessionRecord, SessionSummary, WorktreeEntry } from "../../../../shared/types";
 import { AgentContextMenu, DraftSessionContextMenu, ProjectContextMenu, SessionContextMenu, SessionManagerModal, SessionSourceFilterMenu, WorktreeCreateDialog } from "./SidebarParts";
 import { automationModuleHiddenAtom, pendingMessageJumpAtom, sessionRecordToSummary, sessionRecordsAtom, sidebarRevealProjectRequestAtom } from "../../atoms";
 import { hasPendingUpdateAtom, pendingAppUpdateAtom, pendingCatalogUpdateAtom, pendingPiUpdateAtom, updateStatusAtom } from "../../atoms/update-atoms";
@@ -14,7 +14,6 @@ import { getBoundSidebarRuntimeAgent, getBoundSidebarRuntimeAgentByAgentId, type
 import type { RpcLogEntry } from "../../../../shared/types/rpcLog";
 import type { SidebarRunControl } from "./SidebarComponents";
 import { sessionDisplayName } from "../../utils/sessionDisplayName";
-import { DshSearchResults } from "./DshSearchResults";
 import { SessionContentSearchResults } from "./SessionContentSearchResults";
 import { useSessionContentSearch } from "../../hooks/useSessionContentSearch";
 import { buildSessionContentSearchHits } from "../../utils/sessionContentSearchHits";
@@ -116,12 +115,6 @@ export type SidebarActions = {
 		listArchived: () => Promise<ArchivedPiSession[]>;
 		/** 永久删除已归档会话（pi 文件归档；移入回收站并移出索引） */
 		deleteArchived: (archivedPath: string) => Promise<void>;
-		/** 恢复 DSH 归档会话（host 目录移回 sessions 树并重建 catalog 记录） */
-		unarchiveDsh: (dshSessionId: string, projectId?: string) => Promise<void>;
-		/** 列出 DSH 归档会话（会话管理弹窗归档视图用；含标题） */
-		listArchivedDsh: () => Promise<ArchivedDshSession[]>;
-		/** 永久删除已归档 DSH 会话（host 目录移入回收站） */
-		deleteArchivedDsh: (dshSessionId: string) => Promise<void>;
 		/** 远端归档行永久删除：请求 main 的一次性确认（只传本机 catalog 会话 id）。 */
 		requestDeleteArchivedRemote: (sessionId: string) => Promise<import("../../../../shared/types").RemoteArchivedSessionDeleteRequestResult>;
 		/** 回答远端永久删除的一次性确认（approve 才真正删远端数据）。 */
@@ -472,15 +465,6 @@ export function SidebarContent(props: SidebarContentProps) {
 					</Tabs>
 				)}
 
-				{/* G9：DSH 全文搜索结果（搜索词非空时展示；结果按 dshSessionId 映射回 catalog） */}
-				{controller.search.trim() && (
-					<DshSearchResults
-						query={controller.search}
-						onOpen={(projectId, sessionId) => {
-							void actions.sessions.open(projectId, sessionId);
-						}}
-					/>
-				)}
 				{/* 跨会话正文搜索（Go session-index sidecar）：命中会话跨项目展示，
 				    点击打开并定位到首个命中消息（pendingMessageJump 链路）；无 sidecar 时隐藏 */}
 				{controller.search.trim() && (
@@ -940,8 +924,7 @@ export function SidebarContent(props: SidebarContentProps) {
 						void actions.sessions.openFile(menuSession);
 						controller.closeMenu();
 					}}
-					// F5：DSH 会话无 filePath 但可复制 host 会话文件路径（主进程按 dshSessionId 推导）
-					hasFilePath={Boolean(menuSession.filePath) || menuSession.backend === "dsh"}
+					hasFilePath={Boolean(menuSession.filePath)}
 					// 远端记录的「删除」只是移除本机记录（远端文件保留，主进程记墓碑）：菜单文案必须如实。
 					isRemoteSession={menuSession.locator?.kind === "ssh"}
 					canRpcLog={Boolean(menuSessionRuntimeAgent)}
@@ -1021,9 +1004,6 @@ export function SidebarContent(props: SidebarContentProps) {
 					onUnarchive={(archived) => actions.sessions.unarchive(archived, managerProject.id)}
 					listArchived={actions.sessions.listArchived}
 					deleteArchived={(archivedPath) => actions.sessions.deleteArchived(archivedPath)}
-					onUnarchiveDsh={(dshSessionId) => actions.sessions.unarchiveDsh(dshSessionId, managerProject.id)}
-					listArchivedDsh={actions.sessions.listArchivedDsh}
-					deleteArchivedDsh={(dshSessionId) => actions.sessions.deleteArchivedDsh(dshSessionId)}
 					requestDeleteArchivedRemote={(sessionId) => actions.sessions.requestDeleteArchivedRemote(sessionId)}
 					answerDeleteArchivedRemote={(requestId, choice) => actions.sessions.answerDeleteArchivedRemote(requestId, choice)}
 				/>

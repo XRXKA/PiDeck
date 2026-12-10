@@ -416,12 +416,12 @@ test("agent backend is whitelisted, persisted, and clearable", async () => {
 	await withStore(async ({ filePath }) => {
 		const store = new AgentProfileStore(filePath);
 		await store.load(1_000);
-		const created = await store.create({ name: "DSH 助手", systemPrompt: "设定", backend: "dsh" }, 2_000);
-		assert.equal(created.backend, "dsh");
-		assert.equal((await readPersisted(filePath)).agents.find((agent) => agent.id === created.id).backend, "dsh");
+		const created = await store.create({ name: "pi 助手", systemPrompt: "设定", backend: "pi" }, 2_000);
+		assert.equal(created.backend, "pi");
+		assert.equal((await readPersisted(filePath)).agents.find((agent) => agent.id === created.id).backend, "pi");
 
 		// 缺键 = 保留原值；null = 清除（跟随默认后端）。
-		assert.equal((await store.update(created.id, { name: "改名" }, 3_000)).backend, "dsh");
+		assert.equal((await store.update(created.id, { name: "改名" }, 3_000)).backend, "pi");
 		assert.equal((await store.update(created.id, { backend: null }, 4_000)).backend, undefined);
 		assert.equal((await store.update(created.id, { backend: "pi" }, 5_000)).backend, "pi");
 		// 显式 undefined（编辑器「跟随默认」用 own key + undefined 表达清除）与 null 同义。
@@ -432,23 +432,23 @@ test("agent backend is whitelisted, persisted, and clearable", async () => {
 		assert.equal(bad.backend, undefined);
 
 		// 副本保留后端，恢复内置原文则回到「跟随默认」。
-		await store.update(created.id, { backend: "dsh" }, 8_000);
+		await store.update(created.id, { backend: "pi" }, 8_000);
 		const copy = await store.duplicate(created.id, 9_000);
-		assert.equal(copy.backend, "dsh");
+		assert.equal(copy.backend, "pi");
 	});
 });
 
-test("load drops a persisted backend outside the pi/dsh whitelist", async () => {
+test("load drops a persisted backend outside the pi whitelist", async () => {
 	await withStore(async ({ filePath }) => {
 		const agents = [
-			{ id: "keep-dsh", name: "DSH", systemPrompt: "设定", backend: "dsh" },
+			{ id: "keep-pi", name: "pi", systemPrompt: "设定", backend: "pi" },
 			{ id: "drop-acp", name: "ACP", systemPrompt: "设定", backend: "acp" },
 			{ id: "drop-number", name: "数值", systemPrompt: "设定", backend: 3 },
 		];
 		await writeFile(filePath, JSON.stringify({ version: 1, revision: 1, settings: {}, agents }), "utf8");
 		const store = new AgentProfileStore(filePath);
 		const snapshot = await store.load(1_000);
-		assert.equal(snapshot.agents.find((agent) => agent.id === "keep-dsh").backend, "dsh");
+		assert.equal(snapshot.agents.find((agent) => agent.id === "keep-pi").backend, "pi");
 		assert.equal(snapshot.agents.find((agent) => agent.id === "drop-acp").backend, undefined);
 		assert.equal(snapshot.agents.find((agent) => agent.id === "drop-number").backend, undefined);
 	});

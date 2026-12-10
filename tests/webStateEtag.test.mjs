@@ -31,7 +31,7 @@ test("同内容 => 同 ETag；字段顺序无关", () => {
 
 test("会话标题/状态/更新时间/后端变化 => ETag 变化（Web 可见字段）", () => {
 	const base = stateEtag(snapshot());
-	for (const patch of [{ title: "新标题" }, { status: "running" }, { updatedAt: 2000 }, { backend: "dsh" }]) {
+	for (const patch of [{ title: "新标题" }, { status: "running" }, { updatedAt: 2000 }, { backend: "acp" }]) {
 		const next = stateEtag(snapshot({ sessions: [{ id: "s1", title: "标题", updatedAt: 1000, backend: "pi", status: "idle", ...patch }] }));
 		assert.notEqual(next, base, `字段 ${JSON.stringify(patch)} 变化必须换 ETag`);
 	}

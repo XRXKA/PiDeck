@@ -9,7 +9,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  * 行为契约：
  * - 读取：/api/state 下发 SecurityStore 的投影（等级表 + 会话覆盖），工具规则细节不下发；
  * - 写入：POST /api/sessions/:id/security-level 由服务端校验会话/后端/等级后写存储；
- * - 隔离：DSH 走 runtime 权限预设、ACP 由 agent CLI 自管，两者必须被拒绝。
+ * - 隔离：ACP 由 agent CLI 自管权限，必须被拒绝。
  */
 const { createDefaultSecurityConfig } = loadTsCommonJs("src/shared/types/security.ts");
 
@@ -17,7 +17,6 @@ function fixture(overrides = {}) {
 	const config = createDefaultSecurityConfig();
 	const sessions = [
 		{ id: "session-1", projectId: "project-1", title: "Pi session", status: "idle" },
-		{ id: "dsh-1", projectId: "project-1", title: "DSH session", status: "idle", backend: "dsh" },
 		{ id: "acp-1", projectId: "project-1", title: "ACP session", status: "idle", backend: "acp" },
 	];
 	const calls = [];
@@ -127,9 +126,9 @@ test("未知等级被拒绝且不写存储", async () => {
 	});
 });
 
-test("DSH/ACP 会话不走 pi 安全等级（两套机制隔离）", async () => {
+test("ACP 会话不走 pi 安全等级（两套机制隔离）", async () => {
 	await withServer(async ({ baseUrl, calls }) => {
-		for (const sessionId of ["dsh-1", "acp-1"]) {
+		for (const sessionId of ["acp-1"]) {
 			const response = await fetch(`${baseUrl}/api/sessions/${sessionId}/security-level`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },

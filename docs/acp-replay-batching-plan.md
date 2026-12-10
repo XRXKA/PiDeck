@@ -50,7 +50,7 @@ session/load 请求
 
 **主进程** — `src/main/perf/messageFlushMeter.ts`（对齐 `RemoteCallMeter` 的纪律：内存 only、有界、默认静默）：
 
-- 三个 `agents:message` 投递点统一走 `emitAgentMessageMeasured(backend, agentId, payload, emit)`：ACP `AcpUpdatePipeline.flushMessages`、pi `AgentManager` 的 `emitMessageFlush`、DSH `DshAgentManager.emitMessages`（后两者是 ACP 的对照基线）。
+- 三个 `agents:message` 投递点统一走 `emitAgentMessageMeasured(backend, agentId, payload, emit)`：ACP `AcpUpdatePipeline.flushMessages`、pi `AgentManager` 的 `emitMessageFlush`（后者是 ACP 的对照基线）。
 - 记录 `{ backend, agentId, delivered, total, bytes, upsertFrom?, windowStart?, emitMs }`；关闭时只多一次布尔判断，**不算 JSON 体积**。
 - 单个 payload ≥ 256KB 立即打一行 `flush-large …`（正是重放卡顿要找的投递）；另有每 5s 一行 `flush-meter <backend> flushes=… maxBytes=… windowed=x/n incremental=x/n maxEmitMs=…` 汇总。
 - 输出走主进程 console。
@@ -72,13 +72,12 @@ PIDECK_PERF_LOG=1 npm run dev
 localStorage.setItem("pideck:perf-log", "1")
 ```
 
-**产出**：同一条会话分别在 ACP / pi / DSH 下激活，记录 `maxBytes` / `maxDelivered` / `windowed` / `incremental` 与最长 longtask，填下表：
+**产出**：同一条会话分别在 ACP / pi 下激活，记录 `maxBytes` / `maxDelivered` / `windowed` / `incremental` 与最长 longtask，填下表：
 
 | backend | 历史条数 | 激活时 maxBytes | 投递条数 | windowed | 最长 longtask |
 |---|---|---|---|---|---|
 | acp | | | | | |
 | pi | | | | | |
-| dsh | | | | | |
 
 **门禁**：若 ACP 实测 payload < 256KB 且最长任务 < 50ms，则本方案降级为「不做」，把资源投向别处。这是防止为了一个观感问题做跨进程改造的止损点。
 
@@ -96,7 +95,6 @@ flush-meter acp flushes=1 maxBytes=4251KB maxDelivered=1076 windowed=0/1 increme
 |---|---|---|---|---|---|---|
 | **acp** | 1076 | **4251KB** | 1076（全量） | 0/1 | 0/1 | **236ms**（同窗口合计 413ms） |
 | pi | 待采 | | | | | |
-| dsh | 待采 | | | | | |
 
 结论：**两项门禁都被击穿**（payload 超 256KB 16 倍、最长任务超 50ms 4.7 倍）。主进程侧 `emitMs` 只有 15.4ms，说明 236ms 主要发生在渲染进程（结构化克隆 + 原子写入 + 时间线提交），不是 IPC 发送本身。
 

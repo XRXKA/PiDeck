@@ -10,9 +10,6 @@ function sampleEvents() {
 	const events = [];
 	// 应用启动 1
 	events.push(event(0, "app", "Application started"));
-	// DSH host boot 1（fork 2s → ready 22s，20s）
-	events.push(event(2000, "dsh-host", "forking host entry: x"));
-	events.push(event(22000, "dsh-host", "host ready（utilityProcess）"));
 	// 启动期预热请求 → 10s 就绪（spawn 9s）
 	events.push(event(500, "agent", "Startup standby warmup requested", { projectId: "p1" }));
 	// spawn 事件本身记录的是「握手完成时刻」，窗口 = [t - spawnCallMs, t]；standby ready 紧随其后。
@@ -34,12 +31,6 @@ function sampleEvents() {
 	events.push(event(70000, "agent", "Pi process spawned", { agentId: "s2", spawnCallMs: 12000 }));
 	events.push(event(70000, "agent", "Standby agent ready", { agentId: "s2", projectId: "p1" }));
 	events.push(event(80000, "agent", "Agent stopped (user initiated)", { agentId: "s2" }));
-	// 第一轮用了 DSH：60s 首次 dsh 会话激活（host 22s 已就绪 → 预热省掉整轮 20s boot）
-	events.push(event(60000, "session-perf", "Runtime activated", { sessionId: "sess3", agentId: "dsh:host-session" }));
-	// 应用启动 2：DSH host 预热了但整轮没用 DSH
-	events.push(event(100000, "app", "Application started"));
-	events.push(event(101000, "dsh-host", "forking host entry: y"));
-	events.push(event(121000, "dsh-host", "host ready（utilityProcess）"));
 	return events;
 }
 
@@ -101,15 +92,6 @@ test("buildStandbyReport: 重复并行 spawn 检测（升级前缺陷基线）",
 	assert.equal(report.duplicateParallelSpawns.realSpawns, 1);
 });
 
-test("buildStandbyReport: DSH host boot 耗时、使用/未使用、预热收益", () => {
-	const report = buildStandbyReport(sampleEvents());
-	assert.equal(report.dshHost.boots, 2);
-	assert.equal(report.dshHost.bootMs.p50, 20000);
-	assert.equal(report.dshHost.runsUsingDsh, 1);
-	assert.equal(report.dshHost.runsWarmingUnused, 1);
-	assert.equal(report.dshHost.estimatedSavedMs, 20000);
-});
-
 test("buildStandbyReport: 升级前的老日志（无启动预热/认领等待事件）不报错且对应指标为 0", () => {
 	const legacy = [
 		event(0, "app", "Application started"),
@@ -138,7 +120,6 @@ test("formatStandbyReport: 文本报告包含核心结论行", () => {
 	assert.match(text, /认领等待/);
 	assert.match(text, /启动期预热/);
 	assert.match(text, /重复并行 spawn/);
-	assert.match(text, /DSH host 预热/);
 });
 
 test("端到端：真实日志目录跑一遍不抛错（目录可能不存在）", () => {

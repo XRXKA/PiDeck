@@ -349,7 +349,7 @@ RSS（单条 61,576–63,076 KiB、7 线程）；六条 watched root 连续 3 �
   下次启动生效。没有设置项、schema 或数据迁移；不热切换在途写，不重放 unknown 结果。若要回退整项
   行为，也可单独 revert `codex/root-pooling-prod` 的最终提交。
 - **测试债务**：2026-11-03 已清零。`AgentIconPicker` 的固定枚举滚动窗按 `bounded` 显式判定；项目添加
-  回归按当前 `Promise<Project | null>` 契约覆盖 null 早退与 DSH 同步顺序；会话内查找测试改用虚拟
+  回归按当前 `Promise<Project | null>` 契约覆盖 null 早退；会话内查找测试改用虚拟
   debounce 时钟，消除真实事件循环相位依赖。最终 `npm test` 为 15,971 / 15,684 pass / 0 fail / 287 skip，
   exit 0；未通过跳过原有效用例换绿。详见验收报告 §12.4/§12.6。
 - **未覆盖**：真实等待 10 分钟 TTL 到期、长时间网络抖动/单 root 自动重试的 UI 恢复、真实 host

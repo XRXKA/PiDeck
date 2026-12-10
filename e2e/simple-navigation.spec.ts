@@ -8,7 +8,7 @@ mkdirSync(base, { recursive: true });
 const projectDir = mkdtempSync(join(base, "simple-project-"));
 writeFileSync(join(projectDir, "hello.ts"), "export const hello = 1;\n");
 fixture.afterAll(() => rmSync(projectDir, { recursive: true, force: true }));
-fixture.use({ seedProjects: [{ id: "simple-project", name: "simple-project", path: projectDir }], seedSettings: { navigationMode: "simple", sidebarExpandedProjectIds: ["simple-project"], piEnvironmentChecked: true, dshHomeDir: join(projectDir, ".dsh"), checkUpdateOnStartup: false } });
+fixture.use({ seedProjects: [{ id: "simple-project", name: "simple-project", path: projectDir }], seedSettings: { navigationMode: "simple", sidebarExpandedProjectIds: ["simple-project"], piEnvironmentChecked: true, checkUpdateOnStartup: false } });
 
 async function switchMode(window: Page, label: string) {
 	await window.getByRole("button", { name: /^设置/ }).first().click();

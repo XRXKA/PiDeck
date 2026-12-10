@@ -54,9 +54,6 @@ export function createSendHarness({ sessionId = BOOTSTRAP_ID, draft = "read &ref
 				t: (key, params) => (params?.name ? `${key}: ${params.name}` : key),
 				translateI18nDescriptor: (_descriptor, fallback) => fallback,
 			},
-			"../utils/dshRuntimeHint": {
-				maybeHintMissingDshRunnerNode: () => {},
-			},
 		},
 	});
 	Object.assign(atoms, load("src/renderer/src/atoms/session-atoms.ts"), load("src/renderer/src/atoms/composer-atoms.ts"));

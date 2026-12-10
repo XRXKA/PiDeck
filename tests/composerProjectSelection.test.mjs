@@ -92,7 +92,7 @@ test("an active record or a cached user message keeps context locked after deliv
 test("empty drafts remain switchable for every backend, regardless of prewarm", () => {
 	const h = createHarness();
 	const { sessionComposerContextLockedAtomFamily: context } = h.load("src/renderer/src/atoms/session-composer-context-atoms.ts");
-	for (const backend of ["pi", "dsh", "acp", "imagegen", "videogen"]) {
+	for (const backend of ["pi", "acp", "imagegen", "videogen"]) {
 		h.store.set(h.sessionAtoms.sessionRecordsAtom, { [h.sessionId]: { id: h.sessionId, status: "draft", backend } });
 		assert.equal(h.store.get(context(h.sessionId)), false, backend);
 	}

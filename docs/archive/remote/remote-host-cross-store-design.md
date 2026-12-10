@@ -23,7 +23,7 @@
 | `RemoteHostStore` profile 目录 | `<userData>/remote-hosts.json`（+`.bak`） | 目录锁文件本身即互斥 | ✅ `remote-hosts.json.lock`，`open("wx",0o600)`：`src/main/remote/RemoteHostStore.ts:356`（当前 `:544`） | ✅ 锁内重读磁盘，比对 `revision` + `profiles`/`retiredHostIds` 的 JSON：同文件 `:364`（当前 `:552`） | `writeDurableJsonFile`（temp→fsync→轮换 `.bak`→rename），备份失败策略 `throw`：`:369`；启动时 primary/backup 取最高有效 revision：`:118-137`（当前 `:190-214`） | ✅ 所有**普通** mutator 首行要求 `status === "ready"`：`:350`（当前 `:538`）；唯一例外是 §4.5 的两个 main-only 修复写入口（`mutateRepair`，当前 `:494-535`，按 reason 白名单） |
 | `SshHostPinStore` pin 文件 | `<userData>/ssh-host-keys/<hostId>` | 无（文件级原子发布） | ❌ | ❌ 以 `link()` 发布并天然拒绝覆盖：`src/main/remote/SshHostPinStore.ts:247`、`:251` | 无备份；temp + `fsync` + 硬链接 + 目录 sync：`:238-248` | ✅ 发布前 `assertPinAbsent`：`:51-59`、`:125`、`:128` |
 | `ProjectStore` | `<userData>/projects.json`（+`.bak`） | 单条 `writeQueue`：`src/main/projects/ProjectStore.ts:40`、`:456-473` | ❌ | ❌ 只在自己内存 revision 上 `+1` 后写盘，**不比对磁盘**：`:463-465` | `writeDurableJsonFile` + `backupFailurePolicy:"throw"`：`src/main/projects/projectStorePersistence.ts:47-54`；启动取 primary/backup 最高有效 revision：`:26-45`，两者都坏抛 `PROJECT_STORE_NEEDS_REPAIR`：`:34` | ✅ `needsRepair` 时读写都抛：`ProjectStore.ts:420-426` |
-| `SessionCatalog` | `<userData>/session-catalog.json`（+`.bak`） | 单条 `writeQueue`：`src/main/sessions/SessionCatalog.ts:392`、`:1499-1517` | ❌ | ❌ 文件 schema **没有 revision 字段**：`:84-89`（只有 `version:1`、`sessions`、`dismissedDshSessionIds`） | 自实现 temp+`.bak`+rename，备份轮换失败只告警不阻断：`:1560-1605` | ✅ `assertWritable`：`:1495-1497` |
+| `SessionCatalog` | `<userData>/session-catalog.json`（+`.bak`） | 单条 `writeQueue`：`src/main/sessions/SessionCatalog.ts:392`、`:1499-1517` | ❌ | ❌ 文件 schema **没有 revision 字段**：`:84-89`（只有 `version:1`、`sessions`） | 自实现 temp+`.bak`+rename，备份轮换失败只告警不阻断：`:1560-1605` | ✅ `assertWritable`：`:1495-1497` |
 
 **事实**：四个实体中只有 `RemoteHostStore` 有跨进程锁和 CAS；另外两个 store 只有进程内写队列，且 `SessionCatalog` 连 revision 都没有。这是第 5 节锁顺序设计的全部约束来源。
 
@@ -105,7 +105,7 @@
 | --- | --- | --- | --- | --- |
 | `Project`（`projects.json` v2 `locator`） | 类型上有：`ProjectLocator` ssh 分支 | `readProjectLocator` 能解析 ssh（`projectStoreCodec.ts:119-121`），但上一层的 `readV2Project` 直接拒绝（`:81`） | `encode` 只写 local（`:48-52`）；内存 `Project` 类型根本没有 hostId（`shared/types/project.ts:19-42`） | `shared/types/project.ts:3`、`:5`；`projectStoreCodec.ts:81` |
 | `SessionCatalogEntry.locator`（`session-catalog.json`） | ✅ `SessionLocator` ssh 分支 | 白名单接受：`SessionCatalog.ts:266-274`、`:1538-1541`；读出时清掉本地字段：`:293-299`；`recordFromEntry` 对 ssh 置空 filePath/projectPath 等：`:1414`、`:1424-1430` | **没有任何写入者**：全仓库没有构造 `{kind:"ssh"}` 的 locator；`SessionLocatorRouter` 对 ssh 抛错（`:15`），`SessionRuntimeCoordinator` 全线拒绝 ssh（`:362`、`:371`、`:908`、`:952`、`:960`、`:1269`、`:1405`、`:1569`、`:1738`、`:1755`） | `shared/types/session.ts:108` |
-| `settings`（`SettingsStore`） | ❌ 完全没有 host/ssh 字段 | — | — | `grep host\|ssh src/main/settings` 只命中代理 bypass、DSH host 等无关项（`SettingsStore.ts:168`、`:173`、`:252`、`:255`） |
+| `settings`（`SettingsStore`） | ❌ 完全没有 host/ssh 字段 | — | — | `grep host\|ssh src/main/settings` 只命中代理 bypass 等无关项（`SettingsStore.ts:168`、`:173`、`:252`、`:255`） |
 | `TerminalTarget` / `TerminalSessionManager` | ❌ 无 hostId | — | — | `grep hostId src/shared` 无 terminal 命中 |
 | `remote-hosts.json` | profile 自身 | `RemoteHostStore` | `RemoteHostStore` | — |
 | 连接状态机 / 诊断（`RemoteHostConnectionState.ts:28`、`RemoteHostConnectionTypes.ts:18`） | 运行期字段 | — | — | 不持久化（`src/main/remote` 下唯一的持久化写入是 profile 与 pin，见 1.1） |
@@ -496,7 +496,7 @@ export type HostRepairPort = {
 
 ### 5.3 两个 store 无法共享一把锁：方案与放弃的保证
 
-**现实**：`ProjectStore` 与 `SessionCatalog` 没有跨进程锁，也没有磁盘 CAS（1.1）。要满足计划 §5.2 字面上的"所有会新增/删除/迁移引用的 mutator 都必须先取得同一份跨进程持久锁"（`docs/archive/remote/remote-development-plan.md:255`），需要给这两个 store 的**所有** mutator 加锁——那是一次覆盖 `projectsIpc`/`sessionIpc`/启动导入/扫描回填/DSH 自动导入等十余条路径的改造，且这些文件此刻正处于 Phase 1 未提交状态（7.1）。
+**现实**：`ProjectStore` 与 `SessionCatalog` 没有跨进程锁，也没有磁盘 CAS（1.1）。要满足计划 §5.2 字面上的"所有会新增/删除/迁移引用的 mutator 都必须先取得同一份跨进程持久锁"（`docs/archive/remote/remote-development-plan.md:255`），需要给这两个 store 的**所有** mutator 加锁——那是一次覆盖 `projectsIpc`/`sessionIpc`/启动导入/扫描回填等十余条路径的改造，且这些文件此刻正处于 Phase 1 未提交状态（7.1）。
 
 **采用方案：journal + 单侧 owner + advisory interlock + 事后校验**
 

@@ -38,13 +38,6 @@ test("mode picker lists goal between plan and imagegen", () => {
 	assert.ok(planOrder >= 0 && goalOrder >= 0 && imagegenOrder >= 0);
 });
 
-test("DSH setMode pauses on normal and resumes paused goals", () => {
-	assert.match(controller, /runDshGoalAction\(agentId, "pause"\)/);
-	assert.match(controller, /runDshGoalAction\(agentId, "resume"\)/);
-	assert.match(controller, /dshGoal\.pendingNotice/);
-	assert.match(controller, /deriveComposerAgentMode/);
-});
-
 test("pi goal extension auto-continues until complete, blocked, or max rounds", () => {
 	assert.match(extension, /__PI_DECK_GOAL_MODE__/);
 	assert.match(extension, /GOAL_COMPLETE/);
@@ -112,16 +105,10 @@ test("pi goal extension: resume kicks off a turn and abort stops the loop", () =
 });
 
 test("goal strip actions promote the preview tab before dispatching", () => {
-	// 目标条的 pause/resume/clear 直接调 sessions.sendPrompt / runDshGoalAction，
-	// 不走 composer 的 promoteAndSend：漏掉晋升时预览 Tab 恢复目标后一换会话就被顶掉。
-	// 断言晋升发生在两条派发路径之前（顺序即契约）。
+	// 目标条的 pause/resume/clear 直接调 sessions.sendPrompt，不走 composer 的
+	// promoteAndSend：漏掉晋升时预览 Tab 恢复目标后一换会话就被顶掉。
+	// 断言晋升发生在派发路径之前（顺序即契约）。
 	const promoteAt = goalStrip.indexOf("promoteSessionToPermanent(props.sessionId)");
 	assert.ok(promoteAt > 0, "目标条必须调用 paneServices.promoteSessionToPermanent");
-	assert.ok(promoteAt < goalStrip.indexOf("runDshGoalAction"), "DSH 目标动作前先晋升");
 	assert.ok(promoteAt < goalStrip.indexOf("sessions.sendPrompt"), "pi 目标命令发送前先晋升");
-});
-
-test("send path keeps DSH off agentMessage and uses /goal transform", () => {
-	assert.match(sendHook, /applyDshGoalSendTransform/);
-	assert.match(sendHook, /isDshSend \? "normal" : sendMode/);
 });

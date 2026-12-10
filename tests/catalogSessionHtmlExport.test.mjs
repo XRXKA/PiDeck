@@ -26,7 +26,6 @@ test("Pi complete export remains the official RPC artifact, with relative paths 
 					throw new Error("must not replace an existing official artifact");
 				},
 			},
-			dsh: {},
 			exportDir: () => dir,
 			copy: (key) => key,
 		},
@@ -34,32 +33,4 @@ test("Pi complete export remains the official RPC artifact, with relative paths 
 	);
 	assert.equal(result.path, official);
 	assert.deepEqual(calls, [["p", "session.jsonl"]]);
-});
-
-test("DSH complete export routes to the host exporter and preserves the partial-history flag", async () => {
-	const result = await exportCatalogSessionHtmlWithPorts(
-		{
-			catalog: {
-				get: () => ({ projectId: "p", title: "dsh", backend: "dsh", dshSessionId: "dsh-source" }),
-				getLocalFilePath: () => {
-					throw new Error("no local JSONL for DSH");
-				},
-			},
-			projects: { get: () => ({ path: "/workspace" }) },
-			pi: {},
-			dsh: {
-				exportSessionHtml: async (id, title, cwd) => {
-					assert.equal(id, "dsh-source");
-					assert.equal(title, "dsh");
-					assert.equal(cwd, "/workspace");
-					return { path: "dsh.html", truncated: true };
-				},
-			},
-			exportDir: () => "/exports",
-			copy: (key) => key,
-		},
-		"stable-session",
-	);
-	assert.equal(result.path, "dsh.html");
-	assert.equal(result.truncated, true);
 });

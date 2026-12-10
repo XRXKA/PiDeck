@@ -481,7 +481,7 @@ node --test tests/remoteRootPooling.test.mjs tests/remoteHostConnectionService.t
 store 文件 I/O 与调度的猜测；保活用例增加 connectionId；新增竞态、关闭隔离、取消 fencing 和
 host 状态发布范围断言。未跳过或弱化有效回归。第一次新诊断断言遇到 VM 数组原型差异，改为
 `Array.from` 保留完全相同的内容断言。2026-11-03 又收口了三项仓库测试债务：固定枚举图标选择器按
-`bounded` 显式判定；项目添加测试不再绑定旧函数签名，并覆盖 null 早退、DSH 同步和 catalog 扫描顺序；
+`bounded` 显式判定；项目添加测试不再绑定旧函数签名，并覆盖 null 早退、会话同步和 catalog 扫描顺序；
 会话内查找测试改用虚拟时钟精确推进 debounce，不再把真实事件循环相位当作断言前提。详见 §12.4。
 
 ### 12.4 全量测试失败归因与收口
@@ -492,10 +492,9 @@ host 状态发布范围断言。未跳过或弱化有效回归。第一次新诊
    代码内固定 Lucide 映射和固定 emoji 数组，不是数据增长列表；限高滚动属于 `bounded`。在容器上方
    写明依据，没有向全局基线新增路径，也没有为消红改成不正确的虚拟网格。
 2. `sessionRefreshSafety.test.mjs` 找不到 `async function addProject()`。真实代码在 `90988aca7`
-   增加了 `Promise<Project | null>` 返回类型与取消分支，DSH 同步接线未丢失。测试改为不绑定返回类型
-   字面量，并新增 `api.projects.add → null 早退 → syncDshForeignSessionsIfEnabled → refreshProjects →
-   激活项目 → refreshProjectSessions → return` 的完整顺序断言，原有“添加项目后同步 DSH foreign
-   sessions”覆盖保留且更具体。
+   增加了 `Promise<Project | null>` 返回类型与取消分支。测试改为不绑定返回类型字面量，并新增
+   `api.projects.add → null 早退 → refreshProjects → 激活项目 → refreshProjectSessions → return`
+   的完整顺序断言，原有“添加项目后同步”覆盖保留且更具体。
 3. `sessionFindInSession.test.mjs` 的失败是测试隔离问题，不是 hook 的代次/会话竞态：原测试在真实
    160 ms debounce 与首个 `setImmediate` 之间做先后断言，事件循环被延迟时 debounce 会先触发。修复前
    50 次独立运行和 12 轮外部 CPU 竞争均未自然复现；用等价条件在首个 `setImmediate` 前确定性阻塞

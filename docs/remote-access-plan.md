@@ -4,7 +4,7 @@
 >
 > 目标读者：决定是否投入远程能力的维护者。本文只写"现状 → 差距 → 分阶段交付与门禁"，不写已完成的功能叙事。
 > 对标对象：`pingdotgg/t3code` 的 remote / T3 Connect 设计（调研结论见 `docs/archive/` 外的一次性会话记录，不在本仓库）。
-> 相关现行文档：`docs/architecture.md`、`docs/host-boundaries.md`、`docs/electron-playbook.md`、`docs/project-location-architecture.md`、`docs/dsh-remote-contract.md`、`docs/remote-sftp-evaluation.md`。
+> 相关现行文档：`docs/architecture.md`、`docs/host-boundaries.md`、`docs/electron-playbook.md`、`docs/project-location-architecture.md`、`docs/remote-sftp-evaluation.md`。
 
 ## 0. 结论先行
 

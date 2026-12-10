@@ -3,7 +3,7 @@ import { VideoGenSection, type VideoGenSectionHandle } from "../../config/VideoG
 
 /**
  * 设置 → 生视频。
- * 生视频供应商配置独立于 pi/dsh（userData/videogen.json），与生图同属独立落盘配置：
+ * 生视频供应商配置独立于 pi（userData/videogen.json），与生图同属独立落盘配置：
  * 由本 tab 自身管理草稿与保存，通过 onDirtyChange / ref 暴露给 SettingsModal 的
  * 统一脏标记与保存确认流程。
  */

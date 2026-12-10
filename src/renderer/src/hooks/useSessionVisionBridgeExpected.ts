@@ -21,7 +21,7 @@ export function useSessionVisionBridgeExpected(sessionId: string, hasUserImages:
 
 	useEffect(() => {
 		// ACP 会话视觉桥（pi 扩展）不会运行，无需拉模型目录
-		if (!hasUserImages || backend === "dsh" || backend === "acp") return;
+		if (!hasUserImages || backend === "acp") return;
 		let cancelled = false;
 		const listed = desktopApi.projects.listModels(session?.projectId).catch(() => []);
 		const localFile = desktopApi.config
@@ -40,6 +40,6 @@ export function useSessionVisionBridgeExpected(sessionId: string, hasUserImages:
 		};
 	}, [lookupKey, hasUserImages, backend, session?.projectId, provider, modelId]);
 
-	const modelSupportsImages = fetched?.key === lookupKey ? fetched.supports : hasUserImages && backend !== "dsh" ? null : false;
+	const modelSupportsImages = fetched?.key === lookupKey ? fetched.supports : hasUserImages ? null : false;
 	return resolveVisionBridgeExpected({ backend, modelSupportsImages });
 }

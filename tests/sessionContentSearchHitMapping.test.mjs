@@ -87,7 +87,7 @@ test("POSIX 路径大小写敏感：不因大小写折叠误配另一个文件",
 test("映射缺失与空命中的条目被丢弃，其余命中保留", () => {
 	const records = {
 		"uuid-1": record("uuid-1", "C:\\sessions\\a.jsonl"),
-		// 匿名/DSH 会话没有 filePath，不参与映射
+		// 匿名/ACP 会话没有 filePath，不参与映射
 		"uuid-2": record("uuid-2", undefined, { noSession: true }),
 	};
 	const result = {

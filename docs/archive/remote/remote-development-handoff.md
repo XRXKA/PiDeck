@@ -484,7 +484,7 @@ trust-flag 门禁）上重跑完整真机验收 `e2e/remoteSessionAcceptance.spe
 
 1. **移除记录（`sessions:catalog-delete`）不是纯记录操作**：今天的语义是「删文件 + 移出记录」。只给 ssh 记录做 catalog 移除
    会有两个用户可感知后果 —— 远端文件仍在（toast 说「会话已删除」而远端数据没删），且**下次远端扫描会把它重新列为「可导入」**
-   （ssh 记录没有墓碑；DSH 侧靠 `dismissedDshSessionIds`）。要不要墓碑、要不要真删远端文件、文案怎么改，都需要先定方案与授权。
+   （ssh 记录没有墓碑）。要不要墓碑、要不要真删远端文件、文案怎么改，都需要先定方案与授权。
 2. 归档 / 取消归档 / 列出归档 / 删除归档：全部依赖远端文件移动或远端归档索引 = 远端写面。
 3. edit-message / delete-message / prepare-resend：**P4.5c 已交付**（远端写面，见上表）。已知边界：
    ① 整读上界 **256 KiB**（本机链路是 32MB）⇒ 超出的会话失败于 `SESSION_FILE_TOO_LARGE`（文案带真实上界），不截断改写；
@@ -552,7 +552,7 @@ trust-flag 门禁）上重跑完整真机验收 `e2e/remoteSessionAcceptance.spe
 
 - 管理列表接受已有文件身份的 SSH 会话；`sessionRecordToSummary` 保留 locator，远端路径仍不进入 filePath。
 - 归档视图按 catalog projectId 过滤远端条目，恢复传 `archivedRemoteSessionId`，不要求本机 originalPath。
-  单行删除按钮隐藏，行复选框禁用，全选/批量最终执行也排除远端条目；本机与 DSH 行保持原行为。
+  单行删除按钮隐藏，行复选框禁用，全选/批量最终执行也排除远端条目；本机行保持原行为。
 - 真机定位到恢复后空白的根因：新 SSH 记录 `messageCount=0` 表示未读取摘要，而非无历史；
   `isKnownEmptySessionRecord` 对已有 SSH 文件身份的 active 记录不再短路读页，草稿仍保持原空态。
 - 验证：类型检查通过；相关 63 条单测通过（含摘要投影与空态判定的红→绿回归）。
@@ -609,7 +609,7 @@ P4.5b 的单会话归档/恢复已完成真实 Electron＋SSH 验证，不能据
 - **验证**：最终25个针对性测试文件 **207/207**，typecheck、触达Biome/diff检查、e2e `--list`、main/preload＋production renderer构建通过。核心真实helper子进程覆盖unborn/detached/conflict/rename/delete/intent/BOM/CRLF、执行面零触发、预算/无Git/非法数据、timeout/cancel/EOF/overflow实际进程组回收；IPC/renderer/main身份与能力负对照和本机Git/远端文件/终端/root邻域通过。
 - **真实Electron＋SSH**：本次专用双仓库证明SCM分组、HEAD→index／index→worktree／空→untracked正文与独立Git/blob/file事实相符，二进制拒绝、双项目同名隔离、实际断开不隐式连接、明确connect不重放、手动刷新恢复。前后全部fixture文件SHA与mode/size/inode/mtime/ctime（包括HEAD/index/metadata/工作区）逐字一致，本机临时负对照repo的index字节/metadata与工作区文件不变。最终Git＋原trust专项 **2 passed（3.7m）**，Git本身不依赖模型或启动Agent；仅清理本次唯一夹具。
 - **证据与失败口径**：`/tmp/remote-git-g1-regression-final.log`、`/tmp/remote-git-g1-typecheck-final.log`、`/tmp/remote-git-g1-ui-final.log`及`/tmp/remote-git-g1-ui-final-artifacts/`（独立前后oracle附件）。前三轮UI失败分别为per-project抽屉动画、新挂载连接设置页丢local state、状态文本带主机前缀；修正真实操作/选择器，不force、不改断言成恒真，保留`ui1…ui3`日志/artifacts。沿既有terminal验收先明确connect再执行实际disconnect；未顺手修设置页状态设计。`/tmp`非长期存储承诺。
-- **仍未完成**：G2写面、history/branches/sync与所有危险历史操作、跨平台/长稳/打包、多窗口/dev集成和独立安全审查。真实UI未覆盖所有helper边界；完整默认模型/会话spec未重跑，旧模型额度和DSH问题不归因Git、也未因本次绿灯被解决。下一批按计划先stage/unstage并单独满足commit完整index确认／工程门禁；不是Git parity、Remote v1或发布完成。
+- **仍未完成**：G2写面、history/branches/sync与所有危险历史操作、跨平台/长稳/打包、多窗口/dev集成和独立安全审查。真实UI未覆盖所有helper边界；完整默认模型/会话spec未重跑，旧模型额度问题不归因Git、也未因本次绿灯被解决。下一批按计划先stage/unstage并单独满足commit完整index确认／工程门禁；不是Git parity、Remote v1或发布完成。
 
 ## 远端 Git G2a（2026-10-15，单文件暂存／取消暂存）
 
@@ -619,7 +619,7 @@ P4.5b 的单会话归档/恢复已完成真实 Electron＋SSH 验证，不能据
 - **失败边界**：timeout/cancel/EOF回收真实进程组，确认回收后只清本次owned锁／artifact；外部锁不删，无法确认的temp保留。已发写请求的transport/timeout/cancel或发布后异常统一结果未确认，不自动reset/revert/GC/replay。原生add可能已生成未引用objects；崩溃可能留下index.lock，不能称未发布即远端零磁盘变化。没有跨文件HEAD＋index原子CAS，也不保证同账号恶意目录竞态/非协作writer。commit安全门禁仍单列，不用commit-tree/update-ref拼临时替代。
 - **验证**：最终29文件 **246/246，5 suites，0 fail/cancel/skip**；typecheck、触达Biome/diff、spec `--list`、main/preload＋production renderer通过。真实helper覆盖unborn/rename/delete/intent/CRLF/autocrlf/FIFO/symlink、外部index/HEAD/hook/worktree/attributes并发、既有lock保留、hooksPath（含全局）/签名/merge/skip/split拒绝、timeout/cancel/EOF真实进程回收；main token owner/TTL/128上限/单次消费/host drift、UI未知结果和迟到成功不重放有回归。G1行为测试仅抽共享fixture，未删断言。
 - **真实Electron＋SSH**：G2a首轮1 passed/1.7m；补stage后UI diff正文，最终G1只读双仓＋G2a **2 passed（3.5m）**。验证精确stage→diff→unstage、untracked与rename取消、unborn另一条暂存blob保持、外部index SHA不被覆盖、hook零执行、签名和锁拒绝且锁内容保持。HEAD不动，工作区SHA/mode/size/inode/mtime/ctime与本机对照index/文件前后不变；独立原生Git/blob事实与UI匹配，两项`CLEANUP_OK`。不启动Agent、不依赖模型、不碰原有用户仓库。
-- **证据**：`/tmp/remote-git-g2a-regression-final.log`、`/tmp/remote-git-g2a-typecheck-final.log`、`/tmp/remote-git-g2a-build-main.log`、`/tmp/remote-git-g2a-build-renderer.log`、`/tmp/remote-git-g2a-ui-final.log`与`/tmp/remote-git-g2a-ui-final-artifacts/`（独立oracle附件）。红例write/ipc/view保留；中期错误归类/重复builtin/source-size失败通过修代码／去重复注释解决，未放宽断言；真实UI两轮均通过，DSH旧错误仍存在。`/tmp`不承诺长期保留。
+- **证据**：`/tmp/remote-git-g2a-regression-final.log`、`/tmp/remote-git-g2a-typecheck-final.log`、`/tmp/remote-git-g2a-build-main.log`、`/tmp/remote-git-g2a-build-renderer.log`、`/tmp/remote-git-g2a-ui-final.log`与`/tmp/remote-git-g2a-ui-final-artifacts/`（独立oracle附件）。红例write/ipc/view保留；中期错误归类/重复builtin/source-size失败通过修代码／去重复注释解决，未放宽断言；真实UI两轮均通过，旧后端错误仍存在。`/tmp`不承诺长期保留。
 - **后续**：commit完整index确认/expected HEAD门禁未满足；优先跨平台和稳定性。Windows/macOS、长稳、多窗口、打包/dev集成、独立安全审查及G3–G5仍未验收；无法提供对应平台就明确记缺口，不把本次Linux绿灯当作Remote v1完成。完整默认模型/会话spec亦未重跑。
 
 ## 远端 Git G6a（稳定性切片，不是完整 G6）
@@ -638,7 +638,7 @@ P4.5b 的单会话归档/恢复已完成真实 Electron＋SSH 验证，不能据
 - **结果**：本机真实子进程生产 launcher 延寿探针 **7/7（约151.1s）**，不是SSH探针。smoke3 **1 passed**，主计时180,006ms，同helper观测180,006ms；hour2 **1 passed（1.0h）**，主计时 **3,600,017ms／120轮（240次正常index写）／122样本**，另有预热及一次中断写尝试。每5分钟切项目而正常轮换12个helper，最长同一身份293,146ms，不冒称同一helper持续一小时。每轮独立Git/工作区metadata语义oracle与本机对照保持，锁／scratch检查通过。
 - **真实中断／清理**：重新核对本次Electron后代、私有pin/root、SSH executable和start ticks后仅中断一个本次SSH。实际出现未知写结果提示，明确断开／重连仍保留，SCM不自动重读、index SHA和inode/size/mode/mtime/ctime不变，手动刷新才恢复。两次通过运行的这次写均未发布，不算“已发布回执丢失”的真机证明。退出后无本次项目存活helper和已观测到的本地存活后代，专用根 `CLEANUP_OK` 且不存在；不扩展为daemon/disown清理承诺。
 - **资源与风险（已由下方 G6c 更正）**：阈值在运行前固定、没有因结果放宽。main FD **240→253（峰253）**，RSS **495.7→547.1MiB（峰550.4）**；JS heap14.8→12.7MiB，renderer FD55→52／RSS328.9→300.1MiB，SSH FD恒7、helper FD恒21，本地后代最大5。原写的“main FD＋13／RSS约＋51.4MiB 仍未定位”是起止对比把首 2.5 分钟暖机阶跃与之后平台期混在一起；G6c 确认阶跃落在首次抽屉关闭→重开，后 55 分钟平坦，但这仍不是无泄漏证明。
-- **不能抹掉的失败**：smoke1触发已有的单引号根trust拒绝，未改安全门；smoke2修正重开抽屉应明确选Git的操作假设。hour1第46轮后独立SSH/Git oracle失败并停止，47样本、截图和失败日志已存；原错误没有code/signal/stdout/stderr，无法确认是SSH超时还是残留检测，根因未定（G6c 复现出同类空 stderr 失败并拿到 `killed:true, signal:SIGTERM`——harness 自己的 20s 预算杀 ssh；hour1 本身仍不追认）。仅补诊断后重新独立完整跑hour2，后一次绿灯不是已修复首轮失败的证据。DSH旧错误未修。
+- **不能抹掉的失败**：smoke1触发已有的单引号根trust拒绝，未改安全门；smoke2修正重开抽屉应明确选Git的操作假设。hour1第46轮后独立SSH/Git oracle失败并停止，47样本、截图和失败日志已存；原错误没有code/signal/stdout/stderr，无法确认是SSH超时还是残留检测，根因未定（G6c 复现出同类空 stderr 失败并拿到 `killed:true, signal:SIGTERM`——harness 自己的 20s 预算杀 ssh；hour1 本身仍不追认）。仅补诊断后重新独立完整跑hour2，后一次绿灯不是已修复首轮失败的证据。旧后端错误未修。
 - **检查**：5文件 **28/28**，typecheck、触达Biome/diff与spec `--list`通过。新e2e helper strict无自身错误；未改依赖 `remote-fixtures.ts:141` 的旧ProcessEnv类型诊断仍在。仅测试变化，未重建未改main/renderer或做全仓库构建。永久策略与所有权反例守住时长不造假、增长不放宽、非后代/他人pin/root/PID复用/非SSH/权限错误不发送信号。
 - **证据与复跑**：详见 [Git计划§5.7](remote-git-plan.md)。`/tmp/remote-git-g6b-session-deadline.log`、`/tmp/remote-git-g6b-regression-delivery.log`、`/tmp/remote-git-g6b-typecheck.log`、`/tmp/remote-git-g6b-e2e-strict-final.log`；smoke1…3各自日志/artifacts，hour1失败日志/artifacts与hour2最终日志/artifacts均保留。`/tmp/remote-git-g6b-hour2-artifacts/metrics-summary.json` 是122样本派生汇总，原始JSONL仍在；`/tmp`不保证长期保存。
 - **下一步门禁**：先处理 G6c 的剩余风险（暖机阶跃的产品归因、harness 传输超时下的重跑预算），再补Windows/macOS、真实双窗口／双实例、网络黑洞／高延迟、打包/dev集成与独立安全审查。commit完整index/expected HEAD门禁保持禁用；不把本次单轮小时验收当作完整G6或Remote v1完成。
@@ -714,7 +714,7 @@ P4.5b 的单会话归档/恢复已完成真实 Electron＋SSH 验证，不能据
 - **有界 refs polling（renderer only，无新 helper op）**：15s 固定间隔，仅引用区展开＋窗口可见＋项目当前＋host ready＋已有 refs 事实时运行；quiet read（不清空行、失败留旧行）、单飞、手动 `loadRefs` 使在飞回答作废、收起/隐藏/切项目/卸载/断线清 interval、迟到回答按 epoch＋身份丢弃；不调用 `loadSync`、不新增 effect（`remoteGitSyncBar` 守卫保持绿）。与 §6.3 字面的 control-helper 事件推送存在偏差，已在契约 §5.17 显式记录。
 - **两处 G5a 修正**：① **同步 10 分钟预算未接线**（独立安全审查 F1，medium）：main 传 30s、control client clamp 300s、helper 再 clamp 30s ⇒ 真实 fetch/push/pull 超 30s 即失败；三层同源修复（contract 上限 600000、helper 仅网络动词用 600000、`run()` 仅同步动词传 `REMOTE_GIT_SYNC_TIMEOUT_MS`），详见 [Git 计划 §5.16.2](remote-git-plan.md)。② **同步条显式刷新竞态**（本批真机门禁抓出）：`refreshAll` 并发 `refresh()`＋`loadSync()`，snapshot 的 update 重建 view state 会丢掉 sync facts，facts 先返回时同步条永久停在加载；修法 `refresh().then(() => loadSync())`。修复前 G5a 连续 3 次红，修复后 35.4s 绿。
 - **验证**：Windows 定向 8 套件 **113/113**；WSL helper 真实子进程＋原生 Git **125/125**（含新 `remoteGitCompare` 套件）；typecheck／format／`build:fast` 0；e2e `--list` 8 tests；**真机八合一 8 passed（6.0m）**（G5b 单项 1.3m：对比行与原生 `git diff --name-status` 一致、rename 保留 oldPath、逐文件两侧内容等于 `git show`、可见时原生建 tag ≤2 间隔自动出现且不 fetch、HEAD/index/refs/工作区见证不变、`CLEANUP_OK`）；全量回归与干净 HEAD 基线对照零新增（见 Git 计划 §5.17.1）。
-- **验证环境记录**：DSH 宿主注入 `ELECTRON_RUN_AS_NODE=1` 时须先清除再跑 Playwright；WSL git 2.53 首次 fetch 会创建 `refs/remotes/origin/HEAD`（已做测试兼容，非产品变更）；e2e oracle SSH 预算 20s→60s（G6c 传输预算教训），add-host 候选断言改为可等待 `toBeVisible`。
+- **验证环境记录**：旧内置后端宿主注入 `ELECTRON_RUN_AS_NODE=1` 时须先清除再跑 Playwright；WSL git 2.53 首次 fetch 会创建 `refs/remotes/origin/HEAD`（已做测试兼容，非产品变更）；e2e oracle SSH 预算 20s→60s（G6c 传输预算教训），add-host 候选断言改为可等待 `toBeVisible`。
 - **未完成**：`git init`／嵌套仓库发现；Windows/macOS、打包集成、真实慢网络（>30s 同步）未验收。细则见 [Git 计划 §5.17／§5.17.1](remote-git-plan.md)。
 
 ## G6 独立安全审查（2026-10-17，只读报告）
@@ -785,7 +785,7 @@ P4.5b 的单会话归档/恢复已完成真实 Electron＋SSH 验证，不能据
 ## 远端会话永久删除（2026-10-18，已归档远端会话的显式删除已交付）
 
 - **交付**：shared 单一闭集 `sessionDeleteCodes.ts`（14 个稳定码）+ 两条 id-only 通道；main `RemoteSessionDelete.ts`（固定 Node 脚本只 unlink 会话目录旁 `.pideck-archive/*.jsonl`：lstat 普通文件非符号链接、父目录 canonical containment、unlink 前 `(dev,ino)` 复核、marker+JSON 回执；无标记/撕裂/非零退出 ⇒ `RESULT_UNCONFIRMED`；8192 命令上界+2048 脚本预算）与 `RemoteArchivedSessionDelete.ts`（`PendingConfirmationBroker` sender/60s/索引 digest 绑定、消费一次；运行中先判后发；in-flight 锁贯穿删除+清理；成功后才摘 `archivedRemoteSessions` 并清同身份墓碑）。sessionIpc 两 handler + sender destroyed 撤销；main 装配 pinned SSH，零新增 helper op。
-- **renderer**：`remoteArchivedDeleteState` 纯 reducer（confirm 只能从 confirming、deleting 不可取消、unconfirmed 只能显式 acknowledge）、`useRemoteArchivedSessionDelete`（answer 抛错也按 UNCONFIRMED，未确认不刷新）、归档行内「删除（永久）」+ 不可恢复确认 + 未确认/失败内联提示与 testids；本机 pi/DSH 行回收站删除与批量排除不变；zh/en 11 条。
+- **renderer**：`remoteArchivedDeleteState` 纯 reducer（confirm 只能从 confirming、deleting 不可取消、unconfirmed 只能显式 acknowledge）、`useRemoteArchivedSessionDelete`（answer 抛错也按 UNCONFIRMED，未确认不刷新）、归档行内「删除（永久）」+ 不可恢复确认 + 未确认/失败内联提示与 testids；本机 pi 行回收站删除与批量排除不变；zh/en 11 条。
 - **验证**：新增 17 项（main 11：WSL 真实脚本 unlink/拒符号链接 11/11，Windows 10 pass/1 skip；UI 6）；相关回归 Windows 143 pass/1 skip、WSL 39/39、spec guards 14 pass/1 skip；typecheck／`build:fast` 0；e2e `--list` 136/56（acceptance 仍 16，步骤级扩展）。真机门禁待补（见下）。
 - **边界**：范围仅已归档远端会话（活动会话须先归档）；单文件 unlink 非递归 rm；检查→unlink 的 TOCTOU 与归档 move 同量级（文档与测试写明）；本机数据仍走系统回收站。
 

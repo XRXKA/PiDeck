@@ -38,7 +38,7 @@ test("desktop settings payload keeps portable preferences and excludes device pa
 		customPiPath: "C:/Users/me/bin/pi",
 		piProxyUrl: "http://127.0.0.1:7890",
 		backgroundImage: "wallpaper.png",
-		dshHomeDir: "D:/dsh",
+		gitExecutablePath: "C:/Program Files/Git/bin/git.exe",
 	};
 	const picked = pickSyncableDesktopSettings(settings);
 	assert.deepEqual(picked, {

@@ -1390,7 +1390,7 @@
   outline: none;
   background: transparent;
   color: var(--color-text-primary);
-  /* 品牌色光标（dsh-web 同款）：默认主题下近黑，彩色 accent 主题下随主题色 */
+  /* 品牌色光标：默认主题下近黑，彩色 accent 主题下随主题色 */
   caret-color: var(--color-accent);
   padding: 10px 12px;
   font-size: var(--font-size-body);

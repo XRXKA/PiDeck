@@ -10,7 +10,7 @@ const image = readFileSync("src/renderer/src/components/session/MarkdownImage.ts
 const plugins = readFileSync("src/renderer/src/utils/markdownPlugins.ts", "utf8");
 
 /**
- * 同段多图的布局上下文契约（布置照 dsh：单图按内容尺寸、同段多图缩成 64px 瓷砖）。
+ * 同段多图的布局上下文契约（布局契约：单图按内容尺寸、同段多图缩成 64px 瓷砖）。
  *
  * 传递通道为什么是 context 而不是 HTML 属性：streamdown 内部会跑 `rehype-sanitize`
  * 的 defaultSchema，**只保留白名单属性**——实测 `{src, alt, data-md-image-count}`

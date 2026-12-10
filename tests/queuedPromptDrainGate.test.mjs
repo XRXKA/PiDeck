@@ -5,7 +5,7 @@ import { queuedPrompt, queuedPromptHarness } from "./helpers/queuedPromptHarness
 
 // 复现：排队的消息被「连发两条」。
 //
-// pi / dsh 的 sendPrompt 是「入队即回」：accepted 只代表 pi 收下了消息，回合可能还没开始，
+// pi 的 sendPrompt 是「入队即回」：accepted 只代表 pi 收下了消息，回合可能还没开始，
 // 此时 runtime 原子仍是 idle。App.tsx 的队列 effect 依赖 queuedPrompts，而 drain 会改队列
 // （队首标 sending、accepted 后移除），effect 必然再触发一次；只要这次触发落在「accepted 已回、
 // 回合还没忙起来」的窗口里，就会把第二条也发出去。
@@ -48,7 +48,7 @@ test("ACP 的 accepted 就是回合结算，不设门禁：下一条立即按序
 
 	// ACP 没有「收下了但回合还没开始」的窗口，门禁若照设，下一条只能空等超时。
 	await harness.queue.flushNextQueuedPrompt("A");
-	assert.equal(harness.submissions.length, 2, "ACP 不应被 pi/dsh 的 accepted 门禁挡住");
+	assert.equal(harness.submissions.length, 2, "ACP 不应被 pi 的 accepted 门禁挡住");
 });
 
 test("门禁到期自己叫醒队列，不依赖外部事件", async () => {

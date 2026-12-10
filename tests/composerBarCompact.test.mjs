@@ -13,7 +13,6 @@ import test from "node:test";
 
 const composer = readFileSync("src/renderer/src/components/session/ComposerComponents.tsx", "utf8");
 const security = readFileSync("src/renderer/src/components/session/SecurityLevelMenu.tsx", "utf8");
-const dshPermission = readFileSync("src/renderer/src/components/session/DshPermissionMenu.tsx", "utf8");
 const quickMessages = readFileSync("src/renderer/src/components/session/QuickMessageMenu.tsx", "utf8");
 const integrations = readFileSync("src/renderer/src/styles/integrations.css", "utf8");
 
@@ -28,14 +27,12 @@ test("会话级控制组与左/右区共用同一间距（gap-1），底栏不�
 	assert.doesNotMatch(composer, /<Separator orientation="vertical"/);
 });
 
-test("图标按钮统一 28×28（size-7）：+ / 安全等级 / DSH 权限 / 快捷消息", () => {
+test("图标按钮统一 28×28（size-7）：+ / 安全等级 / 快捷消息", () => {
 	assert.match(composer, /composer-bar-btn icon size-7 rounded-md/);
 	assert.match(security, /composer-bar-btn security size-7 rounded-md/, "pi 安全等级触发按钮");
-	assert.match(dshPermission, /composer-bar-btn security dsh size-7 rounded-md/, "DSH 权限触发按钮");
 	assert.match(quickMessages, /composer-bar-btn quick-messages icon size-7 rounded-md/, "快捷消息触发按钮");
 	// 回归：24px 盒子不再出现（与右区 28px 混排就是「大小不统一」的直接来源）
 	assert.doesNotMatch(security, /security size-6/);
-	assert.doesNotMatch(dshPermission, /security dsh size-6/);
 	assert.doesNotMatch(quickMessages, /quick-messages icon size-6/);
 	assert.doesNotMatch(composer, /composer-bar-btn icon size-6/);
 });

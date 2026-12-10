@@ -10,7 +10,7 @@ import { insertFileReferences, resolveInsertCaret } from "../../../components/se
 import { formatFilePathRef } from "../../../components/session/composer/chips";
 import { t } from "../../../i18n";
 import { COMPOSER_ATTACHMENT_BUDGET_BYTES, ComposerImageError, attachmentBytes, base64DataBytes, processComposerImageFile } from "../../../utils/composerImages";
-import { readWelcomeDshModelPreference, readWelcomeModelPreference } from "../../../utils/chatSessionBootstrap";
+import { readWelcomeModelPreference } from "../../../utils/chatSessionBootstrap";
 import { collectPromptEnhanceContext } from "../../../utils/promptEnhanceContext";
 import { showNotice } from "../../../utils/notice";
 import { resolveVoiceTranscriptionInsertion, type VoiceTranscriptionTarget } from "../../../utils/voiceTranscriptionInsert";
@@ -48,23 +48,20 @@ export interface ComposerDraftAssistOptions {
 	suggestionRef: { current: ComposerSuggestionSnapshot | null };
 	setAttachments: (value: ImageContent[] | ((current: ImageContent[]) => ImageContent[])) => void;
 	record: SessionRecord | undefined;
-	isDshBackend: boolean;
-	dshDefault: { provider: string; model: string; reasoningEffort?: string; defaultEffort?: string } | undefined;
 	bootstrapDefaults: ResolvedLaunchDefaults | undefined;
 	sessionTurnRunning: boolean;
 	hasContent: boolean;
 }
 
 export function useComposerDraftAssist(options: ComposerDraftAssistOptions) {
-	const { sessionId, draft, setDraft, cursor, setCursor, editorRef, liveDomDraftRef, caretRef, suggestionRef, setAttachments, record, isDshBackend, dshDefault, bootstrapDefaults, sessionTurnRunning, hasContent } = options;
+	const { sessionId, draft, setDraft, cursor, setCursor, editorRef, liveDomDraftRef, caretRef, suggestionRef, setAttachments, record, bootstrapDefaults, sessionTurnRunning, hasContent } = options;
 	const store = useStore();
 	const enhanceModelConfig = useAtomValue(enhanceModelAtom);
 	const enhanceIncludeContext = useAtomValue(enhanceIncludeContextAtom);
 
 	const addImageFiles = useCallback(
 		async (imageFiles: File[]) => {
-			// G2：DSH 图片附件已支持（经 host attachment 服务上传，sendPrompt 带 image 块），
-			// 与 pi 共用附件流程，不再按 backend 拦截。
+			// G2：图片附件与 pi 共用附件流程（sendPrompt 带 image 块）。
 			for (const file of imageFiles) {
 				try {
 					const image = await processComposerImageFile(file);
@@ -184,8 +181,8 @@ export function useComposerDraftAssist(options: ComposerDraftAssistOptions) {
 	// promptSuggestionModel）——预测每轮都发一次后台调用，常被单独指定成便宜的小模型。
 	const targetModelChain = {
 		recordModel: record?.model,
-		welcomeModel: (isDshBackend ? readWelcomeDshModelPreference() : readWelcomeModelPreference())?.model,
-		fallback: isDshBackend && dshDefault ? { provider: dshDefault.provider, modelId: dshDefault.model } : bootstrapDefaults?.model,
+		welcomeModel: readWelcomeModelPreference()?.model,
+		fallback: bootstrapDefaults?.model,
 	};
 	const enhanceTarget = resolveEnhanceTargetModel({ ...targetModelChain, configured: enhanceModelConfig });
 	const captureEnhanceRequest = useCallback((): PromptEnhanceRequest | null => {

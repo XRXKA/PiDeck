@@ -20,14 +20,11 @@ function settingsWithSecrets() {
 	const settings = createDefaultAppSettings();
 	const marked = {
 		webServiceToken: SECRET,
-		telemetryInstallId: SECRET,
 		piProxyUrl: `http://user:${SECRET}@127.0.0.1:7890`,
 		desktopProxyUrl: `socks5://127.0.0.1:1080#${SECRET}`,
 		customPiPath: `/tmp/${SECRET}/pi`,
 		piCustomPaths: [`/tmp/${SECRET}/other-pi`],
 		gitExecutablePath: `/tmp/${SECRET}/git`,
-		dshHomeDir: `/tmp/${SECRET}/dsh`,
-		dshRunnerNodePath: `/tmp/${SECRET}/node`,
 		kimiWorkShareRoot: `/tmp/${SECRET}/kimi`,
 		quickMessages: [`草稿 ${SECRET}`],
 		externalEditors: [{ id: "vscode", label: "VS Code", command: `/tmp/${SECRET}/code` }],
@@ -65,7 +62,7 @@ test("settings_get 的值与设置快照同源，未设置的可选模型偏好�
 	const settings = settingsWithSecrets();
 	settings.language = "en-US";
 	settings.theme = "dark";
-	settings.defaultAgentBackend = "dsh";
+	settings.defaultAgentBackend = "pi";
 	settings.piRpcOffline = true;
 	settings.piRpcNoExtensions = true;
 	settings.piRpcNoSkills = true;
@@ -82,7 +79,7 @@ test("settings_get 的值与设置快照同源，未设置的可选模型偏好�
 	assert.deepEqual(plain(buildPiDeckMcpSettingsView(settings)), {
 		app: { language: "en-US", theme: "dark" },
 		agent: {
-			backend: "dsh",
+			backend: "pi",
 			offline: true,
 			noExtensions: true,
 			noSkills: true,

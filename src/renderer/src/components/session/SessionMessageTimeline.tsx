@@ -39,8 +39,6 @@ import { SessionStartSurface } from "./SessionStartSurface";
 import { NotifyMessageCard, shouldRenderNotifyCard } from "./NotifyMessageCard";
 import { ExtensionEntryCard } from "./ExtensionEntryCard";
 import { MessageScroller } from "../agents/message-scroller";
-import { askEchoBySessionIdAtomFamily } from "../../atoms/ask-echo-atoms";
-import { injectAskEchoMessage } from "../../utils/askUi";
 import { resolveFreshTailIds } from "../../lib/pinTurnScroll";
 import { chatContentWidthStyle } from "./chatContentWidth";
 import { useSessionVisionBridgeExpected } from "../../hooks/useSessionVisionBridgeExpected";
@@ -136,26 +134,9 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 	const messageLoadState = useAtomValue(messageLoadStateSelector);
 	const sendState = useAtomValue(sendStateSelector);
 	const controller = props.controller;
-	// DSH host 被用户手动停止：历史暂时读不了（main 侧降级成带原因的空页）。
-	// 与普通读盘失败分开渲染——DSH 会话没有 pi 会话文件，重试也永远不会自愈。
-	const dshHostStopped = messageLoadState?.status === "error" && messageLoadState.reason === "dsh-host-stopped";
-	// DSH 运行时未安装（#375）：与手动停止不同，「启动 host」修不好这件事——缺的是 runtime 资源本身
-	const dshRuntimeMissing = messageLoadState?.status === "error" && messageLoadState.reason === "dsh-runtime-missing";
 	// 会话文件还不存在（新建会话/外部连接建的会话，在发出第一条消息前 pi 不落盘）：
 	// 这不是故障，是「还没有内容」——给友好空态，不显示错误原因，也不落到起始页。
 	const sessionFileMissing = messageLoadState?.status === "error" && messageLoadState.reason === "file-missing";
-	const [startingDshHost, setStartingDshHost] = useState(false);
-	/** 专态主按钮：显式启动 host（唯一能解开手动停止标记的路径）+ 重载本会话历史。 */
-	const startDshHostAndRetry = useCallback(async () => {
-		if (startingDshHost) return;
-		setStartingDshHost(true);
-		try {
-			// 启动失败（host boot 报错）保留专态并提示；成功路径由控制器重载历史
-			if (!(await controller.startDshHostAndReload())) showNotice(t("config.dsh.hostStartFailed"), 6000);
-		} finally {
-			setStartingDshHost(false);
-		}
-	}, [controller, startingDshHost]);
 	const timelineRef = props.timelineRef ?? controller.timelineRef;
 	const activeMessages = controller.messages;
 	const paginatedMessages = controller.visibleMessages;
@@ -178,7 +159,7 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 		// 读取结果未到达 → 钉骨架屏；有条目（即使空）＝读取已返回，空会话起始页合法。
 		// 不依赖 catalog messageCount（摘要缺失时兑底为 0，不可靠）。
 		Boolean(surfaceCachedEntry),
-		// 用 controller 的 sticky：预热回写 filePath/dshSessionId 后仍不闪历史骨架。
+		// 用 controller 的 sticky：预热回写 filePath 后仍不闪历史骨架。
 		controller.knownEmpty,
 	);
 	const isConversationLoading = modernSurfaceState.isLoading;
@@ -216,7 +197,7 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 	const liveTextStreaming = useAtomValue(liveTextStreamingBySessionAtom(sessionId ?? ""));
 	const liveThinkingStreaming = useAtomValue(liveThinkingStreamingBySessionAtom(sessionId ?? ""));
 	// 自动重试退避期：状态条必须说清「在等下一次重试」而不是笼统的「正在处理」。
-	// 数据源是时间线上的重试卡（pi auto_retry / DSH llm/retry 同款），卡片收口即回到普通状态。
+	// 数据源是时间线上的重试卡（pi auto_retry），卡片收口即回到普通状态。
 	const retryProgress = useMemo(() => deriveRetryProgress(activeMessages), [activeMessages]);
 	// 本轮已用时间不在这里直接读：状态条要的只是起点与冻结时刻，由下面的
 	// liveRunTiming 从末轮 agent-run 折算后传给 RespondingIndicator（唯一实时读数点）。
@@ -423,31 +404,13 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 		return groups;
 	}, [sessionId, runtimeHistoryMessages, isTurnRunning]);
 	// The window segment follows the same turn-level activity rule as history.
-	// DSH 已作答回显内联注入：应答时记录的锚点（最后一条消息 id）即提问阻塞的
-	// 工具调用位置，把回显合成为 ask_question 工具消息插在其后，走 pi _askCard
-	// 同一分组/渲染路径。只在派生层注入——DSH 历史由 host 全量折叠投影，任何写
-	// 进缓存的合成消息都会被下次投影冲掉。runtime 换代即作废；锚点被压缩/重投影
-	// 改写找不到时不注入（错位的回显比没有更糟）。
-	const askEchoEntry = useAtomValue(askEchoBySessionIdAtomFamily(sessionId));
-	const askEchoPlacement = useMemo(() => {
-		if (!askEchoEntry) return undefined;
-		if (runtime?.agentId !== askEchoEntry.agentId || runtime.runtimeGeneration !== askEchoEntry.runtimeGeneration) return undefined;
-		return {
-			echo: askEchoEntry.echo,
-			agentId: askEchoEntry.agentId,
-			...(askEchoEntry.anchorMessageId ? { anchorMessageId: askEchoEntry.anchorMessageId } : {}),
-			answeredAt: askEchoEntry.answeredAt,
-		};
-	}, [askEchoEntry, runtime?.agentId, runtime?.runtimeGeneration]);
-	const echoedWindowMessages = useMemo(() => injectAskEchoMessage(controller.messages, askEchoPlacement), [controller.messages, askEchoPlacement]);
-	const echoedPaginatedMessages = useMemo(() => injectAskEchoMessage(paginatedMessages, askEchoPlacement), [paginatedMessages, askEchoPlacement]);
-	const groupedWindowRuns = useMemo(() => (groupedHistoryRuns ? groupToolMessagesCached(echoedWindowMessages, { agentBusy: isTurnRunning }) : null), [groupedHistoryRuns, echoedWindowMessages, isTurnRunning]);
+	const groupedWindowRuns = useMemo(() => (groupedHistoryRuns ? groupToolMessagesCached(controller.messages, { agentBusy: isTurnRunning }) : null), [groupedHistoryRuns, controller.messages, isTurnRunning]);
 	const renderedRuns = useMemo(() => {
 		if (groupedHistoryRuns) {
 			return [...groupedHistoryRuns, ...(groupedWindowRuns ?? [])];
 		}
-		return groupToolMessagesCached(echoedPaginatedMessages, { agentBusy: isTurnRunning });
-	}, [groupedHistoryRuns, groupedWindowRuns, echoedPaginatedMessages, isTurnRunning]);
+		return groupToolMessagesCached(paginatedMessages, { agentBusy: isTurnRunning });
+	}, [groupedHistoryRuns, groupedWindowRuns, paginatedMessages, isTurnRunning]);
 	// 阶段0补强：对未变化的 run 复用旧对象引用，历史 run 的 memo 比较退化为 O(1)
 	// 仅在同一会话内协调复用，避免切换时索引上一会话的历史。
 	const prevRenderedRunsRef = useRef<{ sessionId: string; runs: RenderMessage[] } | undefined>(undefined);
@@ -604,9 +567,8 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 		turnSettleIdleTimerRef.current = window.setTimeout(() => {
 			turnSettleIdleTimerRef.current = undefined;
 			// 触发条件在 1.5s 后复核，而不是沿用安排时刻的快照：
-			// - DSH 的 idle 边沿先于终态 messages flush 到达，末轮会在窗口内重新分组
-			//   （run id 变化）；按安排时 id 相等判断会永久跳过收起（用户反馈
-			//   「DSH 会话结束后执行过程不自动折叠」）；
+			// - idle 边沿可能先于终态 messages flush 到达，末轮会在窗口内重新分组
+			//   （run id 变化）；按安排时 id 相等判断会永久跳过收起；
 			// - 终态 flush 也可能让视口短暂离开底部，1.5s 后已回到底部仍应收起。
 			// 用户真实上滚阅读时 autoScroll 保持 false，这里跳过（不打扰阅读）。
 			if (isRuntimeBusyRef.current || !autoScrollRef.current || !latestRunIdRef.current) return;
@@ -806,7 +768,7 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 					key={item.id}
 					run={item}
 					sessionId={sessionId}
-					// 行头署名与后端一致：DSH 会话的回复标 dsh，而非 pi
+					// 行头署名与后端一致
 					backend={session?.backend ?? "pi"}
 					// ACP 会话的回复行头用工具自己的品牌 logo（分不清是哪个 CLI 就失去署名意义）
 					acpToolId={session?.acpToolId}
@@ -888,7 +850,7 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 			if (meta?.type === "customMessage") {
 				return shouldRenderNotifyCard(message) ? <NotifyMessageCard key={message.id} message={message} /> : null;
 			}
-			// 压缩摘要卡片已按产品决策下线（与 dsh 后端行为对齐）：
+			// 压缩摘要卡片已按产品决策下线：
 			// 压缩进行态由 RespondingIndicator「正在压缩」承担，压缩完成后
 			// 时间线直接呈现保留消息。pi 投影出的 compaction system 消息
 			// 仍会进入时间线数据（主进程继续维护），这里仅不渲染。
@@ -983,46 +945,13 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 			)}
 
 			{/* 读盘失败终态：文件被删/路径失效/解析异常时不能无限滞留骨架，
-          也不裸显示起始页误导——明确错误文案 + 重试（2026-08 生图会话文件缺失）。
-          DSH host 被手动停止走下面的专态分支：DSH 会话没有 pi 会话文件，说成
-          「文件可能已被删除」会把用户引向错误方向，而且重试永远无效。 */}
-			{messageLoadState?.status === "error" && paginatedMessages.length === 0 && !dshHostStopped && !dshRuntimeMissing && !sessionFileMissing && (
+          也不裸显示起始页误导——明确错误文案 + 重试（2026-08 生图会话文件缺失）。 */}
+			{messageLoadState?.status === "error" && paginatedMessages.length === 0 && !sessionFileMissing && (
 				<div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
 					<p className="text-sm font-medium">{t("timeline.loadFailed")}</p>
 					<p className="max-w-[560px] text-xs text-muted-foreground">{t("timeline.loadFailedHint")}</p>
 					{/* 解析/读取错误不等于文件丢失：直接展示原因，避免误导用户删除合法会话。 */}
 					{messageLoadState.error && <p className="max-w-[560px] whitespace-pre-wrap break-all text-xs text-muted-foreground">{messageLoadState.error}</p>}
-					<Button type="button" variant="outline" size="sm" onClick={() => void controller.reloadFromDisk()}>
-						{t("common.retry")}
-					</Button>
-				</div>
-			)}
-
-			{/* DSH 手动停止专态：不是故障而是用户自己的选择（预热/按需兜底/崩溃重启全被
-			    门控，不会自愈），所以主操作是「启动 host」而非只给重试；启动成功后
-			    控制器自动重载历史，用户无感回到会话内容。 */}
-			{messageLoadState?.status === "error" && paginatedMessages.length === 0 && dshHostStopped && (
-				<div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-					<p className="text-sm font-medium">{t("timeline.dshHostStopped")}</p>
-					<p className="max-w-[560px] text-xs text-muted-foreground">{t("timeline.dshHostStoppedHint")}</p>
-					<div className="flex items-center gap-2">
-						<Button type="button" size="sm" className="gap-1.5" disabled={startingDshHost} onClick={() => void startDshHostAndRetry()}>
-							{startingDshHost ? <LoaderCircle className="size-3.5 animate-pideck-spin" aria-hidden="true" /> : <Power className="size-3.5" aria-hidden="true" />}
-							{t("timeline.dshHostStoppedStart")}
-						</Button>
-						<Button type="button" variant="outline" size="sm" onClick={() => void controller.reloadFromDisk()}>
-							{t("common.retry")}
-						</Button>
-					</div>
-				</div>
-			)}
-
-			{/* DSH 运行时未安装专态：与手动停止分开——点「启动 host」修不好这件事，缺的是 runtime
-			    资源本身，恢复路径在「设置 → DSH」，所以这里只给提示 + 重试。 */}
-			{messageLoadState?.status === "error" && paginatedMessages.length === 0 && dshRuntimeMissing && (
-				<div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-					<p className="text-sm font-medium">{t("timeline.dshRuntimeMissing")}</p>
-					<p className="max-w-[560px] text-xs text-muted-foreground">{t("timeline.dshRuntimeMissingHint")}</p>
 					<Button type="button" variant="outline" size="sm" onClick={() => void controller.reloadFromDisk()}>
 						{t("common.retry")}
 					</Button>

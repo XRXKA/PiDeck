@@ -3,7 +3,7 @@
  * - 默认值 104px = 旧代码硬编码 max-w-[104px]（无徽标 Tab 的出厂观感，迁移零回归）；
  * - 下限 80px：再窄时标题只剩 2-3 字符 + 关闭按钮，截断无阅读价值；
  * - 上限 400px：超过后单 Tab 独占半条栏，可容纳的 Tab 数失去意义；
- * - 有前置徽标（Pin/DSH/plan chip）的 Tab 放宽 +28px：旧代码 132px 与 104px 的差值，
+ * - 有前置徽标（Pin/生图/plan chip）的 Tab 放宽 +28px：旧代码 132px 与 104px 的差值，
  *   保证徽标挤占后标题仍有可读空间。
  *
  * 纯函数放在 shared：SettingsStore（主进程归一化）与 AppearanceTab（UI 夹取）
@@ -20,7 +20,7 @@ export const SESSION_TAB_MAX_WIDTH_MIN = 80;
 export const SESSION_TAB_MAX_WIDTH_MAX = 400;
 
 /**
- * 有前置徽标（Pin 图标 / DSH·生图徽标 / plan chip）时在上限基础上放宽的像素：
+ * 有前置徽标（Pin 图标 / 生图徽标 / plan chip）时在上限基础上放宽的像素：
  * 沿用旧代码 132px - 104px 的差值，保证徽标 + 标题共存。
  */
 export const SESSION_TAB_BADGE_EXTRA_WIDTH = 28;

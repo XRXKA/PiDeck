@@ -86,9 +86,9 @@ export function sessionTodoSnapshotToItems(snapshot: import("../../../../shared/
 }
 
 /**
- * 将 DSH runtime 的结构化 todo 投影适配为与 Pi widget 相同的展示模型。
+ * 将 runtime 的结构化 todo 投影适配为与 Pi widget 相同的展示模型。
  *
- * DSH 已提供稳定的状态字段，不能绕回行文本 parser；按正文生成稳定 key，
+ * runtime 已提供稳定的状态字段，不能绕回行文本 parser；按正文生成稳定 key，
  * 并为重复正文追加序号，避免状态更新时 React 列表错误复用行节点。
  */
 export function runtimeTodosToItems(todos: readonly import("../../../../shared/types").TodoItem[] | null | undefined): AgentTodoItem[] {

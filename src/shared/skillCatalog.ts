@@ -1,29 +1,29 @@
 import type { PiSkillSummary, ProjectResourceDiscoveryResult } from "./types";
 
 /**
- * 技能目录共享层（Phase 2）：pi 与 DSH 共用同一份数据模型与合并规则。
+ * 技能目录共享层（Phase 2）：统一数据模型与合并规则。
  *
- * 为什么放 shared：pi 的技能来源是「项目资源 + 全局技能 + 资源发现/禁用覆盖」
- * （主进程现有 provider，含用户开关与 override，不能自己另扫一份），DSH 的来源是
- * 「文件系统扫描 + host 权威列表」。两边的来源不同，但「同名去重、项目优先、
- * 结果排序、条目结构」是同一套产品规则——收口到这里，渲染层与主进程不再各写一份。
+ * 为什么放 shared：技能来源是「项目资源 + 全局技能 + 资源发现/禁用覆盖」
+ * （主进程现有 provider，含用户开关与 override，不能自己另扫一份）。
+ * 「同名去重、项目优先、结果排序、条目结构」是同一套产品规则——收口到这里，
+ * 渲染层与主进程不再各写一份。
  */
 
-/** 技能选择面板的统一条目（pi 项目/全局 + DSH 本地/宿主技能都映射到它）。 */
+/** 技能选择面板的统一条目（项目/全局技能都映射到它）。 */
 export type SkillCatalogEntry = {
-	/** 调用名（不含前导斜杠；pi 与 DSH 都已是 kebab-case）。 */
+	/** 调用名（不含前导斜杠；已是 kebab-case）。 */
 	name: string;
 	description: string;
 	whenToUse?: string;
 	/** false = 用户专用技能（pi 的 disable-model-invocation）：仅用户可调用。 */
 	userOnly?: boolean;
-	/** 来源归属：项目/全局（pi 用于徽标区分；DSH 可缺省）。 */
+	/** 来源归属：项目/全局（用于徽标区分）。 */
 	source?: "project" | "global";
 	/** 来源标识（disabledGlobalSkills 覆盖键、去重 identity）。 */
 	sourceId?: string;
 	/** 来源展示名（徽标 title）。 */
 	sourceLabel?: string;
-	/** SKILL.md 绝对路径（pi 可读正文/插入；DSH 由宿主管理，无正文通道）。 */
+	/** SKILL.md 绝对路径（可读正文/插入）。 */
 	path?: string;
 };
 
@@ -44,7 +44,7 @@ export function emptyProjectResourceDiscovery(): ProjectResourceDiscoveryResult 
 
 /**
  * 技能列表并集：primary 优先，fallback 只补 primary 里没有的名字。
- * 用于 DSH「host 权威结果 ∪ 文件系统扫描」——host 的 preset/插件技能不会被扫描覆盖。
+ * 用于「权威结果 ∪ 文件系统扫描」——权威侧的预设/插件技能不会被扫描覆盖。
  */
 export function mergeSkillCatalog<T extends { name: string }>(primary: readonly T[], fallback: readonly T[]): T[] {
 	const seen = new Set(primary.map((skill) => skill.name.toLowerCase()));

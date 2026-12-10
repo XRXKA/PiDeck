@@ -3,7 +3,7 @@
 //
 // PiDeck 本地扩展（仅 6 条；`npx shadcn add @beui/preview-rail --overwrite` 会整份覆盖，
 // 覆盖后照此重施即可，tests/outlineRailContract.test.mjs 会在覆盖后变红报警）：
-// 1. `muted`：未加载目标的刻度淡一档（对齐 dsh TurnNavigator 的 markUnloaded）；
+// 1. `muted`：未加载目标的刻度淡一档（对齐 TurnNavigator 的 markUnloaded）；
 // 2. 预览卡只渲染一张、按刻度算 top 绝对定位（官方版为对齐渲染了 N 个占位格子，DOM 减半）；
 // 3. 预览卡垂直位置用纯计算 + 钳制（`resolveCardTop`），不量 DOM——本组件在 PiDeck 的
 //    挂载点传了 `min-h-0`，导轨高度恰好等于 `条数 × itemSize`，与卡片容器高度一致；

@@ -3,7 +3,7 @@ import test from "node:test";
 import { deriveRetryProgress } from "../src/renderer/src/components/session/timeline/retryProgress.ts";
 
 /**
- * 状态条的重试进度直接读时间线上的重试卡（pi auto_retry / DSH llm/retry 同款卡片），
+ * 状态条的重试进度直接读时间线上的重试卡（pi auto_retry 卡片），
  * 不再另外上报运行时字段：卡片 running = 正在重试，settled = 已收口。
  */
 

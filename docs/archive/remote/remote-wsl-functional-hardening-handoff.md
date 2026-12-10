@@ -245,7 +245,7 @@ git rev-list --left-right --count origin/dev...HEAD
 - cherry-pick/revert/reset/drop/worktree。
 - 批量 stage、smart commit、AI commit message。
 - 多仓并排。
-- 远端 DSH/ACP；远端会话固定 pi。
+- 远端 ACP；远端会话固定 pi。
 - 远端技能/提示词/扩展管理。
 - 超过 16 MiB 的上传。
 - 文件夹上传。

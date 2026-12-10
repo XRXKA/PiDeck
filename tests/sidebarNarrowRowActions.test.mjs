@@ -43,8 +43,6 @@ test("project row text yields to the hover action buttons at any width", () => {
 	assert.doesNotMatch(src, /group-hover:pr-16/);
 	assert.doesNotMatch(src, /pr-29/);
 	assert.doesNotMatch(src, prVariant);
-	// 新建 DSH 会话入口已收敛到会话内的后端选择器，项目行不再提供独立机器人按钮
-	assert.doesNotMatch(src, /createDraftDsh\(project\.id\)/);
 	// 按钮浮层模式不变：absolute 不占位 + group-hover 显现
 	assert.match(src, /pointer-events-none absolute top-1\/2 right-1 flex/);
 	assert.match(src, /group-hover:pointer-events-auto group-hover:opacity-100/);
@@ -82,9 +80,6 @@ test("worktree rows yield to hover actions on narrow sidebar", () => {
 	assert.match(src, /conversation-body min-w-0 flex-1 transition-\[padding-right\]/);
 	// 子行按钮同样接入让位变量（workspaceSelectClass 带 transition-[…,padding-right]）
 	assert.match(src, /workspaceActionPaddingClass,[\s\S]*?childActionsOpen && "pr-\[52px\]"/);
-	// 新建 DSH 会话入口已收敛到会话内的后端选择器，工作区行不再提供独立机器人按钮
-	assert.doesNotMatch(src, /createDraftDsh\(props\.project\.id\)/);
-	assert.doesNotMatch(src, /createDraftDsh\(childProject\.id\)/);
 	// 子行文本 span 原始形态（不再淡出/不再带过渡）
 	assert.match(src, /<span className="min-w-0 flex-1 truncate font-medium">\{row\.branch\}<\/span>/);
 	assert.match(src, /workspace-tree-directory max-w-20 shrink-0 truncate text-micro text-muted-foreground">\{row\.directory\}<\/span>/);

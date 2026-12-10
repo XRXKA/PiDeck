@@ -59,9 +59,8 @@ export class WebApiSessionRoutes extends WebApiRouteContext {
 		const session = await this.deps.createSessionDraft({
 			projectId,
 			title: buildAgentSessionTitle(agent),
-			...(agent.backend === "dsh" ? { backend: "dsh" as const } : {}),
-			// 智能体偏好模型只在 pi 后端带入：DSH 的模型是 host route，塞 pi 的 provider/modelId 会写成无效值。
-			...(agent.backend !== "dsh" && agent.model ? { model: agent.model } : {}),
+			// 智能体偏好模型随草稿带入（智能体后端只有 pi）。
+			...(agent.model ? { model: agent.model } : {}),
 		});
 		try {
 			await bind(session.id, agent.id);
@@ -103,49 +102,6 @@ export class WebApiSessionRoutes extends WebApiRouteContext {
 		return true;
 	}
 
-	async routeDshPluginsInstall(url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const body = await this.readJson<import("../../shared/types").DshPluginInstallInput>(request);
-		if (!body.sessionId?.trim() || !this.deps.installDshPlugin) {
-			this.sendError(response, 400, "webError.pluginInstallRequired", "plugin install requires sessionId");
-			return true;
-		}
-		try {
-			this.sendJson(response, { receipt: await this.deps.installDshPlugin(body) });
-		} catch (error) {
-			this.sendError(response, 400, "webError.pluginInstallFailed", error instanceof Error ? error.message : "plugin install failed");
-		}
-		return true;
-	}
-
-	async routeDshPluginAction(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const dshPluginActionMatch = match;
-		const pluginId = decodeURIComponent(dshPluginActionMatch[1]);
-		const action = dshPluginActionMatch[2];
-		const body = await this.readJson<{ sessionId?: string; packageId?: string }>(request);
-		if (!body.sessionId?.trim()) {
-			this.sendError(response, 400, "webError.pluginActionRequired", "plugin action requires sessionId");
-			return true;
-		}
-		const fn = action === "run" ? this.deps.runDshPlugin : action === "stop" ? this.deps.stopDshPlugin : this.deps.uninstallDshPlugin;
-		if (!fn) {
-			this.sendError(response, 400, "webError.pluginUnavailable", "DSH plugins are not available");
-			return true;
-		}
-		try {
-			this.sendJson(response, {
-				ok: true,
-				value: await fn({
-					sessionId: body.sessionId,
-					pluginId,
-					...(typeof body.packageId === "string" ? { packageId: body.packageId } : {}),
-				}),
-			});
-		} catch (error) {
-			this.sendError(response, 400, "webError.pluginActionFailed", error instanceof Error ? error.message : `plugin ${action} failed`);
-		}
-		return true;
-	}
-
 	async routeCreateSession(url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
 		const body = await this.readJson<CreateSessionDraftInput>(request);
 		if (!body.projectId?.trim()) {
@@ -170,7 +126,7 @@ export class WebApiSessionRoutes extends WebApiRouteContext {
 
 	// Pi 会话安全等级切换（桌面 SecurityLevelMenu 的 Web 对齐入口）：
 	// 服务端负责会话存在性 / 后端类型 / 等级 id 校验，再写 SecurityStore（策略快照随之刷新）。
-	// DSH 走 runtime 的 permission 命令、ACP 由 agent CLI 自管，这里显式拒绝，避免两套机制互相污染。
+	// ACP 由 agent CLI 自管，这里显式拒绝，避免两套机制互相污染。
 	async routeSessionSecurityLevel(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
 		const sessionSecurityLevelMatch = match;
 		const sessionId = decodeURIComponent(sessionSecurityLevelMatch[1]);
@@ -193,7 +149,7 @@ export class WebApiSessionRoutes extends WebApiRouteContext {
 			this.sendError(response, 404, "webError.sessionNotFound", "session not found");
 			return true;
 		}
-		if (record.backend === "dsh" || record.backend === "acp") {
+		if (record.backend === "acp") {
 			this.sendError(response, 400, "webError.securityUnsupportedBackend", "security levels only apply to pi sessions");
 			return true;
 		}

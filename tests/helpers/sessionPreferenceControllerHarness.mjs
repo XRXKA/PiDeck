@@ -15,8 +15,8 @@ export function createSessionPreferenceControllerHarness({ bound = true, ready =
 	};
 	const runtimes = { [SOURCE]: bound ? runtimeInfo() : undefined, [NEXT]: runtimeInfo({ sessionId: NEXT, agentId: "agent-b" }) };
 	const preferences = {
-		[SOURCE]: { models: ready ? [selectedModel] : [], favoriteModels: ["selected/chosen"], favoritesLoaded, report: null, catalogLoading: !ready, isDshSession: false },
-		[NEXT]: { models: ready ? [selectedModel] : [], favoriteModels: ["selected/chosen"], favoritesLoaded, report: null, catalogLoading: !ready, isDshSession: false },
+		[SOURCE]: { models: ready ? [selectedModel] : [], favoriteModels: ["selected/chosen"], favoritesLoaded, report: null, catalogLoading: !ready },
+		[NEXT]: { models: ready ? [selectedModel] : [], favoriteModels: ["selected/chosen"], favoritesLoaded, report: null, catalogLoading: !ready },
 	};
 	const storage = new Map();
 	const pendingModels = {};

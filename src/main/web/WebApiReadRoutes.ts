@@ -117,7 +117,7 @@ export class WebApiReadRoutes extends WebApiRouteContext {
 	async routeUsage(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
 		const usageMatch = match;
 		const provider = decodeURIComponent(usageMatch[1]).trim();
-		const backend = url.searchParams.get("backend") === "dsh" ? "dsh" : "pi";
+		const backend = "pi";
 		const probe = this.deps.fetchProviderUsage;
 		if (!probe || !provider || provider.length > 128) {
 			this.sendJson(response, { result: { success: false, provider, disabled: true } });
@@ -141,65 +141,6 @@ export class WebApiReadRoutes extends WebApiRouteContext {
 			return true;
 		}
 		this.sendJson(response, { todo: (await this.deps.listSessionTodo(decodeURIComponent(todoMatch[1]))) ?? null });
-		return true;
-	}
-
-	// ── DSH 工具面板路由（S6.3：goals/subagents/skills；无活跃 runtime 返回空）──
-	async routeDshSubagents(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const dshSubagentsMatch = match;
-		const agentId = this.runtimeAgentIdForSession(decodeURIComponent(dshSubagentsMatch[1]));
-		if (!agentId || !this.deps.listDshSubagents) {
-			this.sendJson(response, { subagents: [] });
-			return true;
-		}
-		this.sendJson(response, { subagents: await this.deps.listDshSubagents(agentId) });
-		return true;
-	}
-
-	async routeDshSubagentHistory(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const dshSubagentHistoryMatch = match;
-		const agentId = this.runtimeAgentIdForSession(decodeURIComponent(dshSubagentHistoryMatch[1]));
-		const childSessionId = decodeURIComponent(dshSubagentHistoryMatch[2]);
-		if (!agentId || !this.deps.readDshSubagentHistory) {
-			this.sendJson(response, { messages: [], hasMore: false });
-			return true;
-		}
-		const beforeSeq = this.queryNumber(url, "beforeSeq");
-		const maxMessages = this.queryNumber(url, "maxMessages");
-		this.sendJson(response, await this.deps.readDshSubagentHistory(agentId, childSessionId, beforeSeq, maxMessages));
-		return true;
-	}
-
-	async routeDshSkills(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const dshSkillsMatch = match;
-		const agentId = this.runtimeAgentIdForSession(decodeURIComponent(dshSkillsMatch[1]));
-		if (!agentId || !this.deps.listDshSkills) {
-			this.sendJson(response, { skills: [] });
-			return true;
-		}
-		this.sendJson(response, { skills: await this.deps.listDshSkills(agentId) });
-		return true;
-	}
-
-	async routeDshGoal(match: RegExpMatchArray, url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		const dshGoalMatch = match;
-		const target = this.runtimeTargetForSession(decodeURIComponent(dshGoalMatch[1]));
-		if (!target) {
-			this.sendJson(response, { goal: null });
-			return true;
-		}
-		const result = await this.deps.getSessionRuntimeState(target);
-		const state = result.ok && result.value && "value" in result.value ? (result.value as { value?: AgentRuntimeState }).value : undefined;
-		this.sendJson(response, { goal: state?.goal ?? null });
-		return true;
-	}
-
-	// ── DSH 插件路由（S6.5：动态插件清单/安装/启停/卸载，与桌面配置页同源）──
-	async routeDshPlugins(url: URL, request: IncomingMessage, response: ServerResponse): Promise<boolean> {
-		this.sendJson(response, {
-			dynamic: this.deps.listDshDynamicPlugins ? await this.deps.listDshDynamicPlugins() : [],
-			static: this.deps.listDshStaticPlugins ? await this.deps.listDshStaticPlugins() : [],
-		});
 		return true;
 	}
 

@@ -5,7 +5,7 @@ import type { WebServiceDependencies } from "../web/WebServiceManager";
 import type { WebServiceContext } from "./webServiceContext";
 
 /**
- * Web 服务依赖装配（第二部分）：发送/智能体绑定/运行时命令/DSH 工具与插件/安全等级/fork/子代理。
+ * Web 服务依赖装配（第二部分）：发送/智能体绑定/运行时命令/安全等级/fork/子代理。
  *
  * 自 index.ts 的 `new WebServiceManager({...})` 对象字面量就地外移（2027-02 拆分），
  * 与 webServiceDepsWeb.ts 相接，键顺序与代码逐字保持；晚装配的单例（catalog / 运行时协调器 /
@@ -13,12 +13,12 @@ import type { WebServiceContext } from "./webServiceContext";
  * 已注入集合，随本段一起搬走（创建时机仍在装配点，闭包捕获同一份 Set）。
  */
 export function createWebRuntimeDeps(ctx: WebServiceContext) {
-	const { appLogger, agentManager, dshAgentManager, dshHost, securityStore, sessionForkCommands, getSessionCatalog, getSessionRuntimeCoordinator, getAgentProfileStore, getTerminalManager, emitSessionRuntimeEvent, emitSessionRuntimeDetach, emitReplacementState, stopSessionRuntime } = ctx;
+	const { appLogger, agentManager, securityStore, sessionForkCommands, getSessionCatalog, getSessionRuntimeCoordinator, getAgentProfileStore, getTerminalManager, emitSessionRuntimeEvent, emitSessionRuntimeDetach, emitReplacementState, stopSessionRuntime } = ctx;
 
 	const webPersonaInjectedSessions = new Set<string>();
 	return {
 		sendSessionPrompt: async (input) => {
-			// 绑定智能体的会话：仅在首轮把角色设定拼进载荷（pi 走隐藏通道，dsh/acp 退化为可见前缀）。
+			// 绑定智能体的会话：仅在首轮把角色设定拼进载荷（pi 走隐藏通道，acp 退化为可见前缀）。
 			// 桌面 IPC 是另一个发送入口，两边共用 applyBoundAgentPersona 的判定与组合语义；
 			// 注入点必须在 send 之前——会话首条一旦落盘，角色设定就随上下文生效。
 			const persona = getAgentProfileStore()?.getBoundAgent(input.sessionId)?.systemPrompt;
@@ -67,18 +67,6 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 			const target = getSessionRuntimeCoordinator().getTarget(sessionId);
 			return target ? agentManager.liveStream.getDisplayText(target.agentId) : "";
 		},
-		// S6.3：Web 端 DSH 工具面板（goals/subagents/skills）——与桌面 IPC 同源
-		listDshSubagents: (agentId) => dshAgentManager.listSubagents(agentId),
-		readDshSubagentHistory: (agentId, childSessionId, beforeSeq, maxMessages) => dshAgentManager.readSubagentHistory(agentId, childSessionId, beforeSeq, maxMessages),
-		listDshSkills: (agentId) => dshAgentManager.listSkills(agentId),
-		// S6.5：Web 端 DSH 插件管理（动态 Cordis 插件，与桌面配置页同源）
-		listDshDynamicPlugins: () => dshHost.listDynamicPlugins(),
-		listDshStaticPlugins: () => dshHost.listStaticPlugins(),
-		uninstallDshUserPlugin: (input) => dshHost.uninstallUserPlugin(input),
-		installDshPlugin: (input) => dshHost.installDynamicPlugin(input),
-		runDshPlugin: (input) => dshHost.runDynamicPlugin(input),
-		stopDshPlugin: (input) => dshHost.stopDynamicPlugin(input),
-		uninstallDshPlugin: (input) => dshHost.uninstallDynamicPlugin(input),
 		listSessionRuntimeModels: (target) => getSessionRuntimeCoordinator().listRuntimeModels(target),
 		stopSessionRuntime: stopSessionRuntime,
 		abortSessionRuntime: (target) => getSessionRuntimeCoordinator().abortRuntime(target),
@@ -143,8 +131,8 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 		},
 		listSessionTodo: (sessionId) => {
 			const entry = getSessionCatalog().get(sessionId);
-			// DSH/生图会话无 pi 会话文件，无 todo 快照
-			if (!entry?.filePath || entry.backend === "dsh" || entry.backend === "imagegen") return Promise.resolve(undefined);
+			// 生图会话无 pi 会话文件，无 todo 快照
+			if (!entry?.filePath || entry.backend === "imagegen") return Promise.resolve(undefined);
 			return agentManager.readSessionTodo(entry.filePath);
 		},
 	} satisfies Partial<WebServiceDependencies>;

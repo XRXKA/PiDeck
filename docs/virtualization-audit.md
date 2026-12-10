@@ -150,7 +150,6 @@ node tests/scrollContainerGuard.mjs --seed # 只有全量判定后才允许重�
 | `web/WebTimeline.tsx` 消息流 | 长会话几百轮、每轮几十个节点；同时补了命令式跳转句柄（见 7.3） |
 | `web/WebSessionStrips.tsx` 子代理 / 待办条 | 与桌面同一数据源，条数随子代理与任务增长 |
 | `components/session/ComposerPanels.tsx` | 命令面板候选列表 |
-| `components/session/DshAgentToolsPanel.tsx` | 工具清单，插件多了会几十上百条 |
 | `components/session/trajectory/SessionTrajectoryView.tsx` 详情面板 | 轨迹事件流 |
 | `components/session/SessionSubagentsStrip.tsx` | 子代理行（已有虚拟化的姊妹条） |
 | `config/PiDeckMcpPanel.tsx` | MCP 服务器 / 工具清单 |

@@ -2,11 +2,10 @@ import type { ChatMessage } from "./session";
 
 /**
  * 历史不可读的结构化原因（渲染层据此出专态 UI，而不是让 IPC 抛裸错误）。
- * - dsh-host-stopped：DSH host 被用户手动停止，host 不会自动拉起，「启动 host」是唯一恢复路径。
  * - file-missing：pi 会话文件还不存在——新建会话（含微信/飞书桥建的会话）在收到第一条
  *   消息前不落盘，此前打开会读到 ENOENT；这是「还没内容」而不是读取故障。
  */
-export type SessionHistoryUnavailableReason = "dsh-host-stopped" | "dsh-runtime-missing" | "file-missing";
+export type SessionHistoryUnavailableReason = "file-missing";
 
 /** A bounded historical timeline slice. `nextBefore` is the exclusive index for an older page. */
 export type SessionMessagePage = {
@@ -15,8 +14,8 @@ export type SessionMessagePage = {
 	nextBefore: number | null;
 	/**
 	 * 本页不是「读到了空历史」而是「历史暂时读不了」：messages 为空且原因为 unavailable。
-	 * 渲染层必须据此进错误专态，不能按空会话渲染起始页——DSH 会话没有 pi 会话文件，
-	 * 把 host 未运行显示成「文件已删除/路径失效」会把用户引向错误方向。
+	 * 渲染层必须据此进错误专态，不能按空会话渲染起始页——会话文件尚未落盘时，
+	 * 把「还没有内容」显示成「文件已删除/路径失效」会把用户引向错误方向。
 	 */
 	unavailable?: SessionHistoryUnavailableReason;
 	/** 当前活动分支最后使用的模型；由历史索引读取时顺手提取。 */

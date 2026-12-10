@@ -45,7 +45,7 @@ crop("slash", (560, 675, 1230, 1155), "c_palette.png")   # 命令面板
 crop("slash", (2230, 100, 2560, 700), "c_srpanel2.png")   # 右侧栏
 
 # hero: 2560x1392
-crop("hero", (940, 590, 1090, 730), "c_backdrop.png")     # Pi/DSH/生图 下拉
+crop("hero", (940, 590, 1090, 730), "c_backdrop.png")     # Pi/生图 下拉
 crop("hero", (30, 30, 250, 420), "c_projects.png")       # 项目列表
 
 # 真实配色统计（去掉大面积白底）

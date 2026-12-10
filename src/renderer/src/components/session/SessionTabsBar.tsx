@@ -1,7 +1,7 @@
 import { useAtomValue } from "jotai";
-import { Check, ChevronDown, ChevronRight, CircleStop, CircleX, Copy, FileDown, FileText, Fingerprint, Folder, Globe, Link2, ListChecks, MessagesSquare, Pencil, PanelLeft, PanelRight, Pin, PinOff, ListRestart, Play, Plus, RefreshCcw, RotateCw, Star, StarOff, Target, Terminal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleStop, CircleX, Copy, FileDown, FileText, Fingerprint, Folder, Globe, Link2, MessagesSquare, Pencil, PanelLeft, PanelRight, Pin, PinOff, ListRestart, Play, Plus, RefreshCcw, RotateCw, Star, StarOff, Terminal, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { sessionRecordByIdAtomFamily, sessionRuntimeBySessionIdAtomFamily, sessionRecordsAtom, projectInventoryByIdAtom, projectByIdAtomFamily, acpEnabledAtom, acpToolsAtom } from "../../atoms";
+import { sessionRecordByIdAtomFamily, sessionRuntimeBySessionIdAtomFamily, sessionRecordsAtom, projectInventoryByIdAtom, projectByIdAtomFamily, acpEnabledAtom, acpToolsAtom, sessionComposerModeByIdAtom } from "../../atoms";
 import { t } from "../../i18n";
 import { displayProjectDirectoryName } from "../../rendererUtils";
 import { copyTextWithCopiedNotice } from "../../utils/clipboardNotice";
@@ -20,6 +20,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "../ui-sh
 import { Tooltip, TooltipContent, TooltipTrigger, useHoverOnlyTooltip } from "../ui-shadcn/tooltip";
 import { cn } from "../../lib/utils";
 import { AcpBackendMark, SessionBackendBadge, SessionChannelMark, SideTaskMark } from "./SessionSourceBadge";
+import { SessionTabModeBadge } from "./SessionTabModeBadge";
 import { TitleScrollText } from "../sidebar/TitleScrollText";
 import { SessionHeader } from "./SessionHeader";
 import type { SessionMenuRunControl } from "./SessionActionsMenu";
@@ -202,13 +203,13 @@ export type SessionTabsBarProps = {
 	/**
 	 * 打开当前会话的代理设置弹框（网络代理）。
 	 * 与侧栏「会话代理」同源：改完保存即自动重启 runtime 生效，不需要手动「停止 → 启动」。
-	 * undefined = 无当前会话或宿主不支持（如 DSH 共享 host）。
+	 * undefined = 无当前会话或宿主不支持。
 	 */
 	onOpenProxySetting?: () => void;
 	/**
 	 * 当前会话的「会话操作」组：重命名 / 复制会话 / 导出 HTML / 复制会话文件路径 / 打开会话文件。
 	 * 搜索定位到的会话可能不在侧栏可见（侧栏只渲染部分行），⋯ 菜单是唯一稳定入口；
-	 * 可见性判定与侧栏会话右键菜单同一套（DSH 历史会话无宿主文件 → 隐藏复制/导出/路径组）。
+	 * 可见性判定与侧栏会话右键菜单同一套（无宿主文件的历史会话 → 隐藏复制/导出/路径组）。
 	 * undefined = 无当前会话（引导页等），整组不渲染。
 	 */
 	sessionActions?: SessionTabActions;
@@ -225,13 +226,13 @@ export type SessionTabsBarProps = {
 };
 
 /** 会话操作组（⋯ 菜单与 Tab 右键菜单共用）：能力闸门由装配层按目标会话算好
- *  （草稿/DSH/无文件路径），渲染层只按 flags 与回调存在性出菜单项。 */
+ *  （草稿/无文件路径），渲染层只按 flags 与回调存在性出菜单项。 */
 export type SessionTabActions = {
-	/** 复制会话：live 走 clone 分流（DSH 亦可），历史走 copyRecord；草稿会话隐藏 */
+	/** 复制会话：live 走 clone 分流，历史走 copyRecord；草稿会话隐藏 */
 	canCopySession: boolean;
-	/** 导出 HTML：DSH 无实现，隐藏 */
+	/** 导出 HTML：无实现时隐藏 */
 	canExportHtml: boolean;
-	/** 有会话文件：无（草稿/DSH）则隐藏「复制路径 / 打开文件」 */
+	/** 有会话文件：无（草稿）则隐藏「复制路径 / 打开文件」 */
 	hasFilePath: boolean;
 	onCopySession: () => void;
 	onCopySessionFilePath: () => void;
@@ -1057,6 +1058,7 @@ function SessionTab(props: {
 	const tip = useHoverOnlyTooltip();
 	const record = useAtomValue(sessionRecordByIdAtomFamily(sessionId));
 	const runtime = useAtomValue(sessionRuntimeBySessionIdAtomFamily(sessionId));
+	const composerMode = useAtomValue(sessionComposerModeByIdAtom)[sessionId] ?? "normal";
 	// 收藏态与收藏页共用同一 atom；每个 Tab 只读一个 Set，写入走同一条 toggle 链路。
 	const favorites = useFavorites();
 	const sessionFavorited = Boolean(record && favorites.favoritedSessionIds.has(sessionId));
@@ -1074,13 +1076,13 @@ function SessionTab(props: {
 		isReloading: props.isReloading,
 	});
 	const title = sessionDisplayName(record?.title, record?.forked) || t("common.untitled");
-	// DSH/生图徽标与计划/目标模式 chip 都是不可压缩的固定宽度内容。
+	// 生图徽标与 ACP 品牌图标都是不可压缩的固定宽度内容。
 	// 上限收窄史：峰值 208/256 → 176/224（用户反馈「Tab 变长了」）→ 116/148（再收 1/3）
 	// → 104/132px（视觉上再小一档）。固定开销约 54px（px-2 16 + 状态点 10 + 关闭按钮 16 +
 	// 两处 gap-1.5 12），104px 下标题只剩约 50px ≈ 4-5 个汉字，已在可读性下限附近：
 	// 若还嫌宽，应先改「状态点/关闭按钮只在激活或 hover 时占位」的取舍，而不是继续压宽度。
 	// 截断细节由 hover 富提示（标题 + 工作区）与 TitleScrollText 滚动兜底。
-	const hasLeadingBadges = Boolean(record?.backend === "dsh" || record?.backend === "imagegen" || record?.backend === "acp" || runtime?.state?.planModeActive || (runtime?.state?.goal && runtime.state.goal.phase !== "complete"));
+	const hasLeadingBadges = Boolean(record?.backend === "imagegen" || record?.backend === "acp");
 	// Tab 级操作（固定/关闭等）改为右键菜单（ContextMenu，光标处弹出）；Tab 本体点击仍是切换，
 	// 拖拽排序与中键关闭与菜单互不干扰（drag/auxclick 不触发 click）。
 	// 运行控制（停止/重启/重新加载）只作用于当前会话，已上收右上角 ⋯ 更多操作菜单。
@@ -1103,21 +1105,9 @@ function SessionTab(props: {
 							// 通用「Agent CLI」文字徽标认不出具体 CLI（用户反馈 tab logo 不对）。
 							<AcpBackendMark acpToolId={record.acpToolId} className="size-3.5 shrink-0" />
 						) : (
-							(record?.backend === "dsh" || record?.backend === "imagegen") && <SessionBackendBadge backend={record.backend} className="h-4 shrink-0" />
+							record?.backend === "imagegen" && <SessionBackendBadge backend={record.backend} className="h-4 shrink-0" />
 						)}
-						{/* 模式标记与输入框底栏 chip 同源：短名 + 图标（清单/靶心），全名留在 title/aria-label。 */}
-						{runtime?.state?.planModeActive && (
-							<span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground" title={t("app.composerModePlan")} aria-label={t("app.composerModePlan")}>
-								<ListChecks className="size-3" aria-hidden="true" />
-								{t("app.composerModePlanShort")}
-							</span>
-						)}
-						{runtime?.state?.goal && runtime.state.goal.phase !== "complete" && (
-							<span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground" title={t("app.composerModeGoal")} aria-label={t("app.composerModeGoal")}>
-								<Target className="size-3" aria-hidden="true" />
-								{t("app.composerModeGoalShort")}
-							</span>
-						)}
+						<SessionTabModeBadge mode={composerMode} variant="simple" />
 					</div>
 				</TooltipTrigger>
 				<TooltipContent side="bottom" align="start" className="max-w-80">
@@ -1173,7 +1163,7 @@ function SessionTab(props: {
 								TAB_KEYBOARD_FOCUS_CLASS,
 								// 固定 Tab 与普通 Tab 同宽策略（按内容收缩）：固定 Tab 无关闭按钮，
 								// hover 不会因按钮出现而跳动，无需 w-20 占位；固定宽度反而让 Pin 图标挤占标题空间。
-								// 有 DSH/生图徽标或模式 chip 时放宽上限：基础上限 + 徽标预留 28px
+								// 有生图徽标或 ACP 品牌图标时放宽上限：基础上限 + 徽标预留 28px
 								// （SESSION_TAB_BADGE_EXTRA_WIDTH，旧 132/104 差值）。
 								hasLeadingBadges ? "w-fit max-w-(--session-tab-max-w-badged)" : "w-fit max-w-(--session-tab-max-w)",
 								dragging && "opacity-50",
@@ -1193,38 +1183,17 @@ function SessionTab(props: {
 									<AnimatedBadge status={badge.status} size="sm" bare pulse={false} className={cn("[&_svg]:h-2.5 [&_svg]:w-2.5", badge.colorClass)} aria-hidden="true" />
 								)}
 								{pinned && <Pin className="size-3 shrink-0 text-muted-foreground/70" aria-hidden="true" />}
-								{/* DSH/生图是文字标记，保留自然宽度；固定 size-4 会让文字溢出到右侧操作按钮区域。 */}
+								{/* 生图是文字标记，保留自然宽度；固定 size-4 会让文字溢出到右侧操作按钮区域。 */}
 								{record?.backend === "acp" ? (
-									// 同上：ACP 品牌图标；DSH/生图保留文字标记（自然宽度，固定 size-4 会溢出到右侧按钮区）。
+									// 同上：ACP 品牌图标；生图保留文字标记（自然宽度，固定 size-4 会溢出到右侧按钮区）。
 									<AcpBackendMark acpToolId={record?.acpToolId} className="size-3.5 shrink-0" />
 								) : (
-									(record?.backend === "dsh" || record?.backend === "imagegen") && <SessionBackendBadge backend={record?.backend} className="h-4 shrink-0" />
+									record?.backend === "imagegen" && <SessionBackendBadge backend={record?.backend} className="h-4 shrink-0" />
 								)}
+								<SessionTabModeBadge mode={composerMode} variant="tab" />
 								{/* 外部连接渠道（微信/飞书）：tab 上带渠道标志，与侧栏同一套徽标 */}
 								{record?.channel && <SessionChannelMark channel={record.channel} className="size-3.5 shrink-0" />}
 								{record?.sideTask && <SideTaskMark className="size-3.5 shrink-0" />}
-								{/* G12：DSH plan 模式 / danger 权限预设全局可见（数据来自 runtime state，tab 级常显）。
-								    文案与图标和输入框底栏 chip 统一：短名（计划/目标）+ 模式图标，全名留在 title/aria-label；
-								    Tab 很窄，旧全名「计划模式」会把标题再挤掉两个字。 */}
-								{runtime?.state?.planModeActive && (
-									<span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary/15 px-1 text-micro font-medium leading-4 text-primary" title={t("app.composerModePlan")} aria-label={t("app.composerModePlan")}>
-										<ListChecks className="size-2.5" aria-hidden="true" />
-										{t("app.composerModePlanShort")}
-									</span>
-								)}
-								{runtime?.state?.goal && runtime.state.goal.phase !== "complete" && (
-									<span
-										// 底色与 plan chip 同用 bg-primary/15：不能用 bg-accent/15——激活 tab 的
-										// 滑动背景就是实底 bg-accent，accent/15 叠上去完全不可见，chip 会退化成裸文字
-										//（浅色主题下尤其明显）。淡蓝底在明暗主题的激活/非激活 tab 上均可读。
-										className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary/15 px-1 text-micro font-medium leading-4 text-primary"
-										title={t("app.composerModeGoal")}
-										aria-label={t("app.composerModeGoal")}
-									>
-										<Target className="size-2.5" aria-hidden="true" />
-										{t("app.composerModeGoalShort")}
-									</span>
-								)}
 								{/* 标题复用侧栏 TitleScrollText：溢出时 hover 滚动到尾、离开回开头（与左侧会话列表一致）。
             strong 是块级元素（flex-1 占满剩余空间），需显式覆盖字重：非激活 400、激活 500，
             否则 strong 的 UA 默认 bold(700) 会让所有 tab 标题变粗。truncate 补省略号
@@ -1255,12 +1224,8 @@ function SessionTab(props: {
 							</span>
 							{/* 拖拽插入指示线：2px 主题色竖线，贴在目标 Tab 左/右缘 */}
 							{props.indicator && <span aria-hidden="true" className={cn("pointer-events-none absolute top-1 bottom-1 w-0.5 rounded-full bg-primary", props.indicator === "before" ? "-left-0.5" : "-right-0.5")} />}
-							{/* 灰色选中背景：只属于激活 Tab 自身，切换时瞬时出现；拖拽插入线（props.indicator）
-            是竖线且仅拖拽期存在，二者位置不重叠。旧实现用全栏共享 layoutId 把底色从旧 Tab 滑到新 Tab，
-            用户明确不要这个移动动画，已改为普通 span（不做浮起/阴影/底部条）。
-            背景色用 inline 变量（var(--color-bg-active)）而非 bg-accent 类：类依赖 Tailwind
-            扫描生成，曾出现在部分环境下类未输出导致「激活 Tab 无背景」的回归。inline 变量
-            随主题实时切换，与 SessionTree 选中态同色。 */}
+							{/* 激活 Tab 选中背景：瞬时出现、不做跨 Tab 位移动画（用户明确不要）；
+            用 bg-accent 实底，与拖拽插入竖线（仅拖拽期存在）位置不重叠。 */}
 							{active && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-md bg-accent" />}
 						</div>
 					</ContextMenuTrigger>
@@ -1329,7 +1294,7 @@ function SessionTab(props: {
 					</span>
 				</ContextMenuItem>
 				{/* 会话操作组：与右上角 ⋯ 菜单「当前会话操作」同一工厂装配，作用目标是被右键的 Tab；
-				    能力闸门（草稿/DSH/无文件路径）在装配层算好，这里只按 flags 与回调存在性出项。 */}
+				    能力闸门（草稿/无文件路径）在装配层算好，这里只按 flags 与回调存在性出项。 */}
 				{props.sessionActions && (
 					<>
 						<ContextMenuSeparator />

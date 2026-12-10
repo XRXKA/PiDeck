@@ -26,7 +26,7 @@ export type WebSession = {
 	projectPath?: string;
 	model?: SessionModelPreference;
 	thinkingLevel?: string;
-	/** 运行时后端（pi/dsh；缺省 pi），侧栏/头部徽标展示用 */
+	/** 运行时后端（缺省 pi），侧栏/头部徽标展示用 */
 	backend?: import("../../../shared/types").AgentBackend;
 	/** ACP 工具 id（AcpToolConfig.id）：acp 会话的后端选择器要回填具体 CLI */
 	acpToolId?: string;
@@ -40,8 +40,6 @@ export type WebSession = {
 	/** 是否为 fork 产物（身份标记，不参与侧栏折叠） */
 	forked?: boolean;
 	createdAt?: number;
-	/** DSH 权限预设（P1；与 SessionRecord 同名，state 原样投影）。 */
-	permissionPreset?: string;
 };
 
 export type WebRuntime = {
@@ -93,7 +91,7 @@ export type WebAgentProfile = {
 	icon: string;
 	category: string;
 	builtin: boolean;
-	backend?: "pi" | "dsh";
+	backend?: "pi";
 	model?: { provider: string; modelId: string };
 	systemPrompt?: string;
 	usageCount: number;
@@ -111,10 +109,6 @@ export type WebContextUsage = {
 	contextOverflow?: boolean;
 	inputTokens?: number;
 	outputTokens?: number;
-	/** DSH 权限预设（runtime state 直出，与桌面 DshPermissionMenu 同一数据源）。
-	 *  头部盾牌图标以它为准；会话记录里的 permissionPreset 只做无 runtime 时兜底——
-	 *  乐观切换会被 /api/state 轮询冲掉，单信会话记录会让图标切完又弹回去。 */
-	permissionPreset?: string;
 	/** 当前模型的供应商名（runtime state 直出，AgentManager 由 model.provider 归一）。
 	 *  头部额度区块靠它查用量探针；会话记录的 model.provider 只在无 runtime 时兜底。 */
 	provider?: string;

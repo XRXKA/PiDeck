@@ -13,9 +13,7 @@ import { RemoteSessionTrustNotice } from "./RemoteSessionTrustNotice";
 import { SessionGoalStrip } from "./SessionGoalStrip";
 import { SessionSubagentsStrip } from "./SessionSubagentsStrip";
 import { SessionTodoStrip } from "./SessionTodoStrip";
-import { SessionTeamStrip } from "./SessionTeamStrip";
 import { SessionAcpRestoreStrip } from "./SessionAcpRestoreStrip";
-import { SessionQueuedMessagesStrip } from "./SessionQueuedMessagesStrip";
 import { SessionSurfaceStage } from "./SessionSurfaceStage";
 import { ComposerArea } from "./ComposerArea";
 import { FloatingAskLayer } from "./FloatingAskLayer";
@@ -402,9 +400,7 @@ export function SessionView({
 									<>
 										{/* ACP 激活重放期间输入框已经在底部：恢复提示条跟着搬到这一侧，位置不变 */}
 										<SessionAcpRestoreStrip sessionId={sessionId} />
-										<SessionQueuedMessagesStrip sessionId={sessionId} />
 										{!statusInSidebar && <SessionTodoStrip sessionId={sessionId} />}
-										<SessionTeamStrip sessionId={sessionId} />
 										{/* 「修改的文件」已改为每轮末尾的 chip 行（TurnFileChanges），
 										    不再作为 composer 上方的常驻卡片：它属于本轮结论，而不是下一轮的输入。
 										    右侧状态面板的「文件」tab 也已移除，那条链路（含会话级 IPC）整体下线。 */}

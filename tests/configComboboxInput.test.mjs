@@ -13,7 +13,7 @@ const { ConfigComboboxInput } = loadTsCommonJs("src/renderer/src/config/ConfigSh
 		react: React,
 		"../i18n": { t: (key) => key },
 		"../utils/clipboard": { writeClipboard: async () => {} },
-		"./providerHeaders": { PROVIDER_API_OPTIONS: [], DSH_PROVIDER_API_OPTIONS: [], API_TYPE_LABELS: {}, getApiTypeDescription: () => "" },
+		"./providerHeaders": { PROVIDER_API_OPTIONS: [], API_TYPE_LABELS: {}, getApiTypeDescription: () => "" },
 		"lucide-react": new Proxy({}, { get: (_target, name) => () => createElement("span", { "data-icon": String(name) }) }),
 	},
 });

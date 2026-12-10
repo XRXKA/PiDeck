@@ -87,7 +87,7 @@ test("契约: thinking 按钮运行中可点，启动中禁用", () => {
 
 test("契约: ComposerArea 不预先限制运行中的思考强度修改", () => {
 	const area = readFileSync("src/renderer/src/components/session/ComposerArea.tsx", "utf8");
-	// Pi/DSH 是否支持当前回合由后端决定，renderer 只在启动中禁用入口。
+	// 是否支持当前回合由后端决定，renderer 只在启动中禁用入口。
 	assert.match(area, /disabled=\{composer\.isStarting\}/);
 	assert.match(area, /thinkingDisabled=\{composer\.isStarting\}/);
 	assert.match(area, /modelDisabled=\{composer\.isStarting\}/);

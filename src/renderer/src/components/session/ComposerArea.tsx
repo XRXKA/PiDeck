@@ -52,7 +52,7 @@ export type ComposerAreaProps = {
 	queuePanel?: ReactNode;
 	enqueue?: (sessionId: string, snapshot: EnqueuePromptSnapshot) => boolean;
 	ensureSessionId?: (sessionId: string, target?: NewSessionBackendTarget) => Promise<string>;
-	/** 当前会话中用户发起的轮次，用于 pi 统计栏；DSH 自带 sessionStats 时不重复显示。 */
+	/** 当前会话中用户发起的轮次，用于 pi 统计栏。 */
 	turnCount?: number;
 	/** 引导页虚拟会话没有 SessionRecord，用它兑底确定文件树/模型目录所属项目。 */
 	bootstrapProjectId?: string;
@@ -237,8 +237,8 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 			onInsertTemplateContent={composer.pickers.insertTemplateContent}
 			onInsertSkill={composer.pickers.insertSkillInvocation}
 			onInsertSkillContent={composer.pickers.insertSkillContent}
-			defaultModel={composer.dshDefaultModel ?? composer.bootstrapDefaultModel}
-			defaultThinkingLevel={composer.dshDefaultThinkingLevel ?? composer.bootstrapDefaultThinkingLevel}
+			defaultModel={composer.bootstrapDefaultModel}
+			defaultThinkingLevel={composer.bootstrapDefaultThinkingLevel}
 			modelThinkingLevels={composer.bootstrapModelThinkingLevels}
 		>
 			{(thinkingControl) => (
@@ -274,8 +274,7 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 										<ComposerStatsLine
 											state={composer.runtime?.state}
 											turnCount={props.turnCount}
-											provider={resolveComposerUsageProvider(composer.backend, composer.runtime?.state, composer.dshDefaultModel?.provider, composer.bootstrapDefaultModel?.provider)}
-											usageBackend={composer.backend === "dsh" ? "dsh" : "pi"}
+											provider={resolveComposerUsageProvider(composer.backend, composer.runtime?.state, composer.bootstrapDefaultModel?.provider)}
 											contextMeter={
 												composer.mode === "imagegen" ? null : (
 													<SessionContextMeter
@@ -285,10 +284,9 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 														onCompact={composer.backend === "acp" ? undefined : composer.delivery.compact}
 														overflowRecoveryTarget={composer.backend === "acp" ? undefined : composer.delivery.overflowRecoveryTarget}
 														onOverflowRecovery={composer.backend === "acp" ? undefined : composer.delivery.onOverflowRecovery}
-														backend={composer.backend === "dsh" ? "dsh" : "pi"}
 														// ACP 用量来自 agent 侧 usage_update，与 pi 供应商配额无关：不传
 														// fallbackProvider，点击圆环只展示本地计算百分比，不误导查询 pi 配额。
-														fallbackProvider={composer.backend === "acp" ? undefined : (composer.dshDefaultModel?.provider ?? composer.bootstrapDefaultModel?.provider)}
+														fallbackProvider={composer.backend === "acp" ? undefined : composer.bootstrapDefaultModel?.provider}
 													/>
 												)
 											}
@@ -377,7 +375,7 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 												gitUnavailable={composerFeatureVisible("gitBranch") ? props.gitUnavailable : undefined}
 												onSwitchBranch={props.onSwitchBranch}
 												record={composer.record}
-												defaultModel={composer.dshDefaultModel ?? composer.bootstrapDefaultModel}
+												defaultModel={composer.bootstrapDefaultModel}
 												backend={composer.backend}
 												backendFixedToPi={composer.backendFixedToPi}
 												enhance={composerFeatureVisible("enhance") ? composer.enhance : undefined}

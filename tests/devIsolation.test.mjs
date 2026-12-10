@@ -7,9 +7,9 @@ import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
 const { DEFAULT_DEV_USER_DATA_NAME, DEFAULT_DEV_VITE_PORT, sanitizeDevBranchSegment, isSharedDevBranch, resolveDevUserDataDirName, resolveDevVitePort, readDevGitBranch } = loadTsCommonJs("src/main/devIsolation.ts");
 
 test("sanitizeDevBranchSegment 把路径分隔符和非法字符收成目录安全段", () => {
-	assert.equal(sanitizeDevBranchSegment("feat/dsh-agent-mvp"), "feat-dsh-agent-mvp");
+	assert.equal(sanitizeDevBranchSegment("feat/agent-mvp"), "feat-agent-mvp");
 	assert.equal(sanitizeDevBranchSegment("fix/issue-113"), "fix-issue-113");
-	assert.equal(sanitizeDevBranchSegment("  Feat/DSH Agent!  "), "feat-dsh-agent");
+	assert.equal(sanitizeDevBranchSegment("  Feat/Agent!  "), "feat-agent");
 	assert.equal(sanitizeDevBranchSegment("///"), "detached");
 });
 
@@ -22,11 +22,11 @@ test("main/dev/master 共用 PiDeck-dev 和 5181", () => {
 });
 
 test("功能分支拆开 userData 目录且不用 5181", () => {
-	assert.equal(resolveDevUserDataDirName("feat/dsh-agent-mvp"), "PiDeck-dev-feat-dsh-agent-mvp");
-	const port = resolveDevVitePort("feat/dsh-agent-mvp");
+	assert.equal(resolveDevUserDataDirName("feat/agent-mvp"), "PiDeck-dev-feat-agent-mvp");
+	const port = resolveDevVitePort("feat/agent-mvp");
 	assert.notEqual(port, DEFAULT_DEV_VITE_PORT);
 	assert.ok(port >= 5182 && port <= 5281);
-	assert.notEqual(resolveDevUserDataDirName("feat/dsh-agent-mvp"), resolveDevUserDataDirName("fix/docs-custom-domain-base"));
+	assert.notEqual(resolveDevUserDataDirName("feat/agent-mvp"), resolveDevUserDataDirName("fix/docs-custom-domain-base"));
 });
 
 test("electron-vite renderer 用同一套端口解析，避免和主进程 userData 各算各的", () => {

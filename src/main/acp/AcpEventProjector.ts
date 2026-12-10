@@ -1,11 +1,11 @@
 /**
  * ACP session/update → PiDeck ChatMessage / TodoItem 投影器(纯函数)。
  *
- * 与 dshEventProjector 同一职责:把 agent 事件流折叠成渲染层时间线消息与
- * runtime 状态。ACP 的流是 JSON-RPC 通知(session/update),无 seq——顺序由
+ * 职责:把 agent 事件流折叠成渲染层时间线消息与 runtime 状态。
+ * ACP 的流是 JSON-RPC 通知(session/update),无 seq——顺序由
  * stdio 管道天然保序,投影按到达顺序追加。
  *
- * 投影规则(与渲染层既有卡片契约对齐,见 dshEventProjector 的 meta 约定):
+ * 投影规则(与渲染层既有卡片契约对齐,meta 约定见 shared/types):
  * - user_message_chunk:实时发送由 appendAcpUserPrompt 在 prompt 派发处先落投影(ACP 规范
  *   不保证 agent 回显,OpenCode 等根本不发),回放的 chunk 再按 localUserEchoes 前缀去重,
  *   未命中则视为历史/注入消息并回——规范一次只携带一个 content block,同一 prompt 的
@@ -17,19 +17,19 @@
  *   settleAcpTurn 写入(回合真终态),切段写 stop 会让渲染层误判回合已收尾。
  * - tool_call/tool_call_update:role="tool" 卡片按 toolCallId 原位应用字段补丁，
  *   省略字段不覆盖，content/locations 出现则整表替换。
- * - plan:整表 last-wins 归一化为 TodoItem[](AgentRuntimeState.todos 同源)。
+ * - plan:整表 last-wins 归一化为 TodoItem[]（会话计划面）。
  * - available_commands_update:listCommands 数据源(PiCommand[])。
  * - unknown update:忽略(前向兼容,规范允许新增 update 类型)。
  */
 import type { AcpContentBlock, AcpSessionUpdate, AcpStopReason, AcpToolCallUpdate } from "./acpProtocol";
 import { parseUsageUpdate, readAcpCommandsUpdate, readAcpSessionTitle, readAcpPlanEntries, toAcpCommands, type AcpSessionUsage } from "./acpWireTolerance";
-import { fallbackSessionTitle } from "../dsh/dshSessionTitleFold";
+import { fallbackSessionTitle } from "../sessions/sessionTitleFallback";
 import { defaultToolDetailTranslate, formatToolDetail, type ToolDetailStatus } from "../../shared/formatToolDetail";
 import type { TodoItem } from "../../shared/types/todo";
 import type { ChatMessage } from "../../shared/types/session";
 import type { PiCommand } from "../../shared/types/app";
 
-/** 工具卡展开区截断上限(对齐 dshEventProjector 的 TOOL_RESULT_MAX_CHARS 契约)。 */
+/** 工具卡展开区截断上限（与主进程工具投影契约一致）。 */
 export const ACP_TOOL_RESULT_MAX_CHARS = 2000;
 
 export type AcpProjectionState = {
@@ -109,7 +109,7 @@ function toolStatus(status: AcpToolCallUpdate["status"]): "running" | "completed
 }
 
 /**
- * tool_call.content 里的规范 diff 块 → 与 pi/DSH 同形的 `meta.args`。
+ * tool_call.content 里的规范 diff 块 → 与 pi 同形的 `meta.args`。
  *
  * ACP 规范允许 agent 用 `{type:"diff", path, oldText, newText}` 上报改动（SDK 1.4 字段名），
  * v1 draft 与部分 CLI 用 `oldValue/newValue`。两种都归一成 `{filePath, oldText, newText}`，
@@ -181,7 +181,7 @@ function patchToolCard(existing: ChatMessage | undefined, update: AcpToolCallUpd
 	const detailStatus: ToolDetailStatus = meta.status === "error" ? "error" : meta.status === "running" ? "running" : "done";
 	meta.detailText = formatToolDetail(title, meta.args, result, detailStatus, defaultToolDetailTranslate);
 	const base = existing ?? { id: nextMessageId(), agentId, role: "tool" as const, timestamp: Date.now() };
-	// 多文件补丁：第一块给可见卡片出 diff，其余落隐藏工具消息（与 DSH PTC 同一机制），
+	// 多文件补丁：第一块给可见卡片出 diff，其余落隐藏工具消息，
 	// 否则轮末「本轮修改的文件」只会有第一个文件。
 	return { card: { ...base, ...(contentImages !== undefined ? { images: contentImages.length > 0 ? contentImages : undefined } : {}), text: title, meta }, hiddenDiffs: diffs.slice(1) };
 }
@@ -279,8 +279,8 @@ export function projectAcpSessionUpdate(state: AcpProjectionState, update: AcpSe
 				// 一直画进行中光标。收口值必须是 "toolUse"（中间回复），不能是 "stop"：
 				// 渲染层 AppUtils.hasFinishedTurnInRun 只把 stop 当「回合已收尾」，切段标 stop 会在
 				// 工具卡到达时把同一用户回合 flush 成多个 agent-run（头像/时间/执行过程 chip 重复），
-				// 旧段还会被 buildTurnDisplay 提升为常驻「最终回答」——DSH 2026-09-17 同款回归
-				// （见 dshEventProjector.ts 的 stopReason 归一化注释）。toolUse 的契约含义就是
+				// 旧段还会被 buildTurnDisplay 提升为常驻「最终回答」——2026-09-17 现场同款回归，
+				// stopReason 归一化必须保证切段不落 stop。toolUse 的契约含义就是
 				// 「中间回复（工具调用回合）」（shared/types/session.ts）。
 				// 只有 settleAcpTurn 能产出 stop/aborted/error（回合真终态）：aborted/error 是终态，
 				// 迟到 chunk 不得翻案，这里只在旧段仍 pending 时收口。
@@ -417,9 +417,9 @@ export function rollbackAcpUserPrompt(state: AcpProjectionState, index: number):
 /**
  * 自动重试状态卡（role=system）。
  *
- * meta/i18nKey/文案与 pi 的 `upsertRetryStatusMessage`、DSH 的 `llm/retry` 投影**完全同形**：
+ * meta/i18nKey/文案与 pi 的 `upsertRetryStatusMessage` **完全同形**：
  * 渲染层的时间线分组、倒计时（useRetryCountdown 读 `timestamp + meta.delayMs`）、
- * retryProgress 与 turn 折叠都只认这套键，换一套形状等于在三种后端各写一遍 UI。
+ * retryProgress 与 turn 折叠都只认这套键，换一套形状等于在两个后端各写一遍 UI。
  *
  * 同一回合只维护一张卡：`state.retryStatusMessageId` 指向它，running 时原地推进，
  * 收敛（success/error）后不再被后续事件改写（else 分支才新建）。
@@ -510,7 +510,7 @@ export function appendAcpCommandReceipt(state: AcpProjectionState, input: { agen
  * agent 是否回显无关。
  *
  * 标题：ACP 会话没有本地文件，agent 只在自己愿意时发 `session_info_update`，
- * 因此首条 prompt 就按确定性规则兜底一个标题（与 DSH 的回退标题同一套截断规则，
+ * 因此首条 prompt 就按确定性规则兜底一个标题（沿用会话标题同一套截断规则，
  * 不另起第二套），agent 后续给出的标题仍会覆盖它（last-wins）。
  *
  * 调用方在派发失败且 agent 未产出任何内容时用 rollbackAcpUserPrompt 撤回本条。

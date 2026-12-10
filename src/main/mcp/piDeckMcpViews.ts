@@ -13,7 +13,7 @@ import type { PiDeckMcpAgentSummary, PiDeckMcpAutomationRunSummary, PiDeckMcpAut
 import type { AppSettings } from "../../shared/types/settings";
 import { BUILT_IN_EXTENSIONS, INTERNAL_BUILT_IN_EXTENSIONS } from "../extensions/builtInExtensions";
 
-/** PiDeck 自身配置摘要。刻意不含路径类字段（customPiPath/gitExecutablePath/dshHomeDir）与凭据类字段（令牌、代理 URL、ACP env）。 */
+/** PiDeck 自身配置摘要。刻意不含路径类字段（customPiPath/gitExecutablePath）与凭据类字段（令牌、代理 URL、ACP env）。 */
 export function buildPiDeckMcpSettingsView(settings: AppSettings): PiDeckMcpSettingsView {
 	return {
 		app: { language: settings.language, theme: settings.theme },

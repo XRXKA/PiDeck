@@ -128,7 +128,7 @@ test("模型不在 pi 目录：原始模型名不能遮掉设置页操作提示"
 	const h = hookHarness();
 	h.render().start();
 	await flush();
-	h.emit({ runId: "run-1", phase: "error", errorKind: "model-not-found", message: "builtin:dsh-only/model" });
+	h.emit({ runId: "run-1", phase: "error", errorKind: "model-not-found", message: "builtin:unknown-only/model" });
 	assert.deepEqual(h.notices, ["enhance.failed：enhance.error.modelNotFound"]);
 });
 

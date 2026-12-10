@@ -675,7 +675,7 @@ test.describe("远端会话功能级验收（真机 · Phase 4 P4.2）", () => {
 				await archivedDialog.getByRole("button", { name: "已归档", exact: true }).click();
 				const archivedRow = archivedDialog.locator("tbody tr").filter({ has: window.getByRole("button", { name: "恢复", exact: true }) });
 				await expect(archivedRow).toHaveCount(1, { timeout: timeouts.helperMs });
-				// 本机归档/DSH 行的删除入口不出现；远端行显示「删除（永久）」。
+				// 本机归档行的删除入口不出现；远端行显示「删除（永久）」。
 				await expect(archivedRow.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
 				await archivedRow.getByTestId("remote-archived-delete").click();
 				const confirmBar = window.getByTestId("remote-archived-delete-confirm");

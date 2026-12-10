@@ -53,7 +53,7 @@ export const sessionRemoteTrustTargetAtomFamily = atomFamily((sessionId: string)
 /**
  * 会话提示条的四态（P4.2 的静态标记 + P4.4b 的决策状态合成）。
  *
- * - 静态标记 `remoteTrustUnhandled` 仍然是**是否渲染**的判据（远端会话才有这条提示；本机/WSL/DSH/
+ * - 静态标记 `remoteTrustUnhandled` 仍然是**是否渲染**的判据（远端会话才有这条提示；本机/WSL/
  *   生图会话、旧 main 的旧载荷一律不渲染）——父批明确要求保留它，不能改成「只有事件才显示」。
  * - 展示状态来自决策表：未决策 / 已信任 / 已拒绝 / 已作废（endpoint 变更）。
  * - 拿不到 `(hostId, 项目根)`（会话还没登记成远端项目、项目不在清单里）时为 `undecided` 且不带 target：

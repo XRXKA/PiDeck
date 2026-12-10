@@ -70,11 +70,10 @@ export function useSessionProcessFactsPrefetch(sessionId: string | undefined): v
  */
 export function useSessionTrajectorySource(sessionId: string | undefined) {
 	const cachedEntry = useAtomValue(sessionId ? sessionMessageCacheBySessionIdAtomFamily(sessionId) : EMPTY_CACHE_ATOM);
-	// dsh 会话的过程事件由运行时会话按 mux/重放收集，历史会话从 host history 事件流
-	// 推导；两者的系统提示词快照都走同一条 processEvents 链路（不再单独读
+	// 过程事件由运行时会话按 mux/重放收集，历史会话从磁盘事实流推导；
+	// 系统提示词快照都走同一条 processEvents 链路（不再单独读
 	// request/header 的「最后一份」文本——那条路径只能看到最新提示，看不到初始与变化）。
 	const record = useAtomValue(sessionId ? sessionRecordByIdAtomFamily(sessionId) : EMPTY_RECORD_ATOM);
-	const isDshSession = record?.backend === "dsh";
 	const runtime = useAtomValue(sessionId ? sessionRuntimeBySessionIdAtomFamily(sessionId) : EMPTY_RUNTIME_ATOM);
 	const prependMessagePage = useSetAtom(prependSessionMessagePageAtom);
 	const prependHistoryPage = useSetAtom(prependSessionHistoryPageAtom);
@@ -120,7 +119,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 		let disposed = false;
 		let inflight = false;
 		let pending = false;
-		// 后端「暂时不可用」（DSH host 未就绪、读取失败）不是「没有事实」：
+		// 后端「暂时不可用」（未就绪、读取失败）不是「没有事实」：
 		// 面板开着时按 5 秒重试，最多 12 次（≈1 分钟），失败就停，不无限轮询。
 		let retries = 0;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -155,7 +154,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 					setProcessCoverage(Array.isArray(result) ? undefined : result?.coverage);
 					// 成功结果进预热缓存：下次打开抽屉（会话再次聚焦）第一帧就有过程轨。
 					if (!Array.isArray(result) && !unavailable && result.coverage) rememberProcessFacts(sessionId, events, result.coverage);
-					// 后端未就绪：稍后自动重试，避免「DSH host 还在启动，轨迹永远空白」。
+					// 后端未就绪：稍后自动重试，避免「后端还在启动，轨迹永远空白」。
 					if (!Array.isArray(result) && result?.coverage.reason === "unavailable" && retries < 12) {
 						retries += 1;
 						retryTimer = setTimeout(run, 5000);
@@ -187,7 +186,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 	}, [factsTriggerKey, sessionId, turnRunning, compacting]);
 
 	// 模型请求快照（model-trace）：pi 会话的账本补充数据源（拉取 effect 在 messages
-	// 之后声明，重拉触发器之一是 messages.length）。DSH 请求体不走 pi 桥，无 trace。
+	// 之后声明，重拉触发器之一是 messages.length）。非 pi 请求体不走 pi 桥，无 trace。
 	// 活运行时传 target（主进程校验后按 agent 过滤）；历史/已停止会话不传 target 会拿到
 	// 全部 agent 的日志，再按会话最后已知 agentId 客户端过滤（重启前的旧 agent 世代快照
 	// 暂无法归属，接受缺失——快照保留 30 天，近期会话不受影响）。
@@ -203,7 +202,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 	}, [cachedEntry]);
 
 	useEffect(() => {
-		if (!sessionId || isDshSession) {
+		if (!sessionId) {
 			setModelTraces([]);
 			return;
 		}
@@ -237,7 +236,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 				if (traceSequenceRef.current === sequence) setModelTraces([]);
 			});
 		// 与事实同口径：回合边界/代次变化才重拉，不跟 token 或消息条数刷新。
-	}, [factsTriggerKey, sessionId, isDshSession, runtime?.status, runtimeAgentId, runtime?.runtimeGeneration, lastKnownAgentId]);
+	}, [factsTriggerKey, sessionId, runtime?.status, runtimeAgentId, runtime?.runtimeGeneration, lastKnownAgentId]);
 
 	const diskPage = cachedEntry?.source === "disk" ? cachedEntry.page : undefined;
 	const runtimeHistory = cachedEntry?.source === "runtime" ? cachedEntry.history : undefined;
@@ -260,7 +259,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 				.readRecordMessagePage(sessionId, before, 100)
 				.then((page) => {
 					if (loadSequenceRef.current !== sequence) return;
-					// DSH host 被手动停止时返回「暂时读不了」的空页：不能当前缀写进缓存，
+					// 后端被手动停止时返回「暂时读不了」的空页：不能当前缀写进缓存，
 					// 否则 total 归零、游标被清空，「加载更多」消失且无法重试。保持现状即可，
 					// 恢复路径由时间线的「启动 host」专态给出。
 					if (sessionHistoryUnavailableState(page)) return;
@@ -295,7 +294,6 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 		processEvents,
 		processCoverage,
 		modelTraces,
-		isDshSession,
 		hasMoreMessages: hasMore,
 		isLoadingMoreMessages: hasMore ? isLoadingMore : false,
 		loadMore,

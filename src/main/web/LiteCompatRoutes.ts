@@ -204,7 +204,7 @@ export function toLiteOptions(models: AvailableModel[], session: WebPublicSessio
 	const provider = session?.model?.provider ?? "";
 	const modelId = session?.model?.modelId ?? "";
 	const current = models.find((model) => model.provider === provider && model.id === modelId);
-	const levels = current?.thinkingLevels ?? current?.reasoningEfforts?.map((effort) => effort.id) ?? [...MODEL_THINKING_LEVELS];
+	const levels = current?.thinkingLevels ?? [...MODEL_THINKING_LEVELS];
 	return {
 		models: models.map((model) => ({ id: model.id, name: model.name ?? model.id, provider: model.provider, reasoning: model.reasoning === true })),
 		model: modelId,

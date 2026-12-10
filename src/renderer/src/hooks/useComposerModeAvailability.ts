@@ -22,7 +22,6 @@ export function computeVisibleModes(options: { isImageGen: boolean; isVideoGen?:
 
 /**
  * 「+」菜单里的模式可用性（原 ComposerModeSelect 底栏 chip 的逻辑迁到这里）：
- * - DSH 恒可用 plan/goal。
  * - pi 的 plan/goal 由内置扩展 pi-deck-plan-mode / pi-deck-goal-mode 的启用状态决定；
  *   扩展被关时若当前正处该模式，强制回退到普通模式（与旧 chip 行为对齐）。
  * - **远端会话只认主进程实际注入的扩展**（`remoteExtensions.applied`）：注入面未到（会话还没 spawn）时
@@ -33,7 +32,6 @@ export function computeVisibleModes(options: { isImageGen: boolean; isVideoGen?:
  * - videogen 同理（独立异步任务后端，无 LLM 模式概念），锁定为生视频。
  */
 export function useComposerModeAvailability(props: { backend?: AgentBackend; imageGenLocked?: boolean; value: ComposerAgentMode; disabled?: boolean; onChange: (mode: ComposerAgentMode) => void; isRemoteSession?: boolean; remoteExtensions?: RemoteSessionExtensions }) {
-	const isDsh = props.backend === "dsh";
 	// ACP 无隐藏 agentMessage 通道(plan/goal 的实现载体),模式菜单只留普通;
 	// pi 的扩展开关对 ACP 会话无意义,不查询。
 	const isAcp = props.backend === "acp";
@@ -48,11 +46,6 @@ export function useComposerModeAvailability(props: { backend?: AgentBackend; ima
 		if (isAcp) {
 			setPlanModeAvailable(false);
 			setGoalModeAvailable(false);
-			return;
-		}
-		if (isDsh) {
-			setPlanModeAvailable(true);
-			setGoalModeAvailable(true);
 			return;
 		}
 		// 远端：本地扩展开关不是判据（真正生效的是远端注入快照）。注入面未到就先乐观开着，
@@ -75,9 +68,9 @@ export function useComposerModeAvailability(props: { backend?: AgentBackend; ima
 			setPlanModeAvailable(false);
 			setGoalModeAvailable(false);
 		}
-	}, [isAcp, isDsh, props.isRemoteSession, remoteExtensions]);
+	}, [isAcp, props.isRemoteSession, remoteExtensions]);
 
-	// 首挂载与后端切换时同步一次可用性：refreshAvailability 的身份随 isAcp/isDsh 变化，
+	// 首挂载与后端切换时同步一次可用性：refreshAvailability 的身份随 isAcp 变化，
 	// 初始 useState(true) 只是乐观默认；ACP 会话若不同步，会在首次打开下拉前错误地显示
 	// 计划/目标选项（m01733：模式选择器不应出现在 ACP 会话上）。
 	useEffect(() => {

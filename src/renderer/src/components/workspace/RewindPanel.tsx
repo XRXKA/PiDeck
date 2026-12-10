@@ -10,7 +10,7 @@ import { RewindCheckpointList } from "../session/RewindCheckpointList";
  * 与底栏弹层共用 RewindCheckpointList（列表/diff/范围回退）。
  *
  * 能力边界：与底栏按钮同口径——仅 pi 后端（rewind 能力）展示列表；
- * dsh/imagegen 会话给出不支持提示；未打开会话给出引导空态。
+ * imagegen 会话给出不支持提示；未打开会话给出引导空态。
  */
 export function RewindPanel() {
 	const sessionId = useAtomValue(currentSessionIdAtom);

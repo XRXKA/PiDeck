@@ -1,7 +1,6 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, safeStorage, session, shell, Tray, Notification, webContents } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, protocol, safeStorage, session, shell, Tray, Notification, webContents } from "electron";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { hostname, release as osRelease } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { exportCatalogSessionHtmlWithPorts } from "./sessions/catalogSessionHtmlExport";
 import { registerSessionShareExportIpc } from "./ipc/sessionShareExportIpc";
@@ -112,7 +111,7 @@ const bootAnchorMs = Date.now();
 
 // userData 决策（三分支判定在 portableUserData.resolveAppUserDataDir，单测覆盖）：
 // - 未打包 npm run dev：功能分支再按 git 分支名拆目录（PiDeck-dev-<branch>），
-//   避免多个 worktree 同时启动共用 catalog / 单实例锁 / DSH home；main/dev 仍用历史目录。
+//   避免多个 worktree 同时启动共用 catalog / 单实例锁；main/dev 仍用历史目录。
 // - 打包态（stable 与 dev 通道安装包）：共用 %APPDATA%/PiDeck（便携版 exe 同级 data/）。
 // 必须在读取 settings / 版本单实例锁之前设置。
 let userDataNameMigrationResult: UserDataNameMigration | null = null;
@@ -333,21 +332,6 @@ import { createAcpModelRateAnnotator } from "./acp/acpModelRates";
 import { withAcpConfigDefault } from "./acp/acpToolConfig";
 import { broadcastCatalogRefreshed } from "./sessions/catalogRefresh";
 import { registerAcpIpc } from "./ipc/acpIpc";
-import { DshHost, resolveDshHomeDir } from "./dsh/DshHost";
-import { DshPluginInstallService } from "./dsh/DshPluginInstallService";
-import { DshRuntimeStatusService } from "./dsh/runtime/DshRuntimeStatus";
-import { DshRuntimeManager, DSH_BUNDLED_RUNTIME_DIRNAME, readBundledRuntime, readDeclaredDshVersion } from "./dsh/runtime/DshRuntimeManager";
-import { DshRuntimeInstaller, DSH_RUNTIME_VERSION_UNAVAILABLE_PREFIX } from "./dsh/runtime/DshRuntimeInstaller";
-import { resolveDshRuntimeReleaseTag } from "./dsh/runtime/dshRuntimeReleaseTarget";
-import { resolveDshRuntimeIndexUrl } from "../shared/types/dshRuntimeManifest";
-import { autoUpdateDshRuntimeIfOutdated } from "./dsh/runtime/dshRuntimeAutoUpdate";
-import { createNetDownloader, createTarExtractor, fetchDshRuntimeIndex } from "./dsh/runtime/dshRuntimeIo";
-import { credentialValueFromDocument } from "./dsh/dshCredentials";
-import { DshAgentManager } from "./dsh/DshAgentManager";
-import { createDshSessionSkillLoader } from "./dsh/dshSessionSkillLoader";
-import { listDshFilesystemSkills } from "./skills/skillCatalog";
-import { startDshHostInBackground } from "./dsh/startDshHostInBackground";
-import { importForeignSession, knownForeignSessionIds, syncForeignSessions, type DshForeignSyncDeps } from "./dsh/dshForeignSync";
 import { PiLocator } from "./pi/PiLocator";
 import { PiAuthService } from "./pi/auth/PiAuthService";
 import { EnhancePromptService } from "./pi/enhance/EnhancePromptService";
@@ -361,7 +345,7 @@ import { createSessionModelPreference } from "../shared/modelDisplayName";
 import { modelThinkingLevelOf } from "../shared/modelThinkingLevels";
 import { SessionCatalog, canAttachRuntimeMetadata } from "./sessions/SessionCatalog";
 import { waitForSessionRunEnd } from "./sessions/sessionRunWaiter";
-import { aggregateDshProxyMode, buildHostProxyEnvPatch, resolveAcpProxySettings, resolveDshHostProxyMode, resolveEffectiveSessionProxyMode } from "./sessions/sessionProxyPolicy";
+import { resolveAcpProxySettings, resolveEffectiveSessionProxyMode } from "./sessions/sessionProxyPolicy";
 import { SessionRuntimeCoordinator, type SessionRuntimeBinding } from "./sessions/SessionRuntimeCoordinator";
 import { migrateMergedSessionPinnedIds } from "./sessions/sessionPinnedIdsMigration";
 import { IdleAgentReleaser } from "./sessions/IdleAgentReleaser";
@@ -371,7 +355,6 @@ import { SessionCommandIpcError } from "./sessions/SessionCommandIpcError";
 import { appendSessionForkSuffix } from "./sessions/sessionForkTitle";
 import { sanitizeAutomaticTitle } from "./sessions/sessionTitleSanitize";
 import { createSessionForkCommands } from "./sessions/sessionForkCommands";
-import { createDshSessionFork } from "./sessions/dshSessionFork";
 import { registerAllDomains } from "./api/domainAssembly";
 import { CodexSessionImporter } from "./sessions/CodexSessionImporter";
 import { ClaudeSessionImporter } from "./sessions/ClaudeSessionImporter";
@@ -407,8 +390,6 @@ import { TokendancePaymentStore } from "./config/tokendancePayment";
 import { usageProbeRequest } from "./config/usageProbeTransport";
 import { TOKENDANCE_PROVIDER } from "../shared/tokendance";
 import { TerminalSessionManager } from "./terminal/TerminalSessionManager";
-import { TelemetryService } from "./telemetry/TelemetryService";
-import { collectTelemetrySnapshot } from "./telemetry/telemetrySnapshot";
 import { PromptManager } from "./prompts/PromptManager";
 import { XuePromptManager } from "./prompts/XuePromptManager";
 import { XueIndexService } from "./prompts/XueIndexService";
@@ -427,8 +408,6 @@ import { createPiProcessExtensionResolvers } from "./extensions/piProcessExtensi
 import { startAcpAgents } from "./startup/acpAgents";
 import { startAppUpdate } from "./startup/appUpdate";
 import { startCloudSync } from "./startup/cloudSync";
-import { startDshAgents } from "./startup/dshAgents";
-import { startDshRuntime } from "./startup/dshRuntime";
 import { startResourceMigration } from "./startup/resourceMigration";
 import { startResourceStores } from "./startup/resourceStores";
 import { startSelectionTools } from "./startup/selectionTools";
@@ -578,7 +557,6 @@ import { preparePreloadPath } from "./preloadPath";
 import { AppLogger } from "./logging/AppLogger";
 import { setAppLogger } from "./logging/sharedLogger";
 import { RpcLogger } from "./logging/RpcLogger";
-import { RpcLogLiveBroadcaster } from "./logging/RpcLogLiveBroadcaster";
 import { registerEditorsIpc } from "./ipc/editorsIpc";
 import { registerPiAuthIpc } from "./ipc/piAuthIpc";
 import { registerEnhanceIpc } from "./ipc/enhanceIpc";
@@ -632,41 +610,6 @@ const trayDeps: TrayDeps = {
 let mainWindowVisualIntent: MainWindowVisualIntent = "normal";
 /** 主窗口实际挂载的会话（当前 + 分屏）：live 流只发这些会话，见 visibleSessionRegistry.ts。 */
 const visibleSessions = new VisibleSessionRegistry();
-/**
- * 草稿 DSH 会话的技能目录入口（懒装配）：sessionCatalog/dshAgentManager 都是
- * whenReady 之后才赋值，构造必须延迟到首次 IPC 调用，避免启动顺序耦合。
- */
-let dshSessionSkillLoader: ReturnType<typeof createDshSessionSkillLoader> | undefined;
-function getDshSessionSkillLoader(): ReturnType<typeof createDshSessionSkillLoader> {
-	dshSessionSkillLoader ??= createDshSessionSkillLoader({
-		getEntry: (sessionId) => {
-			const entry = sessionCatalog.get(sessionId);
-			if (!entry) return undefined;
-			return { backend: entry.backend, status: entry.status, noSession: entry.noSession, projectId: entry.projectId, dshSessionId: entry.dshSessionId, agentPreset: entry.agentPreset };
-		},
-		getProjectPath: (projectId) => projectStore.get(projectId)?.path,
-		// 预览层：通用 SKILL.md 文件系统扫描（pi/dsh 共用逻辑），不依赖 host/agent。
-		scanFilesystem: async (entry) => {
-			const projectPath = projectStore.get(entry.projectId)?.path;
-			if (!projectPath) return [];
-			return listDshFilesystemSkills({
-				projectPath,
-				dshHome: dshHost.getHomeDir(),
-				agentsHome: process.env.DSH_AGENTS_HOME?.trim() || undefined,
-				bundledSkillDir: process.env.DSH_BUNDLED_SKILL_DIR?.trim() || undefined,
-			});
-		},
-		ensureHostSession: (cwd, agentPreset) => dshAgentManager.ensureAttachableHostSession(cwd, agentPreset),
-		attachHostSession: async (deckSessionId, dshSessionId, agentPreset) => {
-			const updated = await sessionCatalog.attachRuntime({ sessionId: deckSessionId, dshSessionId, ...(agentPreset ? { agentPreset } : {}) });
-			// host id 回写后渲染层的「模式锁定」/删除墓碑语义随之变化，静默重拉该项目列表。
-			mainWindow?.webContents.send(ipcChannels.sessionsCatalogRefreshed, { projectId: updated.projectId });
-		},
-		dismissHostSession: (dshSessionId) => sessionCatalog.rememberDismissedDshSession(dshSessionId),
-		listSkills: (dshSessionId) => dshAgentManager.listSkillsByHostSession(dshSessionId),
-	});
-	return dshSessionSkillLoader;
-}
 // 紧凑模式（右键小任务）与主窗口几何的接线统一收在 quickTaskWindowChrome：
 // 本文件不再出现紧凑模式的激活判断、屏幕几何计算与「关闭=返回工作台」的拦截逻辑。
 const quickTaskChrome = new QuickTaskWindowChrome({
@@ -779,25 +722,12 @@ let piLocator: PiLocator;
 let agentManager: AgentManager;
 /** 全局模型 capability snapshot；仅在启动/配置变更时临时拉起 Pi。 */
 let piModelCapabilityCache: PiModelCapabilityCache | undefined;
-/** DSH 深融合宿主与后端网关；窗口创建后后台预热，发送链路仍可按需兜底。 */
-let dshHost: DshHost;
-/** DSH 用户插件安装服务（npm pack → 受管目录 → 用户补丁层行；随 DshHost 装配）。 */
-let dshPluginInstallService: DshPluginInstallService | undefined;
-/** DSH runtime 安装态服务（AgentRuntimeProvider 阶段 1）：installed 门控 UI/新建会话。 */
-let dshRuntimeStatus: DshRuntimeStatusService;
-/** DSH runtime 生命周期管理（阶段 2）：外部 runtime 的扫描/下载/安装/回收。 */
-let dshRuntimeManager: DshRuntimeManager;
-/** DSH runtime 安装编排（阶段 2）：索引选版本 + 进度广播。 */
-let dshRuntimeInstaller: DshRuntimeInstaller;
-let dshAgentManager: DshAgentManager;
-/** DSH 实时 RPC 日志广播器（80ms 节流批量推送，观看登记由 rpcLogsSetWatching 驱动）。 */
-let rpcLogLiveBroadcaster: RpcLogLiveBroadcaster;
 let acpAgentManager: AcpAgentManager;
 /** ACP 模型倍率注解：读本机 magpie 缓存（缺省空表），查询/下发/推送三个出口共用同一份。 */
 const annotateAcpConfigOptions = createAcpModelRateAnnotator();
 /** 生图 blob 存储的延迟引用：imagegen 初始化在另一装配段，ACP 图片物化经此取实例（未初始化时物化退化为保留 data）。 */
 let acpImageBlobStore: ImageBlobStore | null = null;
-/** 多后端合成网关（pi + dsh + 未来后端）；启动装配后赋值，供发送链路按 agentId 路由。 */
+/** 多后端合成网关（pi + acp）；启动装配后赋值，供发送链路按 agentId 路由。 */
 let compositeAgentGateway: CompositeAgentGateway | undefined;
 let configManager: ConfigManager;
 /** pi 原生资源配置服务与迁移状态（A2/A3；启动装配，IPC 复用）。 */
@@ -1032,45 +962,9 @@ const handleWindowZoomShortcut = createWindowZoomShortcutHandler({
 	},
 });
 
-// ── DSH 外部会话同步（dshForeignSync 编排；本文件只做依赖装配）────────────
-// 清单来自磁盘只读扫描（不启动 host）；目标项目按会话自己的 cwd 建/挂，无 cwd 才兑底。
-// 标题优先官方 session_projcache；cwd 末段只作占位，下次扫描有投影名会覆盖。
-// 依赖闭包延迟引用模块级实例（registerIpc/whenReady 阶段才赋值），调用时已就绪。
-const foreignSyncDeps: DshForeignSyncDeps = {
-	listForeignSessions: () => dshHost.listForeignSessions(),
-	findProjectByPath: (cwd) => projectStore.findByPath(cwd),
-	// 会话自带工作目录但侧栏还没有该项目：按该目录注册，打开会话时 cwd 才对得上。
-	// 已删记录 / e2e 临时目录 / 磁盘不存在：拒绝注册，避免「删了重启又回来」。
-	shouldRegisterCwd: async (cwd) =>
-		shouldAutoRegisterForeignCwd(cwd, {
-			dismissedPaths: projectStore.listDismissedPaths(),
-			pathExists: await defaultPathCheck(cwd),
-		}),
-	// 全局 WSL 模式下按 WSL 环境登记：cwd 是发行版内路径时不能记成 Windows 项目。
-	ensureProjectForCwd: (cwd) => projectStore.add(cwd, undefined, settingsStore.get().wslEnabled ? "wsl" : "windows"),
-	ensureFallbackProject: () => projectStore.ensureExternalSessionsProject(mainCopy("project.externalSessions")),
-	createDraft: (input) => sessionCatalog.createDraft(input),
-	// 纠正归属时看现有标题是不是 cwd 兑底占位；有官方投影名时必须覆盖。
-	getExistingDraft: (dshSessionId) => {
-		const existing = sessionCatalog.listEntries().find((entry) => entry.dshSessionId === dshSessionId);
-		return existing ? { title: existing.title } : undefined;
-	},
-	getEnvironment: () => "native",
-	// 惰性：此对象在模块顶层创建，此时 settingsStore 尚未赋值，eager mainCopy 会崩。
-	fallbackTitle: () => mainCopy("session.dshUntitled"),
-	onError: (dshSessionId, error) => {
-		void appLogger.warn("session", "Foreign DSH session import failed", {
-			dshSessionId,
-			error: error instanceof Error ? error.message : String(error),
-		});
-	},
-	// 用户删过的 DSH 会话：host 目录可能还在，自动同步不得再导入。
-	dismissedDshSessionIds: () => sessionCatalog.listDismissedDshSessionIds(),
-};
-
 /** catalog 变更后向渲染层广播对应项目刷新（侧栏静默重拉，新/删/改的会话立即对齐）。
  *  渲染进程自己发起的增删改会拿 IPC 返回值就地更新，所以只有**非渲染进程发起**的改动
- *  （DSH 导入/同步、自动化、Web API 等）才必须走这里，否则侧栏会留下幽灵行或漏掉新行（issue #436）。 */
+ *  （外部会话导入/同步、自动化、Web API 等）才必须走这里，否则侧栏会留下幽灵行或漏掉新行（issue #436）。 */
 function notifyCatalogRefreshed(projectIds: Iterable<string>): void {
 	broadcastCatalogRefreshed(projectIds, { channel: ipcChannels.sessionsCatalogRefreshed, getWindow: () => mainWindow });
 }
@@ -1128,43 +1022,6 @@ async function sessionScannerForProject(project: Project | undefined): Promise<S
 	const identity = resolveProjectWslIdentity(project, settingsStore.get());
 	if (identity === undefined) return sessionScanner;
 	return wslSessionScannerFor(identity);
-}
-
-/**
- * 启动自动导入：catalog + projects 都已就绪后扫磁盘，把外部根会话写入侧栏。
- * 设置 dshAutoImportSessions=false 时跳过；失败只记日志，不阻断启动。
- */
-async function scheduleDshForeignAutoImport(): Promise<void> {
-	if (settingsStore.get().dshAutoImportSessions === false) return;
-	try {
-		await runDshForeignSync();
-		// 按会话 cwd 新建的项目必须立刻出现在侧栏，否则会话挂在看不见的项目上。
-		broadcastVisibleProjects();
-	} catch (error: unknown) {
-		void appLogger.warn("session", "Foreign DSH sessions auto-sync failed", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-	}
-}
-
-/** DSH 外部会话全量同步：启动扫描与配置页「全部导入」共用（只读磁盘，不 boot host）。
- *  结果含本轮导入数/已导入跳过数；有新增时广播受影响项目刷新侧栏。 */
-async function runDshForeignSync(): Promise<{ imported: number; skipped: number }> {
-	const result = await syncForeignSessions(foreignSyncDeps, knownForeignSessionIds(sessionCatalog.listEntries()));
-	if (result.imported > 0 || result.skipped > 0) {
-		// skipped>0 也可能是纠正归属（从兑底拆到各自目录），侧栏要重拉。
-		notifyCatalogRefreshed(
-			sessionCatalog
-				.listEntries()
-				.filter((entry) => entry.backend === "dsh" && entry.dshSessionId)
-				.map((entry) => entry.projectId),
-		);
-	}
-	void appLogger.info("session", "Foreign DSH sessions synced", {
-		imported: result.imported,
-		skipped: result.skipped,
-	});
-	return result;
 }
 
 /**
@@ -1366,8 +1223,8 @@ function emitSessionRuntimeEvent(agentId: string, sourceChannel: string, payload
 			// 触发一次 attach；canonical 归一后再比，无实质变化不再入队。
 			const sessionPathUnchanged = entry?.filePath !== undefined && canonicalizeSessionPath(entry.filePath, entry.environment) === canonicalizeSessionPath(tab.sessionPath, entry.environment);
 			if (canAttachRuntimeMetadata(entry, tab) && (!sessionPathUnchanged || entry.piSessionId !== tab.sessionId)) {
-				// 仅 pi JSONL 走文件配对。DSH 的 sessionPath 是 zstd，canAttach 已拒绝；
-				// host id 由 Coordinator activate/dispatch 回写 dshSessionId。
+				// 仅 pi JSONL 走文件配对（canAttachRuntimeMetadata 拒绝非 JSONL）；
+				// 会话 id 由 Coordinator activate/dispatch 回写。
 				void sessionCatalog
 					.attachRuntime({
 						sessionId: runtimeBinding.sessionId,
@@ -1550,24 +1407,7 @@ async function stopAgentFromMonitor(agentId: string): Promise<SessionCommandResu
 }
 
 /**
- * 进程监控停 DSH host：先按会话走完整停止（detach 推送，运行标记熄灭），
- * 再 dispose utilityProcess。不能把 dsh-host 当 pi agentId 丢给 stopAgentById。
- */
-async function stopDshHostFromMonitor(): Promise<SessionCommandResult<undefined>> {
-	const tabs = dshAgentManager.list();
-	for (const tab of tabs) {
-		const result = await sessionRuntimeCoordinator.stopAgentById(tab.id);
-		if (!result.ok) return result;
-		terminalManager.closeAgent(tab.id);
-		if (result.value) emitSessionRuntimeDetach(result.value);
-	}
-	await dshAgentManager.stopAll();
-	await dshHost.dispose();
-	return { ok: true, value: undefined };
-}
-
-/**
- * 全后端 runtime 查找（pi/DSH/ACP 统一）。
+ * 全后端 runtime 查找（pi/ACP 统一）。
  * composite 未装配时（启动极早期/测试沙箱）回退 pi 查找——回退只是兼容，别在回退上建新功能。
  */
 function findRuntimeTab(agentId: string): AgentTab | undefined {
@@ -1575,8 +1415,8 @@ function findRuntimeTab(agentId: string): AgentTab | undefined {
 }
 
 function emitReplacementState(binding: SessionRuntimeBinding, includeMessages: boolean): void {
-	// 多后端查找：ACP/DSH 的 tab 不在 pi AgentManager 里。此前只查 agentManager，
-	// 查不到直接 return，导致换绑/重启后的状态+消息窗口重下发对 ACP/DSH 全部静默失效
+	// 多后端查找：ACP 的 tab 不在 pi AgentManager 里。此前只查 agentManager，
+	// 查不到直接 return，导致换绑/重启后的状态+消息窗口重下发对 ACP 全部静默失效
 	//（渲染层停在旧 runtime 的窗口/live 身份，重启后编辑/删除/重发定位失败）。
 	// 2027-03 审计发现 B；`findRuntimeTab` 里保留了 composite 未装配时的 pi 回退。
 	const tab = findRuntimeTab(binding.agentId);
@@ -1585,7 +1425,7 @@ function emitReplacementState(binding: SessionRuntimeBinding, includeMessages: b
 	if (includeMessages) {
 		// 与 flush 同一窗口协议：只下发显示窗口段 + windowStart/totalLength/fileVersion，
 		// 渲染层合并逻辑一处生效（窗口前历史由 disk 轮次分页 prepend）；
-		// ACP/DSH 无窗口实现时为全量（live 列表有界，协议兼容：无 windowStart = 全窗口）。
+		// ACP 无窗口实现时为全量（live 列表有界，协议兼容：无 windowStart = 全窗口）。
 		const messageWindow = compositeAgentGateway?.getMessageWindow(binding.agentId) ?? agentManager.getMessageWindow(binding.agentId);
 		emitSessionRuntimeEvent(binding.agentId, agentEventTags.agentsMessage, {
 			agentId: binding.agentId,
@@ -1624,12 +1464,6 @@ async function readCatalogSessionReferenceMessages(sessionId: string) {
 
 async function copyCatalogSession(sessionId: string) {
 	const entry = sessionCatalog.get(sessionId);
-	// DSH 会话复制走运行中 agent 的 clone（sessionsRuntimeClone 已按 backend 分流）；
-	// 历史 DSH 会话没有宿主文件可复制（host 会话在 $DSH_HOME），显式拒绝并提示正确入口，
-	// 而不是报「文件不存在」误导（A8）。
-	if (entry?.backend === "dsh") {
-		throw new Error(mainCopy("session.copyDshUnsupported"));
-	}
 	const filePath = sessionCatalog.getLocalFilePath(sessionId);
 	if (!entry || !filePath) throw new Error(mainCopy("session.fileNotFound"));
 	const result = (await agentManager.cloneSessionFile(entry.projectId, filePath, entry.environment)) as {
@@ -1695,7 +1529,7 @@ function resolveImageGenStorageRoots(): { sessions: string; blobs: string } {
 /**
  * 会话 HTML 导出的本机目录（应用数据目录内，AGENTS.md 路径安全约束）。
  *
- * 单一数据源：DSH 投影式导出与远端会话导出必须是同一个目录；各拼一次路径迟早漂移成
+ * 单一数据源：本地会话导出与远端会话导出必须是同一个目录；各拼一次路径迟早漂移成
  * 「导出成功但用户在另一个目录找不到文件」。
  */
 function resolveSessionExportDir(): string {
@@ -1750,9 +1584,6 @@ function createAgentMemoryMount(cwd?: string) {
 		appPath: app.getAppPath(),
 		resourcesPath: process.resourcesPath,
 		cwd,
-		// DSH 会话也进记忆索引（根会话才采）；dshHomeDir 设置为空时与 DshHost 同默认（~/.dsh）。
-		// settingsStore 未装配时（理论上不会，注册都发生在 whenReady 后）不挡 pi/ACP 采集。
-		dshSessionsDir: settingsStore ? join(resolveDshHomeDir(settingsStore.get().dshHomeDir ?? "", app.getPath("userData")), "sessions") : undefined,
 	});
 }
 
@@ -1766,7 +1597,7 @@ function resolveVideoGenStorageRoots(): { sessions: string; blobs: string; jobs:
 }
 
 function exportCatalogSessionHtml(sessionId: string): Promise<{ path: string; truncated?: boolean }> {
-	return exportCatalogSessionHtmlWithPorts({ catalog: sessionCatalog, projects: projectStore, pi: agentManager, dsh: dshAgentManager, exportDir: resolveSessionExportDir, copy: mainCopy }, sessionId);
+	return exportCatalogSessionHtmlWithPorts({ catalog: sessionCatalog, projects: projectStore, pi: agentManager, exportDir: resolveSessionExportDir, copy: mainCopy }, sessionId);
 }
 
 type AgentSessionReplacementResult = {
@@ -1911,36 +1742,7 @@ async function replaceAgentSession(agentId: string, replace: () => Promise<unkno
 }
 
 // ── fork/clone 统一命令层（桌面 IPC 与 Web HTTP 共用；W1 重发/编辑 fork 化统一）──
-// DSH fork/clone：session.fork 出新 host 会话后**新建 catalog 条目**（(fork) 标题 + 新
-// dshSessionId + forked 标记），再把 runtime 换绑过去；原条目保留在侧栏。
-// 旧实现只把当前条目的 dshSessionId 原地改写，用户永远只看到一条会话（issue #381 后续）。
-// 懒装配：dshAgentManager / sessionCatalog / coordinator 都在 whenReady 后才赋值。
-let dshSessionForkInstance: ReturnType<typeof createDshSessionFork> | undefined;
-const getDshSessionFork = () => {
-	if (!dshSessionForkInstance) {
-		if (!dshAgentManager) throw new Error("DSH agent manager is not ready");
-		dshSessionForkInstance = createDshSessionFork({
-			catalog: sessionCatalog,
-			agents: dshAgentManager,
-			coordinator: sessionRuntimeCoordinator,
-			forkedSuffix: () => mainCopy("session.forkedSuffix"),
-			onDetached: emitSessionRuntimeDetach,
-			onAttached: (binding) => emitReplacementState(binding, true),
-			onRestored: (binding) => emitReplacementState(binding, false),
-			// host 改名失败不阻断 fork，但必须可见：与 pi 侧同一文案，引导手动重命名补后缀。
-			onTitleRenameFailed: () =>
-				emitAgentsNotice({
-					message: mainCopy("notice.sessionSuffixRenameFailed"),
-					i18nKey: "notice.sessionSuffixRenameFailed",
-					i18nParams: { mode: mainCopy("session.forkedSuffix") },
-					kind: "warning",
-				}),
-			logger: appLogger,
-		});
-	}
-	return dshSessionForkInstance;
-};
-/** fork/clone 成功后推送 catalog 刷新：pi/DSH 都会新建 catalog 条目（或回填标题/标记），
+/** fork/clone 成功后推送 catalog 刷新：pi 与 ACP 都会新建 catalog 条目（或回填标题/标记），
  * 侧栏只有收到 sessionsCatalogRefreshed 才会静默重拉列表（useProjectSync），否则
  * 新会话要等下次手动刷新才出现。Web 端由 /api/events SSE 快照 diff 兜底。 */
 const notifyForkCatalogRefreshed = (sessionId: string): void => {
@@ -1960,9 +1762,6 @@ const getSessionForkCommands = () => {
 			sessionRuntimeCoordinator,
 			agentManager,
 			replaceAgentSession,
-			isDshAgent: (agentId) => dshAgentManager?.list().some((tab) => tab.id === agentId) === true,
-			replaceDshAgentSession: (target, entryId) => getDshSessionFork().fork(target, entryId),
-			replaceDshCloneSession: (target) => getDshSessionFork().clone(target),
 			logger: appLogger,
 			notifyForkCatalogRefreshed,
 		});
@@ -2035,13 +1834,6 @@ const imSessionRuntimeBindings: SessionRuntimeBindingGateway = {
 			});
 			return { sessionId: restored.id };
 		}
-		if (input.backend === "dsh" && dshRuntimeStatus.canCreateDshSession() !== true) {
-			// 与 sessions:create-anonymous 同一道门控：不可用后端建不出会话。
-			// 这里只抛机器可读错误码，通道文案由桥接词典决定（装配层不写用户文案）。
-			const error: Error & { code?: string } = new Error("DSH runtime is not available");
-			error.code = "dshUnavailable";
-			throw error;
-		}
 		const draft = await sessionCatalog.createDraft({
 			projectId: input.projectId,
 			title: input.title,
@@ -2050,9 +1842,7 @@ const imSessionRuntimeBindings: SessionRuntimeBindingGateway = {
 			backend: input.backend,
 			// 默认模型与思考档位：与桌面端同源，否则飞书里永远是 pi 缺省的 off（#478）。
 			...(await resolveImSessionLaunchPreferences(input.backend)),
-			// source 是历史来源（pi JSONL 语系），后端才是引擎：新建渠道会话一律 source=pi，
-			// DSH 会话也一样（且不带 filePath——DSH 会话文件是 zstd，
-			// canAttachRuntimeMetadata 会拒绝，host id 由 Coordinator 回写）。
+			// source 是历史来源（pi JSONL 语系），后端才是引擎：新建渠道会话一律 source=pi。
 			source: "pi",
 			channel: input.channel,
 			// 外部连接（微信等）要的是「像桌面会话一样自动命名」：不写 titleOrigin 即留一次
@@ -2241,9 +2031,6 @@ function applyNativeThemeSource(settings: AppSettings) {
 		}, delay);
 	}
 }
-
-const POSTHOG_PROJECT_KEY = process.env.POSTHOG_PROJECT_KEY ?? "phc_xgJ8gFUMgExZEEPzZ7VRa7698ENcaDRquWZVGYb2dCFK";
-const POSTHOG_HOST = process.env.POSTHOG_HOST ?? "https://us.i.posthog.com";
 
 /**
  * 重启应用：先同步退出标志并停掉常驻服务，再 relaunch + quit。
@@ -2611,54 +2398,6 @@ function currentMainProcessLocale(): MainProcessLocale {
 }
 
 /**
- * runtime 变更（安装 / 导入）后重启已运行的 DSH host。
- *
- * 为什么必须重启：host 进程是在 fork 时通过 `--dsh-node-modules` 拿到 runtime 路径的，
- * 之后路径就固化在那个进程里。装了新 runtime 而 host 还在跑，它用的仍是旧路径
- * （通常是 app 内置那份），用户会看到「装完了但行为没变」。
- *
- * 两个收敛点：
- * - host 没启动过就直接返回——此时用户没在用 DSH，不该为一次安装动作白起一个
- *   utilityProcess（约 200MB）。下次要用 DSH 时 ensureStarted 会自动用新 runtime fork。
- * - host 本来在跑说明用户在用 DSH，重启后要重新拉起，否则活跃会话静默失效。
- */
-/**
- * 磁盘操作（runtime 安装/导入/卸载）前释放 DSH host 的文件锁。Windows 上 host 进程把
- * runtime 里的 .node 原生模块（如 koffi.node）映射成 DLL 句柄，进程存活时替换/删除
- * 同版本 runtime 目录必报 EPERM（文件被占用）。停活跃会话 + dispose host 释放锁。
- * 返回 host 原本是否在跑：操作结束后用 startDshHostAfterRuntimeDiskOperation 拉回。
- */
-async function stopDshHostForRuntimeDiskOperation(): Promise<boolean> {
-	const wasRunning = dshHost.isStarted() || dshHost.isHostProcessRunning();
-	if (!wasRunning) return false;
-	try {
-		// 会话只在 boot 完成后才存在（isStarted 为真时停）；进程存活就 dispose。
-		if (dshHost.isStarted()) await dshAgentManager.stopAll();
-		await dshHost.restart();
-	} catch (error) {
-		// 停 host 失败不阻塞磁盘操作：rm 自带退避重试，锁仍在则返回结构化错误。
-		void appLogger?.warn("dsh-runtime", "stop host before runtime disk operation failed", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-	}
-	return wasRunning;
-}
-
-/**
- * DSH 后台预热是否允许：runtime 已安装可用，且用户没有手动停止过 host。
- *
- * 刻意不再要求 `defaultAgentBackend === "dsh"`：runtime 需要用户单独下载/安装（几十 MB），
- * 它出现在 userData 里本身就是「用户要用 DSH」的显式信号；host boot 实测约 20s，装了却
- * 不预热会让第一次打开 DSH 会话/配置页白等一轮 boot。只要装了、又没手动停过，就提前拉起。
- *
- * 内存取舍：host 常驻约 200MB。手动停止（dshManualStopped）优先级最高——用户表达过
- * 「不想让它运行」时一律不预热；runtime 未安装时不预热（boot 必然失败，白起进程）。
- */
-function dshWarmupEnabled(): boolean {
-	return dshRuntimeStatus.canCreateDshSession() && settingsStore.get().dshManualStopped !== true;
-}
-
-/**
  * 启动期 pi standby 预热（fire-and-forget）：把「首次新会话要付的完整 pi 启动」提前挪进
  * 应用启动/用户阅读历史的空窗。
  *
@@ -2668,7 +2407,7 @@ function dshWarmupEnabled(): boolean {
  * 这里按 catalog 最近活跃项目提前起一个待命进程。
  *
  * 触发条件收敛在 pickStandbyWarmupProject：默认后端 pi 取最近活跃项目，非 pi 默认只在
- * 近期确实用过 pi 时预热，避免纯 DSH/ACP 用户为用不到的能力常驻约 300MB。
+ * 近期确实用过 pi 时预热，避免纯 ACP 用户为用不到的能力常驻约 300MB。
  * 必须在 syncWslConfig 之后调用：WSL 项目的 spawn 参数依赖 agentManager 的 WSL 快照，
  * 抢跑会用错环境，认领时指纹不符又白起一个进程。
  * 失败一律只记日志：预热是启动期优化，绝不阻断启动。
@@ -2712,57 +2451,13 @@ function rearmStandbyAgentOnFocus(): void {
 	warmStandbyAgentAtStartup();
 }
 
-/**
- * DSH host 手动停止（用户显式动作，IPC dsh:stop-host）：
- * 1. 先写 settings.dshManualStopped = true 再停——顺序保证「停止意图」优先落地：
- *    即使 stopAll/dispose 中途失败，自动拉起路径也已经全部被门控住；
- * 2. 停掉所有活跃 DSH 会话（与 DSH_HOME 切换同一链路，避免旧 mux 悬挂）；
- * 3. dispose host（utilityProcess 退出，释放 ~200MB 与 DSH_HOME 文件锁）。
- * 返回停进程是否顺利完成（标记写入与否不影响返回值语义——门控已生效）。
- */
-async function stopDshHostManually(): Promise<boolean> {
-	// 先持久化停止意图：后续任何 ensureStarted（含并发在途调用）都会被拒。
-	await settingsStore.update({ dshManualStopped: true });
-	try {
-		if (dshHost.isStarted()) await dshAgentManager.stopAll();
-		await dshHost.restart();
-		return true;
-	} catch (error) {
-		void appLogger?.warn("dsh-host", "manual stop: stopAll/dispose failed", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-		return false;
-	}
-}
-
-/**
- * DSH host 显式启动（用户显式动作，IPC dsh:start-host）：清除手动停止标记后 boot。
- * 必须先清标记再 boot——DshHost 的启动门控按 settings 实时读取。
- * 返回 host 是否真正就绪（boot 完成），渲染层据此刷新状态徽标。
- */
-async function startDshHostManually(): Promise<boolean> {
-	await settingsStore.update({ dshManualStopped: false });
-	return dshHost.startManually();
-}
-
-async function startDshHostAfterRuntimeDiskOperation(wasRunning: boolean): Promise<void> {
-	if (!wasRunning) return;
-	try {
-		await dshHost.ensureStarted();
-	} catch (error) {
-		void appLogger?.warn("dsh-runtime", "restart host after runtime disk operation failed", {
-			error: error instanceof Error ? error.message : String(error),
-		});
-	}
-}
-
 function mainCopy(key: MainProcessTranslationKey, params?: Record<string, string | number>): string {
 	return mainProcessT(currentMainProcessLocale(), key, params);
 }
 
 /**
  * 桌面通知的统一依赖（门控/toast/点击跳转在 notifications/agentToast.ts）。
- * pi 在 AgentManager 内部用同一份 showAgentToast；ACP/DSH 与「非 pi 完成」订阅走这里。
+ * pi 在 AgentManager 内部用同一份 showAgentToast；ACP 与「非 pi 完成」订阅走这里。
  * 每次调用现取：settingsStore / mainWindow 都是后段装配，不能在模块顶层快照。
  */
 function agentToastDeps(): AgentToastDeps {
@@ -2777,33 +2472,6 @@ function agentToastDeps(): AgentToastDeps {
 		},
 		logger: appLogger,
 	};
-}
-
-/**
- * 把 DSH runtime 导入/安装的内部错误码翻译为用户可读文案。
- * 错误码是 DshRuntimeManager.verifyStagedRuntime 的返回值契约（tests 亦断言裸码），
- * 因此这里只做「码 → 文案」映射，不修改下层返回值。
- */
-function dshRuntimeErrorCopy(error: string): string {
-	if (error.startsWith(DSH_RUNTIME_VERSION_UNAVAILABLE_PREFIX)) {
-		// 错误码格式由 DshRuntimeInstaller 固定：`required=<版本> available=<版本,版本>`。
-		const detail = /^required=(?<required>.*?) available=(?<available>.*)$/.exec(error.slice(DSH_RUNTIME_VERSION_UNAVAILABLE_PREFIX.length));
-		return mainCopy("dsh.runtime.errors.runtimeVersionUnavailable", {
-			required: detail?.groups?.required ?? "",
-			available: (detail?.groups?.available ?? "").split(",").filter(Boolean).join("、"),
-		});
-	}
-	if (error === "manifest missing") return mainCopy("dsh.runtime.errors.manifestMissing");
-	if (error === "manifest unreadable") return mainCopy("dsh.runtime.errors.manifestUnreadable");
-	if (error === "manifest schema unsupported") return mainCopy("dsh.runtime.errors.schemaUnsupported");
-	if (error === "app version incompatible") return mainCopy("dsh.runtime.errors.appIncompatible");
-	if (error === "node_modules missing") return mainCopy("dsh.runtime.errors.nodeModulesMissing");
-	if (error.startsWith("required package missing: "))
-		return mainCopy("dsh.runtime.errors.requiredPackageMissing", {
-			pkg: error.slice("required package missing: ".length),
-		});
-	if (error === "directory not found" || error === "cancelled") return error;
-	return error;
 }
 
 function sessionCommandIpcError(error: SessionCommandError): SessionCommandIpcError {
@@ -2821,7 +2489,7 @@ function currentFeishuLocale(): FeishuLocale {
 }
 
 async function sendAgentPromptWithIntegrations(input: SendPromptInput): Promise<SendPromptResult> {
-	// 多后端路由：非 pi 后端（dsh/未来新增后端）不经过 pi 专属的飞书/扩展链路，
+	// 多后端路由：非 pi 后端（acp/未来新增后端）不经过 pi 专属的飞书/扩展链路，
 	// 按 agentId 交给合成网关路由到所属后端网关（pi 后端继续走下方集成链路）。
 	const gateway = compositeAgentGateway;
 	const agentTab = gateway?.list().find((item) => item.id === input.agentId);
@@ -2954,7 +2622,7 @@ async function refreshExtensionProjection(): Promise<void> {
 /**
  * 全局 WSL 模式（设置 → 开发 → Pi 来源）。
  *
- * 把会话扫描、Agent/DSH spawn、技能/提示词/扩展/配置目录一起切到发行版 HOME，关闭时切回 Windows。
+ * 把会话扫描、Agent spawn、技能/提示词/扩展/配置目录一起切到发行版 HOME，关闭时切回 Windows。
  * 启动时执行一次；设置保存时由 settingsUpdate → applyWslSettings 重放，切换无需重启。
  */
 async function syncWslConfig(): Promise<void> {
@@ -2966,9 +2634,6 @@ async function syncWslConfig(): Promise<void> {
 		});
 		await sessionScanner.configureWsl(wslEnv);
 		agentManager.configureWsl(wslEnv);
-		// DSH host 是 Windows 原生进程：WSL 项目的 workspace 路径与会话目录编码
-		// 都要按主机路径算，否则 workspace.resolve 失败、会话建不出来。
-		dshHost.configureWsl(wslEnv);
 		skillManager.configureWsl(wslEnv);
 		promptManager.configureWsl(wslEnv);
 		extensionManager.configureWsl(wslEnv);
@@ -2982,7 +2647,6 @@ async function syncWslConfig(): Promise<void> {
 	} else {
 		sessionScanner.clearWsl();
 		agentManager.configureWsl(null);
-		dshHost.configureWsl(null);
 		skillManager.configureWsl(null);
 		promptManager.configureWsl(null);
 		extensionManager.configureWsl(null);
@@ -3117,7 +2781,6 @@ function registerIpc() {
 	const { readRemoteSessionHistoryPage, remotePiModelCatalog, remoteModelCatalogForProject, exportRemoteCatalogSessionHtml, remoteSessionArchive, remoteSessionDelete, videoSessionStore } = registerMediaSessionStack({
 		agentManager,
 		appLogger,
-		dshAgentManager,
 		mainCopy,
 		getMainWindow: () => mainWindow,
 		projectStore,
@@ -3135,7 +2798,7 @@ function registerIpc() {
 	});
 	registerSessionsStack({
 		// 会话 ↔ 智能体绑定：绑定的会话每次发送注入角色设定（pi 隐藏 agentMessage，
-		// dsh/acp 退化为可见前缀，由 sessionIpc 的 composeAgentInstruction 统一组合）。
+		// acp 退化为可见前缀，由 sessionIpc 的 composeAgentInstruction 统一组合）。
 		acpAgentManager,
 		agentManager,
 		agentProfileStore,
@@ -3148,9 +2811,6 @@ function registerIpc() {
 		createAnonymousSession,
 		cursorSessionImporter,
 		directorySessionImporter,
-		dshAgentManager,
-		dshHost,
-		dshRuntimeErrorCopy,
 		emitReplacementState,
 		emitSessionActivating,
 		emitSessionActivationCancelled,
@@ -3159,11 +2819,6 @@ function registerIpc() {
 		emitSessionRuntimeEvent,
 		exportCatalogSessionHtml,
 		exportRemoteCatalogSessionHtml,
-		foreignSyncDeps,
-		getDshPluginInstallService: () => dshPluginInstallService,
-		getDshRuntimeInstaller: () => dshRuntimeInstaller,
-		getDshRuntimeStatus: () => dshRuntimeStatus,
-		getDshSessionSkillLoader,
 		getMainWindow: () => mainWindow,
 		getSessionIndexService: () => sessionIndexService,
 		imageSessionStore,
@@ -3183,17 +2838,12 @@ function registerIpc() {
 		replaceAgentSession,
 		resolveWslSessionScanner: (identity) => wslSessionScannerFor(identity),
 		resolveSessionAgentInstruction: (sessionId) => agentProfileStore?.getBoundAgent(sessionId)?.systemPrompt,
-		runDshForeignSync,
 		sessionCatalog,
 		sessionForkCommands,
 		sessionMessageSearchInFile,
 		sessionRuntimeCoordinator,
 		sessionScanner,
 		settingsStore,
-		startDshHostAfterRuntimeDiskOperation,
-		startDshHostManually,
-		stopDshHostForRuntimeDiskOperation,
-		stopDshHostManually,
 		stopSessionRuntime,
 		terminalManager,
 		validationCatalogModels,
@@ -3276,9 +2926,6 @@ function registerIpc() {
 		currentFeishuLocale,
 		devGitBranch,
 		diagnosticsMonitor,
-		dshAgentManager,
-		dshHost,
-		dshRuntimeManager,
 		environmentDoctor,
 		extensionManager,
 		feishuBridgeRef,
@@ -3305,7 +2952,6 @@ function registerIpc() {
 		settingsStore,
 		skillManager,
 		stopAgentFromMonitor,
-		stopDshHostFromMonitor,
 		syncSelectionToolShortcut,
 		syncWslConfig,
 		terminalManager,
@@ -3356,48 +3002,6 @@ function registerIpc() {
 		remoteProjectTextPort,
 	});
 	// registerQuickTaskIpc 移至 floating/mini-overlay 装配处（依赖 expandMiniOverlay 做模式互切）。
-}
-
-function sendTelemetryHeartbeat() {
-	const telemetry = new TelemetryService({
-		settingsStore,
-		config: {
-			projectKey: POSTHOG_PROJECT_KEY,
-			host: POSTHOG_HOST,
-		},
-		metadata: {
-			appVersion: app.getVersion(),
-			platform: process.platform,
-			arch: process.arch,
-			packaged: app.isPackaged,
-		},
-		// 匿名快照：功能开关状态与规模计数，不碰路径/项目名/内容/凭据（口径见设置页遥测文案）
-		snapshot: () =>
-			collectTelemetrySnapshot({
-				settings: settingsStore.get(),
-				sessionsTotal: sessionCatalog.listEntries().length,
-				projectsTotal: projectStore.list().length,
-				agentsActive: agentManager.list().length,
-				feishuBotsTotal: listBots().length,
-				automationTasksTotal: automationStore?.listTasks().length ?? 0,
-				systemLocale: app.getLocale(),
-				portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR),
-				uptimeMs: process.uptime() * 1000,
-				osRelease: osRelease(),
-			}),
-		capture: async (request) => {
-			const response = await net.fetch(request.url, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(request.body),
-			});
-			if (!response.ok) {
-				throw new Error(`Telemetry request failed: ${response.status}`);
-			}
-		},
-	});
-
-	void telemetry.sendHeartbeat().catch(() => undefined);
 }
 
 async function detectExternalEditorsOnFirstLaunch() {
@@ -3937,49 +3541,6 @@ app
 			configManager,
 		});
 		logBundleExporter = new LogBundleExporter({ appLogger });
-		// DSH runtime 三件套（管理器 → 安装态服务 → 安装编排器）搬到 startup/dshRuntime.ts：
-		// 这里原位调用，构造位次不变。
-		startDshRuntime({
-			appLogger,
-			getMainWindow: () => mainWindow,
-			settingsStore,
-			assign: (patch) => {
-				dshRuntimeManager = patch.dshRuntimeManager;
-				dshRuntimeStatus = patch.dshRuntimeStatus;
-				dshRuntimeInstaller = patch.dshRuntimeInstaller;
-			},
-		});
-		// DSH 后端装配（DshHost / 插件安装服务 / RpcLogLiveBroadcaster / DshAgentManager / 退出清理）
-		// 整体搬到 startup/dshAgents.ts：这里原位调用，构造顺序与 quitCleanup 登记次序不变。
-		startDshAgents({
-			agentToastDeps,
-			appLogger,
-			getDshRuntimeStatus: () => dshRuntimeStatus,
-			getMainWindow: () => mainWindow,
-			getSessionCatalog: () => sessionCatalog,
-			mainCopy,
-			piLocator,
-			projectStore,
-			resolveSessionExportDir,
-			rpcLogger,
-			settingsStore,
-			assign: (patch) => {
-				dshHost = patch.dshHost;
-				dshPluginInstallService = patch.dshPluginInstallService;
-				dshAgentManager = patch.dshAgentManager;
-				rpcLogLiveBroadcaster = patch.rpcLogLiveBroadcaster;
-			},
-		});
-		// C12/E15：DSH 退出清理——先停全部活跃会话（清 mux/订阅/pending）再 dispose host，
-		// 顺序保证避免 host 先被杀导致会话清理路径访问已死 transport。
-		quitCleanup.register("dsh", async () => {
-			await dshAgentManager?.stopAll();
-			// 退出前清空实时广播的观看登记与聚合缓冲（含在途节流定时器，配对清理）
-			rpcLogLiveBroadcaster.clear();
-			await dshHost?.dispose();
-		});
-		// DSH 外部会话自动导入改到 projectStore.load 之后（见下方 scheduleDshForeignAutoImport）：
-		// 必须走只读磁盘扫描，不能依赖 host-ready——否则会与 dsh-web 抢同一份 DSH_HOME。
 		// Web 端 /api/chat 的「绑定智能体角色设定」已注入记账（与桌面 IPC 的 personaInjectedSessions 同语义）：
 		// 主进程内两个发送入口共用 applyBoundAgentPersona 的纯语义，各自持有本入口的已注入集合。
 		startWebService({
@@ -3991,8 +3552,6 @@ app
 			sessionScanner,
 			configManager,
 			piLocator,
-			dshAgentManager,
-			dshHost,
 			promptManager,
 			xuePromptManager,
 			skillManager,
@@ -4044,12 +3603,12 @@ app
 		});
 		terminalManager = new TerminalSessionManager(
 			(agentId) => {
-				// 多后端：pi 与 DSH runtime 各持自己的 tab 表，终端工作目录必须经合成网关
-				// 按 agentId 解析。只查 pi agentManager 会让 DSH 会话的终端在创建时抛
-				// `Agent not found`，表现为「DSH 后端终端打不开」（渲染层静默吞掉该错误）。
+				// 多后端：pi 与 ACP runtime 各持自己的 tab 表，终端工作目录必须经合成网关
+				// 按 agentId 解析。只查 pi agentManager 会让 ACP 会话的终端在创建时抛
+				// `Agent not found`（渲染层静默吞掉该错误）。
 				const tab = compositeAgentGateway?.list().find((candidate) => candidate.id === agentId);
 				if (tab) return tab.cwd;
-				// 网关未装配完成（启动极早期）时退回 pi 管理器；DSH agent 不在 pi 表里时
+				// 网关未装配完成（启动极早期）时退回 pi 管理器；非 pi agent 不在表里时
 				// 同样抛出与原来一致的 `Agent not found` 语义。
 				return agentManager.getCwd(agentId);
 			},
@@ -4253,7 +3812,6 @@ app
 			agentToastDeps,
 			appLogger,
 			createAgentMemoryMount,
-			dshAgentManager,
 			emitSessionRuntimeDetach,
 			getRemoteSessionMessageMutation: () => remoteSessionMessageMutation,
 			memoryLearnComplete,
@@ -4308,7 +3866,7 @@ app
 				notification.show();
 			},
 			// catalog 变更广播：automation createDraft / dispatch 接受后让侧栏静默重拉，
-			// 避免新会话行延迟出现、DSH agent 行先落成孤儿条目（复用 DSH 刷新同一条 IPC 通道）。
+			// 避免新会话行延迟出现、agent 行先落成孤儿条目（复用同一条 IPC 通道）。
 			notifySessionCatalogChanged: (projectId) => notifyCatalogRefreshed([projectId]),
 		});
 		automationScheduler = new AutomationScheduler(automationStore);
@@ -4513,43 +4071,6 @@ app
 		void cleanupPasteFiles?.().catch((error: unknown) => {
 			void appLogger.warn("app", "Paste file cleanup failed during startup", error);
 		});
-		// DSH runtime 自动更新：升级 PiDeck 后若已装 runtime 与声明版本不一致
-		// （outdated，被硬门控挡住无法启动 host），启动期后台自动重装配套版本并回收旧
-		// 版本目录——与其让用户手动点「重新安装」，不如升级后首次启动自动完成。
-		// notInstalled 不自动装（用户未选择使用 DSH，保持安装引导）；dev 与打包版都允许
-		// 手动安装，但自动更新只处理已有 runtime 的版本错配。fire-and-forget，不挡首帧。
-		void autoUpdateDshRuntimeIfOutdated({
-			getStatus: () => dshRuntimeStatus.getStatus(),
-			refresh: () => dshRuntimeStatus.refresh(),
-			install: () => dshRuntimeInstaller.installFromIndex(),
-			listInstalled: () => dshRuntimeManager.listInstalled(),
-			resolveActiveDirName: () => dshRuntimeManager.resolveActive()?.dirName,
-			uninstall: async (dirName) => {
-				await dshRuntimeManager.uninstall(dirName);
-			},
-			appVersion: () => app.getVersion(),
-			isPackaged: () => app.isPackaged,
-			// 自动更新完成前 warmup 因 outdated 被跳过：装好后补一次预热（门控见 dshWarmupEnabled）。
-			onRuntimeReady: () => {
-				startDshHostInBackground(dshHost, appLogger, {
-					enabled: dshWarmupEnabled(),
-				});
-			},
-			log: (scope, message, detail) => void appLogger.info(scope, message, detail),
-		}).catch((error: unknown) => {
-			void appLogger.warn("dsh-runtime", "DSH runtime auto-update crashed", {
-				error: error instanceof Error ? error.message : String(error),
-			});
-		});
-
-		// 窗口已可用后预热 DSH：runtime 已安装且用户没手动停止过 host 才后台 boot。
-		// 不再要求默认后端是 dsh——装 runtime 本身就是显式选择，host boot 约 20s，装了就该提前拉起；
-		// 未安装时 boot 必然失败（白起 utilityProcess），手动停止（dshManualStopped）优先级最高，
-		// 两种情况都不预热（不弹错误，用户下次显式启动即可）。发送/历史/配置路径仍由 ensureStarted 兜底。
-		startDshHostInBackground(dshHost, appLogger, {
-			enabled: dshWarmupEnabled(),
-		});
-
 		// 模型 capability cache 的 hydration 在 syncWslConfig 后启动，确保它与 PiProcess
 		// 使用同一套 WSL HOME/config 目录；不阻塞首帧。
 		void syncWslConfig()
@@ -4642,10 +4163,6 @@ app
 		// 已收录目录也会被当成新目录弹「添加为项目」（实测右键打开两次都走了 add 链路）。
 		const projectStoreLoadPromise = projectStore.load();
 		projectStoreReady = projectStoreLoadPromise.catch(() => undefined);
-		// 心跳快照里的 projects_total 取自 projectStore.list()，必须等项目表加载结束再发，
-		// 否则恒为空表、projects_total 恒为 0（2026-10 线上 389 条快照全部为 0 即此因）。
-		// projectStoreReady 已吞掉加载失败，失败时也照发（快照按空表上报）。
-		void projectStoreReady.then(() => sendTelemetryHeartbeat());
 		void projectStoreLoadPromise
 			.then(async () => {
 				// 启动时自动收敛一次残留 rebind（设计 Q8）：两个 store 都已 load，失败只留横幅。
@@ -4665,8 +4182,6 @@ app
 					});
 				}
 				broadcastVisibleProjects();
-				// 项目表就绪后再扫 DSH_HOME：cwd 才能匹配已注册项目；不启动 host。
-				await scheduleDshForeignAutoImport();
 			})
 			.catch(() => undefined);
 
@@ -4701,7 +4216,7 @@ app
 
 		// 桌面宠物系统：新增模块，默认关闭（petEnabled=false），不触碰现有 IPC 与主窗逻辑
 		petSystem = new PetSystem({
-			// 全后端聚合：ACP/DSH 的 running/idle/error/waiting 与完成气泡都由 composite 提供。
+			// 全后端聚合：ACP 的 running/idle/error/waiting 与完成气泡都由 composite 提供。
 			agentSource: compositeAgentGateway,
 			settingsStore,
 			getMainWindow: () => mainWindow,
@@ -4781,7 +4296,7 @@ app
 			browserAgentService = null;
 		});
 		// C12：catalog 的在途写事务必须在退出前落盘。必须登记在最后一个会写 catalog 的清理任务之后：
-		// runAll 顺序执行，而 pi/dsh/acp 的 stopAll、自动化收尾都会回写会话状态；没人等 writeQueue 时，
+		// runAll 顺序执行，而 pi/acp 的 stopAll、自动化收尾都会回写会话状态；没人等 writeQueue 时，
 		// 这些写在 runAll 返回后被进程终止截断，锁文件（先建空文件、owner 后写）就留在盘上，
 		// 重启后读不出 owner 的残留锁会被当成活着的写者（照旧只报 SESSION_CATALOG_BUSY）。
 		quitCleanup.register("session-catalog-flush", () => sessionCatalog?.flushPendingWrites());
@@ -4858,7 +4373,7 @@ app.on("before-quit", (event) => {
 	// 退出清理统一走登记表（C12）：各常驻资源在创建处 register，这里只负责顺序执行。
 	// 新增资源不再改 before-quit；单项失败由 registry 记日志不阻塞其余清理。
 	// Electron 不等异步 promise：preventDefault 挡住本次退出，等 runAll 收尾后再
-	// app.quit()（重入时放行），否则 whisper/DSH dispose 等异步清理会被进程终止截断。
+	// app.quit()（重入时放行），否则 whisper 等异步清理会被进程终止截断。
 	// 总预算 5s：任一清理任务挂死不能让应用永远退不出去。
 	if (quitCleanupStarted) return;
 	quitCleanupStarted = true;

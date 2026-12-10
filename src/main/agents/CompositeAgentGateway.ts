@@ -22,7 +22,7 @@ import { agentEventTags } from "../../shared/ipc";
 import type { SessionAgentGateway } from "../sessions/SessionRuntimeCoordinator";
 
 /**
- * 多后端 agent 网关装配器：把 pi / dsh 等具体网关聚合成一个
+ * 多后端 agent 网关装配器：把 pi / ACP 等具体网关聚合成一个
  * `SessionAgentGateway`，供 SessionRuntimeCoordinator 无感消费。
  *
  * 路由规则：
@@ -97,8 +97,8 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 	/**
 	 * 激活/重启/换绑后的状态+消息窗口重下发（index.ts emitReplacementState 消费）。
 	 * pi 网关实现窗口协议（窗口段 + windowStart/totalLength/fileVersion）；其余后端
-	 * 没有 getMessageWindow，回退全量消息（ACP/DSH 的 live 列表本身有界，全量即窗口）。
-	 * 此前 emitReplacementState 只查 pi AgentManager，ACP/DSH 的 tab 查不到直接 return，
+	 * 没有 getMessageWindow，回退全量消息（ACP 的 live 列表本身有界，全量即窗口）。
+	 * 此前 emitReplacementState 只查 pi AgentManager，ACP 的 tab 查不到直接 return，
 	 * 重启/换绑后的状态与消息窗口重下发全部静默失效（2027-03 审计发现 B）。
 	 */
 	getMessageWindow(agentId: string): {
@@ -130,7 +130,7 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 		return tab;
 	}
 
-	/** standby 认领只路由 pi 网关（dsh 无进程池概念）；命中后登记归属供后续 owner() 定位。 */
+	/** standby 认领只路由 pi 网关（ACP 无进程池概念）；命中后登记归属供后续 owner() 定位。 */
 	async claimStandbyAgent(input: { projectId: string; sessionId: string; noSession?: boolean }): Promise<AgentTab | null> {
 		const gateway = this.byBackend.get("pi");
 		if (typeof gateway?.claimStandbyAgent !== "function") return null;
@@ -139,12 +139,12 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 		return tab;
 	}
 
-	/** standby 补热只路由 pi 网关；dsh-only 部署不会因此多 spawn pi 进程。 */
+	/** standby 补热只路由 pi 网关；纯 ACP 部署不会因此多 spawn pi 进程。 */
 	ensureStandbyAgent(projectId: string): void {
 		this.byBackend.get("pi")?.ensureStandbyAgent?.(projectId);
 	}
 
-	/** 草稿命令预览只路由 pi 网关（dsh 无 standby 池）；网关缺失/失败返回 null。 */
+	/** 草稿命令预览只路由 pi 网关（ACP 无 standby 池）；网关缺失/失败返回 null。 */
 	async draftCommands(projectId: string): Promise<PiCommand[] | null> {
 		const gateway = this.byBackend.get("pi");
 		if (typeof gateway?.draftCommands !== "function") return null;
@@ -178,7 +178,7 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 		return this.owner(agentId).getRuntimeState(agentId);
 	}
 
-	/** 可选能力转发：error 终态但进程仍存活时的原进程复活（pi 实现；dsh 未实现返回 false）。 */
+	/** 可选能力转发：error 终态但进程仍存活时的原进程复活（pi 实现；未实现的后端返回 false）。 */
 	reviveIfProcessAlive(agentId: string): boolean {
 		const gateway = this.owner(agentId);
 		if (typeof gateway.reviveIfProcessAlive !== "function") return false;
@@ -245,7 +245,7 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 
 	/**
 	 * 无 runtime 的 JSONL 改写只属于 pi：按默认后端解析网关，不按 agentId。
-	 * DSH 网关没有该方法，走「不支持」错误，禁止硬造等价物。
+	 * 只有 pi 网关有该方法，其余网关走「不支持」错误，禁止硬造等价物。
 	 */
 	async mutatePersistedSessionMessage(
 		sessionPath: string,
@@ -291,7 +291,7 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 		return gateway.setPermission!(agentId, preset);
 	}
 
-	/** 可选能力透传：pi 网关在会话时间线落系统提示；DSH 网关未实现则静默跳过。 */
+	/** 可选能力透传：pi 网关在会话时间线落系统提示；未实现的后端静默跳过。 */
 	notifyModelPreferenceIgnored(agentId: string, provider: string, modelId: string): void {
 		const gateway = this.owner(agentId);
 		gateway.notifyModelPreferenceIgnored?.(agentId, provider, modelId);
@@ -333,7 +333,7 @@ export class CompositeAgentGateway implements SessionAgentGateway {
 		});
 	}
 
-	/** 全后端「成功收口」订阅：没有该能力的网关跳过（目前 pi/dsh/acp 都实现）。 */
+	/** 全后端「成功收口」订阅：没有该能力的网关跳过（目前 pi/acp 都实现）。 */
 	onAgentSettled(listener: (info: { agentId: string; title: string }) => void): () => void {
 		const unsubscribers = this.gateways.map((gateway) => gateway.onAgentSettled?.(listener)).filter((unsubscribe): unsubscribe is () => void => typeof unsubscribe === "function");
 		return () => {

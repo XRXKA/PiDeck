@@ -19,7 +19,7 @@ description: "PiDeck 桌面端内置能力总入口：生成图片（画图/海�
 | 故障：会话起不来、pi 连不上、报错、卡顿 | `references/pideck-doctor.md` | `症状 → 诊断项 → 判据` |
 | 查会话状态／发消息／等完成／重启／改运行时 | `references/web-api/connect.md` 起 | `端点 → 前置 → 请求类型 → 响应类型 → 错误` |
 
-`references/web-api/` 内部继续分流：`connect.md`（§0–§2 连接与身份）→ `read.md`／`message.md`／`collaboration.md`／`restart.md`／`actions.md`／`boundaries.md`；项目、智能体、模型、用量、DSH 见 `endpoints.md`。
+`references/web-api/` 内部继续分流：`connect.md`（§0–§2 连接与身份）→ `read.md`／`message.md`／`collaboration.md`／`restart.md`／`actions.md`／`boundaries.md`；项目、智能体、模型、用量见 `endpoints.md`。
 
 ## 2 规则（依赖类型理论：四件缺一不算规则）
 

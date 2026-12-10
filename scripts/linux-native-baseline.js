@@ -175,7 +175,7 @@ function listNativeAddons(rootDir, options = {}) {
 }
 
 /**
- * 找出所有 node-pty 包目录（含 DSH 内嵌副本）。
+ * 找出所有 node-pty 包目录（含嵌套 node_modules 副本）。
  * 只走 npm 的 node_modules 布局，不遍历 release/、.tmp-asar/ 等构建产物目录。
  */
 function findNodePtyDirs(rootDir) {

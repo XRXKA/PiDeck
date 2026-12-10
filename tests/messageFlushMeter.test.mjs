@@ -64,7 +64,7 @@ test("summary is throttled and formatter reports the comparison numbers", () => 
 
 test("every agents:message emit point goes through the meter", () => {
 	// 绕过计量口就等于 Phase 0 只测到一半；新增后端必须显式选择「计量」或「不计量」。
-	for (const file of ["src/main/acp/AcpUpdatePipeline.ts", "src/main/pi/AgentManager.ts", "src/main/dsh/DshAgentManager.ts"]) {
+	for (const file of ["src/main/acp/AcpUpdatePipeline.ts", "src/main/pi/AgentManager.ts"]) {
 		const source = readFileSync(file, "utf8");
 		assert.match(source, /emitAgentMessageMeasured\(/, `${file} 必须经计量口投递 agents:message`);
 	}

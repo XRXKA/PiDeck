@@ -28,9 +28,9 @@ test("零内容 pi 草稿闲置超时 → 可清理", () => {
 
 test("非 draft / 非 pi 后端 → 不可清理", () => {
 	assert.equal(isReapableStaleDraft(entry("a", { status: "active" }), NOW, {}), false);
-	assert.equal(isReapableStaleDraft(entry("a", { backend: "dsh" }), NOW, {}), false);
-	// DSH 中间态（pi 后端但已带 dshSessionId）同样豁免
-	assert.equal(isReapableStaleDraft(entry("a", { dshSessionId: "d1" }), NOW, {}), false);
+	assert.equal(isReapableStaleDraft(entry("a", { backend: "acp" }), NOW, {}), false);
+	// 中间态（pi 后端但已带 acpSessionId）同样豁免
+	assert.equal(isReapableStaleDraft(entry("a", { acpSessionId: "a1" }), NOW, {}), false);
 });
 
 test("匿名/引导页会话（noSession）→ 不可清理", () => {

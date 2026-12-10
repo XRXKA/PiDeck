@@ -13,8 +13,6 @@ const DEFAULT_PREFERENCES = {
 		desktopSettings: true,
 		piModels: true,
 		piCredentials: true,
-		dshSettings: true,
-		dshCredentials: true,
 		projects: true,
 		catalog: true,
 		prompts: true,

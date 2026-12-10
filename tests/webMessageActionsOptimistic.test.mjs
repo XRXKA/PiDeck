@@ -57,19 +57,21 @@ test("removeMessageOptimistic 只摘目标一条，后续回复保留（墓碑 r
 	assert.equal(removeMessageOptimistic(messages, "missing"), messages);
 });
 
-test("接线契约：WebChatApp 先乐观落地再 await 服务端，删除先播退场动画", () => {
+test("接线契约：WebChatApp 的编辑/重发走 fork 化写入，删除先播退场动画再 await 服务端", () => {
 	const source = readFileSync(new URL("../src/renderer/src/web/WebChatApp.tsx", import.meta.url), "utf8");
-	const editApply = source.indexOf("replaceMessageTextOptimistic(messages, messageId, newText)");
-	const editAwait = source.indexOf("await editRuntimeMessage(");
-	assert.ok(editApply > 0 && editAwait > 0 && editApply < editAwait, "编辑必须先乐观替换文本，再 await editRuntimeMessage");
+	// 编辑/重发：一律 fork 化（旧会话隐藏、子会话自动重投），不再走 runtime 原地改写。
+	assert.match(source, /await runForkMutation\("edit", message, newText\);/, "编辑必须走 fork 化写入");
+	assert.match(source, /await runForkMutation\("resend", message\);/, "重发必须走 fork 化写入");
+	assert.ok(!source.includes("await editRuntimeMessage("), "编辑不得再走 runtime 原地改写");
+	assert.ok(!source.includes("await prepareResend("), "重发不得再走 prepare-resend 回填");
+	// 删除：退场动画 → 本地摘除 → await 服务端，失败回滚（reloadActiveHistory 在 catch 内）。
 	const exitMark = source.indexOf("setExitingMessageIds(new Set([messageId]))");
 	const deleteApply = source.indexOf("removeMessageOptimistic(messages, messageId)");
 	const deleteAwait = source.indexOf("await deleteRuntimeMessage(");
 	assert.ok(exitMark > 0 && deleteApply > 0 && deleteAwait > 0, "删除必须标记退场 + 乐观移除 + await 服务端");
 	assert.ok(exitMark < deleteApply && deleteApply < deleteAwait, "删除顺序必须是：退场动画 → 本地摘除 → await deleteRuntimeMessage");
-	// 失败路径必须回滚到服务端真相（reloadActiveHistory 在 catch 内）
-	const editCatch = source.indexOf("await reloadActiveHistory();\n\t\t\tsetCommandError", editAwait);
-	assert.ok(editCatch > 0, "编辑失败必须先 reloadActiveHistory 回滚再报错");
+	const deleteCatch = source.indexOf("await reloadActiveHistory();\n\t\t\tsetCommandError", deleteAwait);
+	assert.ok(deleteCatch > 0, "删除失败必须先 reloadActiveHistory 回滚再报错");
 });
 
 test("接线契约：WebTimeline 下传 pending/exiting/flash，气泡渲染状态指示", () => {

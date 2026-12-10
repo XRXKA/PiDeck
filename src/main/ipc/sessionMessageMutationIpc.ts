@@ -28,7 +28,7 @@ export function registerSessionMessageMutationIpc(deps: SessionMessageMutationIp
 		const sessionId = parseSessionId(rawSessionId);
 		// 远端会话是 ssh locator：`localSessionFilePath` 对它抛 UNSUPPORTED_PROJECT_LOCATION，所以**不能**先过
 		// 本机守卫再导出。远端导出 = 远端有界窗口分页读（RemoteSessionHistoryReader）+ 本机写文件，HTML 渲染复用
-		// DSH 投影式导出的同一个渲染器（不为远端再造模板）；端口未装配（远端实验开关关闭）时只抛稳定码，
+		// catalog 导出与远端导出共用的同一个渲染器（不为远端再造模板）；端口未装配（远端实验开关关闭）时只抛稳定码，
 		// 不回退成本机导出（那会把远端历史导成一份本机路径读不到的失败，或更糟：导出别人的本机会话）。
 		if (sessionCatalog.getLocator(sessionId)?.kind === "ssh") {
 			if (!exportRemoteCatalogSessionHtml) throw new Error(REMOTE_SESSION_EXPORT_CODES.unavailable);

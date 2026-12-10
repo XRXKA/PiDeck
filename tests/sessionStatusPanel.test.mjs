@@ -53,9 +53,7 @@ test("SessionView/SessionStartSurface：只看设置就隐藏待办/子代理两
 	assert.match(view, /const statusInSidebar = useAtomValue\(sessionStatusInSidebarAtom\);/);
 	assert.match(view, /\{!statusInSidebar && <SessionTodoStrip sessionId=\{sessionId\} \/>\}/);
 	assert.match(view, /\{!statusInSidebar && <SessionSubagentsStrip /);
-	assert.match(view, /<SessionQueuedMessagesStrip sessionId=\{sessionId\} \/>\n/);
-	assert.match(view, /\n\s*<SessionTeamStrip sessionId=\{sessionId\} \/>/);
-	assert.match(view, /\n\s*<SessionGoalStrip sessionId=\{sessionId\} \/>/);
+	assert.match(view, /<SessionGoalStrip sessionId=\{sessionId\} \/>/);
 	// latestAgentRun 发布链路已随 files tab 删除：SessionView 不再计算/发布 run
 	assert.doesNotMatch(view, /publishSessionLatestAgentRunAtom/);
 	// 「修改的文件」已改为每轮末尾的 chip 行（turn/TurnFileChanges），两侧都不再挂文件条

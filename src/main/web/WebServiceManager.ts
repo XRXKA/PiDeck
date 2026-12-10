@@ -216,9 +216,8 @@ export class WebServiceManager {
 	}
 
 	async stop() {
-		// 解绑 pi 事件源与 DSH 等非 pi 后端的通道事件源，避免服务关闭后仍在转发事件到已失效的 SSE 连接。
+		// 解绑 pi 事件源与非 pi 后端的通道事件源，避免服务关闭后仍在转发事件到已失效的 SSE 连接。
 		this.eventStreamRouter.unbindPiSource();
-		this.eventStreamRouter.unbindChannelSource();
 		this.eventStreamRouter.unbindAcpChannelSource();
 		this.stateHub.dispose();
 		if (!this.server) return;
@@ -258,19 +257,6 @@ export class WebServiceManager {
 						});
 						return unsubscribe;
 					}
-				: undefined,
-		);
-		// DSH 后端的流式事件（正文/思考/工具）走自己的 IPC 通道，不在 pi 事件源里：
-		// 不接这一层时 Web 端只能靠状态轮询 + 磁盘重拉追赶（输出很慢），且整轮没有
-		// finish 帧（察觉不到结束/停止）。这里也顺手触发状态推送，让 runtime 忙闲翻转即时可达。
-		const subscribeChannels = this.deps.subscribeAgentChannelEvents;
-		this.eventStreamRouter.bindChannelSource(
-			subscribeChannels
-				? (handler) =>
-						subscribeChannels((agentId, channel, payload) => {
-							handler(agentId, channel, payload);
-							this.scheduleStatePush();
-						})
 				: undefined,
 		);
 		// ACP 同理：它的流式数据是「投影快照」（agents:message）+ 回合终态（agents:runtime-state），
@@ -414,12 +400,12 @@ export class WebServiceManager {
 		}
 	}
 
-	/** 按 sessionId 找活跃 runtime 的 agentId（DSH 工具面板路由；无 runtime 返回 undefined）。 */
+	/** 按 sessionId 找活跃 runtime 的 agentId（工具面板路由；无 runtime 返回 undefined）。 */
 	private runtimeAgentIdForSession(sessionId: string): string | undefined {
 		return this.deps.listSessionRuntimes().find((runtime) => runtime.sessionId === sessionId)?.agentId;
 	}
 
-	/** 按 sessionId 构造 runtime target（DSH goal 路由用；无 runtime 返回 undefined）。 */
+	/** 按 sessionId 构造 runtime target（Web goal 路由用；无 runtime 返回 undefined）。 */
 	private runtimeTargetForSession(sessionId: string): SessionRuntimeTarget | undefined {
 		const runtime = this.deps.listSessionRuntimes().find((item) => item.sessionId === sessionId);
 		if (!runtime) return undefined;
@@ -458,7 +444,7 @@ export class WebServiceManager {
 		const runtimes = this.deps.listSessionRuntimes();
 		return {
 			projects: this.deps.listProjects(),
-			// 会话按 Web 可见字段投影：filePath/environment/dshSessionId/agentPreset/preview/
+			// 会话按 Web 可见字段投影：filePath/environment/agentPreset/preview/
 			// messageCount 等桌面端专用字段不下发（实测占快照 ~99% 中的三成，Web 端零消费）。
 			sessions: toPublicSessions(sessions),
 			runtimes,

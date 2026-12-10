@@ -44,7 +44,7 @@ export class SessionShareExportService {
 		this.releaseOwner(owner);
 		try {
 			const source = await this.deps.load(input.sessionId, input.options);
-			if (source.backend !== "pi" && source.backend !== "dsh") throw new Error("SESSION_SHARE_UNSUPPORTED");
+			if (source.backend !== "pi") throw new Error("SESSION_SHARE_UNSUPPORTED");
 			const rendered = buildSessionShareHtml(source, input.options, { home: this.deps.home(), exportedAt: this.now(), copy: this.deps.copy() });
 			if (Buffer.byteLength(rendered.html, "utf8") > MAX_HTML_BYTES) return { ok: false, error: "SESSION_SHARE_TOO_LARGE" };
 			while (this.previews.size >= MAX_PREVIEWS) {

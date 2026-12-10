@@ -4,7 +4,7 @@
  * 与 PiDeck 的关系边界（用户确认的方案）：
  * - 不做任何内置/展示层注入：模型不存在于配置时，会话模型列表也不会出现；
  * - 卡片提供「一键配置」：用户点击 → 同意弹窗 → 授权 → 自动拿到 API Key → 写入
- *   pi models.json（与 DSH 模型目录），之后一切走既有链路；
+ *   pi models.json，之后一切走既有链路；
  * - API Key 获取与配置写入合并成**一个操作**（见 TokenDanceSetupDialog）：主进程起本地
  *   回环端口接收授权回调，用户只需在浏览器点一次「授权」，不需要复制粘贴任何东西；
  *   自动接收不可用时才降级到「粘贴授权码 / 直接粘贴 Key」手动路径。
@@ -25,17 +25,16 @@ import { Collapsible, CollapsibleContent } from "../components/ui-shadcn/collaps
 import { TOKENDANCE_APP_URL, TOKENDANCE_BASE_URL, TOKENDANCE_PROVIDER } from "../../../shared/tokendance";
 import type { ModelItem } from "./configTypes";
 
-/** 安装结果（主进程回执的精简视图，父级只需这两个值刷新 UI）。 */
+/** 安装结果（主进程回执的精简视图，父级只需这个值刷新 UI）。 */
 export type TokendanceInstallOutcome = {
 	modelCount: number;
-	dshSaved: boolean;
 };
 
 /** 卡片 props（配置页装配层注入，保持本组件无全局状态依赖）。 */
 export type TokenDancePanelProps = {
 	/** models.json 是否已含 tokendance provider（决定「一键配置」or「已配置」状态）。 */
 	configured: boolean;
-	/** 安装成功后的回调（父级刷新 Pi 模型数据 + DSH 配置页）。 */
+	/** 安装成功后的回调（父级刷新 Pi 模型数据）。 */
 	onInstalled: (outcome: TokendanceInstallOutcome) => void;
 };
 
@@ -122,7 +121,7 @@ function TokenDanceSetupDialog(props: {
 				return false;
 			}
 			showNotice(t("config.tokendance.installSuccess", { count: result.modelCount }), 4000);
-			onDone({ modelCount: result.modelCount, dshSaved: result.dshSaved });
+			onDone({ modelCount: result.modelCount });
 			close();
 			return true;
 		},

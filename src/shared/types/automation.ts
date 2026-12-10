@@ -58,7 +58,7 @@ export type AutomationTask = {
 	 * plan 先只读分析出计划；goal 围绕提示词自动连续推进到完成/阻塞。
 	 */
 	mode?: AutomationTaskMode;
-	/** DSH-only permission preset; pi ignores this field through the existing session contract. */
+	/** 权限预设；pi 通过既有会话契约忽略该字段。 */
 	permissionPreset?: string;
 	/** 归一化后预算：null 已被剔除，键缺省即不限（运行态/持久化统一形态）。 */
 	budget: NormalizedAutomationBudget;

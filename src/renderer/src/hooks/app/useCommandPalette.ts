@@ -85,7 +85,7 @@ export function useCommandPalette({ activeProjectId, currentSessionId, activeAge
 			id: "action:pi-environment-guide",
 			group: actionGroup,
 			title: t("command.actionPiEnvironment"),
-			keywords: ["pi", "环境", "检测", "安装", "install", "environment", "node", "npm", "dsh"],
+			keywords: ["pi", "环境", "检测", "安装", "install", "environment", "node", "npm"],
 			icon: Wrench,
 			run: () => actions.openEnvironmentGuide(),
 		});

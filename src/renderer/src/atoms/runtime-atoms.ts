@@ -121,7 +121,7 @@ const agentInventorySourceAtom = atom((get) => {
 				status: runtime.status,
 				sessionId: runtime.piSessionId,
 				sessionPath: runtime.sessionPath,
-				// PiDeck 会话身份：侧栏把 ACP agent 行与 catalog 会话行配对（同 DSH 的 dshSessionId 配对）依赖它，
+				// PiDeck 会话身份：侧栏把 ACP agent 行与 catalog 会话行配对依赖它，
 				// 缺失时同一会话会被画成「agent 行 + 会话行」两行（2027-03 重复会话事故）。
 				deckSessionId: runtime.deckSessionId,
 				sessionEnvironment: record?.environment,
@@ -133,7 +133,6 @@ const agentInventorySourceAtom = atom((get) => {
 				runtimeGeneration: runtime.runtimeGeneration,
 				createdAt: runtime.createdAt,
 				compactionCount: runtime.compactionCount,
-				// DSH 会话的 piSessionId 存的是 host 的 dshSessionId（agents:state 事件透传）；
 				// backend 标记运行时后端，侧栏徽章与「agent↔会话」配对依赖它。
 				backend: runtime.backend ?? "pi",
 			};

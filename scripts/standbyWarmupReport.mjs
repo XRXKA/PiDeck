@@ -12,7 +12,6 @@
  * - 认领等待收益（agent:Standby claim waiting/adopted/fell back，2026-10 起才有）
  * - 启动期预热收益（agent:Startup standby warmup requested → ready → claimed / wasted）
  * - 重复并行 spawn（真会话 spawn 与 standby spawn 窗口重叠）——升级前缺陷基线
- * - DSH host 启动预热（dsh-host:forking host entry → host ready；首次 dsh 使用延迟）
  *
  * 用法：
  *   node scripts/standbyWarmupReport.mjs                     # 最近 30 天
@@ -112,7 +111,7 @@ function collectNewSessionActivations(events) {
 		if (!event.message.includes("Runtime activation")) continue;
 		const { sessionId, agentId, activationMs } = event.detail;
 		if (typeof activationMs !== "number" || typeof sessionId !== "string" || typeof agentId !== "string") continue;
-		if (agentId.startsWith("dsh:") || agentId.startsWith("acp:")) continue;
+		if (agentId.startsWith("acp:")) continue;
 		const key = sessionId + "|" + agentId;
 		const previous = byKey.get(key);
 		if (!previous || activationMs > previous.activationMs) byKey.set(key, { t: event.t, sessionId, agentId, activationMs });
@@ -199,26 +198,7 @@ export function buildStandbyReport(events) {
 		const overlapped = standbyWindows.some((standby) => Math.max(real.startT, standby.startT) < Math.min(real.endT, standby.endT) - 1000);
 		if (overlapped) duplicatePairs += 1;
 	}
-
-	// ── DSH host 预热 ──
-	const forks = sorted.filter((event) => has(event, "dsh-host", "forking host entry"));
-	const hostReady = sorted.filter((event) => has(event, "dsh-host", "host ready"));
-	const boots = [];
-	for (const ready of hostReady) {
-		const fork = forks.filter((event) => event.t < ready.t).pop();
-		if (fork && ready.t - fork.t <= 180000) boots.push({ forkT: fork.t, readyT: ready.t, durationMs: ready.t - fork.t });
-	}
 	const runs = appRunRanges(sorted);
-	const dshActivations = sorted.filter((event) => event.detail.agentId && typeof event.detail.agentId === "string" && event.detail.agentId.startsWith("dsh:"));
-	let dshRuns = [];
-	for (const run of runs) {
-		const boot = boots.find((item) => item.forkT >= run.start && item.forkT < run.end);
-		const firstDsh = dshActivations.find((event) => event.t >= run.start && event.t < run.end);
-		const sinceStart = firstDsh ? firstDsh.t - run.start : null;
-		// 预热收益：host ready 之前开始用 DSH 的用户只省下剩余 boot；之后就省掉整轮 boot。
-		const savedMs = boot && sinceStart !== null ? Math.round(Math.max(0, Math.min(boot.durationMs, sinceStart - (boot.forkT - run.start)))) : 0;
-		dshRuns.push({ runStart: run.start, bootMs: boot?.durationMs ?? null, firstDshSinceStartMs: sinceStart, dshUsed: sinceStart !== null, savedMs });
-	}
 
 	return {
 		window: { from: sorted.length ? sorted[0].t : null, to: sorted.length ? sorted[sorted.length - 1].t : null, appRuns: runs.length },
@@ -257,13 +237,6 @@ export function buildStandbyReport(events) {
 			wastedSpawnMs: Math.round(startupWastedMs),
 		},
 		duplicateParallelSpawns: { count: duplicatePairs, realSpawns: spawns.filter((spawn) => !spawn.standby).length },
-		dshHost: {
-			boots: boots.length,
-			bootMs: roundStats(quantiles(boots.map((item) => item.durationMs))),
-			runsUsingDsh: dshRuns.filter((run) => run.dshUsed).length,
-			runsWarmingUnused: dshRuns.filter((run) => run.bootMs !== null && !run.dshUsed).length,
-			estimatedSavedMs: dshRuns.reduce((sum, run) => sum + run.savedMs, 0),
-		},
 	};
 }
 
@@ -292,7 +265,6 @@ export function formatStandbyReport(report) {
 	lines.push("启动期预热（本次改动新增）: 请求 " + report.startupWarmup.requests + "，就绪 " + report.startupWarmup.ready + "，被认领 " + report.startupWarmup.claimed + "，过期浪费 " + report.startupWarmup.wasted + "，就绪延迟 " + formatStats(report.startupWarmup.readyDelayMs));
 	lines.push("  估算省掉的时间: " + formatMs(report.startupWarmup.estimatedSavedMs) + "（被认领的预热若不存在，对应会话要自己冷启动）；浪费 " + formatMs(report.startupWarmup.wastedSpawnMs));
 	lines.push("重复并行 spawn（升级前缺陷基线）: " + report.duplicateParallelSpawns.count + " / " + report.duplicateParallelSpawns.realSpawns + " 次真会话 spawn 与 standby spawn 重叠");
-	lines.push("DSH host 预热: boot " + report.dshHost.boots + " 次，耗时 " + formatStats(report.dshHost.bootMs) + "；使用 DSH 的启动 " + report.dshHost.runsUsingDsh + " 次，预热了未使用 " + report.dshHost.runsWarmingUnused + " 次；估算省掉 " + formatMs(report.dshHost.estimatedSavedMs));
 	lines.push("");
 	lines.push("对比方法：升级前后各跑一次本脚本（或 --since/--until 切窗口），看「冷启动次数 / 冷启动激活延迟」是否下降、「认领等待 adopted / 启动期预热 claimed」是否上升、「重复并行 spawn」是否归零。");
 	return lines.join("\n");

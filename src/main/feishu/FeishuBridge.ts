@@ -871,8 +871,8 @@ export class FeishuBridge {
 			].join("\n");
 			const feishuCtx = finalText ? `${feishuActionInstruction}\n\n${finalText}\n\n[这是飞书群聊消息。请直接回复用户。]` : `${feishuActionInstruction}\n\n[飞书群聊消息。请直接回复用户。]`;
 			const promptText = finalText || "处理附件";
-			// pi 走宿主指令通道（agentMessage）；DSH 等后端没有这个通道并会直接拒收整条 prompt，
-			// 因此把同样的内容并进正文——通道约束对它们同样必要。
+			// pi 走宿主指令通道（agentMessage）；ACP 没有这个通道并会直接拒收整条 prompt，
+			// 因此把同样的内容并进正文——通道约束对它同样必要。
 			await this.runtimeBindings.sendPrompt(backend === "pi" ? { sessionId: binding.sessionId, message: promptText, agentMessage: feishuCtx, ...(images.length > 0 ? { images } : {}) } : { sessionId: binding.sessionId, message: `${feishuCtx}\n\n${promptText}`, ...(images.length > 0 ? { images } : {}) });
 		} catch (e) {
 			this.feishuDrivenRuns.delete(agentId);
@@ -1201,7 +1201,7 @@ export class FeishuBridge {
 	 * 用 chatId 作为稳定 key（参考上游 ConversationManager 思路），
 	 * 会话文件持久化，重启后优先恢复而不是重建。
 	 *
-	 * `forceNew` 表示本次是设置页把 Bot 后端换成了另一个引擎（pi ↔ dsh）：旧 sessionId/sessionPath
+	 * `forceNew` 表示本次是设置页把 Bot 后端换成了另一个引擎（如 ACP ↔ pi）：旧 sessionId/sessionPath
 	 * 属于旧引擎（跨引擎没有可续的历史，模型目录也不是同一套词汇），必须真的开新会话。
 	 */
 	private async resumeOrCreateAgent(binding: FeishuChatBinding, options?: { forceNew?: boolean }): Promise<FeishuChatBinding | undefined> {
@@ -1222,7 +1222,7 @@ export class FeishuBridge {
 				sessionPath: forceNew ? undefined : binding.sessionPath,
 				channel: "feishu",
 				// 新建会话（首次恢复失败 / 换后端）一律带上会话自己的后端：不带就默默建成 pi，
-				// 让 dsh 绑定挂到 pi 会话上。已有会话命中时这个字段被忽略。
+				// 让 ACP 绑定挂到 pi 会话上。已有会话命中时这个字段被忽略。
 				backend: this.bindingBackend(binding),
 			});
 			let tab: AgentTab;
@@ -1244,7 +1244,7 @@ export class FeishuBridge {
 			this.chatBindings.set(binding.chatId, binding);
 			this.persistBindings();
 			this.pushBindings();
-			await this.sendSmartMessage(binding.chatId, feishuT(this.locale, forceNew ? "session.backendSwitched" : "session.recovered", { id: binding.sessionId.slice(0, 8), backend: this.bindingBackend(binding) === "dsh" ? "DSH" : "pi" }));
+			await this.sendSmartMessage(binding.chatId, feishuT(this.locale, forceNew ? "session.backendSwitched" : "session.recovered", { id: binding.sessionId.slice(0, 8), backend: this.bindingBackend(binding) }));
 			// 恢复的会话同样带 PIDECK_FEISHU_LINKED，ask 已禁用，同步提示用户。
 			await this.sendSmartMessage(binding.chatId, feishuT(this.locale, "session.askDisabled"));
 			return binding;

@@ -1,7 +1,7 @@
 /**
  * Cloud sync 对象 I/O 原语（纯函数，无宿主状态）。
  *
- * 从 `CloudSyncManager` 原样搬出：原子落盘、越界软链校验、DSH 会话文本编解码、
+ * 从 `CloudSyncManager` 原样搬出：原子落盘、越界软链校验、
  * 对象正文的加解密信封。宿主、传输协作者与备份协作者共用同一份实现，
  * 保证云对象与 `.pideckbackup` 条目字节一致。
  */
@@ -10,7 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { gunzipSync, gzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { SyncedFile } from "../../../shared/types/cloudSync.ts";
 import { CLOUD_SYNC_CONSTANTS } from "../../../shared/types/cloudSync.ts";
 import { decrypt, deriveKey, encrypt, generateRandomBytes } from "../EncryptionService.ts";
@@ -71,50 +71,6 @@ export async function writeFileAtomic(filePath: string, content: string): Promis
 	const temporary = `${filePath}.tmp-${randomUUID()}`;
 	await writeFile(temporary, content, "utf8");
 	await rename(temporary, filePath);
-}
-
-/** 二进制原子写（DSH 会话 .zstd 恢复用）。 */
-export async function writeFileAtomicBytes(filePath: string, content: Buffer): Promise<void> {
-	await mkdir(dirname(filePath), { recursive: true });
-	const temporary = `${filePath}.tmp-${randomUUID()}`;
-	await writeFile(temporary, content);
-	await rename(temporary, filePath);
-}
-
-// ── DSH 会话文本/哈希/写回（内容统一按解压后文本处理） ──────────────
-
-/** 读 DSH 会话日志为明文文本（.zstd 解压）。 */
-export async function readDshSessionText(filePath: string): Promise<string> {
-	const raw = await readFile(filePath);
-	if (filePath.endsWith(".zstd")) {
-		return zstdDecompressSync(raw).toString("utf8");
-	}
-	return raw.toString("utf8");
-}
-
-/** 目标路径 DSH 会话的解压文本哈希（缺失返回 null）。 */
-export async function readDshSessionTextHash(filePath: string): Promise<string | null> {
-	try {
-		const text = await readDshSessionText(filePath);
-		return createHash("sha256").update(text, "utf8").digest("hex");
-	} catch {
-		return null;
-	}
-}
-
-/** 写回 DSH 会话：原 .zstd 文件重新压缩后二进制写，否则明文写。 */
-export async function writeDshSessionContent(target: string, text: string): Promise<void> {
-	if (target.endsWith(".zstd")) {
-		await writeFileAtomicBytes(target, zstdCompressSync(Buffer.from(text, "utf8")));
-	} else {
-		await writeFileAtomic(target, text);
-	}
-}
-
-/** DSH 会话文件的解压文本 SHA-256。 */
-export async function hashDshSessionText(filePath: string): Promise<string> {
-	const text = await readDshSessionText(filePath);
-	return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 // ── 对象正文信封（AES-256-GCM + gzip） ───────────────────────────────

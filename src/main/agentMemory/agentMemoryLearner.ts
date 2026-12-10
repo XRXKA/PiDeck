@@ -56,7 +56,7 @@ export type LearnerOutcome = {
 export function runLearnerForAgent(deps: Omit<LearnerDeps, "complete"> & { complete: (deckSessionId: string, input: { systemPrompt: string; text: string }) => Promise<string> }, tab: Pick<AgentTab, "backend" | "sessionId" | "deckSessionId" | "projectId">): Promise<LearnerOutcome> {
 	const deckSessionId = tab.deckSessionId;
 	const backend = tab.backend ?? "pi";
-	if (!deckSessionId || !tab.sessionId || (backend !== "pi" && backend !== "acp" && backend !== "dsh")) return Promise.resolve({ ran: false, skipped: "no-session" });
+	if (!deckSessionId || !tab.sessionId || (backend !== "pi" && backend !== "acp")) return Promise.resolve({ ran: false, skipped: "no-session" });
 	// 与 sessions.mjs 的索引主键一致；catalog ID 只供会话模型回退查找。
 	const sessionId = backend === "pi" ? tab.sessionId : `${backend}:${tab.sessionId}`;
 	return runLearnerPass({ ...deps, complete: (input) => deps.complete(deckSessionId, input) }, { sessionId, projectId: tab.projectId });

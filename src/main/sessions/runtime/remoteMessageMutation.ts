@@ -51,7 +51,7 @@ export class RemoteMessageMutation {
 	) {}
 
 	/**
-	 * pi 历史会话文件改写：DSH / 未落盘 / 仍在运行一律拒绝。
+	 * pi 历史会话文件改写：未落盘 / 仍在运行一律拒绝。
 	 * 运行中改文件再 switch_session 会和用户「先停再改、下次发送才激活」的产品规则冲突。
 	 */
 	async mutateCatalogMessage(
@@ -71,7 +71,7 @@ export class RemoteMessageMutation {
 			if (!entry) {
 				throw new SessionRuntimeCommandError("SESSION_NOT_FOUND", `Session not found: ${sessionId}`);
 			}
-			if (entry.backend === "dsh" || entry.backend === "imagegen" || entry.backend === "acp") {
+			if (entry.backend === "imagegen" || entry.backend === "acp") {
 				throw new SessionRuntimeCommandError("SESSION_COMMAND_FAILED", `backend "${entry.backend}" does not support persisted session message mutation`);
 			}
 			// ssh 记录：改写的是**远端** JSONL（P4.5c）。这条分支必须插在 `getLocalFilePath` **之前** ——

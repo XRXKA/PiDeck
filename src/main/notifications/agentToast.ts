@@ -1,13 +1,13 @@
 /**
  * Agent 会话桌面通知（Windows toast）的统一出口：品牌字标 + 点击深链跳回会话。
  *
- * 为什么要收口：pi / DSH / ACP 三条后端都要发「会话完成」与「Ask 提问」通知，
+ * 为什么要收口：pi / ACP 两条后端都要发「会话完成」与「Ask 提问」通知，
  * toast XML、logo、点击跳转与失败日志只要各写一份就会漂移（历史上已经出现过
  * 「logo 外一层边框」「点击不跳会话」两次事故，见 notificationToast.ts 注释）。
  *
- * 门控顺序（三条后端一致）：对应开关 → 仅失焦提醒 → 系统支持。
+ * 门控顺序（两条后端一致）：对应开关 → 仅失焦提醒 → 系统支持。
  * pi 在 AgentManager 内部保留自己的门控与文案（行为不变），只复用这里的构造；
- * DSH/ACP 直接走 notifySessionFinished / notifyAskPending。
+ * ACP 直接走 notifySessionFinished / notifyAskPending。
  */
 import { Notification, type BrowserWindow } from "electron";
 import type { AppSettings } from "../../shared/types";
@@ -39,7 +39,7 @@ export type AgentToastDeps = {
 /**
  * 完成通知的最小间隔。
  *
- * 一个回合结束时，多个 ACP/DSH 会话可能在同一秒内陆续完成；每次 toast 都会在
+ * 一个回合结束时，多个 ACP 会话可能在同一秒内陆续完成；每次 toast 都会在
  * Windows UI 线程上走一次 WinRT `show()`（上游已知可能卡在 COM 上）。同一秒内的
  * 第二、三条完成通知对用户没有增量信息（时间线/宠物气泡仍逐条展示），合并掉
  * 可以显著减少主进程被 toast 阻塞的次数。Ask 通知需要用户操作，不参与节流。
@@ -86,7 +86,7 @@ export function showAgentToast(deps: AgentToastDeps, input: { agentId: string; k
 	}
 }
 
-/** 会话完成通知（ACP/DSH 用；pi 在 AgentManager 内保留自己的门控后复用 showAgentToast）。 */
+/** 会话完成通知（ACP 用；pi 在 AgentManager 内保留自己的门控后复用 showAgentToast）。 */
 export function notifySessionFinished(deps: AgentToastDeps, input: { agentId: string; title: string; sessionId?: string }): void {
 	if (!agentToastGate(deps, "done")) return;
 	const title = clampNotificationTitle(input.title || APP_DISPLAY_NAME);
@@ -94,7 +94,7 @@ export function notifySessionFinished(deps: AgentToastDeps, input: { agentId: st
 }
 
 /**
- * Ask 提问通知（ACP/DSH 用）。返回是否真的弹出：调用方据此维护「每轮只提醒一次」，
+ * Ask 提问通知（ACP 用）。返回是否真的弹出：调用方据此维护「每轮只提醒一次」，
  * 开关关着时不占用去重位（用户中途打开开关仍能收到当前提问）。
  */
 export function notifyAskPending(deps: AgentToastDeps, input: { agentId: string; sessionId: string; sessionTitle: string; question: string }): boolean {

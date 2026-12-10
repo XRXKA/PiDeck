@@ -1,15 +1,15 @@
-# 中间过程展示调研：PiDeck vs 新版 DSH vs beui `agent-activity`
+# 中间过程展示调研：PiDeck vs 旧内置后端 vs beui `agent-activity`
 
 > **Status: Historical（归档于 2026-10-31；内容按归档时代码，不代表现状；现行见 docs/README.md）**
 
 
 - **状态**：调研中（只读调研 + 本报告；**尚未改动任何产品代码**）
 - **关于 `文件` 引用**：本文**不写行号**（早期版本写过，`TurnRow.tsx` 拆成 `TurnRow.tsx` + `turn/TurnStepRow.tsx` + `turn/TurnRowActions.tsx` 之后那批行号全部失效，而失效的行号比没有行号更坏——它指着一行无关代码，读者却以为是证据）。要定位一律 `grep -n '<原文片段>' <文件>` 现查。
-- **分支**：`research/dsh-process-display`（基线 `dev` @ `988c74d46`，package version `0.7.7`）
+- **分支**：`research/process-display`（基线 `dev` @ `988c74d46`，package version `0.7.7`）
 - **对照对象**：
-  - 新版 DSH：`F:\deepseek-harness-master\deepseek-harness-master`（`packages/client/ui-chat`）
+  - 旧内置后端：`F:\deepseek-harness-master\deepseek-harness-master`（`packages/client/ui-chat`）
   - beui 组件库：`https://beui.dev/r/agent-activity.json`（本地已有部分依赖）
-- **调研问题**：能不能把 PiDeck 的「中间思考 / 中间工具调用 / 中间回复」展示，改成 DSH 那样「合并 + 点开才显示」的更清楚的形态？
+- **调研问题**：能不能把 PiDeck 的「中间思考 / 中间工具调用 / 中间回复」展示，改成 旧内置后端 那样「合并 + 点开才显示」的更清楚的形态？
 
 ---
 
@@ -17,21 +17,21 @@
 
 1. **PiDeck 已经有一层 run 级折叠**（不是"全部一级平铺"）：一轮只有一个「执行过程: N个工具 N次思考 N段中间回复」折叠条，思考/工具/重试/错误/中间回复统一收在里面，最终回答在外常驻。
    证据：`src/renderer/src/components/session/turn/TurnRow.tsx`、`.../timeline/segmentSummary.ts`。
-   另外**每个步骤卡片自带折叠**（`ThinkingBlock` 单行预览↔全文、`ToolCard` trigger↔详情、`RetryStep` / `ErrorStep` 同）——所以 DSH 的第 3 层（单条思考/工具正文可再展开）PiDeck **已经有了**。
-   → **真正缺的是中间层：DSH 的「过程组」（把连续思考+工具调用合并成一组，组头给类别摘要）**。
+   另外**每个步骤卡片自带折叠**（`ThinkingBlock` 单行预览↔全文、`ToolCard` trigger↔详情、`RetryStep` / `ErrorStep` 同）——所以 旧内置后端 的第 3 层（单条思考/工具正文可再展开）PiDeck **已经有了**。
+   → **真正缺的是中间层：旧内置后端 的「过程组」（把连续思考+工具调用合并成一组，组头给类别摘要）**。
 2. **"看起来乱"的真正原因不是缺折叠，而是折叠后没有任何高度上限**：`.execution-summary-details` 只有 `display:flex`，**没有 `max-height` / `overflow`**（`src/renderer/src/styles/timeline.css`），而 `expandInterimDuringStream` 默认 `true`（`src/main/settings/SettingsStore.ts`、`App.tsx`）——**长任务流式期间整轮过程是全程无限长平铺的**，这才是用户看到的画面。
 3. **"只挂 120 条"是对上面这个症状的补偿**：`TIMELINE_MOUNTED_STEP_LIMIT = 120`（`.../timeline/turnMountBudget.ts`）限制的是一轮内步骤的 **DOM 挂载条数**，超出部分藏在「显示更早 N 条步骤」按钮后；它不是折叠，是性能兜底。
-4. **DSH 的做法确实是三层结构**，比 PiDeck 多两层信息组织：
+4. **旧内置后端 的做法确实是三层结构**，比 PiDeck 多两层信息组织：
    - 第 1 层：整轮过程折叠条（时长/状态 + 不可折叠的运行中轮次）；
    - 第 2 层：**过程组**（连续思考+工具调用合并成一组，组头是"类别摘要"如「已读取文件并搜索代码」，组体默认收起、限高滚动）；
    - 第 3 层：单条思考/工具行（可再展开看正文）。
    证据：`packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx`、`chat/ChatGroupSeat.tsx`、`contract/process-groups.ts`、`conversation-nodes/README.zh.md`。
-5. **DSH 里「中间回复」是一级行**：模型给出的阶段回复会**截断二级过程组**，成为与组头并列的一级内容；但整轮收起时它仍会一起消失（只有最终答案不参与整轮折叠）。这正是用户描述的"中间回复也是一级显示"。
+5. **旧内置后端 里「中间回复」是一级行**：模型给出的阶段回复会**截断二级过程组**，成为与组头并列的一级内容；但整轮收起时它仍会一起消失（只有最终答案不参与整轮折叠）。这正是用户描述的"中间回复也是一级显示"。
    证据：`conversation-nodes/README.zh.md / 169-202`。
 6. **beui 里有一个现成的同类组件**：`agent-activity`——"One adaptive activity stream for reasoning, searches, tool calls"。它的形态介于两者之间：**单层紧凑行 + 一个折叠条 + 208px 限高内部滚动 + 流式贴底跟随 + 完成自动收起 + 摘要行**。
    而且它的共享依赖（`agent-disclosure` / `text-shimmer` / `lib/ease` / `lib/utils`）**本地已经全部存在**，安装成本只有 2 个新文件。
 7. **推荐路线**：~~先做方案 A 再做方案 B~~ → 用户已确认目标结构就是**方案 B 的形状**（见下条），方案 A 降级为组体视觉的可选打磨。
-8. **（用户已确认目标结构）** 目标 = 一个**大折叠栏**内「**中间回复** / **过程组（思考+工具合并折叠）**」严格按原始时序交替，**最终回复常驻栏外**；大折叠栏本身可整体折叠。这与 **DSH `standard` 模式逐字对应**。
+8. **（用户已确认目标结构）** 目标 = 一个**大折叠栏**内「**中间回复** / **过程组（思考+工具合并折叠）**」严格按原始时序交替，**最终回复常驻栏外**；大折叠栏本身可整体折叠。这与 **旧内置后端 `standard` 模式逐字对应**。
    可落地设计稿见 **§9**：分组算法规格、新增状态归属、**4 个必须先解决的冲突**（live 挂载点 / 嵌套滚动 / 工具归类 / 中间回复视觉标记）、S0–S5 切片、DOM 影响。
    **关键好消息**：叶子渲染器（`ThinkingStep` / `ToolStep` / `InterimAnswer` / `FinalAnswer`）**几乎零改动可复用**——新增的只是一个纯函数分组层 + 一个组壳组件。
 
@@ -43,7 +43,7 @@
 
 ```
 article.turn-row                       ← 一轮 agent-run
-├─ TurnAuthorHeader                    行头：头像 + Pi/DSH 署名 + 时间
+├─ TurnAuthorHeader                    行头：头像 + Pi/旧内置后端 署名 + 时间
 ├─ Collapsible.execution-summary       ← 第 1 层（唯一折叠开关 stepsVisible）
 │  ├─ ProcessSummaryToggle             「执行过程: N个工具 N次思考 N段中间回复」
 │  └─ CollapsibleContent.execution-summary-details   ← 内部是【扁平】列表，无限高
@@ -94,7 +94,7 @@ article.turn-row                       ← 一轮 agent-run
 - 正在流式的那一条 → 通过 `resolveLiveInterimId` 提升到**容器外**渲染（`TurnRow.tsx`），避免 Radix Collapsible 卸载/收起导致 DOM 消失。
 - 折叠条会统计「N段中间回复」（`segmentSummary.ts`，只数有文本的）。
 
-也就是说：**PiDeck 的中间回复默认是被折叠隐藏的**（历史轮里完全看不到），这与 DSH"中间回复是一级显示"相反——但**DHS 整轮收起时也隐藏阶段回复**，两者只在"整轮展开时"的层级不同（DSH 提升为一级行，PiDeck 是扁平列表里的一行）。
+也就是说：**PiDeck 的中间回复默认是被折叠隐藏的**（历史轮里完全看不到），这与 旧内置后端"中间回复是一级显示"相反——但**DHS 整轮收起时也隐藏阶段回复**，两者只在"整轮展开时"的层级不同（旧内置后端 提升为一级行，PiDeck 是扁平列表里的一行）。
 
 ### 1.5 每步行本身的重量
 
@@ -111,11 +111,11 @@ article.turn-row                       ← 一轮 agent-run
 1. **汇总计数是「组」数，不是工具调用条数**：`buildProcessSummary` 数的是 `tool-entry` 条数，而连续 tool 消息会被合并进同一个 `ToolGroupItem`（`AppUtils.ts`）——「连续 5 次工具调用」在折叠条上显示为「1个工具」。
 2. **中间回答里的图片会被挪到最终回答下面**：折叠区内渲染的 `InterimAnswer` **不接收 images**（`TurnRow.tsx`），而 `allImages` 收集本轮**全部** assistant 图片统一传给 `FinalAnswer`（同文件）。
 3. **中间回答与最终回答在视觉上几乎无差别**：同字号（`--font-size-chat` 15px）、同色（`--color-text-primary`），唯一差异是「在折叠容器内（默认不可见）」+ settled 中间段多 `my-3` 间距；过程区已无左侧竖线（`styles/timeline.css`）。
-   → 若把中间回复提升为一级行（对齐 DSH），**必须先解决"看不出它是中间回复"**的问题（加标记/前缀/缩进），否则用户会分不清哪段是最终答案。
+   → 若把中间回复提升为一级行（对齐 旧内置后端），**必须先解决"看不出它是中间回复"**的问题（加标记/前缀/缩进），否则用户会分不清哪段是最终答案。
 
 ---
 
-## 2. 新版 DSH 怎么做
+## 2. 旧内置后端 怎么做
 
 ### 2.1 三层结构
 
@@ -142,7 +142,7 @@ Turn（轮次）
 - 组头文案 `chat/ChatGroupSeat.tsx`：已结束用 `processTitle(summary)`（类别摘要），运行中用实时活动 + 可选 detail，**最短保留 150ms**。
 - 中文业务规则全文：`conversation-nodes/README.zh.md`（300 行，权威口径）。
 
-**架构差异（值得注意）**：DSH **没有"包裹整轮"的组件**。`ChatView` 是一个扁平列表（`chat/ChatView.tsx`），Turn 只是节点上的元数据（`node.location.turn`）+ 一层可见性开关；"整轮折叠"是靠一个**合成节点** `turn-process` 实现的（`conversation-nodes/turn-process.ts`）。
+**架构差异（值得注意）**：旧内置后端 **没有"包裹整轮"的组件**。`ChatView` 是一个扁平列表（`chat/ChatView.tsx`），Turn 只是节点上的元数据（`node.location.turn`）+ 一层可见性开关；"整轮折叠"是靠一个**合成节点** `turn-process` 实现的（`conversation-nodes/turn-process.ts`）。
 → 对比 PiDeck：`TurnRow` 是真正的整轮容器。这对移植是**有利**的——PiDeck 不需要引入合成节点机制，直接在 `TurnRow` 里加分组层即可。
 
 ### 2.2 分组边界（哪些进同一组）
@@ -199,7 +199,7 @@ Turn（轮次）
 - 历史回溯靠**宿主分页 + 「加载更早」**：分页参数 `PAGE_MESSAGES = 50`、`HISTORY_PAGE_OPTIONS = {maxMessages: 500, turnWindow: {minMessages: 50, minTurns: 2}}`、跳转页 `JUMP_PAGE_MESSAGES = 200`（`api/session-controller/src/client/sessions/session.ts`），裁切自尾部往前数、`minTurns` 保证不切半轮（`api/session-controller/src/history.ts`）；`hasMore` → 「加载更早」（`chat/ChatView.tsx`，文案 `chat.loadOlder`）。
 - 另有局部行数上限：工具卡展开体 diff 9 行 / read 8 行 / search 8 行，实时明细截断 160 字素，工具调用树 `MAX_DEPTH = 256`。只有**轮次导航轨**与 **Trajectory 表格**用了虚拟化。
 
-> 这解释了 DSH 为什么不需要 120 这样的数字：**视觉高度被限高组吃掉了，DOM 量用分页 + 限高受控**。PiDeck 的 120 是"整轮过程平铺"这一形态下的必要兜底。
+> 这解释了 旧内置后端 为什么不需要 120 这样的数字：**视觉高度被限高组吃掉了，DOM 量用分页 + 限高受控**。PiDeck 的 120 是"整轮过程平铺"这一形态下的必要兜底。
 
 ### 2.6 两个容易看漏的实现细节（第二轮审计补充）
 
@@ -212,7 +212,7 @@ Turn（轮次）
 **(2) 折起的成员用 `hidden="until-found"` 保持挂载，而不是卸载。**
 `chat/searchable-hidden.ts`：折叠成员保留在 DOM 里但标记为可搜索隐藏；浏览器 Ctrl+F 命中时 `beforematch` 触发并自动展开对应披露。同时还有**焦点守卫**：若折叠会把焦点吞掉，则改为保持展开；手动折叠前先把焦点移到控制按钮（`TurnProcessNodeView.tsx`）。
 理由（设计注记）：保留有状态工具视图 + 支持浏览器查找。
-→ 这是一个明确的**取舍**：DSH 用 DOM 量换「可搜索 + 状态不丢」；PiDeck 用 Radix 卸载换 DOM 量。两者都自洽，但 PiDeck 若不改成 `until-found`，**折叠态下的过程内容无法被 Ctrl+F 搜到**——这是新结构会放大的一处体验缺口（现在过程内容本来就默认折叠，问题不显著；改成"中间回复也在一级"后会更明显）。
+→ 这是一个明确的**取舍**：旧内置后端 用 DOM 量换「可搜索 + 状态不丢」；PiDeck 用 Radix 卸载换 DOM 量。两者都自洽，但 PiDeck 若不改成 `until-found`，**折叠态下的过程内容无法被 Ctrl+F 搜到**——这是新结构会放大的一处体验缺口（现在过程内容本来就默认折叠，问题不显著；改成"中间回复也在一级"后会更明显）。
 
 **(3) 中间回复与最终回复的区分方式（三件套）。** 这是 §9.5 冲突 4 的现成答案：
 1. 中间回复行带 `data-turn-process-member`，整轮折起时 `hidden="until-found"`；最终答案行不带。
@@ -221,7 +221,7 @@ Turn（轮次）
 
 **(4) 展开状态存续**：Turn 级手动展开存在**会话级内存 store**、按 `(turn, answerStep)` 记录（`stores.ts`），不落盘、刷新即失效；组级是每个座位自己的本地 state，外层折起时通过 `disclosureReset` 版本号重置（`ChatNodeSeat.tsx`）。
 
-**(5) 版本确认**：这套能力在 `deepseek-harness-0.1.1-rc.2` 里**完全不存在**（grep `turn-process|stepProcess|processGroup` 零命中，Chat 渲染还在旧路径、reasoning 与 text 逐块并列）；`dsh-desktop` 只是桌面壳，不参与会话渲染。→ 用户说的"新版 DSH"确实是**新增能力**，值得对标。
+**(5) 版本确认**：这套能力在 `deepseek-harness-0.1.1-rc.2` 里**完全不存在**（grep `turn-process|stepProcess|processGroup` 零命中，Chat 渲染还在旧路径、reasoning 与 text 逐块并列）；该仓库的桌面壳不参与会话渲染。→ 用户说的"旧内置后端"确实是**新增能力**，值得对标。
 
 ---
 
@@ -273,14 +273,14 @@ maxHeight?: number                       // 默认 208
 
 也就是说 `npx shadcn add @beui/agent-activity` 只需要新增 4 个文件，不动任何既有文件——**完全符合 AGENTS.md 的 beUI 迁移纪律**（走 CLI、共享文件不私有化）。
 
-顺带：beui 还有 `agent-progress`（"activity glyph, action verb, live tabular timer"），正好可当运行中的抬头（对应 DSH 的「深度思考中… 12s」）。
+顺带：beui 还有 `agent-progress`（"activity glyph, action verb, live tabular timer"），正好可当运行中的抬头（对应 旧内置后端 的「深度思考中… 12s」）。
 
 ### 3.3 它能解决什么 / 不能解决什么
 
 | 能 | 不能 |
 |---|---|
 | 限高 208px + 内部滚动 → 彻底治好"无限长平铺" | 没有二级过程组、没有类别摘要组头 |
-| 流式贴底跟随，长任务只滚一条窄带 | 没有 DSH 的 13 类工具归类 |
+| 流式贴底跟随，长任务只滚一条窄带 | 没有 旧内置后端 的 13 类工具归类 |
 | 完成自动收起 + 一行摘要 + 时长 | 没有 4 档展示模式 |
 | 紧凑行（等宽 detail 药丸），单行信息密度高 | 中间回复（正文）需要自己决定放哪一层 |
 | 依赖几乎全就绪，改动面小 | 需要把 `TurnDisplayItem[]` 映射成 `AgentActivityItem[]`（新纯函数） |
@@ -289,7 +289,7 @@ maxHeight?: number                       // 默认 208
 
 ## 4. 三方对照表
 
-| 维度 | PiDeck 现状 | 新版 DSH | beui `agent-activity` |
+| 维度 | PiDeck 现状 | 旧内置后端 | beui `agent-activity` |
 |---|---|---|---|
 | 层级 | 2 层过程组织（整轮折叠 → 扁平步骤行）+ 卡片内折叠 | **3 层**（整轮 → 过程组 → 单步） | 2 层（折叠条 → 紧凑行流） |
 | 思考+工具是否合并 | ❌ 同层兄弟行 | ✅ 合并成过程组 | ✅ 合并进同一条流 |
@@ -306,22 +306,22 @@ maxHeight?: number                       // 默认 208
 
 ---
 
-## 5. 为什么不能直接照抄 DSH
+## 5. 为什么不能直接照抄 旧内置后端
 
-| 差异 | PiDeck | DSH | 影响 |
+| 差异 | PiDeck | 旧内置后端 | 影响 |
 |---|---|---|---|
 | 过程的分组时机 | `groupToolMessages` 在 AppUtils 里把消息**预先**归成 `thinking-group` / `tool-group` / `retry-group` / `error-group`（`AppUtils.ts+`） | 分组是**展示层**独立一遍（`process-groups.ts`），源节点不动 | 可行的做法：在 `buildTurnDisplay()` 之上再加**一个纯函数** `groupTurnProcess()`，不动既有消息归组 |
 | 工具类别 | 没有 | 13 类，按工具名匹配 | 需新增纯函数 `toolCategory.ts`（可单测） |
 | 阶段回复边界 | 已由 `stopReason` 判定 `interim-answer` / `final-answer`（`buildTurnDisplay.ts`） | 同样有，且"回复截断二级组" | PiDeck **已有**，直接把 `interim-answer` 当组边界即可 |
 | 整轮折叠语义 | `stepsVisible`（含中间回复） | 整轮折叠**不含**最终答案，但含阶段回复 | 语义已一致，可复用 |
 | 运行中不可折叠 | ❌ 运行中也允许用户收起 | ✅ 运行/中止/失败轮**禁止**整轮折叠 | 是否对齐需要产品决策 |
-| 数据来源 | pi RPC 消息流（`run.items`） | DSH host 的 Node/Step/Turn 投影 | 工具调用缺 `callId` 父子树信息，子调用归类做不到 100% |
+| 数据来源 | pi RPC 消息流（`run.items`） | 旧内置后端 host 的 Node/Step/Turn 投影 | 工具调用缺 `callId` 父子树信息，子调用归类做不到 100% |
 
 ---
 
 ## 6. 建议方案（分阶段）
 
-> **更新（用户已确认目标结构）**：用户确认的目标是「一个大的可折叠栏里面，中间回复 / 过程组（思考+工具）交替出现，最终回复长期挂在栏外」——即下面**方案 B 的形状**，也正是 DSH `standard` 模式。详见 **§9 设计稿**。
+> **更新（用户已确认目标结构）**：用户确认的目标是「一个大的可折叠栏里面，中间回复 / 过程组（思考+工具）交替出现，最终回复长期挂在栏外」——即下面**方案 B 的形状**，也正是 旧内置后端 `standard` 模式。详见 **§9 设计稿**。
 > 因此方案 A 从"首选"降级为"**组体视觉的可选打磨手段**"（组体内部要不要用 `agent-activity` 的紧凑行 + 限高，是 S5 的可选项）。下面两节保留原文，便于对照取舍过程。
 
 ### 方案 A：`agent-activity` 化（已降级为组体的可选打磨）
@@ -345,19 +345,19 @@ maxHeight?: number                       // 默认 208
 **新依赖**：`npx shadcn add @beui/agent-activity`（新增 4 文件，共享依赖已在）。
 **预估**：小-中。
 
-### 方案 B：DSH 式二级过程组（**用户已确认的目标**，见 §9）
+### 方案 B：旧内置后端 式二级过程组（**用户已确认的目标**，见 §9）
 
 - 新增纯函数 `timeline/groupTurnProcess.ts`：按 §2.2 边界规则把扁平序列切成「过程组 + 一级引用」，**用 `interim-answer` / `retry` / `error` / 新一轮作为组边界，工具类别变化不拆组**。
-- 新增纯函数 `timeline/toolCategory.ts`：工具名 → 类别（对照 DSH 13 类，按 PiDeck 实际工具名裁剪）。
+- 新增纯函数 `timeline/toolCategory.ts`：工具名 → 类别（对照 旧内置后端 13 类，按 PiDeck 实际工具名裁剪）。
 - 新增 `turn/ProcessGroupStep.tsx`：组头（图标 + 类别摘要 + chevron）、组体默认收起、限高 `min(400px, 50vh)` + 滚动 + 渐隐。
 - 组头文案 i18n：运行中「正在读取文件 · src/app.ts」/ 已结束「已读取文件并搜索代码」。
 - 保留 A 的限高 + 贴底跟随作为组体的实现手段（两者可共用一套滚动基建）。
-- 中间回复提升为一级行（与 DSH 一致）。
+- 中间回复提升为一级行（与 旧内置后端 一致）。
 
 **改动面**：2 个新纯函数 + 1 个新组件 + `TurnRow` 渲染循环重写 + 契约测试更新。
 **预估**：中。
 
-### 方案 C：全量对齐 DSH（暂不建议）
+### 方案 C：全量对齐 旧内置后端（暂不建议）
 
 B + 4 档展示模式（`compact/standard/detailed/verbose`）+ 组头 150ms 最短保留 + 组级滚动跟随策略 + 参数详情优先级表 + 分页锚点规则。
 工作量大、产品语义需要重新定义，建议等 A/B 上线后按实际反馈再评估。
@@ -395,7 +395,7 @@ B + 4 档展示模式（`compact/standard/detailed/verbose`）+ 组头 150ms 最
 
 | # | 问题 | 用户答复 |
 |---|---|---|
-| 1 | 中间回复的层位 | **大折叠栏内一级**（与过程组并列，最终回复在栏外）→ 即方案 B / DSH `standard` 形状，见 §9 |
+| 1 | 中间回复的层位 | **大折叠栏内一级**（与过程组并列，最终回复在栏外）→ 即方案 B / 旧内置后端 `standard` 形状，见 §9 |
 | 2 | 落地范围 | **先不动手，继续调研** → 本报告扩写 §9 设计稿，产品代码保持零改动 |
 | 3–5 | 折叠态摘要 / 运行中可否折叠 / 组体限高 | 未决，见 §9.9 |
 
@@ -414,7 +414,7 @@ B + 4 档展示模式（`compact/standard/detailed/verbose`）+ 组头 150ms 最
 
 ```
 TurnRow（一轮 agent-run）
-├─ 行头（Pi/DSH 署名 + 时间）
+├─ 行头（Pi/旧内置后端 署名 + 时间）
 ├─ 大折叠栏（整轮过程栏，可折叠）        ← 现有：Collapsible.execution-summary + ProcessSummaryToggle
 │  ├─ ① 中间回复 A          （一级行，与过程组并列）
 │  ├─ ② 过程组 G1            （思考 + 工具调用合并，独立折叠）
@@ -424,7 +424,7 @@ TurnRow（一轮 agent-run）
 └─ 最终回复（常驻，永不折叠）            ← 现有：FinalAnswer（容器外）
 ```
 
-**这不是新发明，就是 DSH `standard` 模式的形状**，逐字对应 DSH 业务规则：
+**这不是新发明，就是 旧内置后端 `standard` 模式的形状**，逐字对应 旧内置后端 业务规则：
 - `conversation-nodes/README.zh.md`：一轮 =「过程组 G1（思考、read、bash）→ 阶段回复（不属于 G1/G2，但仍属于整轮过程）→ 过程组 G2（思考、run_code）→ 最终答案正文，不随过程收起」。
 - 同文件 `:40`：「每次回复都会截断二级组，但只有最终答案正文不参与整轮折叠。」
 
@@ -435,7 +435,7 @@ TurnRow（一轮 agent-run）
 | 大折叠栏 | `Collapsible.execution-summary` + `ProcessSummaryToggle`（`TurnRow.tsx`） | **复用**；内容从"扁平步骤"改为"中间回复 + 组头"序列 |
 | 过程组（组头 + 折叠） | ❌ 无 | 新增 `turn/ProcessGroupStep.tsx` |
 | 组体内容（思考/工具行） | `ThinkingStep`（已是单行 + 首句预览）、`ToolStep` → `ToolGroupCard`（`ToolCallComponents.tsx` 已把工具组平铺为自折叠的 `ToolCard` 列表） | **零改动复用** |
-| 单条再折叠（第 3 层） | 卡片级折叠已存在（`ThinkingBlock` / `ToolCard` / `RetryStep` / `ErrorStep`） | **复用** → 完整层级 = 整轮 → 组 → 单条正文，**与 DSH 三层完全一致** |
+| 单条再折叠（第 3 层） | 卡片级折叠已存在（`ThinkingBlock` / `ToolCard` / `RetryStep` / `ErrorStep`） | **复用** → 完整层级 = 整轮 → 组 → 单条正文，**与 旧内置后端 三层完全一致** |
 | 中间回复一级行 | `InterimAnswer`（`variant="process"`） | 渲染器复用，位置从"扁平列表项"改为"组的兄弟节点" |
 | 最终回复常驻 | `FinalAnswer`（容器外，`TurnRow.tsx`） | 零改动 |
 | 分组逻辑 | ❌ 无 | 新增纯函数 `timeline/groupTurnProcess.ts` |
@@ -461,24 +461,24 @@ TurnRow（一轮 agent-run）
 3. flush(currentGroup)   // 尾部组
 ```
 
-`flush` 只在 `members.length > 0` 时产出 group（对齐 DSH「只有存在成员才创建组」）。
+`flush` 只在 `members.length > 0` 时产出 group（对齐 旧内置后端「只有存在成员才创建组」）。
 
-**边界与 DSH 的差异（需拍板，见 §9.9）**：
+**边界与 旧内置后端 的差异（需拍板，见 §9.9）**：
 
-| 输入 | DSH 规则 | 本设计建议 | 理由 |
+| 输入 | 旧内置后端 规则 | 本设计建议 | 理由 |
 |---|---|---|---|
-| Assistant 阶段回复 | 截断组 + 独立一级 | 同 DSH | 用户明确要求 |
+| Assistant 阶段回复 | 截断组 + 独立一级 | 同 旧内置后端 | 用户明确要求 |
 | 模型重试 `model-retry`（PiDeck：`retry-entry`） | 截断组 + 独立节点 | **作组成员，不拆组** | PiDeck 把重试/错误"收进过程行"是刻意的用户反馈改动（`AppUtils.ts` 注释），拆出来是倒退 |
 | 轮次错误 `turn-error`（`error-entry`） | 截断组 + 独立节点 | 同上，作组成员 | 同上 |
 | 用户 steering | 截断组 + 独立节点 | 天然已对齐 | steering 是时间线一级用户气泡，不在 `run.items` 内 |
-| 工具类别变化 | 不拆组 | 同 DSH | — |
+| 工具类别变化 | 不拆组 | 同 旧内置后端 | — |
 
 ### 9.4 新增状态与归属
 
 | 状态 | 归属 | 生命周期 |
 |---|---|---|
 | 大折叠栏开合 | **沿用** `stepsVisible`（`useTurnExecution`） | 不动：跨挂载记忆 + 1.5s 自动收起 + 新一轮收起都是已打磨行为 |
-| 组开合 | 新增 `runProcessGroupOpenBySessionAtomFamily`（key: `sessionId + runId + groupId`），**但不能是组件局部 `useState`**——切换必须经 timeline chrome 的命令入口，以便切换前后捕获/恢复视口锚点（§9.11 必坏 2） | 默认**收起**（对齐 DSH standard「组正文初始收起」）；收大折叠栏时按 DSH 规则重置内部组开合（`README.zh.md`）；删会话时 `.remove`（与 `session-atoms.ts` 现有 family 同规约） |
+| 组开合 | 新增 `runProcessGroupOpenBySessionAtomFamily`（key: `sessionId + runId + groupId`），**但不能是组件局部 `useState`**——切换必须经 timeline chrome 的命令入口，以便切换前后捕获/恢复视口锚点（§9.11 必坏 2） | 默认**收起**（对齐 旧内置后端 standard「组正文初始收起」）；收大折叠栏时按 旧内置后端 规则重置内部组开合（`README.zh.md`）；删会话时 `.remove`（与 `session-atoms.ts` 现有 family 同规约） |
 | 组头类别摘要 | 纯派生（`useMemo(groupTurnProcess → toolCategory)`） | 不存 state |
 
 ### 9.5 必须解决的 4 个冲突（本次新增调研的核心发现）
@@ -486,7 +486,7 @@ TurnRow（一轮 agent-run）
 **冲突 1（最关键）：live 中间回复挂在哪。**
 - 现状：live 正文挂在**大折叠容器外**（`TurnRow.tsx`），因为 Radix 折叠关闭时 children 完全不进 DOM（已验证，见 §1.1）。
 - 新结构：中间回复在**大折叠栏内** → 大折叠栏一旦可处于关闭态，live 就会消失。
-- DSH 的解法：**运行中的轮不允许整轮折叠**（`contract/turn-process.ts` `turnProcessAlwaysOpen`：`status === 'open' || aborted || error`）。
+- 旧内置后端 的解法：**运行中的轮不允许整轮折叠**（`contract/turn-process.ts` `turnProcessAlwaysOpen`：`status === 'open' || aborted || error`）。
 - **建议对齐**：`agentRunning === true` 时禁用大折叠栏的 toggle（保留标题行，只显示状态/时长）。这样 live 正文可安全留在栏内，**删掉"容器外 live"这条特殊分支**，结构统一、少一套双渲染路径。
 - 备选：大折叠栏用 `forceMount` —— 会牺牲折叠态的 DOM 收益，正是我们要的收益，不建议。
 
@@ -497,7 +497,7 @@ TurnRow（一轮 agent-run）
 → 现成保护（可复用，但只覆盖已识别场景）：`lib/stick-to-bottom/` 的 `resizeScrollGuard`（generation token 区分"高度突变引发的 scroll"与"用户主动滚动"）与 `followState`；`lib/pinTurnScroll.ts` 可被用户操作取消的缓动；controller 观察 `[role="log"]` 的 `pinBrowseRow()`（`useSessionTimelineController.ts`）。
 
 **冲突 3：组头类别摘要需要工具归类。**
-「已读取文件并搜索代码」这类文案必须先有 `toolCategory.ts`。pi 的工具名（`read` / `edit` / `write` / `bash` / `powershell` / `grep` / `glob` …）与 DSH 不完全相同，需按实际工具名建表 + 单测；DSH 的 13 类表（`README.zh.md`）可直接裁剪复用。
+「已读取文件并搜索代码」这类文案必须先有 `toolCategory.ts`。pi 的工具名（`read` / `edit` / `write` / `bash` / `powershell` / `grep` / `glob` …）与 旧内置后端 不完全相同，需按实际工具名建表 + 单测；旧内置后端 的 13 类表（`README.zh.md`）可直接裁剪复用。
 
 **冲突 4：中间回复与最终回复目前视觉同款**（§1.6）。
 提到一级后必须加区分标记，否则用户分不清哪段是最终答案。
@@ -514,7 +514,7 @@ TurnRow（一轮 agent-run）
 | 点某个组头 | — | 该段的思考/工具行 |
 | 点某张卡片 | 展开该条正文 | 展开该条正文 |
 
-现状的展开是 O(步骤数)，新结构的展开是 O(组数 + 中间回复数)。**这才是 DSH 看起来清楚的根因。**
+现状的展开是 O(步骤数)，新结构的展开是 O(组数 + 中间回复数)。**这才是 旧内置后端 看起来清楚的根因。**
 
 ### 9.7 DOM / 性能影响
 
@@ -540,12 +540,12 @@ TurnRow（一轮 agent-run）
 ### 9.9 仍未拍板的问题
 
 1. **中间回复的视觉标记**：更小字号 + 次级色？左侧细线？"阶段回复"标签？（冲突 4）
-2. **运行中是否禁止折叠大折叠栏**：建议禁止（对齐 DSH，且能删掉容器外 live 分支）。
-3. **重试/错误行**：留作组成员（建议）还是像 DSH 一样当组边界？
+2. **运行中是否禁止折叠大折叠栏**：建议禁止（对齐 旧内置后端，且能删掉容器外 live 分支）。
+3. **重试/错误行**：留作组成员（建议）还是像 旧内置后端 一样当组边界？
 4. **组数上界**：单轮最多挂多少个组头？（建议 40）
-5. **大折叠栏展开时是否自动展开第一个组**？（DSH：否，全部组默认收起）
-6. **大折叠栏折叠态的标题文案**：保留现在的纯计数（「N个工具 N次思考 N段中间回复」），还是像 DSH 那样**只显示「用时 X 秒」+ 状态**（DSH 的计数只作 DOM 属性、不呈现，见 §2.6）？
-7. **折叠态是否改成「可搜索隐藏」**：DSH 折起成员用 `hidden="until-found"` 保持挂载（Ctrl+F 能搜到过程内容、有状态工具视图不丢），PiDeck 现在是 Radix 卸载。改成 `until-found` 会牺牲折叠态的 DOM 收益，但补上"过程内容搜不到"的缺口（§2.6）。
+5. **大折叠栏展开时是否自动展开第一个组**？（旧内置后端：否，全部组默认收起）
+6. **大折叠栏折叠态的标题文案**：保留现在的纯计数（「N个工具 N次思考 N段中间回复」），还是像 旧内置后端 那样**只显示「用时 X 秒」+ 状态**（旧内置后端 的计数只作 DOM 属性、不呈现，见 §2.6）？
+7. **折叠态是否改成「可搜索隐藏」**：旧内置后端 折起成员用 `hidden="until-found"` 保持挂载（Ctrl+F 能搜到过程内容、有状态工具视图不丢），PiDeck 现在是 Radix 卸载。改成 `until-found` 会牺牲折叠态的 DOM 收益，但补上"过程内容搜不到"的缺口（§2.6）。
 
 ### 9.10 过程组外壳：自建 vs beui `agent-activity`（追评）
 
@@ -556,7 +556,7 @@ TurnRow（一轮 agent-run）
 | **A. 自建 `ProcessGroupStep.tsx`**（Radix `Collapsible` + 组头 + 组体） | ✅ **推荐** | 与现有 `.execution-summary` 同一观感与 token；组头文案可自由做成类别摘要；组体直接塞现有 `ThinkingStep` / `ToolStep` **零改动复用**；不引新依赖；Tailwind utility 合规 |
 | B. `AgentActivity` 作为**组壳** | ⚠️ 可做但要打架 | `AgentActivityTool` 行只能承载 `action` + `target` 文本，**装不下 `ToolCard` 的 diff / 工具结果 / 完整输出视图**。要用就得把每一步塞进它的 `text` 行（`text.content: ReactNode`，技术上可行），但外层行自带的 `text-muted-foreground` / `min-h-7` / `px-1.5 py-1` 会污染 PiDeck 现有观感——正是 AGENTS.md 警告的「半吊子 utility 比没写更糟」。另外 `status="working"` 会**强制展开**，与"组体默认收起"冲突（需按组区分 working/complete 规避） |
 | C. `AgentActivity` 作为**大折叠栏** | ❌ 不建议 | 同样装不下 `ToolCard` 的完整内容 |
-| D. beui 只做**局部增强** | ✅ 可选项 | `thinking-shimmer` 做组头运行中动效、`agent-progress` 做「深度思考中… 12s」抬头（对应 DSH 的 `TurnProcessNodeView` label）；这两个组件自带 utility、无历史包袱，可安全引入 |
+| D. beui 只做**局部增强** | ✅ 可选项 | `thinking-shimmer` 做组头运行中动效、`agent-progress` 做「深度思考中… 12s」抬头（对应 旧内置后端 的 `TurnProcessNodeView` label）；这两个组件自带 utility、无历史包袱，可安全引入 |
 
 → **默认路线：自建组壳（A）**；S5 再评估是否把组体切换成 `AgentActivity` 的紧凑限高流（B），或只引入 `thinking-shimmer` / `agent-progress`（D）。
 
@@ -624,21 +624,21 @@ wheel/touch/key/滚动条 ──► useStickToBottom（唯一跟随状态机）
 | PiDeck 3 轮窗口 | `.../timeline/turnRenderWindow.ts` |
 | PiDeck 折叠区无高度上限 | `src/renderer/src/styles/timeline.css` |
 | PiDeck 流式默认展开 | `src/main/settings/SettingsStore.ts`、`src/renderer/src/App.tsx` |
-| DSH 整轮折叠条 | `packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx` |
-| DSH 过程组容器 | `.../chat/ChatGroupSeat.tsx`（组头 `:91-126`） |
-| DSH 节点模型 | `.../contract/chat-nodes.ts`、`.../contract/turn-process.ts`、`.../contract/process-groups.ts` |
-| **DSH 业务规则全文（中文）** | `.../conversation-nodes/README.zh.md`（分组 `:169-202`、整轮折叠 `:68-104`、展示模式 `:108-164`、活动摘要 `:206-299`） |
-| DSH 分页 | `.../chat/ChatView.tsx`、`.../locale.ts` |
-| DSH 展示模式能力表 | `packages/client/ui-chat/src/client/presentation-policy.ts`、`chat-settings.ts` |
+| 旧内置后端 整轮折叠条 | `packages/client/ui-chat/src/client/chat/TurnProcessNodeView.tsx` |
+| 旧内置后端 过程组容器 | `.../chat/ChatGroupSeat.tsx`（组头 `:91-126`） |
+| 旧内置后端 节点模型 | `.../contract/chat-nodes.ts`、`.../contract/turn-process.ts`、`.../contract/process-groups.ts` |
+| **旧内置后端 业务规则全文（中文）** | `.../conversation-nodes/README.zh.md`（分组 `:169-202`、整轮折叠 `:68-104`、展示模式 `:108-164`、活动摘要 `:206-299`） |
+| 旧内置后端 分页 | `.../chat/ChatView.tsx`、`.../locale.ts` |
+| 旧内置后端 展示模式能力表 | `packages/client/ui-chat/src/client/presentation-policy.ts`、`chat-settings.ts` |
 | Radix 折叠关闭即卸载 | `node_modules/@radix-ui/react-collapsible/dist/index.mjs`（`children: isOpen && children`） |
 | E2E / DOM 锚点 | `e2e/timeline-gobottom-lock.spec.ts`、`e2e/settle-reposition.spec.ts`、`e2e/typewriter.spec.ts` |
 | PiDeck 滚动跟随 / 锚定 | `src/renderer/src/lib/stick-to-bottom/{useStickToBottom,followState,resizeScrollGuard}.ts`、`src/renderer/src/hooks/useSessionTimelineController.ts` |
 | PiDeck 划选策略 | `src/renderer/src/components/session/timeline/selectionToolbarPolicy.ts`（`QUOTE_EXCLUDED_SELECTOR`） |
-| DSH 分组算法（代码级） | `packages/client/ui-chat/src/client/conversation-nodes/process-groups.ts` |
-| DSH 可搜索隐藏 / 焦点守卫 | `packages/client/ui-chat/src/client/chat/searchable-hidden.ts` |
-| DSH 状态存续 | `packages/client/ui-chat/src/client/stores.ts`、`chat/use-disclosure.ts` |
-| DSH 宿主分页 | `packages/api/session-controller/src/client/sessions/session.ts`、`api/session-controller/src/history.ts` |
-| DSH 版本确认 | `deepseek-harness-0.1.1-rc.2` 无 `turn-process/stepProcess/processGroup`（该能力为 master 新增）；`dsh-desktop` 只是桌面壳 |
+| 旧内置后端 分组算法（代码级） | `packages/client/ui-chat/src/client/conversation-nodes/process-groups.ts` |
+| 旧内置后端 可搜索隐藏 / 焦点守卫 | `packages/client/ui-chat/src/client/chat/searchable-hidden.ts` |
+| 旧内置后端 状态存续 | `packages/client/ui-chat/src/client/stores.ts`、`chat/use-disclosure.ts` |
+| 旧内置后端 宿主分页 | `packages/api/session-controller/src/client/sessions/session.ts`、`api/session-controller/src/history.ts` |
+| 旧内置后端 版本确认 | `deepseek-harness-0.1.1-rc.2` 无 `turn-process/stepProcess/processGroup`（该能力为 master 新增）；桌面壳不参与会话渲染 |
 | beui `agent-activity` | `https://beui.dev/r/agent-activity.json`（registry index: `https://beui.dev/r/registry.json`；上游展示页 https://21st.dev/@starc007/components/agent-activity） |
 
-> DSH 对照代码位于 `F:\deepseek-harness-master\deepseek-harness-master`（同盘另有 `deepseek-harness-0.1.1-rc.2` 与 `dsh-desktop`，本报告只以后者为辅、未展开）。
+> 旧内置后端 对照代码位于 `F:\deepseek-harness-master\deepseek-harness-master`（同盘另有 `deepseek-harness-0.1.1-rc.2` ，本报告未展开）。

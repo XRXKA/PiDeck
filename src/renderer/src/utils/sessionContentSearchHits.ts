@@ -29,7 +29,7 @@ export function sessionFilePathKey(filePath: string): string {
  * `filter(Boolean)` 丢掉，侧栏正文结果区块永远不渲染（回归：
  * tests/sessionContentSearchHitMapping.test.mjs）。
  *
- * 没有 filePath 的会话（匿名草稿/DSH）不参与映射；sidecar 降级返回 null 时返回空数组。
+ * 没有 filePath 的会话（匿名草稿）不参与映射；sidecar 降级返回 null 时返回空数组。
  */
 export function buildSessionContentSearchHits(result: SessionSearchResult | null, records: Record<string, SessionRecord>): SessionContentSearchHitView[] {
 	const recordsByFilePath = new Map<string, SessionRecord>();

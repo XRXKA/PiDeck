@@ -411,7 +411,7 @@ test("final text after a tool card opens a new assistant bubble below the tool",
 	assert.equal(state.messages[1].thinking, "让我先检查一下…");
 	assert.equal(state.messages[1].text, "");
 	// 切段旧段收口为 toolUse（中间回复），不是 stop：渲染层只把 stop 当「回合已收尾」，
-	// 标 stop 会在工具卡到达时把同一用户回合拆成多个 agent-run（DSH 2026-09-17 同款回归）；
+	// 标 stop 会在工具卡到达时把同一用户回合拆成多个 agent-run（pi 侧 2026-09-17 同款回归）；
 	// stop/aborted/error 只能由 settleAcpTurn 产出（回合真终态）。
 	assert.equal(state.messages[1].stopReason, "toolUse", "旧流式段必须收口为中间回复，不能永远停在 pending，也不能冒充回合终态");
 	assert.equal(state.messages[2].meta.toolName, "Read file");
@@ -486,7 +486,7 @@ test("prompt response between tool and final chunks still splits correctly", () 
 	assert.equal(state.messages[3].stopReason, "pending");
 });
 
-test("content diff 归一成 pi/DSH 同形的 meta.args（SDK 与 draft 两种字段名都吃）", () => {
+test("content diff 归一成 pi 同形的 meta.args（SDK 与 draft 两种字段名都吃）", () => {
 	let state = step(initialAcpProjection(), {
 		sessionUpdate: "tool_call",
 		toolCallId: "tc-diff",

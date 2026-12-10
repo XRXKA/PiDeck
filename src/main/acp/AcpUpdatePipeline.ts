@@ -17,7 +17,7 @@ import { resolveAcpWindowStart } from "./acpReplayWindow";
 import { emitAgentMessageMeasured } from "../perf/messageFlushMeter";
 import type { AcpMessageSnapshotStore } from "./AcpMessageSnapshotStore";
 
-/** 流式消息 flush 节流:每 chunk 都 emit 会打爆 IPC(与 DSH 实测同因)。 */
+/** 流式消息 flush 节流:每 chunk 都 emit 会打爆 IPC(实测同因)。 */
 const FLUSH_THROTTLE_MS = 80;
 /**
  * 重放分批投递（Phase 3，见 docs/acp-replay-batching-plan.md §0.1 实测）。

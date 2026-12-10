@@ -52,7 +52,7 @@ export async function mergeScannedIntoCatalog(host: ScannedMergeHost, projectId:
 	// 外部删除清理（在入锁前完成磁盘探测）：mergeScanned 历史上只增改不删，
 	// pi 会话文件被外部删除（pi 回收站、用户手工 rm、脚本清理）后条目会永远
 	// 残留在侧栏。安全闸（缺一不可）：
-	// - 仅本项目 + source=pi + backend≠dsh：dsh 会话文件由 $DSH_HOME 托管；
+	// - 仅本项目 + source=pi：扫描摘要与会话文件均由本机 pi 托管；
 	// - environment=native：WSL 条目跳过——发行版未运行时 UNC existsSync 恒
 	//   false，会把正常会话误删；
 	// - 必须真实 existsSync 缺失（而非「不在本轮 summaries 里」），部分扫描/
@@ -66,7 +66,7 @@ export async function mergeScannedIntoCatalog(host: ScannedMergeHost, projectId:
 	const externallyMissingIds = new Set<string>();
 	for (const entry of host.entries) {
 		if (entry.projectId !== projectId) continue;
-		if (entry.source !== "pi" || entry.backend === "dsh") continue;
+		if (entry.source !== "pi") continue;
 		if (entry.environment !== "native") continue;
 		if (!entry.filePath) continue;
 		// 活跃运行时的文件可能尚未落盘：pi 首条消息才创建 jsonl，预热激活后空闲

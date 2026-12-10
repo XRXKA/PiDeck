@@ -1,5 +1,5 @@
 /**
- * live 正文与 History 交接（pi / DSH 共用）。
+ * live 正文与 History 交接。
  *
  * done 与 messages 跨通道可能乱序：空 done 不能抹掉已出的字；
  * History 还没本轮助手正文时 live 槽必须暂留，避免空白等待。

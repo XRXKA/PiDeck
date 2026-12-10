@@ -54,7 +54,6 @@ import { useConfigModelsProviderEditing } from "./config/configModal/useConfigMo
 import { useConfigModelRowsEditing } from "./config/configModal/useConfigModelRowsEditing";
 import { ConfigStatusBlock } from "./config/configModal/ConfigStatusBlock";
 import { useConfigDeepLinkFocus } from "./config/configModal/useConfigDeepLinkFocus";
-import { useConfigBackendPane } from "./config/configModal/useConfigBackendPane";
 import { useConfigWriteFlow } from "./config/configModal/useConfigWriteFlow";
 import { useConfigLoadEffects } from "./config/configModal/useConfigLoadEffects";
 import { useConfigTargetAutoSelect } from "./config/configModal/useConfigTargetAutoSelect";
@@ -64,7 +63,6 @@ import { useConfigDirtyMarks } from "./config/configModal/useConfigDirtyMarks";
 import { useConfigSaveOrchestration } from "./config/configModal/useConfigSaveOrchestration";
 import { useConfigUiPreferences } from "./config/configModal/useConfigUiPreferences";
 import { secretHint } from "./components/app/settings/SecretValueInput";
-import { DshConfigTab, type DshConfigTabHandle } from "./config/DshConfigTab";
 import { t } from "./i18n";
 import { CodeMirrorEditor } from "./components/app/CodeMirrorEditor";
 import type { AuthFile, ConfigTab, ModelItem, ModelsFile, SettingsFile } from "./config/configTypes";
@@ -80,8 +78,6 @@ import type { ProviderModelIdIndex } from "../../shared/types/modelSpecs";
 import { DirtyMarker } from "./components/app/settings/SettingRows";
 import type { AddProviderDraft } from "./config/addProviderDraft";
 import { useAtomValue } from "jotai";
-import { dshRuntimeStatusAtom } from "./atoms";
-import { dshUiVisibilityFor } from "../../shared/types/dshRuntime";
 
 type ConfigModalProps = {
 	open: boolean;
@@ -99,8 +95,6 @@ type ConfigModalProps = {
 	focusConfigTab?: ConfigTab;
 	/** 深链：models 页要定位展开的供应商名。 */
 	focusProvider?: string;
-	/** 深链：打开时落在的后端分页（DSH 配置 / Pi 管理）；缺省保持上次位置。 */
-	focusBackendPane?: "dsh" | "pi";
 };
 
 // 嵌入分区的对外契约（句柄 + 状态快照）随桥一起放在 hook 模块里，这里再导出供外壳（SettingsModal）引用。
@@ -128,8 +122,6 @@ export type ConfigPaneProps = {
 	focusConfigTab?: ConfigTab;
 	/** 深链：models 页要定位展开的供应商名。 */
 	focusProvider?: string;
-	/** 深链：打开时落在的后端分页（DSH 配置 / Pi 管理）；缺省保持上次位置。 */
-	focusBackendPane?: "dsh" | "pi";
 	/**
 	 * 头部按钮状态上报（saving 禁用保存 / hasDirty 黄点 / unsaved 关闭确认清单）。
 	 * 外壳把这些 UI 细节呈现在自己的标题栏，因此 ConfigPane 需要把内部状态同步给外壳。
@@ -146,7 +138,7 @@ export type ConfigPaneProps = {
  * 配置管理嵌入分区：供设置窗口内嵌渲染（共享同一窗口/标题栏，不再各自弹 Dialog）。
  * 不包错误边界——宿主 SettingsModal 的 ErrorBoundary 已兜底整个窗口。
  */
-export const ConfigPane = forwardRef<ConfigPaneHandle, ConfigPaneProps>(function ConfigPane({ onClose, onSaved, projectId, projectKind, projectName, projects, resourceOnly, focusConfigTab, focusProvider, focusBackendPane, active, onStateChange, onRequestClose }, ref) {
+export const ConfigPane = forwardRef<ConfigPaneHandle, ConfigPaneProps>(function ConfigPane({ onClose, onSaved, projectId, projectKind, projectName, projects, resourceOnly, focusConfigTab, focusProvider, active, onStateChange, onRequestClose }, ref) {
 	return (
 		<ConfigModalContent
 			open
@@ -159,7 +151,6 @@ export const ConfigPane = forwardRef<ConfigPaneHandle, ConfigPaneProps>(function
 			resourceOnly={resourceOnly}
 			focusConfigTab={focusConfigTab}
 			focusProvider={focusProvider}
-			focusBackendPane={focusBackendPane}
 			active={active}
 			embedded
 			paneRef={ref}
@@ -255,7 +246,7 @@ type ConfigModalContentProps = ConfigModalProps & {
 };
 
 function ConfigModalContent(props: ConfigModalContentProps) {
-	const { open, onClose, onSaved, projectId, projectKind, projectName, projects = [], resourceOnly = false, embedded, focusConfigTab, focusProvider, focusBackendPane, active } = props;
+	const { open, onClose, onSaved, projectId, projectKind, projectName, projects = [], resourceOnly = false, embedded, focusConfigTab, focusProvider, active } = props;
 	/** 分区可见性：独立弹窗与资源管理器恒为可见；嵌入时由宿主（设置窗口）逐次告知。 */
 	const paneVisible = active !== false;
 	/**
@@ -292,26 +283,23 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 	const [tab, setTab] = useState<ConfigTab>(focusConfigTab ?? lastTab?.tab ?? "models");
 	// 深链 provider：models 页展开该供应商卡片并滚动高亮（ModelsTab 消费）。
 	const [focusedProvider, setFocusedProvider] = useState<string | undefined>(focusProvider);
-	// 用量探针配置弹窗：由模型/认证/DSH 卡片触发（provider + backend 决定配置落盘位置）。
+	// 用量探针配置弹窗：由模型/认证卡片触发。
 	const [usageProbeDialog, setUsageProbeDialog] = useState<{
 		provider: string;
-		backend: "pi" | "dsh";
 	} | null>(null);
-	// 打开弹窗的公共入口：pi 侧（模型/认证）provider 与 DSH route 分开（DSH 走 $DSH_HOME 链路）。
-	const openUsageProbeDialogFor = useCallback((provider: string, backend: "pi" | "dsh") => {
-		setUsageProbeDialog({ provider, backend });
+	// 打开弹窗的公共入口。
+	const openUsageProbeDialogFor = useCallback((provider: string) => {
+		setUsageProbeDialog({ provider });
 	}, []);
 	/** 深链要展开的供应商卡片（ModelsTab 消费）。声明在深链 effect 之前：回调需要直接引用它。 */
 	const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
 	// 深链落点（圆球「去配置用量」等）：搬迁到 config/configModal/useConfigDeepLinkFocus，行为不变。
 	useConfigDeepLinkFocus({ open, focusConfigTab, focusProvider, resourceOnly, setSection, setTab, setFocusedProvider, setExpandedProvider });
-	// 顶层后端分页（Pi / DSH）：搬迁到 config/configModal/useConfigBackendPane，行为不变。
-	const { backendPane, selectBackendPane, dshPaneHidden } = useConfigBackendPane({ resourceOnly, focusBackendPane, setUsageProbeDialog });
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// 未保存修改集合与派生展示值（脏标记）：搬迁到 config/configModal/useConfigDirtyMarks，行为不变。
-	const { dirtyTabs, setDirtyTabs, dirtyTabsRef, hasDirty, dshDirtyNavIds, hasDshDirty, hasPiDirty, configUnsavedSummary, configUnsavedMessage, markDirty, clearDirty, handleDshDirtyChange } = useConfigDirtyMarks();
+	const { dirtyTabs, setDirtyTabs, dirtyTabsRef, hasDirty, hasPiDirty, configUnsavedSummary, configUnsavedMessage, markDirty, clearDirty } = useConfigDirtyMarks();
 	/** 资源页工具栏右侧的作用域标识：resourceOnly 展示固定项目名；主配置页无下拉（undefined 不渲染）。 */
 	const resourceScopeSelector = resourceOnly ? (
 		<div className="flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border border-border-subtle px-2.5 text-control text-muted-foreground" title={projectName ?? t("config.resourceScope.projectFallback")} aria-label={t("config.resourceScope.label")}>
@@ -524,11 +512,11 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 
 	/**
 	 * Pi 配置脏状态由数据与基准的真实差异推导（models/auth/settings/trust/raw 这 5 个
-	 * 由本组件 state 承载的文件）。MCP/DSH/security/skills/prompts 仍由各自注册表维护，
+	 * 由本组件 state 承载的文件）。MCP/security/skills/prompts 仍由各自注册表维护，
 	 * 这里只增删对应的 config:* key，不动其它来源的脏标记。
 	 */
 	useEffect(() => {
-		// 以 ref 为源（markDirty/clearDirty/handleDshDirtyChange 都同步维护它），
+		// 以 ref 为源（markDirty/clearDirty 都同步维护它），
 		// 只增删这 5 个 config:* key，其它来源的脏标记原样保留。
 		const before = new Set(dirtyTabsRef.current);
 		const next = new Set(dirtyTabsRef.current);
@@ -557,22 +545,7 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 	/** 标题栏保存触发页内提交后，等待下一轮 state 更新再执行 models.json 落盘。 */
 	const providerPageSavePendingRef = useRef<((saved: boolean) => void) | null>(null);
 	/** 用户隐藏的供应商 / 模型与卡片排序偏好（搬迁到 config/configModal/useConfigUiPreferences，行为不变）。 */
-	const {
-		hiddenProviders,
-		setHiddenModels,
-		hiddenModels,
-		hiddenAuthProviders,
-		providerOrder,
-		dshProviderOrder,
-		handleToggleHiddenProvider,
-		handleToggleHiddenModel,
-		handleToggleHiddenAuthProvider,
-		handleReorderProviders,
-		handleReorderDshProviders,
-		handleResetProviderOrder,
-		handleResetDshProviderOrder,
-		providerOrderScope,
-	} = useConfigUiPreferences({ api, modelsData, authData });
+	const { hiddenProviders, setHiddenModels, hiddenModels, hiddenAuthProviders, providerOrder, handleToggleHiddenProvider, handleToggleHiddenModel, handleToggleHiddenAuthProvider, handleReorderProviders, handleResetProviderOrder, providerOrderScope } = useConfigUiPreferences({ api, modelsData, authData });
 	// 新增 auth
 	const [addingAuth, setAddingAuth] = useState(false);
 	const [newAuthName, setNewAuthName] = useState("");
@@ -672,11 +645,8 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 
 	const piConfigDir = usePiConfigDir(open);
 
-	/** DSH 配置页句柄（顶部统一保存按钮经 saveByKey 调用其 save）。声明在落盘流程之前：TokenDance 安装回调要用。 */
-	const dshConfigRef = useRef<DshConfigTabHandle>(null);
-
 	// 落盘流程（统一保存 + 安装后整页重载）：搬迁到 config/configModal/useConfigWriteFlow，行为不变。
-	const { saveAndReload, handleTokendanceInstalled } = useConfigWriteFlow({ setSaving, setError, onSaved, showToast, clearDirty, reloadConfig: loadConfig, dshConfigRef });
+	const { saveAndReload, handleTokendanceInstalled } = useConfigWriteFlow({ setSaving, setError, onSaved, showToast, clearDirty, reloadConfig: loadConfig });
 
 	// ── Models 操作 ──────────────────────────────────────
 
@@ -811,18 +781,11 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 	/** 安全管理面板句柄（顶部统一保存按钮经 saveByKey 调用其 save） */
 	const securitySectionRef = useRef<SecuritySectionHandle>(null);
 
-	// DSH runtime 安装态门控：runtime 不可用时整 Tab 换成安装引导（含下载与手动导入），
-	// 不渲染任何 dsh 配置表单（表单此时项项都会失败）。
-	const dshRuntimeStatus = useAtomValue(dshRuntimeStatusAtom);
-	const dshUi = dshUiVisibilityFor(dshRuntimeStatus.state);
-
 	// 保存与关闭编排（顶部统一保存 / 保存全部脏来源 / 关闭确认）：搬迁到 config/configModal/useConfigSaveOrchestration，行为不变。
 	const { handleSecurityDirtyChange, handleMcpDirtyChange, handleResourceMcpDirtyChange, saveByKey, currentTabKey, handleSaveCurrent, handleClose, handleSaveAndClose, handleDiscardAndClose } = useConfigSaveOrchestration({
 		configTarget,
 		configTargetOption,
-		dshUi,
 		saving,
-		backendPane,
 		section,
 		tab,
 		addingProvider,
@@ -845,7 +808,6 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 		saveGlobalSkillEditor,
 		handleSaveEditPrompt,
 		securitySectionRef,
-		dshConfigRef,
 		mcpTabRef,
 		resourceMcpTabRef,
 		setCloseConfirmOpen,
@@ -940,19 +902,11 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 	// 唯一的差别是外壳（Dialog/标题栏按钮）由谁提供——embedded 时宿主 SettingsModal 承担。
 	const modalBody = (
 		<ConfigEditorContext.Provider value={editor}>
-			{/* 顶层分页：Pi 配置管理（带环境下拉，默认在左）/ DSH 配置管理（在右）。
-			    环境下拉挂在 Pi 分页上：整个 Pi 面板按所选环境加载，页内不再有第二个选择器。 */}
+			{/* 配置管理页头：Pi 分页（带环境下拉）。
+			    环境下拉挂在分页上：整个面板按所选环境加载，页内不再有第二个选择器。 */}
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				{!resourceOnly && !dshPaneHidden && <ConfigBackendSwitch pane={backendPane} showDsh embedded={embedded} piDirty={hasPiDirty} dshDirty={hasDshDirty} target={configTarget} hosts={remoteConfigHosts} disabled={saving} onSelectPane={(next) => selectBackendPane(next)} onSelectTarget={handleConfigTargetChange} />}
-				{/* 两个后端页都保持挂载（hidden 切换），切换后端不会丢草稿。 */}
-				<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", backendPane === "dsh" ? "" : "hidden")}>
-					{/* runtime 安装态不再整页替换：概览页内嵌 DshRuntimeSection 状态自适应区块，
-					    未装→安装引导，已装→版本/目录/卸载/导入，一个页面操作完。 */}
-					{dshRuntimeStatus.state !== "checking" ? (
-						<DshConfigTab ref={dshConfigRef} onDirtyChange={handleDshDirtyChange} dirtyNavIds={dshDirtyNavIds} onOpenUsageProbeDialog={(provider) => openUsageProbeDialogFor(provider, "dsh")} providerOrder={dshProviderOrder} onReorderProviders={handleReorderDshProviders} onResetProviders={handleResetDshProviderOrder} />
-					) : null}
-				</div>
-				<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", backendPane === "pi" ? "" : "hidden")}>
+				{!resourceOnly && <ConfigBackendSwitch embedded={embedded} piDirty={hasPiDirty} target={configTarget} hosts={remoteConfigHosts} disabled={saving} onSelectTarget={handleConfigTargetChange} />}
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 					{/* 环境状态条：当前环境 + 连接状态/重试/密码补录 + 该环境的能力边界（唯一的环境说明位置）。 */}
 					{!resourceOnly ? <ConfigEnvironmentStatus target={configTarget} hosts={remoteConfigHosts} disabled={saving} /> : null}
 					{/* 默认浅色主题整页同底（bg-background），避免顶栏白 / 下方多层灰的割裂感。
@@ -984,13 +938,13 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 										{configDiagnosticBlock}
 										{(!loading || addingProvider || editingProvider) && (
 											<>
-												{/* TokenDance：安装写的是本机 models.json + DSH 目录，非本机环境不提供该入口 */}
+												{/* TokenDance：安装写的是本机 models.json，非本机环境不提供该入口 */}
 												{configTarget.kind === "local" ? <TokenDancePanel configured={!!modelsData.providers[TOKENDANCE_PROVIDER]} onInstalled={handleTokendanceInstalled} /> : null}
 												<ModelsTab
 													data={modelsData}
 													expandedProvider={expandedProvider}
 													focusProvider={focusedProvider}
-													onOpenUsageProbeDialog={(provider) => guardProviderOp(() => openUsageProbeDialogFor(provider, "pi"))}
+													onOpenUsageProbeDialog={(provider) => guardProviderOp(() => openUsageProbeDialogFor(provider))}
 													addingProvider={addingProvider}
 													providerPageSaveRef={providerPageSaveRef}
 													onProviderDraftDirty={setProviderPageDirty}
@@ -1104,7 +1058,7 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 								onDeleteAuth={handleDeleteAuth}
 								onUpdate={handleUpdateAuth}
 								onSave={handleSaveAuth}
-								onOpenUsageProbeDialog={(provider) => guardProviderOp(() => openUsageProbeDialogFor(provider, "pi"))}
+								onOpenUsageProbeDialog={(provider) => guardProviderOp(() => openUsageProbeDialogFor(provider))}
 							/>
 						</TabsContent>
 						<TabsContent value="config:oauth" className="config-main min-w-0">
@@ -1320,14 +1274,13 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 				</div>
 			</div>
 
-			{/* 用量查询配置弹窗：模型/认证/DSH 共用入口；provider + backend 决定配置落盘位置。
+			{/* 用量查询配置弹窗：模型/认证共用入口。
 			    必须放在所有 Tabs 之外：Radix Tabs 默认卸载非激活内容，若放回 config:models
-			    TabsContent 内，切到认证 tab / DSH 页时弹窗组件会随卸载消失（点击无反应的 bug）。 */}
+			    TabsContent 内，切到认证 tab 时弹窗组件会随卸载消失（点击无反应的 bug）。 */}
 			<UsageProbeConfigDialog
 				open={usageProbeDialog != null}
 				onClose={() => setUsageProbeDialog(null)}
 				provider={usageProbeDialog?.provider ?? ""}
-				backend={usageProbeDialog?.backend}
 				// 「让 AI 帮我查」写入输入框后关宿主窗口：内嵌分区优先走宿主设置窗口的
 				// 统一关闭确认（含系统设置草稿），独立弹窗退回自身的未保存确认流程。
 				onCloseHost={props.onRequestHostClose ?? handleClose}
@@ -1374,7 +1327,7 @@ function ConfigModalContent(props: ConfigModalContentProps) {
 
 	// 独立模式：完整 Dialog（标题栏含保存/导出/导入/关闭；内容与嵌入模式完全一致）
 	return (
-		<ConfigModalShell open={open} onRequestClose={handleClose} sizeClass={configModalSizeClass} saving={saving} hasDirty={hasDirty} targetKind={configTarget.kind} backendPane={backendPane} section={section} onSaveCurrent={() => void handleSaveCurrent()} onExport={handleExport} onImport={handleImport}>
+		<ConfigModalShell open={open} onRequestClose={handleClose} sizeClass={configModalSizeClass} saving={saving} hasDirty={hasDirty} targetKind={configTarget.kind} section={section} onSaveCurrent={() => void handleSaveCurrent()} onExport={handleExport} onImport={handleImport}>
 			{modalBody}
 		</ConfigModalShell>
 	);

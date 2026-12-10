@@ -23,8 +23,8 @@ const activeTree = read("src/renderer/src/components/sidebar/ActiveSessionsTree.
 const sessionTree = read("src/renderer/src/components/sidebar/SessionTree.tsx");
 const recentSection = read("src/renderer/src/components/sidebar/RecentSessionsSection.tsx");
 
-test("运行时事件 backend=acp 必须被渲染层接受（不得只认 dsh）", () => {
-	assert.match(sessionAtoms, /payload\.backend\s*===\s*"dsh"\s*\|\|\s*payload\.backend\s*===\s*"acp"\s*\?\s*payload\.backend\s*:/, "applySessionRuntimeEvent 的 backend 合并必须同时接受 dsh 与 acp，否则侧栏 ACP 行回退 pi、品牌徽标消失");
+test("运行时事件 backend=acp 必须被渲染层接受", () => {
+	assert.match(sessionAtoms, /payload\.backend\s*===\s*"acp"\s*\?\s*payload\.backend\s*:/, "applySessionRuntimeEvent 的 backend 合并必须接受 acp，否则侧栏 ACP 行回退 pi、品牌徽标消失");
 });
 
 test("isDisplayableSessionRecord 把 backend=acp 视为可显示", () => {

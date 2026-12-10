@@ -29,8 +29,7 @@ function loadModule() {
 
 const { sessionPillOf, filterSessionsByPills, pillsPresentIn, isSessionFilterPill, parseSessionFilterState, serializeSessionFilterState, SESSION_FILTER_PILLS } = loadModule();
 
-test("sessionPillOf: DSH 会话按 backend 归属，不落入 Pi 类别", () => {
-	assert.equal(sessionPillOf({ source: "pi", backend: "dsh" }), "dsh");
+test("sessionPillOf: pi 后端按 source 归属（缺省 pi）", () => {
 	assert.equal(sessionPillOf({ source: "pi", backend: "pi" }), "pi");
 	assert.equal(sessionPillOf({ source: undefined, backend: "pi" }), "pi");
 });
@@ -53,23 +52,22 @@ test("sessionPillOf: 导入来源按 source 归属", () => {
 	assert.equal(sessionPillOf({ source: "cursor", backend: "pi" }), "cursor");
 });
 
-test("filterSessionsByPills: 只选 Pi 时 DSH/ACP 会话不出现（source=pi 不重复命中）", () => {
+test("filterSessionsByPills: 只选 Pi 时 ACP/生图会话不出现（source=pi 不重复命中）", () => {
 	const sessions = [
 		{ id: "pi-1", source: "pi", backend: "pi" },
-		{ id: "dsh-1", source: "pi", backend: "dsh" },
+		{ id: "img-1", source: "pi", backend: "imagegen" },
 		{ id: "acp-1", source: "pi", backend: "acp" },
 		{ id: "codex-1", source: "codex", backend: "pi" },
 	];
 	const onlyPi = filterSessionsByPills(sessions, new Set(["pi"]));
 	assert.equal(onlyPi.map((s) => s.id).join(","), "pi-1");
-	const onlyBackend = filterSessionsByPills(sessions, new Set(["dsh", "acp"]));
-	assert.equal(onlyBackend.map((s) => s.id).join(","), "dsh-1,acp-1");
+	const onlyBackend = filterSessionsByPills(sessions, new Set(["imagegen", "acp"]));
+	assert.equal(onlyBackend.map((s) => s.id).join(","), "img-1,acp-1");
 	const all = filterSessionsByPills(sessions, new Set([...SESSION_FILTER_PILLS]));
-	assert.equal(all.map((s) => s.id).join(","), "pi-1,dsh-1,acp-1,codex-1");
+	assert.equal(all.map((s) => s.id).join(","), "pi-1,img-1,acp-1,codex-1");
 });
 
-test("isSessionFilterPill: 只接受已知类别（来源 + dsh/acp/imagegen）", () => {
-	assert.equal(isSessionFilterPill("dsh"), true);
+test("isSessionFilterPill: 只接受已知类别（来源 + acp/imagegen）", () => {
 	assert.equal(isSessionFilterPill("acp"), true);
 	assert.equal(isSessionFilterPill("imagegen"), true);
 	assert.equal(isSessionFilterPill("pi"), true);
@@ -80,19 +78,19 @@ test("isSessionFilterPill: 只接受已知类别（来源 + dsh/acp/imagegen）"
 	assert.equal(isSessionFilterPill(null), false);
 });
 
-test("v2 序列化/解析往返保持显式类别集合（含用户关掉 DSH 的状态）", () => {
+test("v2 序列化/解析往返保持显式类别集合（含用户关掉 ACP 的状态）", () => {
 	const raw = serializeSessionFilterState({ project: new Set(["pi", "codex"]), all: null });
 	const state = parseSessionFilterState(raw);
 	assert.equal([...state.project].join(","), "pi,codex");
 	assert.equal(state.all, null);
 });
 
-test("v1 旧格式迁移：含 pi 补 dsh/acp（旧用户此前能看到 DSH/ACP 会话）", () => {
+test("v1 旧格式迁移：含 pi 补 acp（旧用户此前能看到 ACP 会话）", () => {
 	const state = parseSessionFilterState(JSON.stringify({ project: ["pi", "codex"] }));
-	assert.equal([...state.project].sort().join(","), "acp,codex,dsh,pi");
+	assert.equal([...state.project].sort().join(","), "acp,codex,pi");
 });
 
-test("v1 旧格式迁移：不含 pi 不补 dsh/acp（用户此前主动过滤掉了 pi 系会话）", () => {
+test("v1 旧格式迁移：不含 pi 不补 acp（用户此前主动过滤掉了 pi 系会话）", () => {
 	const state = parseSessionFilterState(JSON.stringify({ project: ["codex"] }));
 	assert.equal([...state.project].join(","), "codex");
 });
@@ -111,9 +109,9 @@ test("损坏输入返回空配置（全部显示）", () => {
 test("pillsPresentIn: 只返回当前会话实际存在的类别，按固定顺序", () => {
 	const sessions = [
 		{ id: "pi-1", source: "pi", backend: "pi" },
-		{ id: "dsh-1", source: "pi", backend: "dsh" },
+		{ id: "img-1", source: "pi", backend: "imagegen" },
 	];
-	assert.equal(pillsPresentIn(sessions).join(","), "pi,dsh");
+	assert.equal(pillsPresentIn(sessions).join(","), "pi,imagegen");
 });
 
 test("pillsPresentIn: 空会话列表返回空数组（不摆任何 pill）", () => {

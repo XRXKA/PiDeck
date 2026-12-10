@@ -13,7 +13,7 @@ import { isSessionSearchFilePath } from "../sessions/sessionSearchPath";
 import { findSessionMatches } from "../sessions/sessionFindMatches";
 import { BackgroundScanCoordinator } from "../sessions/BackgroundScanCoordinator";
 import type { SessionCatalogEntry } from "../sessions/SessionCatalog";
-import type { SessionIpcDeps, DshBackendIpcDeps } from "./sessionIpc";
+import type { SessionIpcDeps } from "./sessionIpc";
 
 /**
  * 已扫描过项目的集合（模块级）：决定 catalogList 走「首次同步扫描」还是
@@ -37,13 +37,12 @@ export type SessionListIpcDeps = Pick<
 	SessionIpcDeps,
 	"projectStore" | "settingsStore" | "sessionScanner" | "resolveWslSessionScanner" | "sessionCatalog" | "sessionRuntimeCoordinator" | "agentManager" | "appLogger" | "mainCopy" | "getMainWindow" | "emitSessionRuntimeEvent" | "sessionContentSearch" | "sessionMessageSearch"
 > & {
-	/** 本组用到的 DSH 后端读口（未装配 = 无 DSH 后端）。 */
-	dshBackend?: Pick<DshBackendIpcDeps, "searchDshSessionMessages" | "resolveDshSessionFilePath" | "readAcpMessages">;
+	/** 本组用到的 ACP 异步读口（未装配 = 读不到 ACP 历史）。 */
+	readAcpMessages?: SessionIpcDeps["readAcpMessages"];
 };
 
 export function registerSessionListIpc(deps: SessionListIpcDeps): void {
-	const { projectStore, settingsStore, sessionScanner, resolveWslSessionScanner, sessionCatalog, sessionRuntimeCoordinator, agentManager, appLogger, mainCopy, getMainWindow, emitSessionRuntimeEvent, dshBackend } = deps;
-	const { searchDshSessionMessages, resolveDshSessionFilePath, readAcpMessages } = dshBackend ?? {};
+	const { projectStore, settingsStore, sessionScanner, resolveWslSessionScanner, sessionCatalog, sessionRuntimeCoordinator, agentManager, appLogger, mainCopy, getMainWindow, emitSessionRuntimeEvent, readAcpMessages } = deps;
 	/**
 	 * 冷启动里程碑（3/3）：首个会话列表返回。前两个里程碑（app ready / first window shown）
 	 * 记在 index.ts，但用户真正看到内容要等这次扫描结束；scanMs 单独拆出来，才能区分
@@ -89,51 +88,9 @@ export function registerSessionListIpc(deps: SessionListIpcDeps): void {
 	});
 
 	/**
-	 * DSH 会话内查找：host 历史投影 → 词元匹配，包成跨会话搜索的同形信封——
-	 * 渲染层浮层只读 sessions[0].matches / hitCount，形状一致才能共用 hook 与浮层。
-	 * filePath 给出 host 会话日志路径（排查用；推不出来时退化成 dsh:<id>）。
-	 */
-	const searchDshSessionInSession = async (entry: SessionCatalogEntry, query: string): Promise<SessionSearchResult | null> => {
-		const searcher = dshBackend?.searchDshSessionMessages;
-		const dshSessionId = entry.dshSessionId;
-		if (!searcher || !dshSessionId) return null;
-		try {
-			const found = await searcher(dshSessionId, query);
-			if (found.hitCount === 0) return { sessions: [], totalHitSessions: 0, truncated: false };
-			let logPath: string | undefined;
-			if (resolveDshSessionFilePath) {
-				try {
-					logPath = await resolveDshSessionFilePath(entry.id);
-				} catch {
-					logPath = undefined;
-				}
-			}
-			return {
-				sessions: [
-					{
-						filePath: logPath ?? `dsh:${dshSessionId}`,
-						updatedAtMs: entry.updatedAt,
-						matches: found.matches,
-						hitCount: found.hitCount,
-					},
-				],
-				totalHitSessions: 1,
-				truncated: found.hitCount > found.matches.length,
-			};
-		} catch (error) {
-			void appLogger.warn("session", "DSH in-session search failed", {
-				sessionId: entry.id,
-				dshSessionId,
-				error: error instanceof Error ? error.message : String(error),
-			});
-			return null;
-		}
-	};
-
-	/**
 	 * ACP 会话内查找：历史来自运行时投影 + deck 侧归档（readAcpMessages 异步读口），
-	 * 匹配复用与 pi/DSH 同一套词元规则（findSessionMatches，见 sessions/sessionFindMatches）。
-	 * 信封形状与 DSH 分支一致——浮层只读 sessions[0].matches / hitCount，形状一致才能
+	 * 匹配复用与 pi 同一套词元规则（findSessionMatches，见 sessions/sessionFindMatches）。
+	 * 信封形状与 pi 分支一致——浮层只读 sessions[0].matches / hitCount，形状一致才能
 	 * 共用 hook 与浮层。filePath 给 `acp:<acpSessionId>`：ACP 没有 pi JSONL，这个标识只
 	 * 用于排查，不参与跳转（命中 id 就是投影消息 id，jumpToMessage 直接按 id 定位）。
 	 * 无 acpSessionId（草稿还没握过手）或未装配读口返回 null（渲染层显示「暂时读不到」）；
@@ -160,7 +117,6 @@ export function registerSessionListIpc(deps: SessionListIpcDeps): void {
 	// 会话内查找（Ctrl/Cmd+Shift+F）：入参是 **SessionRecord.id**（不是路径）。
 	// 路径/后端身份一律由主进程从 catalog 解析，渲染层传什么路径都不生效：
 	// - pi：sidecar 只索引会话文件（.jsonl），路径再兜一道 isSessionSearchFilePath；
-	// - DSH：没有 pi JSONL，整段 host 历史投影后本地匹配（命中 id = 投影消息 id）；
 	// - ACP：没有 pi JSONL，运行时投影/内存快照/deck 侧归档任一可用即可匹配
 	//   （命中 id 同样是投影消息 id）。
 	// 命中按时间线顺序返回（上一条/下一条导航）；未装配/后端不可用返回 null
@@ -171,7 +127,6 @@ export function registerSessionListIpc(deps: SessionListIpcDeps): void {
 		if (!trimmed || trimmed.length > 256) return null;
 		const entry = sessionCatalog.get(sessionId.trim());
 		if (!entry) return null;
-		if (entry.backend === "dsh") return searchDshSessionInSession(entry, trimmed);
 		if (entry.backend === "acp") return searchAcpSessionInSession(entry, trimmed);
 		const searcher = deps.sessionMessageSearch;
 		// 路径必须像会话文件（无歧义绝对路径 + .jsonl）：sidecar 只索引真实会话文件，
@@ -249,8 +204,7 @@ export function registerSessionListIpc(deps: SessionListIpcDeps): void {
 			.sort((left, right) => right.updatedAt - left.updatedAt)
 			// 死链过滤：文件已删但清理闸还没跑到（mergeScanned 在后台异步调度）时，
 			// 别让「最近会话」落到一个必然 ENOENT 的记录上。
-			// 豁免：无文件记录（imagegen/草稿）、dsh（filePath 由 host 侧解析，
-			// 本地路径可能不存在）、UNC/WSL 路径（发行版停机时 existsSync
+			// 豁免：无文件记录（imagegen/草稿）、UNC/WSL 路径（发行版停机时 existsSync
 			// 恒 false，不能误藏整组会话）、活绑定运行时（standby 预分配的
 			// sessionPath 在 pi 首条消息前不落盘，existsSync 恒 false；若按死链
 			// 隐藏，catalog 刷新会把当前选中的草稿剔出列表 → 渲染层
@@ -266,7 +220,7 @@ export function registerSessionListIpc(deps: SessionListIpcDeps): void {
 				// 只隐藏不清理：翻回 WSL 时条目原样复现（保 pinned / 手工标题），不做破坏性归并。
 				// 反方向（WSL 项目里的本机记录）不隐藏：盘符路径本机能读，时间线可正常打开。
 				if (record.environment === "wsl" && projectWsl === undefined) return false;
-				if (!record.filePath || record.backend === "dsh" || record.backend === "acp" || record.filePath.startsWith("\\\\")) return true;
+				if (!record.filePath || record.backend === "acp" || record.filePath.startsWith("\\\\")) return true;
 				// WSL 条目豁免：catalog 存的是 Linux 侧路径（/home/...），宿主 existsSync 恒
 				// false，按死链滤掉会把 WSL 用户的全部会话从列表里抹掉（2026-10-07 升级
 				// 0.7.9 反馈：58 条会话一条不少躺在 catalog，列表却全空）。

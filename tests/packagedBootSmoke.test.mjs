@@ -20,12 +20,8 @@ test("ldd 解析把「目标机缺库」算问题，把宿主提供的符号与�
 	assert.equal(smoke.classifyLddLine("undefined symbol: napi_call_function\t(/tmp/koffi.node)"), null, "napi 符号由 Electron 主程序在 dlopen 时提供");
 });
 
-test("extraResources 清单：生成目录缺席不算包的缺陷", () => {
+test("extraResources 清单：仓库内资源一律算硬要求", () => {
 	const { names } = smoke.expectedResourceNames();
-	const generated = names.find((entry) => entry.to === "dsh-runtime");
-	if (generated) {
-		assert.equal(generated.required, false, `源 ${generated.from} 由 npm run runtime:pack 生成，发版走 sidecar`);
-	}
 	for (const entry of names.filter((item) => item.from.startsWith("resources/"))) {
 		assert.equal(entry.required, true, `resources/* 是仓库里的真随包资源，必须算硬要求：${entry.from}`);
 	}
@@ -37,12 +33,12 @@ test("资源完整性检查对缺席的必需资源报错，对可选资源只�
 		await mkdir(join(root, "resources"), { recursive: true });
 		await writeFile(join(root, "resources", "app.asar"), "asar");
 		const required = { to: "pi-auth-host.mjs", from: "resources/pi-auth-host.mjs", required: true };
-		const optional = { to: "dsh-runtime", from: "dist-runtime/dsh-runtime", required: false };
+		const optional = { to: "runtime-bundle", from: "dist-runtime/runtime", required: false };
 		const missing = smoke.inspectResources(root, { names: [required, optional], expectsNodePtyUnpack: false });
 		assert.equal(missing.problems.length, 1, `应只报必需资源缺席：${missing.problems.join(" | ")}`);
 		assert.match(missing.problems[0], /pi-auth-host\.mjs/);
 		assert.equal(
-			missing.notes.some((note) => note.includes("dsh-runtime")),
+			missing.notes.some((note) => note.includes("runtime-bundle")),
 			true,
 			"可选缺席降级为提示",
 		);

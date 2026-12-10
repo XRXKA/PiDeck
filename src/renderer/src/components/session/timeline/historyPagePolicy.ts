@@ -9,8 +9,6 @@
  * 所以「传大了没收益、传小了才是缺陷」）：
  * - pi：SessionHistoryReader.MAX_TURN_PAGE_SIZE = 200（2026-11 由 10 放开，
  *   理由是跳转补页一次补十几次太慢；见该常量上的推演）
- * - DSH：DSH_HISTORY_TURN_PAGE_LIMIT 仍是 10 —— DSH 的读页走另一条 host 路径，
- *   没做同样的实测，不跟着放宽。DSH 会话的 backfill 会被夹到 10，回退成多次补页。
  */
 
 import { countUserTurns } from "./turnRenderWindow";

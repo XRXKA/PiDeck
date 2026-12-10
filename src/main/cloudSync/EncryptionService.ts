@@ -257,17 +257,14 @@ function isValidSyncFileBundle(value: unknown): boolean {
 function isValidSyncSessionRef(value: unknown): boolean {
 	if (!isRecord(value)) return false;
 	if (!isSafeSessionId(value.sessionId) || !isSafeRelativePath(value.relativePath) || !isSha256(value.contentHash)) return false;
-	// dsh：$DSH_HOME/sessions 会话（relativePath 相对 $DSH_HOME/sessions，objectKey 走 pideck-dsh-sessions/）。
-	if (value.scope !== "global" && value.scope !== "project" && value.scope !== "dsh") return false;
+	// relativePath 相对所属 pi 会话目录，objectKey 走 pideck-sessions/。
+	if (value.scope !== "global" && value.scope !== "project") return false;
 	if (value.scope === "global" && value.projectId !== undefined) return false;
 	if (value.scope === "project" && (!isSafeSessionId(value.projectId) || value.projectId === "__global__")) return false;
 	const size = value.size;
 	if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0 || size > 512 * 1024 * 1024) return false;
 	const mtimeMs = value.mtimeMs;
 	if (typeof mtimeMs !== "number" || !Number.isFinite(mtimeMs) || mtimeMs < 0) return false;
-	if (value.scope === "dsh") {
-		return value.objectKey === `pideck-dsh-sessions/${value.sessionId}.jsonl.enc`;
-	}
 	return value.objectKey === `pideck-sessions/${value.sessionId}.jsonl.enc`;
 }
 
@@ -306,7 +303,6 @@ export function isPiDeckSyncIndexV1(value: unknown): value is PiDeckSyncIndexV1 
 	if (typeof value.syncedAt !== "number" || !Number.isFinite(value.syncedAt)) return false;
 	if (value.settings !== undefined && !isBoundedRecord(value.settings)) return false;
 	if (value.pi !== undefined && !isRecord(value.pi)) return false;
-	if (value.dsh !== undefined && !isRecord(value.dsh)) return false;
 	if (value.projects !== undefined && (!Array.isArray(value.projects) || value.projects.length > 500 || !value.projects.every(isValidSyncProject))) return false;
 	if (value.imageGen !== undefined && !isRecord(value.imageGen)) return false;
 	if (value.extensionState !== undefined && !isRecord(value.extensionState)) return false;

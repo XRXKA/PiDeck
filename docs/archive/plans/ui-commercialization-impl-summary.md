@@ -33,11 +33,10 @@
 | 项 | 落点 |
 |---|---|
 | 设置关闭漏算生视频/ACP 脏 | unsavedChangesSummary + SettingsModal hasIndependentDraftsDirty |
-| Raw 编辑器切文件丢草稿 | ConfigModal/DshConfigTab 切换确认弹窗 |
-| DSH Raw 保存失败仅 console | showNotice + 读失败错误面板 + 重试 |
+| Raw 编辑器切文件丢草稿 | ConfigModal 切换确认弹窗 |
 | 文件树读取失败伪装空目录 | FileTreeNode.loadError + role=alert + 重试钮 |
 | 浏览器 did-fail-load 吞错 | 非 -3 错误页 + 重试 |
-| Dialog 无可访问名称 | DshAgentTools/WebDshTools/SessionProxy/SessionHistory Title |
+| Dialog 无可访问名称 | SessionProxy/SessionHistory Title |
 | 抽屉/菜单无键盘路径 | drawer/WebBottomSheet 焦点圈定；ExternalEditor 方向键；AskPanel Shift+Enter |
 | ConfirmDialog 双触发 | confirmedRef 防 onCancel×onConfirm 双调 |
 | DataEnvMismatch Esc=继续 | 关闭手势忽略，必须二选一 |

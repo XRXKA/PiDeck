@@ -26,7 +26,7 @@ test("可隐藏 tab 都是真实存在的设置 tab；下架 tab 不得出现在
 		assert.equal(HIDEABLE_SETTINGS_TAB_IDS.includes(id), false, `${id} 已下架，不应出现在功能模块开关里`);
 	}
 	// automation / agents 是会话 Tab 栏里的页面式工作区（不是设置 tab），同属「只收起入口」语义
-	assert.deepEqual(plain(HIDEABLE_MODULE_IDS), [...plain(HIDEABLE_SETTINGS_TAB_IDS), "dsh", "respondingTips", "automation", "agents", "favorites"]);
+	assert.deepEqual(plain(HIDEABLE_MODULE_IDS), [...plain(HIDEABLE_SETTINGS_TAB_IDS), "respondingTips", "automation", "agents", "favorites"]);
 	// 应用基础项不可隐藏（外观放着开关本身，隐藏后无法找回）
 	for (const id of ["common", "appearance", "shortcuts", "notification", "proxy", "dev", "storage", "backup", "editors"]) {
 		assert.equal(HIDEABLE_SETTINGS_TAB_IDS.includes(id), false, `${id} 不应可隐藏`);
@@ -41,7 +41,7 @@ test("normalizeHiddenModules：非数组回落空数组，只收非空字符串�
 });
 
 test("normalizeHiddenModules：容忍未知 id（可能来自更新版本），不按清单过滤", () => {
-	assert.deepEqual(plain(normalizeHiddenModules(["future-module", "dsh"])), ["future-module", "dsh"]);
+	assert.deepEqual(plain(normalizeHiddenModules(["future-module", "unknown-module"])), ["future-module", "unknown-module"]);
 });
 
 test("normalizeHiddenModules：按上限截断", () => {
@@ -51,12 +51,12 @@ test("normalizeHiddenModules：按上限截断", () => {
 
 test("toggleHiddenModule 不改入参且幂等；isModuleHidden 读成员关系", () => {
 	const base = Object.freeze(["im"]);
-	assert.deepEqual(plain(toggleHiddenModule(base, "dsh", true)), ["im", "dsh"]);
+	assert.deepEqual(plain(toggleHiddenModule(base, "automation", true)), ["im", "automation"]);
 	assert.deepEqual(plain(toggleHiddenModule(base, "im", true)), ["im"]);
 	assert.deepEqual(plain(toggleHiddenModule(base, "im", false)), []);
-	assert.deepEqual(plain(toggleHiddenModule(base, "dsh", false)), ["im"]);
-	assert.equal(isModuleHidden(["dsh"], "dsh"), true);
-	assert.equal(isModuleHidden(["dsh"], "im"), false);
+	assert.deepEqual(plain(toggleHiddenModule(base, "automation", false)), ["im"]);
+	assert.equal(isModuleHidden(["automation"], "automation"), true);
+	assert.equal(isModuleHidden(["automation"], "im"), false);
 });
 
 // ── settingsTabVisibility.ts ────────────────────────────────────────────
@@ -66,7 +66,7 @@ test("默认（空数组）不过滤任何 tab，布局原样输出", () => {
 });
 
 test("不可隐藏的 tab 即使出现在 hiddenModules 里也不会消失", () => {
-	const visible = resolveVisibleSettingsTabs(["common", "appearance", "dsh", "unknown"], new Set());
+	const visible = resolveVisibleSettingsTabs(["common", "appearance", "automation", "unknown"], new Set());
 	assert.deepEqual(plain(visible), plain(SETTINGS_TAB_LAYOUT));
 	assert.equal(isSettingsTabHidden(["common"], "common"), false);
 	assert.equal(isSettingsTabHidden(["im"], "im"), true);

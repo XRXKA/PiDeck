@@ -103,8 +103,8 @@ export function useSessionTabsAssembly(deps: SessionTabsAssemblyDeps) {
 		// 无 filePath 只会报「文件不存在」——两条路都是死胡同（2027-03 审计发现 H）。
 		const canRename = record.status !== "draft";
 		return {
-			canCopySession: canRename && record.backend !== "acp" && (isLive || record.backend !== "dsh"),
-			canExportHtml: canRename && (!record.backend || record.backend === "pi" || record.backend === "dsh"),
+			canCopySession: canRename && record.backend !== "acp",
+			canExportHtml: canRename && (!record.backend || record.backend === "pi"),
 			hasFilePath: Boolean(record.filePath),
 			// 侧边任务：目标会话的项目与后端原样带过去；不登记主区常驻 Tab、不改当前会话焦点。
 			onCreateSideTask: () => void sideTasks.create({ projectId: record.projectId, backend: record.backend }),
@@ -117,9 +117,8 @@ export function useSessionTabsAssembly(deps: SessionTabsAssemblyDeps) {
 			},
 			onCopySessionFilePath: () => {
 				void (async () => {
-					// DSH 会话文件路径按 dshSessionId + cwd 推导（与侧栏 copyPath 同源）；
 					// 失败/不可推导时提示而不是把空值写进剪贴板。
-					const path = record.backend === "dsh" ? await api.sessions.getDshSessionPath(sessionId) : record.filePath;
+					const path = record.filePath;
 					if (!path) {
 						showToast(t("menu.copySessionFilePathUnavailable"), 3000);
 						return;
@@ -167,7 +166,7 @@ export function useSessionTabsAssembly(deps: SessionTabsAssemblyDeps) {
 		};
 	};
 	// Tab 右键菜单的运行控制：与 ⋯ 菜单共用策略函数，但按被右键的 sessionId 现算，
-	// 后台 Tab 也能直接停止/重启/重载。重载入口按后端分流（pi 热重载 / DSH host 重启）。
+	// 后台 Tab 也能直接停止/重启/重载。重载入口只在 pi 上提供（热重载扩展/技能）。
 	const buildTabsRunControl = (sessionId: string): SessionRunControlView | undefined => {
 		const capabilities = getSessionRunCapabilities(sessionId);
 		if (!capabilities) return undefined;
@@ -269,7 +268,7 @@ export function useSessionTabsAssembly(deps: SessionTabsAssemblyDeps) {
 		// Tab 右键：按被右键的 Tab 现算运行控制（后台 Tab 也能停止/重启/热重载）。
 		contextRunControl: buildTabsRunControl,
 		// 会话代理（网络代理）入口：与侧栏会话菜单同源，打开同一个弹框。
-		// 仅在有当前会话时给出；弹框内自行判断 DSH 等宿主差异并给出「下次启动生效」提示。
+		// 仅在有当前会话时给出；弹框内自行判断是否需要「下次启动生效」提示。
 		// ACP 隐藏：会话代理只在 pi spawn 时消费（AgentManager.resolveSessionProxy），
 		// ACP 子进程从不读取——入口是死胡同（2027-03 审计发现 H）。
 		onOpenProxySetting: currentSessionId && getSessionRecord(currentSessionId)?.backend !== "acp" ? () => setProxyDialogSessionId(currentSessionId) : undefined,

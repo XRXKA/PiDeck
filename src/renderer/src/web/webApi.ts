@@ -207,15 +207,10 @@ export function setRuntimeThinking(target: SessionRuntimeTarget, level: string):
 	return callRuntimeCommand(target.sessionId, target, "thinking", { level });
 }
 
-/** 运行中的 DSH 权限切换走 runtime 命令，避免 `/permission` 进入普通消息流。 */
-export function setRuntimePermission(target: SessionRuntimeTarget, preset: string): Promise<unknown> {
-	return callRuntimeCommand(target.sessionId, target, "permission", { preset });
-}
-
 /**
  * Pi 会话安全等级切换（levelId=null 清除会话覆盖、跟随全局默认）。
  *
- * 与 DSH 权限预设是两套机制：这里写的是 SecurityStore（策略快照），由服务端校验
+ * 这里写的是 SecurityStore（策略快照），由服务端校验
  * 会话/后端/等级后落盘，返回投影后的最新安全配置；不要用前端本地状态假装已切换。
  */
 export async function setSessionSecurityLevel(sessionId: string, levelId: string | null): Promise<WebSecurityState> {
@@ -349,123 +344,6 @@ export function chatMessagesToUiMessages(messages: ChatMessage[]): UIMessage[] {
 	return result;
 }
 
-// ── DSH 工具面板（S6.3：goals/subagents/skills，走 REST，与桌面 IPC 同源）──
-
-export type WebDshSubagent = {
-	id: string;
-	label?: string;
-	activity: "running" | "inactive";
-	hasChildren: boolean;
-	mode: "one-shot" | "continuable";
-	kind: "child" | "diagnostic";
-};
-
-export type WebDshSkill = {
-	name: string;
-	description: string;
-	whenToUse?: string;
-	modelInvocable: boolean;
-};
-
-export type WebDshGoal = {
-	refId: string;
-	revision: number;
-	objective: string;
-	phase: "active" | "paused" | "blocked" | "complete";
-	maxGoalRounds: number;
-	roundsStarted: number;
-};
-
-async function getJson<T>(path: string, fallback: T): Promise<T> {
-	const res = await apiFetch(path);
-	if (!res.ok) return fallback;
-	return (await res.json()) as T;
-}
-
-/** 会话的子代理目录（需活跃 runtime；无则返回空）。 */
-export function fetchDshSubagents(sessionId: string): Promise<{ subagents: WebDshSubagent[] }> {
-	return getJson(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/subagents`, { subagents: [] });
-}
-
-/** 子代理只读 transcript（分页）。 */
-export function fetchDshSubagentHistory(sessionId: string, childSessionId: string): Promise<{ messages: Array<{ role: string; text: string }>; hasMore: boolean }> {
-	return getJson(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/subagents/${encodeURIComponent(childSessionId)}/history`, { messages: [], hasMore: false });
-}
-
-/** 会话技能目录（skill.list 只读）。 */
-export function fetchDshSkills(sessionId: string): Promise<{ skills: WebDshSkill[] }> {
-	return getJson(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/skills`, { skills: [] });
-}
-
-/** 会话当前目标（runtime state 投影；无 runtime/无目标返回 null）。 */
-export function fetchDshGoal(sessionId: string): Promise<{ goal: WebDshGoal | null }> {
-	return getJson(`/api/sessions/${encodeURIComponent(sessionId)}/dsh/goal`, { goal: null });
-}
-
-// ── DSH 插件（S6.5：动态 Cordis 插件，与桌面配置页同源）──────────────────
-
-export type WebDshPluginPackage = {
-	packageId: string;
-	name: string;
-	purpose: string;
-	hasHostHalf: boolean;
-	hasClientHalf: boolean;
-};
-
-export type WebDshPlugin = {
-	pluginId: string;
-	agentId: string;
-	packages: WebDshPluginPackage[];
-	currentPackageId?: string;
-	nextPackageId?: string;
-	activeRun?: { pluginRunId: string; packageId: string };
-	status?: string;
-	mode?: string;
-	error?: string;
-};
-
-export type WebDshStaticPlugin = {
-	entryId: string;
-	moduleName: string;
-	enabled: boolean;
-	fiberPhase: string | null;
-	/** 来源：user = $DSH_HOME/cordis.patch.yml 用户补丁层；缺省视为 builtin（旧 host 兼容）。 */
-	origin?: "builtin" | "user";
-};
-
-/** 动态 + 静态插件清单（全局；install 需按会话归属）。 */
-export function fetchDshPlugins(): Promise<{ dynamic: WebDshPlugin[]; static: WebDshStaticPlugin[] }> {
-	return getJson("/api/dsh/plugins", { dynamic: [], static: [] });
-}
-
-/** 安装动态插件（define：定义源码包，不运行；hostCode 在 host 进程内执行——非安全边界）。 */
-export async function installDshPlugin(input: { sessionId: string; idPrefix: string; name: string; purpose: string; hostCode: string }): Promise<unknown> {
-	const res = await apiFetch("/api/dsh/plugins/install", {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(input),
-	});
-	if (!res.ok) {
-		const body = (await res.json().catch(() => null)) as { error?: string } | null;
-		throw new Error(body?.error ?? `install plugin ${res.status}`);
-	}
-	return (await res.json()) as unknown;
-}
-
-/** 动态插件生命周期（run/stop/uninstall；面板手势 requestId=null 无需审批）。 */
-export async function dshPluginAction(pluginId: string, action: "run" | "stop" | "uninstall", input: { sessionId: string; packageId?: string }): Promise<unknown> {
-	const res = await apiFetch(`/api/dsh/plugins/${encodeURIComponent(pluginId)}/${action}`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(input),
-	});
-	if (!res.ok) {
-		const body = (await res.json().catch(() => null)) as { error?: string } | null;
-		throw new Error(body?.error ?? `plugin ${action} ${res.status}`);
-	}
-	return (await res.json()) as unknown;
-}
-
 // ── P0-P3 会话/运行时控制与工作区扩展 ──────────────────────────────────
 
 /** P0：停止（优雅）当前 runtime。 */
@@ -532,7 +410,7 @@ export async function downloadSessionHtml(sessionId: string): Promise<void> {
 	URL.revokeObjectURL(url);
 }
 
-/** P1：编辑历史用户消息——pi 走 fork 化（见 WebChatApp runForkMutation），此处仅供 DSH（runtime 必须存活）。 */
+/** P1：编辑历史用户消息（runtime 必须存活）。 */
 export function editRuntimeMessage(sessionId: string, target: SessionRuntimeTarget, messageId: string, newText: string): Promise<void> {
 	return callRuntimeCommand<void>(sessionId, target, "edit-message", { messageId, newText });
 }
@@ -584,10 +462,8 @@ export async function fetchRuntimeContextUsage(sessionId: string, target: Sessio
  *  该能力是用户显式开关的：未开启/供应商无可用端点时服务端也返回 success=false（恒 200），
  *  因此失败不是错误——调用方按 result.success 决定渲染与否，不弹 toast。 */
 export async function fetchProviderUsage(provider: string, backend: UsageProbeBackend = "pi"): Promise<ProviderUsageResult> {
-	const params = new URLSearchParams();
-	if (backend === "dsh") params.set("backend", "dsh");
-	const query = params.toString();
-	const res = await apiFetch(`/api/usage/${encodeURIComponent(provider)}${query ? `?${query}` : ""}`);
+	void backend;
+	const res = await apiFetch(`/api/usage/${encodeURIComponent(provider)}`);
 	if (!res.ok) return { success: false, provider, disabled: true };
 	const body = (await res.json()) as { result?: ProviderUsageResult };
 	return body.result ?? { success: false, provider, disabled: true };
@@ -768,7 +644,7 @@ export async function useAgentSession(agentId: string, projectId: string): Promi
 /* ── 输入框斜杠命令（/ 菜单） ─────────────────────────────────────── */
 
 /**
- * 会话内权威命令表（pi 的 get_commands / DSH host 注册表）：扩展命令、提示词模板、技能都在这里。
+ * 会话内权威命令表（pi 的 get_commands）：扩展命令、提示词模板、技能都在这里。
  * 需要活跃 runtime —— 草稿会话由调用方回退到本地发现的模板/技能。
  */
 export async function fetchRuntimeCommands(sessionId: string, target: SessionRuntimeTarget): Promise<PiCommand[]> {

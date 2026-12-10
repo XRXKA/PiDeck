@@ -17,7 +17,7 @@ const gateway = readFileSync("src/main/agents/CompositeAgentGateway.ts", "utf8")
  * A：emitSessionRuntimeEvent 依赖 binding 才转发，而 coordinator.activate 要等
  * create+waitUntilReady 完成才 bind()——ACP 握手 ~8.5s 期间渲染层收不到任何状态，
  * 恢复条停在静态提示、加载动画数据源（status=starting）永远不出现。
- * B：emitReplacementState 只查 pi AgentManager，ACP/DSH 的 tab 查不到直接 return，
+ * B：emitReplacementState 只查 pi AgentManager，ACP 的 tab 查不到直接 return，
  * 换绑/重启后的「状态+消息窗口重下发」对非 pi 后端全部静默失效。
  *
  * 本契约只锚定接线形态（行为回归由 runtimeAtoms/compositeAgentGateway 测试覆盖）。
@@ -37,8 +37,8 @@ test("emitSessionActivating：session 级合成 envelope（agents:state + starti
 
 test("emitReplacementState：多后端 tab 查找（composite 优先）+ 窗口路由（无窗口实现回退全量）", () => {
 	// 2027-03 重构：内联查找提成 findRuntimeTab（activateRuntime / findRuntimeAgent 共用），
-	// 不变量不变——必须先问 composite（ACP/DSH 不在 pi manager 列表）。
-	assert.match(mainIndex, /function findRuntimeTab\(agentId: string\): AgentTab \| undefined \{\s*return compositeAgentGateway\?\.list\(\)\.find\(\(([a-z]+)\) => \1\.id === agentId\) \?\? agentManager\.list\(\)\.find\(/, "tab 查找必须先走 composite（ACP/DSH 不在 pi manager 列表）");
+	// 不变量不变——必须先问 composite（ACP 不在 pi manager 列表）。
+	assert.match(mainIndex, /function findRuntimeTab\(agentId: string\): AgentTab \| undefined \{\s*return compositeAgentGateway\?\.list\(\)\.find\(\(([a-z]+)\) => \1\.id === agentId\) \?\? agentManager\.list\(\)\.find\(/, "tab 查找必须先走 composite（ACP 不在 pi manager 列表）");
 	assert.match(mainIndex, /function emitReplacementState\([\s\S]*?const tab = findRuntimeTab\(binding\.agentId\);/, "emitReplacementState 必须走统一的多后端 tab 查找");
 	assert.match(mainIndex, /compositeAgentGateway\?\.getMessageWindow\(binding\.agentId\) \?\? agentManager\.getMessageWindow\(binding\.agentId\)/, "消息窗口必须按后端路由");
 	assert.match(gateway, /getMessageWindow\(agentId: string\)/, "composite 网关必须提供 getMessageWindow 路由");

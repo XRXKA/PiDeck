@@ -12,7 +12,7 @@ import { DEFAULT_RECENT_PAGE_SIZE, growVisibleCount, initialVisibleCount, normal
 
 export const SIDEBAR_PROJECT_CHILD_PAGE_SIZE = 5;
 
-/** 侧栏过滤类别：来源 + DSH 后端（会话归属见 sessionFilterPills.sessionPillOf）。 */
+/** 侧栏过滤类别：来源 + 后端（ACP/生图，会话归属见 sessionFilterPills.sessionPillOf）。 */
 export type SidebarSourceFilter = Set<SessionFilterPill> | null;
 export type SidebarSourceFilters = SessionFilterState;
 export type SidebarSourceFilterMenu = {
@@ -165,8 +165,8 @@ export function serializeSidebarSourceFilters(filters: SidebarSourceFilters) {
 }
 
 /**
- * 按类别过滤侧栏会话：DSH 会话按 backend 判定（source 恒为 pi），
- * 避免「只选 Pi」时 DSH 会话仍显示 / 只选 DSH 时 pi 会话误显示。
+ * 按类别过滤侧栏会话：ACP/生图会话按 backend 判定（source 恒为 pi），
+ * 避免「只选 Pi」时 ACP 会话仍显示 / 只选 ACP 时 pi 会话误显示。
  */
 export function filterSidebarSessions<T extends { source?: import("../../../shared/types").SessionSource; backend?: AgentBackend }>(sessions: readonly T[], filter: SidebarSourceFilter) {
 	return filter === null || filter === undefined ? sessions : sessions.filter((session) => filter.has(sessionPillOf(session)));

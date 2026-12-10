@@ -54,16 +54,20 @@ test("chip/菜单文案用短名：底栏不再出现「模式」二字", () => 
 	assert.match(composer, /title=\{t\(MODE_EXIT_LABEL\[chipMode\] \?\? MODE_LABEL\[chipMode\]\)\}/);
 });
 test("会话 Tab 的模式徽标与底栏 chip 统一：短名 + 图标，全名只留在 title/aria-label", () => {
+	// 徽标本体在独立组件里（SessionTabsBar 是存量巨文件，行数只准降），Tab 侧只做镜像挂载。
+	const badge = readFileSync("src/renderer/src/components/session/SessionTabModeBadge.tsx", "utf8");
 	const tabs = readFileSync("src/renderer/src/components/session/SessionTabsBar.tsx", "utf8");
+	assert.match(tabs, /<SessionTabModeBadge mode=\{composerMode\} variant="tab" \/>/);
+	assert.match(tabs, /<SessionTabModeBadge mode=\{composerMode\} variant="simple" \/>/);
 	// 计划=清单、目标=靶心，与 modeGlyph 同一套图标语义
-	assert.match(tabs, /<ListChecks className="size-2\.5" aria-hidden="true" \/>\s*\{t\("app\.composerModePlanShort"\)\}/);
-	assert.match(tabs, /<Target className="size-2\.5" aria-hidden="true" \/>\s*\{t\("app\.composerModeGoalShort"\)\}/);
-	// 简洁模式（simple）同样短名 + 图标
-	assert.match(tabs, /<ListChecks className="size-3" aria-hidden="true" \/>\s*\{t\("app\.composerModePlanShort"\)\}/);
+	assert.match(badge, /<ListChecks className=\{symbolClass\} aria-hidden="true" \/>\s*\{t\("app\.composerModePlanShort"\)\}/);
+	assert.match(badge, /<Target className=\{symbolClass\} aria-hidden="true" \/>\s*\{t\("app\.composerModeGoalShort"\)\}/);
+	// 常规 Tab 用 size-2.5、简洁模式用 size-3
+	assert.match(badge, /const symbolClass = simple \? "size-3" : "size-2\.5";/);
 	// 徽标正文不再直接输出全名（Tab 很窄，旧「计划模式」会再挤掉两个字）
-	assert.doesNotMatch(tabs, /text-micro font-medium leading-4 text-primary" title=\{t\("app\.composerModePlan"\)\}>\s*\{t\("app\.composerModePlan"\)\}/);
-	assert.match(tabs, /aria-label=\{t\("app\.composerModePlan"\)\}/, "全名保留在可访问名");
-	assert.match(tabs, /aria-label=\{t\("app\.composerModeGoal"\)\}/);
+	assert.doesNotMatch(badge, /\{t\("app\.composerModePlan"\)\}\s*<\/span>\s*\);?\s*\}/);
+	assert.match(badge, /aria-label=\{t\("app\.composerModePlan"\)\}/, "全名保留在可访问名");
+	assert.match(badge, /aria-label=\{t\("app\.composerModeGoal"\)\}/);
 });
 
 test("chip 圆角与底栏其它按钮同族（rounded-md，非胶囊）", () => {

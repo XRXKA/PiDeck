@@ -7,8 +7,7 @@
 
 **远端「移除记录」＝墓碑（不删远端数据）**（用户 2026-10「看你的建议」）：
 
-- 移除 catalog 记录（与本地一致的部分）+ 记入 **ssh 墓碑**（`dismissedRemoteSessions`，按 `(hostId, remoteSessionId)` 成对记；
-  参照 DSH 的 `dismissedDshSessionIds`），**下次远端扫描不再把它列为「可导入」**（否则用户会觉得「删了又回来」）。
+- 移除 catalog 记录（与本地一致的部分）+ 记入 **ssh 墓碑**（`dismissedRemoteSessions`，按 `(hostId, remoteSessionId)` 成对记），**下次远端扫描不再把它列为「可导入」**（否则用户会觉得「删了又回来」）。
 - **先停后摘（与本地「先杀后删」同序）**：有运行实例时先走既有「关闭 Agent」链路停掉它，再移出记录、写墓碑。
   **停止进程 ≠ 改数据**——停止链路只终止进程（本地 ssh launcher 收尾 / 远端 runner 的停止信号），
   不读写任何会话文件；因此本操作仍然**零远端数据写入**。留一个 `sessionId` 已不存在的悬空 runtime 绑定会漏事件、

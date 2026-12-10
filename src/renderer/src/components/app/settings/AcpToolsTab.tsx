@@ -48,7 +48,7 @@ function envFromText(text: string): Record<string, string> | undefined {
 /**
  * 设置弹窗「ACP 工具」tab:总开关(opt-in)+ 预设工具生命周期(检测/安装/卸载)+ settings.acpTools 表。
  *
- * 数据流(与 pi/dsh 设置无关的独立持久层,模式同生图 tab):
+ * 数据流(与 pi 设置无关的独立持久层,模式同生图 tab):
  * - 总开关即时写盘(settings.acpEnabled,同 WebRemoteAccessSection 模式),并同步回
  *   acpEnabledAtom：后端下拉/新建会话菜单读的就是这个 atom，不同步就得重启应用才看得到 ACP 入口。
  *   主进程侧网关常驻注册、开关在 create 边界实时读，所以「改开关 → 立即能用」整条链路成立；
@@ -471,7 +471,7 @@ function AcpTimeoutSettings() {
  * 自动重发同一个 session/prompt —— 只在「本回合还没有任何输出」时重试，已有输出绝不重发。
  *
  * 与超时保护同一套写盘语义（即时写盘、下一回合生效）。关闭 = 回到引入自动重试前的行为：
- * 失败立刻报错 + 回填草稿。pi 与 DSH 后端各有内置重试，这一项只管 ACP。
+ * 失败立刻报错 + 回填草稿。pi 后端有内置重试，这一项只管 ACP。
  */
 function AcpRetrySettings() {
 	const [enabled, setEnabled] = useState<boolean | undefined>(undefined);

@@ -7,8 +7,8 @@ import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
  * Web + ACP 流式链路（回归）：ACP 会话在 Web 端的两个现场症状
  *   1) 正文/工具卡不实时出现（只能靠状态轮询 + 磁盘重拉）；
  *   2) 整轮没有 finish 帧，前端一直显示运行中。
- * 成因：SSE 事件源原来只订 DSH（pi 事件流里没有 ACP），而 ACP 的流式数据既不是
- * pi RPC 事件也不是 DSH 的累积 text-stream，而是「投影快照」（agents:message 全量
+ * 成因：SSE 事件源原来只订 pi 事件流（其中没有 ACP），而 ACP 的流式数据既不是
+ * pi RPC 事件也不是累积 text-stream，而是「投影快照」（agents:message 全量
  * 替换）+ 回合终态（agents:runtime-state）。
  *
  * 覆盖：快照 → pi 事件 的翻译语义（增量、切段、工具卡、基线、回合边界）、
@@ -483,6 +483,6 @@ test("建会话链路把 acpToolId 透传到 catalog（Web 建 ACP 草稿不退�
 	assert.match(draft.slice(0, 1800), /input\.backend === "acp"/);
 	assert.match(draft.slice(0, 1800), /acpToolId/);
 	assert.match(draft.slice(0, 1800), /thinkingLevel: acp \? undefined : input\.thinkingLevel/);
-	// ACP 草稿不预热 pi standby（与 dsh 同分支）
-	assert.match(draft.slice(0, 2200), /draft\.backend !== "dsh" && draft\.backend !== "acp"/);
+	// ACP 草稿不预热 pi standby
+	assert.match(draft.slice(0, 2200), /if \(draft\.backend !== "acp"\) agentManager\.ensureStandbyAgent/);
 });

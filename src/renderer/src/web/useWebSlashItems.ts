@@ -49,7 +49,7 @@ export function useWebSlashItems(input: { sessionId?: string; agentId?: string; 
 		};
 	}, [sessionId, agentId, runtimeGeneration]);
 
-	// 草稿会话的本地发现。DSH/ACP/生图没有「pi 提示词模板 + 技能」这套命令语义，不猜。
+	// 草稿会话的本地发现。ACP/生图没有「pi 提示词模板 + 技能」这套命令语义，不猜。
 	useEffect(() => {
 		const isPi = (backend ?? "pi") === "pi";
 		if (hasRuntime || !isPi || !projectId) {

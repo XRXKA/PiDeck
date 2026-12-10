@@ -10,7 +10,7 @@ import { Textarea } from "../../ui-shadcn/textarea";
 
 /**
  * 生效方式徽章（Wave 6）：在设置行标题右侧标注「即时生效 / 新会话生效 / 重启后生效」。
- * 样式对齐 DSH 配置页已验证的徽章（config.dsh.applies*），不新造视觉。
+ * 徽章样式沿用已验证的配置页视觉，不新造。
  */
 export function SettingApplyBadge(props: { mode: "live" | "newSession" | "restart" }) {
 	const key = props.mode === "live" ? "settings.apply.live" : props.mode === "newSession" ? "settings.apply.newSession" : "settings.apply.restart";

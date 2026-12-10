@@ -13,9 +13,9 @@
  * 4. **1:1 单账号**：一个微信号绑一个 Bot，没有群聊、没有多 Bot 路由；鉴权靠
  *    「只响应扫码那个 ilink_user_id」（协议自己不校验，必须我们兜住）。
  *
- * 后端可切（设置 → 外部连接 → 微信 → 后端：pi / DSH）：桥接只依赖
+ * 后端可切（设置 → 外部连接 → 微信 → 后端：pi / ACP）：桥接只依赖
  * SessionRuntimeBindingGateway（会话、消息、回合收口都是全后端统一语义），不碰任何
- * AgentManager——换后端不该改通道代码，更不该出现「找得到 pi 会话、找不到 DSH 会话」。
+ * AgentManager——换后端不该改通道代码，更不该出现「找得到 pi 会话、找不到 ACP 会话」。
  *
  * 会话身份仍是 session-first：binding.sessionId 是跨重启稳定的身份，agentId 只是
  * 当前 runtime 句柄，句柄失效就重新激活同一个 sessionId，而不是新建会话。
@@ -63,7 +63,7 @@ const RESULT_SETTLE_MS = 800;
 /**
  * 「收口了但什么都没读到」时再等一拍的时长。
  *
- * DSH 的失败是 turn/end 才追加 role=error 消息，可能晚于 idle 快照到达；不补这一拍
+ * 后端报错可能晚于 idle 快照到达（错误消息追加在回合末尾）；不补这一拍
  * 就会把「后端报错」错报成「任务已完成但没有文本」。只有空手路径付这个等待。
  */
 const EMPTY_RESULT_RETRY_MS = 600;
@@ -457,7 +457,7 @@ export class WeChatBridge {
 	 * - 当前模型在链条里但不在首位 → 从链首重新开始（上一轮顺延后的自愈）。
 	 */
 	private async buildModelPlan(binding: WeChatChatBinding): Promise<WeChatModelChainEntry[]> {
-		// 模型链是 pi 目录的词汇表（provider/modelId）：DSH 只认 /model 的显式选择，
+		// 模型链是 pi 目录的词汇表（provider/modelId）：非 pi 后端只认 /model 的显式选择，
 		// 套用 pi 链会变成一串注定被 host 拒掉的 selectModel，白等 8 次。
 		const chain = this.bindingBackend(binding) === "pi" ? normalizeModelChain(getSettings().modelChain) : [];
 		const explicit = binding.modelProvider && binding.modelId ? { provider: binding.modelProvider, modelId: binding.modelId } : undefined;
@@ -570,8 +570,8 @@ export class WeChatBridge {
 	 * 读最近一条助手消息并回信。超时补发与正常投递共用这一条路径。
 	 *
 	 * 没有正文时必须再找后端错误：回合「正常收口」不等于成功。供应商欠费/鉴权失败在
-	 * 很多后端上就表现为「跑完了但没有正文」，DSH 更是把错误留在 turn/end 的 role=error
-	 * 消息里（可能晚于 idle 快照到达）。只回一句「任务已完成但没有文本」会让用户以为成功——
+	 * 很多后端上就表现为「跑完了但没有正文」，错误消息还可能落在回合末尾（晚于 idle
+	 * 快照到达）。只回一句「任务已完成但没有文本」会让用户以为成功——
 	 * 错误原文才是他要的信息。
 	 */
 	private async deliverResult(target: { sessionId: string; chatId: string; contextToken: string; runId?: string }, sinceIndex = 0): Promise<void> {
@@ -752,7 +752,7 @@ export class WeChatBridge {
 	/**
 	 * 新建/恢复会话并写回绑定。
 	 *
-	 * `backendChanged` 表示本次激活是设置页把渠道后端换成了另一个引擎（pi ↔ dsh）：旧绑定的
+	 * `backendChanged` 表示本次激活是设置页把渠道后端换成了另一个引擎（如 ACP ↔ pi）：旧绑定的
 	 * sessionId/sessionPath 与模型都作废（跨引擎没有可续的历史，模型目录也不是同一套词汇），
 	 * 必须真的开新会话，否则新后端只是设置里的摆设。
 	 *
@@ -809,7 +809,7 @@ export class WeChatBridge {
 			};
 			upsertBinding(binding);
 			// 首次绑定：先把会话真在用的模型写进链首，让设置页一眼看到「现在用的是哪个模型」。
-			// DSH 的模型不是 pi 目录的词汇，链条对它是空计划，不播种。
+			// 非 pi 后端的模型不是 pi 目录的词汇，链条对它是空计划，不播种。
 			if (options?.firstBinding && backend === "pi") await this.seedModelChain(binding.sessionId);
 			// 链条首项作为这个会话的默认模型；失败不阻断建会话（没有模型也能先回错误提示）。
 			await this.applyChainDefault(binding);
@@ -817,14 +817,14 @@ export class WeChatBridge {
 			this.notifyBindingsChanged();
 			if (options?.backendChanged) {
 				// 换绑后原会话的上下文不再延续，必须主动说明，否则用户会把「新会话没上下文」当成丢消息。
-				await this.sendSafe(chatId, this.currentContextToken(chatId), this.t("session.backendSwitched", { backend: backend === "dsh" ? "DSH" : "pi", id: session.sessionId.slice(0, 8) }));
+				await this.sendSafe(chatId, this.currentContextToken(chatId), this.t("session.backendSwitched", { backend, id: session.sessionId.slice(0, 8) }));
 			}
 			return binding;
 		} catch (error) {
 			this.deps.logger?.("error", "微信会话激活失败", error instanceof Error ? error.message : String(error));
-			// 后端不可用（DSH 未安装/待更新）是用户自己能解决的原因，必须单独说清楚；
+			// 后端不可用（如 ACP CLI 未安装/待更新）是用户自己能解决的原因，必须单独说清楚；
 			// 其它失败保持笼统提示（细节在日志里）。边界层只给错误码，文案由通道词典决定。
-			const key: WeChatTranslationKey = errorCodeOf(error) === "dshUnavailable" ? "session.backendUnavailable" : "session.createFailed";
+			const key: WeChatTranslationKey = "session.createFailed";
 			this.sendSafe(chatId, this.currentContextToken(chatId), this.t(key));
 			return undefined;
 		}
@@ -945,8 +945,8 @@ export class WeChatBridge {
 	 * 提交给运行时的 prompt 载荷。
 	 *
 	 * pi 有宿主指令通道（agentMessage：不落用户气泡、只影响本轮），所以指令与正文分开提交。
-	 * dsh 没有等价物，整条 prompt 带 agentMessage 会被直接拒（DshAgentManager：
-	 * "DSH host instructions are not supported"），只能把指令并进正文——通道约束
+	 * ACP 没有等价物，整条 prompt 带 agentMessage 会被直接拒（resolvePromptDispatch），
+	 * 只能把指令并进正文——通道约束
 	 * （纯文本、别调 IM 接口）比「时间线干净」重要，不能因为换引擎就丢掉。
 	 */
 	private promptPayload(binding: WeChatChatBinding, text: string): { message: string; agentMessage?: string } {

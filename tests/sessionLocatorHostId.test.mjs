@@ -148,8 +148,8 @@ test("ensureRemoteSession refuses a hostId outside the host store id domain befo
 test("legacy sessions without a locator and canonical ssh sessions keep loading and scanning", async () => {
 	await withTempDir(async ({ catalogPath, projectsPath }) => {
 		const sessions = [
-			// 没有 locator 的合法记录：DSH 会话的 catalog 只是 id 映射，没有文件位置。
-			{ id: "s-nolocator", projectId: "project-1", title: "DSH session", source: "pi", environment: "native", backend: "dsh", dshSessionId: "dsh-1", status: "active", createdAt: 1, updatedAt: 1 },
+			// 没有 locator 的合法记录：ACP 会话由外部 CLI 持久化，catalog 只是 id 映射，没有文件位置。
+			{ id: "s-nolocator", projectId: "project-1", title: "ACP session", source: "pi", environment: "native", backend: "acp", acpSessionId: "acp-1", status: "active", createdAt: 1, updatedAt: 1 },
 			{ id: "s-local", projectId: "project-1", title: "Local session", source: "pi", environment: "native", status: "active", locator: { kind: "local", environment: "native", filePath: "C:/sessions/a.jsonl" }, filePath: "C:/sessions/a.jsonl", createdAt: 1, updatedAt: 1 },
 			// 历史记录可以只带 hostId（remotePath/remoteSessionId 一直是可选字段）。
 			sshSession("s-host-only", HOST_A, { locator: { kind: "ssh", hostId: HOST_A } }),

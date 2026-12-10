@@ -6,8 +6,8 @@
  * 工具卡消息（实时链 + 归档回放），在这里折叠一次即可**同时覆盖活会话与重开的历史
  * 会话**——主进程的投影状态在 stop 之后就没了，历史会话重新激活也不会重建工具卡索引。
  *
- * 只在 `enabled`（ACP 后端）时推导：pi 有扩展 widget + record 三源，DSH 有官方
- * projection，重复推导会变成同一批条目的第二份拷贝。
+ * 只在 `enabled`（ACP 后端）时推导：pi 有扩展 widget + record 三源，重复推导
+ * 会变成同一批条目的第二份拷贝。
  *
  * @module useToolDerivedActivity
  */

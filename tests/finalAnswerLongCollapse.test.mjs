@@ -1,7 +1,7 @@
 /**
  * 最终回答超长折叠契约（2027-02 性能审计修复）。
  *
- * 背景：30K 折叠（SettledLongAnswer，2026-10 DSH 长回合事故引入）原先只挂在
+ * 背景：30K 折叠（SettledLongAnswer，2026-10 长回合事故引入）原先只挂在
  * 「中间回复」路径（AnswerOutput settled 分支）；最典型的长产出载体——最终回答
  * （AssistantText）——没有任何长度守卫，几万字 settle 后单次 mount 数万~数十万
  * DOM 节点并常驻。该契约锁住两条路径共用同一折叠策略，防回归。

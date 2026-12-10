@@ -7,7 +7,7 @@ import { buildAgentSessionTitle } from "../../components/agents/agentIconCodec";
 import { desktopApi as api } from "../../desktopApi";
 import { t } from "../../i18n";
 import { isChatProject } from "../../rendererUtils";
-import { GUIDE_BOOTSTRAP_SESSION_ID, readWelcomeDshModelPreference, readWelcomeModelPreference, readWelcomeThinkingPreference, resolveChatSessionBootstrap, type NewSessionBackendTarget } from "../../utils/chatSessionBootstrap";
+import { GUIDE_BOOTSTRAP_SESSION_ID, readWelcomeModelPreference, readWelcomeThinkingPreference, resolveChatSessionBootstrap, type NewSessionBackendTarget } from "../../utils/chatSessionBootstrap";
 import { createSessionOnce } from "../../utils/sessionCreation";
 import type { NoticeKind } from "../../utils/notice";
 import type { WorkspacePageId } from "../../utils/workspacePageTabs";
@@ -202,26 +202,22 @@ export function useAppSessionEntrypoints(deps: AppSessionEntrypointsDeps): AppSe
 				// 避免出现「菜单看似切换，首次发送后又回到默认档位」。
 				// 后端取引导页输入框当前选择（composer 经 ensureSessionId 传入，已做可用性
 				// 回落）；没有显式选择就是设置默认后端。不再读 localStorage 的「上次选择」。
-				// 远端项目只跑主机上的 pi：即使欢迎页残留 dsh/acp 偏好，也不能把本地 runtime 绑到远端项目。
+				// 远端项目只跑主机上的 pi：即使欢迎页残留 acp 偏好，也不能把本地 runtime 绑到远端项目。
 				const draftBackend = isRemoteProject(project) ? "pi" : (target?.backend ?? effectiveAgentBackend);
 				const acpToolId = target?.acpToolId;
-				// 模型偏好按后端分开取（issue #253）：DSH 的模型是 host route 名，不在 models.json，
-				// 必须作为显式 model 直接带给 host；pi 的偏好走 welcomeModel（launchDefaults 会按
-				// models.json 校验存在性）。历史上 DSH 侧不读偏好，点选因此永远不生效。
+				// 模型偏好按后端分开取（issue #253）：pi 的偏好走 welcomeModel（launchDefaults 会按
+				// models.json 校验存在性），并作为显式 model 随草稿带给后端。
 				// ACP 的模型/思考由 agent CLI 自持（session/config options），PiDeck 的
 				// models.json 偏好对它无意义：不传 welcomeModel/thinkingLevel，避免把 pi
 				// 的偏好写进 ACP 草稿（与 sessionIpc createDraft 的 nonPiBackend 同口径）。
-				const welcomeModel = draftBackend === "dsh" ? readWelcomeDshModelPreference()?.model : draftBackend === "pi" ? readWelcomeModelPreference()?.model : undefined;
+				const welcomeModel = draftBackend === "pi" ? readWelcomeModelPreference()?.model : undefined;
 				const welcomeThinking = draftBackend === "acp" ? undefined : readWelcomeThinkingPreference()?.thinkingLevel;
 				// ACP 草稿标题用工具名（与项目「+」/Tab「+」的 createAcp 同观感），
 				// 找不到工具时退回项目名。
 				// 统一创建 draft 会话（Chat 项目也走普通会话、可保存）：创建不拉 pi，
 				// selectSessionCommand 同步切页、立即进入会话页；匿名会话仅保留给侧栏
 				// 「新建临时对话」入口（createAnonymousSessionWithTab）。
-				// 默认后端跟随设置项（settings.defaultAgentBackend，默认 pi），
-				// 且经 DSH runtime 安装态钳制——runtime 不可用时不会尝试建 dsh 会话。
-				// 激活时 SessionRuntimeCoordinator.applyPreferences → DshAgentManager.setModel
-				// 会把这条显式 model 落到 host（host 拒绝时降级并告警，不让创建失败）。
+				// 默认后端跟随设置项（settings.defaultAgentBackend，默认 pi）。
 				const acpToolName = draftBackend === "acp" && acpToolId ? store.get(acpToolsAtom).find((candidate) => candidate.id === acpToolId)?.name : undefined;
 				// 复用 Tab 栏「+」/ 侧栏新建正在创建的草稿（issue #481）：那条 IPC 还没回来时
 				// 引导页首发若另建一条，Tab 栏会多出一个没人写过的空标签。创建失败（undefined）
@@ -240,10 +236,10 @@ export function useAppSessionEntrypoints(deps: AppSessionEntrypointsDeps): AppSe
 					(await createSessionOnce(pendingDraftCreationRef.current, project.id, async () => {
 						const created = await api.sessions.createDraft({
 							projectId: project.id,
-							title: pendingAgent ? buildAgentSessionTitle(pendingAgent) : draftBackend === "dsh" ? `${project.name} DSH` : (acpToolName ?? `${project.name} agent`),
+							title: pendingAgent ? buildAgentSessionTitle(pendingAgent) : (acpToolName ?? `${project.name} agent`),
 							backend: draftBackend,
 							...(draftBackend === "acp" && acpToolId ? { acpToolId } : {}),
-							...(welcomeModel ? (draftBackend === "dsh" ? { model: welcomeModel } : { welcomeModel }) : {}),
+							...(welcomeModel ? { welcomeModel } : {}),
 							...(welcomeThinking ? { thinkingLevel: welcomeThinking } : {}),
 						});
 						upsertSession(created);

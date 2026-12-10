@@ -25,7 +25,7 @@ export function getToolStatus(message: ChatMessage): "running" | "done" | "error
  * 也由它推导）；而 message.timestamp 会在每次 tool_execution_update / end 时
  * 被刷新（existing.timestamp = Date.now()）。若用消息时间戳做起点，长命令
  * （如 npm test 流式输出）期间秒表会被反复重置——显示老是几毫秒/零点几秒，
- * 工具结束才突然跳到总时长。DSH 投影等无 startedAt 的消息回退 timestamp
+ * 工具结束才突然跳到总时长。无 startedAt 的消息回退 timestamp
  * （其 timestamp 本身随事件固定，不会中途刷新）。
  */
 export function getToolLiveStartTimestamp(message: ChatMessage): number {
@@ -53,7 +53,7 @@ export type TurnFileDiffLine = {
  * collectSessionFileChanges。run 完成后其内容不再变化，因此每轮底部展示天然固定，
  * 不会被后续消息清掉。
  *
- * 额外合并 `hiddenFileMessages`：DSH PTC 模式下文件修改是 run_code 内部的子调用、
+ * 额外合并 `hiddenFileMessages`：PTC 模式下文件修改是 run_code 内部的子调用、
  * ACP 多文件补丁的其余文件，被投影成隐藏消息（meta.ptcNested）不进入 items，
  * 但它们是这类会话「改了哪些文件」的唯一数据源——漏了它们 PTC 会话的轮末清单恒为空。
  */

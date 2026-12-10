@@ -7,7 +7,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 // /api/state 载荷治理（Web 走查 #6/#7）：
 //  - #6 会话按 Web 可见字段投影，桌面端专用字段（filePath/environment/preview/
-//    messageCount/dshSessionId/agentPreset）不下发；
+//    messageCount/agentPreset）不下发；
 //  - #7 大响应按 accept-encoding 走 gzip，未声明/小响应保持明文。
 // 只测行为契约：从 HTTP 边界断言，不依赖内部字段名。
 
@@ -27,7 +27,6 @@ async function withServer(run, { sessionCount = 1 } = {}) {
 		model: { provider: "deepseek", modelId: "deepseek-flash" },
 		thinkingLevel: "low",
 		permissionPreset: "workspace-write",
-		dshSessionId: "dsh-1",
 		agentPreset: "standard",
 		createdAt: 1,
 		updatedAt: 2,
@@ -72,7 +71,7 @@ test("state sessions are projected to the web-visible field set", async () => {
 			{ id: "session-1", projectId: "project-1", title: "Session 1", status: "active", updatedAt: 2, permissionPreset: "workspace-write" },
 		);
 		// 裁剪：Web 端零消费的桌面端专用字段
-		for (const dropped of ["filePath", "environment", "preview", "messageCount", "dshSessionId", "agentPreset", "source"]) {
+		for (const dropped of ["filePath", "environment", "preview", "messageCount", "agentPreset", "source"]) {
 			assert.equal(dropped in session, false, `${dropped} must not be sent to the web client`);
 		}
 	});

@@ -2,7 +2,7 @@
  * AcpChannelToPiEvents — ACP agent 通道载荷 → pi 事件形状 的翻译器。
  *
  * 背景：Web SSE（/api/chat、/api/sessions/:id/stream）的翻译层只认 pi RPC 事件，
- * 而 ACP 会话既没有 pi 的事件流，也没有 DSH 的累积 text-stream：它的流式数据是
+ * 而 ACP 会话既没有 pi 的事件流，也没有可订阅的累积 text-stream：它的流式数据是
  * **投影快照**——AcpUpdatePipeline 每 ≤80ms 把整个 `projection.messages` 推一次
  * （agents:message，全量替换语义），回合终态另经 agents:runtime-state 上报。
  * 缺这一层时 Web 端 ACP 会话就是本次要修的两个症状：正文/工具卡不实时出现、
@@ -37,7 +37,7 @@
 import { agentEventTags } from "../../shared/ipc";
 import type { PiEvent } from "./WebEventStream";
 
-/** 工具输出预览上限（SSE 帧必须有界，与 DSH 翻译器同量级）。 */
+/** 工具输出预览上限（SSE 帧必须有界，与 pi 翻译器同量级）。 */
 const TOOL_TEXT_MAX_CHARS = 32 * 1024;
 
 /** 只关当前 text/reasoning 块（不结束整条流）的 pi 事件。 */
@@ -255,7 +255,7 @@ export class AcpChannelToPiEvents {
 			isError: status === "error" || meta.isError === true,
 			result: {
 				toolName,
-				// 与 DSH 翻译器同形状：Web 时间线的工具卡按 text 展示正文。
+				// 与 pi 翻译器同形状：Web 时间线的工具卡按 text 展示正文。
 				text: resultText,
 				status,
 				...(detail ? { detailText: detail } : {}),

@@ -6,7 +6,7 @@ import { classNameValue, findCappedListTag, stripCodeComments } from "./_sourceC
 /**
  * composer 折叠条的开合动画契约（2026-10 motion 体验优化）。
  *
- * 背景：待办 / 子代理 / Team 条原先是手写 `{!collapsed && (...)}` 瞬时挂载，
+ * 背景：待办 / 子代理条原先是手写 `{!collapsed && (...)}` 瞬时挂载，
  * 只靠 `motion-safe:animate-in fade-in` 淡入——高度从 0 硬跳到实测值，整叠卡片
  * 上下顶一下；收起则直接卸载，没有任何过渡。
  *
@@ -23,7 +23,7 @@ import { classNameValue, findCappedListTag, stripCodeComments } from "./_sourceC
 
 const sessionComponent = (file) => readFileSync(`src/renderer/src/components/session/${file}`, "utf8");
 
-const STRIPS = ["SessionTodoStrip.tsx", "SessionTeamStrip.tsx", "SessionSubagentsStrip.tsx"];
+const STRIPS = ["SessionTodoStrip.tsx", "SessionSubagentsStrip.tsx"];
 
 for (const file of STRIPS) {
 	test(`${file} 折叠内容走共享折叠原语（高度渐变 + exit 后卸载）`, () => {
@@ -57,15 +57,14 @@ test("子代理条三处展开各占一个 disclosure root（列表与行内详�
 	const source = stripCodeComments(sessionComponent("SessionSubagentsStrip.tsx"));
 	const openCount = (source.match(/<Collapsible\s+open=\{!collapsed\}>/g) || []).length;
 	const contentCount = (source.match(/<CollapsibleContent>/g) || []).length;
-	assert.equal(openCount, 3, "strip list + pi row detail + dsh row detail must each own one disclosure root");
-	assert.equal(contentCount, 3, "every disclosure root needs its matching content wrapper");
+	assert.equal(openCount, 2, "strip list + pi row detail must each own one disclosure root");
+	assert.equal(contentCount, 2, "every disclosure root needs its matching content wrapper");
 });
 
 test("条内限高列表保留各自上限与滚轮约定（迁移不得顺手改滚动契约）", () => {
 	const caps = [
 		["SessionSubagentsStrip.tsx", "max-h-[240px]"],
 		["SessionTodoStrip.tsx", "max-h-[180px]"],
-		["SessionTeamStrip.tsx", "max-h-[260px]"],
 	];
 	for (const [file, cap] of caps) {
 		const source = sessionComponent(file);

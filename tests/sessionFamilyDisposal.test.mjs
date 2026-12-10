@@ -2,7 +2,7 @@
  * 会话删除时 atomFamily 实例释放（2027-02 慢泄漏治理）。
  *
  * Jotai atomFamily 无自动 GC：按 sessionId 建过的实例必须显式 remove，否则一次
- * 运行内打开过的每个会话都永久驻留若干原子实例（含命令表、草稿、附件、回显文本）。
+ * 运行内打开过的每个会话都永久驻留若干原子实例（含命令表、草稿、附件）。
  * 本测试以「remove 后再取到的是**新的** atom 实例」作为可观测判据。
  */
 import assert from "node:assert/strict";
@@ -45,16 +45,4 @@ test("删除会话后：composer / 命令表 / outline / 侧栏状态等 family 
 		const after = family("s1");
 		assert.notEqual(after, before.get(name), `${name} 的 s1 实例必须在删除会话时被 remove`);
 	}
-});
-
-test("删除会话后：DSH 提问回显（含整段回答文本）键被清除", () => {
-	const store = createStore();
-	store.set(atoms.replaceProjectSessionsAtom, { projectId: "p1", sessions: [session("s2")] });
-	store.set(atoms.clearAskEchoForSessionAtom, "s2");
-	assert.equal(store.get(atoms.askEchoBySessionIdAtomFamily("s2")), undefined, "清空后回显查询为空");
-	// 删除会话路径同样触发清理钩子（登记表里的写 atom）
-	const beforeAtom = atoms.askEchoBySessionIdAtomFamily("s2");
-	store.get(beforeAtom);
-	store.set(atoms.removeSessionStateAtom, "s2");
-	assert.notEqual(atoms.askEchoBySessionIdAtomFamily("s2"), beforeAtom, "删除会话必须释放回显 family 实例");
 });

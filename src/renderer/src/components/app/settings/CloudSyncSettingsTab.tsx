@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui-shadcn/tabs";
 import type { CloudSyncContentPreferences, CloudSyncProviderConfigInput, CloudSyncResourceCategory, CloudSyncSelectionTree } from "../../../../../shared/types";
 import { cn } from "../../../lib/utils";
 
-/** 全局配置分类开关：密钥/模型/生图随加密载荷同步；DSH 未实现时禁用。 */
+/** 全局配置分类开关：密钥/模型/生图随加密载荷同步。 */
 const CONTENT_CATEGORIES: Array<{
 	key: keyof CloudSyncContentPreferences | "agentSettings" | "looseConfig";
 	labelKey: TranslationKey;
@@ -34,8 +34,6 @@ const CONTENT_CATEGORIES: Array<{
 	{ key: "imageGen", labelKey: "cloudSync.content.catImageGen", descKey: "cloudSync.content.catImageGenDesc", supported: true },
 	{ key: "agentSettings", labelKey: "cloudSync.content.catAgentSettings", descKey: "cloudSync.content.catAgentSettingsDesc", supported: true, resourceCategory: "settings" },
 	{ key: "looseConfig", labelKey: "cloudSync.content.catLooseConfig", descKey: "cloudSync.content.catLooseConfigDesc", supported: true, resourceCategory: "config" },
-	{ key: "dshSettings", labelKey: "cloudSync.content.catDshSettings", supported: false },
-	{ key: "dshCredentials", labelKey: "cloudSync.content.catDshCredentials", supported: false },
 ];
 
 /** 云同步设置页：主密码 → Provider → 选择树 → 同步（装配层，域逻辑在 useCloudSync* 系列 hook）。 */

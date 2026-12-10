@@ -204,22 +204,7 @@
 | 定向单测 | `node --test` 8 个文件：`remoteGitStatusPolling` / `remoteGitViewState` / `remoteGitRefsPolling` / `remoteGitFactsInvalidation` / `remoteGitReadIpc` / `remoteGitCapabilityNotesUi` / `remoteWorktreeEntryGate` / `sshLauncherOutput` | 0 | **95 passed / 0 failed**（2.7s） |
 | 全量单测 | `npm test`（`node --test --test-concurrency=4`） | **0** | **tests 15019 / pass 14734 / fail 0 / skipped 285，641s**（在**主工作树** `F:\PiDeck` @ `3ac0e14e4` 跑出，见下） |
 
-**交叉 npm install 极慢取证（ws4 环境；两次被我提前 kill；定性已由"hang"更正为"慢"）**
-
-| 项 | 内容 |
-|----|------|
-| 首次（集成 run #2） | 16:48:42 启动，输出停在 **16:58:09**（log 6281 行）；此后采样窗口内无新增（PowerShell 重定向按块刷，输出滞后），我在约 20 分钟无新增后 kill，属**提前终止** |
-| 进程链 | `npm-cli.js test`(27320) → `node --test --test-concurrency=4`(20036) → 测试文件子进程(26864) → `node scripts/pack-dsh-runtime.mjs --dry-run --target-os win32 --target-arch x64`(7004) → `npm install --os win32 --cpu x64 --ignore-scripts --omit=dev --cache <node_modules/.cache/dsh-cross-npm>`(38952) |
-| 采样到的事实（当时据此误判为 hang） | 采样窗口内该 `npm install`：**20s CPU 增量 0**、**采样瞬间无 TCP 连接**、npm debug 日志 **0 字节**（文件已建、内容为空）、缓存目录最后写入 17:02:25 后无变化 |
-| **更正（Lead 复跑实测）** | 同一步在**主工作树**（同一物理 cache）上采样到 **CPU 53.9s / 工作集 1071MB**，随后**正常完成** ⇒ 不是进程死锁，而是**交叉安装 ~200MB 的下载/解包极慢**；本次全量 641s 中占大头。`npm view` 同 cache 1.2s 可通、无 lock 文件、`_cacache/tmp` 为空，也支持"慢"而非"死锁" |
-| 第二次（单独取证） | `node --test tests/packDshRuntimeCross.test.mjs`（串行、不并发）17:04:46 启动 → 其子 `pack-dsh-runtime --dry-run` 于 17:04:48 起；17:07:02 的 npm install 采样同样 0 CPU 增量 / 无 TCP / debug 日志 0 字节，**17:08 被我 kill（同样属提前终止，不是死锁证据）** |
-| 触发测试 | `tests/packDshRuntimeCross.test.mjs` → `scripts/pack-dsh-runtime.mjs:426` `execFileSync("npm", ["install", ... "--cache", node_modules/.cache/dsh-cross-npm], { stdio: "inherit", shell: true })`：真实联网/缓存解析交叉平台依赖。**既有测试，与 WS1/WS2/WS3 改动无关**（run #1 同测试通过） |
-| 加剧因素 | `F:\PiDeck-ws4\node_modules` 是指向 `F:\PiDeck\node_modules` 的 junction ⇒ 两个工作树的 `node_modules/.cache/dsh-cross-npm` 是**同一个物理缓存**；两边的交叉 install 会互相拖慢（本次 ws4 与主工作树的全量确实同时在跑这一步） |
-| 定性（更正后） | **交叉 npm install 极慢**（~200MB 下载/解包），前两次被提前 kill，**非进程死锁**；不是产品缺陷、不是断言问题。共享 cache（junction）会让两个工作树互相拖慢，但这是加剧因素、不是根因 |
-| 处置与最终取证 | 按 Lead 分工 kill 本 worktree 两条进程树（只 kill 自己启动的 pid），**不重试第三次**，**不改这条测试、不加超时跳过**；改由 Lead 在**主工作树 `F:\PiDeck`（HEAD `3ac0e14e4`，真实 node_modules）复跑全量** ⇒ **EXIT=0，tests 15019 / pass 14734 / fail 0 / skipped 285，641s** |
-| 复现 | `node --test tests/packDshRuntimeCross.test.mjs`（ws4；串行无并发也会慢，需把交叉安装的下载/解包时间算进去，别按"无输出=卡死"判） |
-
-> 取证时的旁证：同机还存在一条**非本任务**的 `node --test tests/remoteGitStatusPolling.test.mjs`（16:07:05 起，pid 19044/12204）与多条历史 `dsh-cross-*` 临时目录（09 个，共约 0.96GB），均未被我清理或 kill。
+> 取证时的旁证：同机还存在一条**非本任务**的 `node --test tests/remoteGitStatusPolling.test.mjs`（16:07:05 起，pid 19044/12204），未被我清理或 kill。
 
 ### 9.6 最终证据汇总（HEAD `afd5ec3a4` = merge dev `3ac0e14e4`）
 
@@ -582,7 +567,7 @@
 | 1 | `tests/extensionUserPluginClassification.test.mjs:67` | 断言要求 `extensionManager.toggleFromUi(`；实际 toggle 先 `const manager = await resolvePiResourceWriteManager({…})`（该行末尾就是 `});`）再 `manager.toggleFromUi(…)`。语义契约仍成立：单一入口 + storeIpc 内无 `startsWith("pi-deck-")` | Lead 已改为 `/\.toggleFromUi\(/`（不绑变量名） |
 | 2 | `tests/skillsRenameIpc.test.mjs:15` | 该测试用 `indexOf("});", start)` 切 handler 块；新 handler 第一行 `resolvePiResourceWriteManager({…});` 就含 `});` ⇒ 块在第 1978 行被截断，后面的校验语句在切片之外。**handler 本身校验完好**（`systemIpc.ts:1980` skillPath 校验、`1983` newName 校验、`1986` `manager.rename`） | 待修：block 边界改到下一个 `ipcMain.handle(`（或 `skillsOpenFolder`），三条断言语义不变 |
 
-> 备注：本轮 `npm test` 总时长 1127.7s，明显长于此前 400-500s，主因是交叉安装（`packDshRuntimeCross` 的 npm install）在这段时间特别慢，属环境波动，非产品问题。
+> 备注：本轮 `npm test` 总时长 1127.7s，明显长于此前 400-500s，主因是旧内置后端的 runtime 交叉打包在这段时间特别慢，属环境波动，非产品问题。
 
 ### 14.2 两条契约跟随后：最终 HEAD `1bc790122` ← dev `a1527a37c`
 
@@ -590,7 +575,7 @@
 |----|------|--------|------|
 | 合并 | `git merge dev`（`fc321865b` toggleFromUi 字面量 + `a1527a37c` skillsRename 切块） | 0 | `1bc790122`（**仅两个测试文件改动**，产品代码与 `out/` 未变） |
 | 契约 1 | `node --test tests/extensionUserPluginClassification.test.mjs tests/skillsRenameIpc.test.mjs` | **0** | **5 passed / 0 failed** |
-| 全量单测 | `npm test`（`node --test --test-concurrency=4`） | **1** | **tests 15117 / pass 14831 / fail 1 / skipped 285 / 1267.8s**；唯一失败＝`tests/packDshRuntimeCross.test.mjs:56`「交叉模式：临时 package.json 把平台门控包写进 optionalDependencies」→ **`spawnSync … ETIMEDOUT`**（该测试自身 10 分钟预算用尽，`pack-dsh-runtime --dry-run` 的交叉 `npm install` 没跑完）。**环境侧**：今晚交叉安装极慢（缓存已 665MB 且仍在增长；此前多轮全量 400–500s 就跑完、该文件也通过过），非产品回归、与本轮改动无关；单跑该文件复核时超过单次执行预算被中断（已清理我自己的残留进程，未触碰主工作树那条）。**最终全量以 Lead 在主工作树（dev `a1527a37c`）的取证为准** |
+| 全量单测 | `npm test`（`node --test --test-concurrency=4`） | **1** | **tests 15117 / pass 14831 / fail 1 / skipped 285 / 1267.8s**；唯一失败＝已下线的 runtime 交叉打包测试「交叉模式：临时 package.json 把平台门控包写进 optionalDependencies」→ **`spawnSync … ETIMEDOUT`**（该测试自身 10 分钟预算用尽，`--dry-run` 的交叉 `npm install` 没跑完）。**环境侧**：今晚交叉安装极慢（缓存已 665MB 且仍在增长；此前多轮全量 400–500s 就跑完、该测试也通过过），非产品回归、与本轮改动无关；单跑该文件复核时超过单次执行预算被中断（已清理我自己的残留进程，未触碰主工作树那条）。**最终全量以 Lead 在主工作树（dev `a1527a37c`）的取证为准** |
 | 全量单测（**Lead 主工作树最终取证**） | `npm test`（`node --test --test-concurrency=4`，`F:\PiDeck` @ `a1527a37c`） | **0** | **tests 15117 / pass 14832 / fail 0 / skipped 285 / 768.9s** —— 环境恢复后全绿；产品/测试代码与 `1bc790122` 相同（仅 docs 差异） |
 
 > 说明：`tests/skillsRenameIpc.test.mjs` 的 block 边界改为「下一个 handler 起点」，`rename` 断言改为 `/\.rename\(skillPath, newName\)/`（不绑变量名），三条语义断言强度不变；`extensionUserPluginClassification` 的 toggleFromUi 断言改为 `/\.toggleFromUi\(/`。

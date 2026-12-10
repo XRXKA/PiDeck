@@ -46,7 +46,7 @@
 | 重试、历史与滚动 Electron E2E | 21 项各自均有通过记录；组合首轮 20 通过、1 项窗口 setup 超时，单独复跑过程组 spec 4/4 通过 |
 | CI 八 spec smoke + 有效 settle 滚动回归 | 14/14 通过；包含三条手动上滚/历史打开/启动 runtime 不重定位用例 |
 | IPC / test-shape / file-size / package-json / hooks | 通过；本轮两个旧巨文件均未净增长 |
-| 发布一致性泳道 | 12 项通过：版本、CHANGELOG、README、工作流选项、模型/扩展/提示词/技能清单、公告、提示词库、DSH payload、Electron 及 runtime 归档 |
+| 发布一致性泳道 | 12 项通过：版本、CHANGELOG、README、工作流选项、模型/扩展/提示词/技能清单、公告、提示词库、Electron 及 runtime 归档 |
 | `npm run test:serial`（候选分支） | 17,561 项：17,227 通过、330 跳过、4 失败；4 项随后全部收口（见下） |
 | 2026-11-18 全量 `npm run preflight`（`dev`） | **四泳道全绿**：typecheck 149.3s、全量单测 889.3s（rc=0）、format 10.7s、发布一致性 20.8s；报告 `release-preflight/report-2026-11-18T15-51-06-081Z.json` |
 | Windows 升级 lab 定向测试 | `tests/windowsUpgradeLab.test.mjs` 2/2 通过；两个工具提交落到 `dev` 后 typecheck / file-size / test-shape / format 均 rc=0 |

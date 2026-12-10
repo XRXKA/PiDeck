@@ -1,5 +1,5 @@
 /**
- * 解析 provider `/models` 响应（与 dsh-web llm-pi-ai/discovery.readListing 对齐）。
+ * 解析 provider `/models` 响应（与 pi-ai 的 discovery.readListing 对齐）。
  *
  * 容量只在端点真正给出时保留：context_window / context_length（Gemini 的
  * inputTokenLimit 也算 listing 已返回）；max_output_tokens / max_tokens /
@@ -22,7 +22,7 @@ function nonEmptyString(...candidates: readonly unknown[]): string | undefined {
 	return undefined;
 }
 
-/** 多个候选里取第一个正整数容量（dsh discovery.capacity）；再过一次值域护栏。
+/** 多个候选里取第一个正整数容量（discovery.capacity）；再过一次值域护栏。
  *  转站端点常回荒唐值（实测 max_output_tokens=32763840008），超上限或 max>ctx 一律视为未提供。 */
 function capacity(...candidates: readonly unknown[]): number | undefined {
 	for (const candidate of candidates) {

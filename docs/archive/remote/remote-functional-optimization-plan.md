@@ -34,7 +34,7 @@ PiDeck 调研开始已有三个未提交的并行文件：`src/renderer/src/comp
 | 行数多代表功能更成熟、E2E 文件多代表全套通过 | 文件数混有 fixture/pending/旧主链；没有本轮对应环境实跑不能推出发布质量 | 删除此类优劣判断，以调用链和具体断言为依据 |
 | 我们还缺基本文件、Git、终端功能 | 当前台账已有这些能力及部分真实 SSH 证据 | 本轮聚焦可靠性与性能，不重做已交付动词 |
 
-DSH 的 SSH provider 让 Agent 留在本地、文件和进程在远端；PiDeck 是本地 UI + 远端真实 pi + 独立 helper。两者并非语义等价实现，不能把对照阅读称为“与上游完全对齐”。
+旧内置后端 的 SSH provider 让 Agent 留在本地、文件和进程在远端；PiDeck 是本地 UI + 远端真实 pi + 独立 helper。两者并非语义等价实现，不能把对照阅读称为“与上游完全对齐”。
 
 ## 3. 推荐实施顺序
 
@@ -90,7 +90,7 @@ DSH 的 SSH provider 让 Agent 留在本地、文件和进程在远端；PiDeck 
 
 **写侧源码依据**：[SshProcessLauncher.ts](../src/main/remote/SshProcessLauncher.ts) 的 `writeStdinLine` 校验单帧后直接 `stdin.write`，不使用返回的背压信号；不能把已有单帧/读侧上限当成未发送字节总量上限。实际内存增长尚未压测，F0/F2 必须用慢 Writable 复现。
 
-**参考**：DSH [protocol.ts](../../deepseek-harness/packages/ssh/ssh/src/protocol.ts) 的 managementLimits、queuedBytes、writeTail 与 drain/close 结算。只借鉴预算与清理；PiDeck 继续 NDJSON，不迁移它的长度前缀协议、TLS-PSK 或 Unix socket 拓扑。
+**参考**：旧内置后端 [protocol.ts](../../deepseek-harness/packages/ssh/ssh/src/protocol.ts) 的 managementLimits、queuedBytes、writeTail 与 drain/close 结算。只借鉴预算与清理；PiDeck 继续 NDJSON，不迁移它的长度前缀协议、TLS-PSK 或 Unix socket 拓扑。
 
 **最小方案与顺序**：
 
@@ -137,7 +137,7 @@ DSH 的 SSH provider 让 Agent 留在本地、文件和进程在远端；PiDeck 
 - 原 512 目录/2000 文件/1 MiB 元数据预算不提高，计费仍按逻辑条目，而不是“合成一个 RPC 只算一条”。过界继续报错，不返回貌似完整的半列表。
 - 单项类型变化、消失、权限失败的语义先与当前单条 stat 对照；保持现有扫描行为，不靠新增 fallback 吞掉失败。传输中断不能返回部分成功。
 - 旧 `fs.stat` 保留给其它消费者和原有测试；新调用前 capability gate，缺能力明确报不兼容并走已有升级/修复流程，不维护两套隐式扫描实现。
-- 此方案是本轮针对 PiDeck 成本的设计，不宣称 DSH/ZCode 已有同名 API。DSH 的 bounded FS/RPC 提供边界参考；现有扫描器注释建议未来 `session.list`，本轮选择更窄的批量元数据，避免把会话规则再复制一份。
+- 此方案是本轮针对 PiDeck 成本的设计，不宣称 旧内置后端/ZCode 已有同名 API。旧内置后端 的 bounded FS/RPC 提供边界参考；现有扫描器注释建议未来 `session.list`，本轮选择更窄的批量元数据，避免把会话规则再复制一份。
 
 **契约步骤**：先定义 `RemoteHelperContract` 的方法、输入/输出/错误/取消与 capability；同步 helper 版本、冻结源码与摘要，再接 reader/scanner。公开 renderer 列表形状保持不变；不改 pi 配置优先级、会话格式或扫描范围。分 F4a（合同、helper、reader 与新增行为测试）和 F4b（扫描器接入）交付；F4b 前盘点既有扫描测试的假端口是否只接受 `fs.stat`。若需要升级测试合同，作为独立任务保留原行为断言后处理；未解决前不把 F4a 当作扫描优化已完成，也不加入仅为绕过旧测试的生产 fallback。
 
@@ -182,10 +182,10 @@ npx playwright test e2e/remoteSessionAcceptance.spec.ts --grep "远端 Git G6b|�
 | --- | --- | --- |
 | 部署 scp/SFTP 不可用时走 exec 流 | ZCode `ssh-backend.ts` 有真实实现，可覆盖受限网关 | 先用故障 fixture 证明目标环境确有需求。若实施只能写受控 staging、绑定同一 pin/nonce/manifest；认证失败、pin 不符、取消或磁盘错误不触发降级。不能把普通错误全变成 shell 写入 |
 | 阶段/字节进度 | ZCode adapter 区分 upload/extract/verify/install，能解释连接耗时 | 本轮只保留测试计数和现有诊断；UI 下一轮再消费。scp `-q` 不提供可靠字节事实，不编百分比；传完不等于校验/激活成功 |
-| 自带 Node 或免 Node helper | DSH [ssh-helper-runtime](../../deepseek-harness/packages/ssh/ssh-helper-runtime/README.md) 有完整归档、原生资源、校验及无 Node sshd 验收 | 属分发/体积/平台矩阵决策。PiDeck 目前有远端 Node 先决条件，尚不引入 SEA 或远端自动下载 |
+| 自带 Node 或免 Node helper | 旧内置后端 [ssh-helper-runtime](../../deepseek-harness/packages/ssh/ssh-helper-runtime/README.md) 有完整归档、原生资源、校验及无 Node sshd 验收 | 属分发/体积/平台矩阵决策。PiDeck 目前有远端 Node 先决条件，尚不引入 SEA 或远端自动下载 |
 | 常驻 daemon、断线任务继续跑 | ZCode R3 的完整产品能力 | 会改变远端进程寿命、会话归属与恢复语义，独立方案；不能用本轮“优化取消”顺便实现 |
 | SSH 密码/AskPass、端口转发、WSL/Docker、手机中继 | 可扩展远程覆盖范围 | 不属于本轮已验证问题；与 UI/认证/产品路线一起排期 |
-| DSH 多通道 TLS-PSK | 管理/输出独立流控，可用于特定传输设计 | PiDeck 已有独立 Agent/终端通路；这轮不换传输架构，不照抄 POSIX-only 客户端 |
+| 旧内置后端 多通道 TLS-PSK | 管理/输出独立流控，可用于特定传输设计 | PiDeck 已有独立 Agent/终端通路；这轮不换传输架构，不照抄 POSIX-only 客户端 |
 
 ## 6. 交给 DS 的执行约束与交付格式
 
@@ -255,7 +255,7 @@ assert.equal(timers.size, 0);
 
 - **F2a 取消合并**：`RemoteControlClient` 以目标 `requestId` 为键合并同时进行的取消，只发 **一条** cancel 帧并共享结果；只有普通请求可被取消（取消自身不可再取消，因此不会套娃），`openConnection`/`closeConnection` 清空该表。计划里的探针从 `pending=257, cancelFrames=256, timers=257` 变为 `pending=2, cancelFrames=1, timers=2`，关闭后归零。
 - **F2b 发送字节预算**：`SshProcessLauncher` 增加内部待发队列与字节预算 `SSH_LAUNCHER_MAX_PENDING_STDIN_BYTES`（4 MiB，计入我们自己的队列 + `writableLength`）。`write()` 在同步写入越过预算时 fail-closed（`SSH_LAUNCHER_STDIN_BACKLOG`）；返回 promise 表示这一帧仍在等 `drain`；新增 `writeAwait()` 在预算边界等待 drain 而不是拒绝。`drain` 恢复、`error`/`close`/`stop` 都释放等待者，结束/停止后不再写。项目文件上传改为逐块 `await`（优先 `writeAwait`），`END` 仍是最后一行，SHA/字节数语义未变。
-- **与参考实现的关系**：只借鉴 DSH `protocol.ts` 的 queuedBytes / writeTail / drain 结算思路；协议仍是 NDJSON，未迁移长度前缀、TLS-PSK 或 socket 拓扑。
+- **与参考实现的关系**：只借鉴 旧内置后端 `protocol.ts` 的 queuedBytes / writeTail / drain 结算思路；协议仍是 NDJSON，未迁移长度前缀、TLS-PSK 或 socket 拓扑。
 - **验证**：`tests/remoteControlClientCancelBudget.test.mjs`（5：256 次重复取消合并、结算后重复取消不发帧、取消不可再取消、满载仍可取消、断开释放等待）、`tests/sshLauncherStdinBackpressure.test.mjs`（5：false 后停写并保持整帧顺序、同步越界 fail-closed、`writeAwait` 等 drain、停止释放排队帧与等待者、上传逐帧 await 且 END 最后）。
 - **回退**：按文件原子回退；helper 侧无对应改动（取消语义未变）。
 

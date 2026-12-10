@@ -186,7 +186,7 @@ export type UsageProbeResponse = {
 export const USAGE_PROBE_CANDIDATES: UsageProbeCandidate[] = [
 	// opencode / opencode-go 网关：/v1/usage 直接给出三档占用百分比 + 重置时间。
 	// host 路径随上游注册表改名：pi-ai 1.2.0 写 `opencode.ai/zen`，1.3.0 改成 `opencode.ai/inference`
-	// （旧路径仍在服务，DSH 自带依赖与用户 models.json 里普遍还是它），两种都要匹配。
+	// （旧路径仍在服务，用户 models.json 里普遍还是它），两种都要匹配。
 	{
 		path: "/usage",
 		baseUrlContains: ["opencode.ai/zen", "opencode.ai/inference"],

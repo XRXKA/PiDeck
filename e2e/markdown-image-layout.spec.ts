@@ -12,7 +12,7 @@ import { makeSeedProject } from "./open-session";
  * 所以这里用真实 Electron + 真实渲染管线断言**用户看得见的几何结果**：
  * 同段两张 → 两个 96×96 瓷砖且同一行；单图 → 高度 360 上限；点击 → 全屏预览可开可关。
  *
- * 布局规则照 dsh：单图 `max-width: min(100%, 640px)` + `max-height: 360px`，
+ * 布局规则：单图 `max-width: min(100%, 640px)` + `max-height: 360px`，
  * 同段多图 96px 方块瓷砖（原始 64px 太小，按 PiDeck 观感放大）。
  */
 

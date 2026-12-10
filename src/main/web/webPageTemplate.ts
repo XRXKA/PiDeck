@@ -512,7 +512,7 @@ export function renderLegacyWebPage(): string {
 			}
 		});
 		// 属性值注入统一走 escapeHtml（含引号转义）：data-project/data-session 等 id 插值
-		// 也必须转义——导入/DSH 会话的 id 不受本应用控制，含引号时可造成属性逃逸。
+		// 也必须转义——导入会话的 id 不受本应用控制，含引号时可造成属性逃逸。
 		function escapeHtml(value) {
 			return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 		}

@@ -154,7 +154,7 @@ export function updateBot(botId: string, patch: Partial<FeishuBotConfig>): Feish
 		patch = { ...patch, appSecret: encryptSecret(patch.appSecret) };
 	}
 
-	// 后端只认 pi/dsh：非法值归一化成「不指定」（跟随默认后端），不透传进配置文件。
+	// 后端只认 pi：非法值归一化成「不指定」（跟随默认后端），不透传进配置文件。
 	if (patch.backend !== undefined) {
 		patch = { ...patch, backend: parseImChannelBackend(patch.backend) };
 	}

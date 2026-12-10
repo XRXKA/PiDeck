@@ -25,13 +25,13 @@ function loadMeterHelpers() {
 	});
 }
 
-test("formatTokens follows the dsh StatsLine compaction", () => {
+test("formatTokens compacts large token counts", () => {
 	const { formatTokens } = loadMeterHelpers();
 	assert.equal(formatTokens(0), "0");
 	assert.equal(formatTokens(999), "999");
 	assert.equal(formatTokens(1000), "1K");
 	assert.equal(formatTokens(1234), "1.2K");
-	// dsh 语义：≥100 直接取整（123.4K → 123K），不保留小数
+	// 语义：≥100 直接取整（123.4K → 123K），不保留小数
 	assert.equal(formatTokens(123400), "123K");
 	assert.equal(formatTokens(999500), "1000K");
 	assert.equal(formatTokens(1_000_000), "1M");
@@ -51,7 +51,7 @@ test("contextOccupancy keeps raw percent and recomputes zero percent from tokens
 	assert.equal(fieldsOf({ contextPercent: 45.3, contextTokens: 57600, contextWindow: 128000 }), "45.3:57600:128000");
 	// 超过 100 不封顶：pi 可能上报未封顶的原始值（缓存超窗），与 CLI footer 同口径
 	assert.equal(fieldsOf({ contextPercent: 112, contextTokens: 100, contextWindow: 200 }), "112:100:200");
-	// percent 上报为 0 但 tokens 非 0（pi/dsh 取整成 0 或未随 tokens 刷新）：
+	// percent 上报为 0 但 tokens 非 0（取整成 0 或未随 tokens 刷新）：
 	// 按 tokens/window 重算，避免「占用 0% 但 ~408 / 1M」的自相矛盾展示
 	const recomputed = occ({ contextPercent: 0, contextTokens: 408, contextWindow: 1_000_000 });
 	assert.ok(recomputed !== null && Math.abs(recomputed.percent - 0.0408) < 1e-9);
@@ -80,9 +80,9 @@ test("formatPercent keeps sub-percent precision for small context usage", () => 
 	assert.equal(formatPercent(100), "100");
 });
 
-test("meter ring follows the dsh geometry: 14px viewBox, r=5.5, 2px stroke, top-start fill", () => {
+test("meter ring keeps the 14px viewBox, r=5.5, 2px stroke, top-start fill geometry", () => {
 	const source = meterSource();
-	// 几何常量与 svg 结构（dsh ContextMeter 逐字节移植）
+	// 几何常量与 svg 结构
 	assert.match(source, /const RADIUS = 5\.5/);
 	assert.match(source, /CIRCUMFERENCE = 2 \* Math\.PI \* RADIUS/);
 	assert.match(source, /viewBox="0 0 14 14" width="14" height="14"/);
@@ -105,7 +105,7 @@ test("contextSegments prefers host breakdown and falls back to estimate split", 
 		if (result === null) return null;
 		return result.kind === "breakdown" ? `breakdown:${result.system}:${result.tools}:${result.conversation}` : `estimate:${result.conversation}:${result.systemTools}`;
 	};
-	// host contextBreakdown 投影（dsh）：系统/工具/对话三段直接可用，0 也是有效值
+	// host contextBreakdown 投影：系统/工具/对话三段直接可用，0 也是有效值
 	assert.equal(seg({ contextSystemTokens: 2400, contextToolsTokens: 1800, contextMessageTokens: 57600 }), "breakdown:2400:1800:57600");
 	assert.equal(seg({ contextSystemTokens: 0, contextToolsTokens: 0, contextMessageTokens: 0 }), "breakdown:0:0:0");
 	// 无投影（pi）：对话 = 消息估算 token，系统+工具 = 反推余量
@@ -134,21 +134,21 @@ test("meter panel shows the localized reading and ~used/window figures", () => {
 	assert.match(source, /data-testid="session-context-meter"/);
 });
 
-test("panel adds dsh-style segments legend when message estimate exists", () => {
+test("panel adds a segments legend when message estimate exists", () => {
 	const source = meterSource();
 	// 三段（host breakdown）与两段（估算）图例共用色：对话蓝、工具紫、系统蓝灰
 	assert.match(source, /COLOR_CONVERSATION = "var\(--color-context-conversation, #2563eb\)"/);
 	assert.match(source, /COLOR_SYSTEM_TOOLS = "var\(--color-context-system-tools, rgb\(167, 139, 250\)\)"/);
 	assert.match(source, /COLOR_TOOLS = "var\(--color-context-tools, rgb\(167, 139, 250\)\)"/);
 	assert.match(source, /COLOR_SYSTEM = "var\(--color-context-system, #94a3b8\)"/);
-	// host breakdown 三段条：宽度 = percent × 份额 / breakdownTotal（dsh-web 同宽算法）
+	// host breakdown 三段条：宽度 = percent × 份额 / breakdownTotal
 	assert.match(source, /breakdownSegments/);
 	assert.match(source, /percent \* part\.tokens\) \/ breakdownTotal/);
 	// 估算两段条：宽度按占 contextWindow 比例（与单段总占用条同一容器；
 	// context 可能为 null（占位环）时 ?? 1 兜底，避免除零）
 	assert.match(source, /segments\.conversation \/ \(context\?\.contextWindow \?\? 1\)/);
 	assert.match(source, /segments\.systemTools \/ \(context\?\.contextWindow \?\? 1\)/);
-	// 图例行：swatch + 文案 + 右侧 ~tokens（dsh rows 形态）
+	// 图例行：swatch + 文案 + 右侧 ~tokens
 	assert.match(source, /t\("sessionContext\.conversation"\)/);
 	assert.match(source, /t\("sessionContext\.systemTools"\)/);
 	assert.match(source, /t\("sessionContext\.system"\)/);
@@ -183,7 +183,7 @@ test("panel reuses the SessionStatus detail builder and keeps compact action", (
 	assert.doesNotMatch(source, /row\.label !== t\("ctx\.detail\.tokens"\)/);
 	assert.match(source, /detail\.replyPerfRows\.map\(/);
 	assert.match(source, /t\("ctx\.detail\.lastReply"\)/);
-	// DSH 会话统计组（host sessionStats 投影；回合/墙钟/平均首字/生成速度）
+	// 会话统计组（host sessionStats 投影；回合/墙钟/平均首字/生成速度）
 	assert.match(source, /detail\.sessionStatRows\.map\(/);
 	assert.match(source, /t\("ctx\.detail\.sessionStats"\)/);
 	assert.match(source, /row\.emphasis \? " mt-1 border-t border-border\/70 pt-1\.5" : ""/);
@@ -231,7 +231,7 @@ test("bottom bar keeps model and thinking together with independent one-click en
 	assert.match(areaSource, /import \{ SessionContextMeter \} from "\.\/SessionContextMeter"/);
 	// 装配点契约是「contextMeter prop 注入 SessionContextMeter 且带 backend」，不绑字数：
 	// 组件长出的新 prop / 注释（ACP 分支）会不断撑大这一段，限额只会定期红一次。
-	assert.match(areaSource, /contextMeter=\{[\s\S]*?<SessionContextMeter[\s\S]*?backend=\{composer\.backend === "dsh" \? "dsh" : "pi"\}/);
+	assert.match(areaSource, /contextMeter=\{[\s\S]*?<SessionContextMeter[\s\S]*?fallbackProvider=\{composer\.backend === "acp" \? undefined : composer\.bootstrapDefaultModel\?\.provider\}/);
 	// 2027-02 底栏密度统一：右区与左区同一间距（gap-1 = 4px，原 gap-2 = 8px）
 	assert.match(source, /composer-bottom-right ml-auto flex shrink-0 items-center gap-1/);
 	const chip = readFileSync("src/renderer/src/components/session/ModelThinkingChip.tsx", "utf8");
@@ -273,7 +273,7 @@ test("context meter copy is present in both locale dictionaries", () => {
 		// host breakdown 三段图例文案（系统/工具/对话）
 		assert.match(locale, /"sessionContext\.system":/);
 		assert.match(locale, /"sessionContext\.tools":/);
-		// 会话统计组文案（DSH sessionStats 投影）
+		// 会话统计组文案（host sessionStats 投影）
 		assert.match(locale, /"ctx\.detail\.sessionStats":/);
 		assert.match(locale, /"ctx\.detail\.turnsSteps":/);
 		assert.match(locale, /"ctx\.detail\.llmDuration":/);
@@ -296,7 +296,7 @@ test("usage block is delegated to the shared ProviderUsageDetails with settings 
 	// 圆球面板用量区块 = 共享 ProviderUsageDetails（与模型选择器展开区同一份数据源与视觉，
 	// 本组件只决定「是否渲染」与「失败跳转」，不再自持 fetch/缓存/展示逻辑）
 	assert.match(source, /import \{ ProviderUsageDetails \} from "\.\.\/app\/ProviderUsageDetails"/);
-	assert.match(source, /<ProviderUsageDetails provider=\{provider\} backend=\{props\.backend\} onConfigureUsage=\{onConfigureUsage\} \/>/);
+	assert.match(source, /<ProviderUsageDetails provider=\{provider\} onConfigureUsage=\{onConfigureUsage\} \/>/);
 	// 失败态入口 = 跳「设置 → 配置管理 → 模型」并定位该供应商（openSettingsAtom 深链）
 	assert.match(source, /openSettingsAtom/);
 	assert.match(source, /configTab: "models", provider \}/);
@@ -309,8 +309,8 @@ test("usage block is delegated to the shared ProviderUsageDetails with settings 
 test("picker shows usage inline on the provider group row; provider config pages keep the header badge", () => {
 	const picker = bottomBarSource();
 	// 用量回到「模型提供商」标题行右侧（trailing inline 单值位）：无数据/未启用时不渲染，
-	// 所以标题行保持干净；backend 随会话后端透传（DSH 会话走 dsh 链路，不误查 pi 的 usage-probes.json）。
-	assert.match(picker, /trailing=\{<ProviderUsageInline provider=\{provider\} variant="row" backend=\{props\.backend\} \/>\}/);
+	// 所以标题行保持干净；backend 随会话后端透传。
+	assert.match(picker, /trailing=\{<ProviderUsageInline provider=\{provider\} variant="row" \/>\}/);
 	assert.match(picker, /useProviderUsageBatchRefresh/);
 	// 展开区不再挂用量明细块（明细在圆球面板；标题行只放单值位）。
 	assert.doesNotMatch(picker, /ProviderUsageDetails/);
@@ -320,7 +320,7 @@ test("picker shows usage inline on the provider group row; provider config pages
 	assert.match(commandPicker, /trailing\?: ReactNode/);
 	// Pi 模型页：折叠卡片不再另开 h-9 底栏——模型数徽章 + 卡头用量徽标都收进标题行；
 	// 展开体里的「用量」明细块（ProviderUsageDetails）仍不挂（卡头徽标已覆盖展示）；
-	// 整行点击展开来自上游，卡头徽标常驻；模型/认证/DSH 三页统一。
+	// 整行点击展开来自上游，卡头徽标常驻；模型/认证两页统一。
 	const modelsTab = readFileSync("src/renderer/src/config/ModelsTab.tsx", "utf8");
 	assert.match(modelsTab, /ProviderUsageInline\s+provider=\{name\}\s+variant="card"/);
 	assert.match(modelsTab, /UsageQueryEntryButton/);
@@ -347,14 +347,6 @@ test("picker shows usage inline on the provider group row; provider config pages
 	assert.doesNotMatch(authTab, /ProviderUsageDetails/);
 	assert.doesNotMatch(authTab, /ProviderUsageRow/);
 	assert.match(authTab, /UsageQueryEntryButton/);
-	const dshCards = readFileSync("src/renderer/src/config/DshProviderCards.tsx", "utf8");
-	// DSH 卡片徽章必须走 dsh 链路（配置/凭据都在 $DSH_HOME，不误读 pi 的 usage-probes.json）。
-	assert.match(dshCards, /<ProviderUsageInline provider=\{entry\.key\} variant="card" backend="dsh" \/>/);
-	assert.match(dshCards, /<ProviderUsageInline provider="deepseek" variant="card" backend="dsh" \/>/);
-	assert.doesNotMatch(dshCards, /ProviderUsageDetails/);
-	assert.match(dshCards, /config\.dsh\.modelsCount/);
-	assert.doesNotMatch(dshCards, /ProviderUsageRow/);
-	assert.match(dshCards, /UsageQueryEntryButton/);
 	// 旧胶囊徽标组件已删除（现行样式不用胶囊）
 	assert.equal(existsSync("src/renderer/src/components/app/ProviderUsageBadge.tsx"), false);
 });
@@ -396,11 +388,11 @@ test("usage probe dialog separates title from enable row", () => {
 
 test("usage probe dialog lives outside all TabsContent (tab switch must not unmount it)", () => {
 	// 回归契约：弹窗曾放在 config:models TabsContent 内，Radix Tabs 默认卸载非激活内容，
-	// 导致切到认证 tab / DSH 页时弹窗被卸载、点击柱状图按钮「没反应」。
+	// 导致切到认证 tab 时弹窗被卸载、点击柱状图按钮「没反应」。
 	const configModal = configModalSource;
 	const tabsClose = configModal.lastIndexOf("</Tabs>");
 	const dialog = configModal.indexOf("<UsageProbeConfigDialog");
-	assert.ok(tabsClose > 0 && dialog > tabsClose, "用量查询弹窗必须挂在最外层 Tabs（Pi/DSH 分页）之外");
+	assert.ok(tabsClose > 0 && dialog > tabsClose, "用量查询弹窗必须挂在最外层 Tabs 分页之外");
 });
 
 test("ProviderUsageDetails renders each usage window as a labeled progress row", () => {

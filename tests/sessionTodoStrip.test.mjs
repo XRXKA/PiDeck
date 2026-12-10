@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 /**
- * 恢复 dsh-web 形态的独立横栏卡（SessionTodoStrip / SessionSubagentsStrip /
+ * 恢复独立横栏卡形态（SessionTodoStrip / SessionSubagentsStrip /
  * SessionGoalStrip 取代 SessionWidgetsCard 分段条与悬浮弹层）后的契约断言：
  * i18n 文案、composer 挂载链、progressLabel / dismiss 纯函数、旧组件删除。
  * 「修改的文件」已从横栏卡改为每轮末尾的 chip 行（turn/TurnFileChanges）。
@@ -124,11 +124,11 @@ test("in-progress glyph keeps its spin on the svg box and the row clips the rota
 	assert.match(strip, /<ItemTag[^>]*className="flex min-w-0 items-center gap-2\.5 overflow-hidden shrink-0[^"]*"/, "todo rows must not be flex-shrunk when the capped list overflows");
 });
 
-test("ACP 会话的 plan 投影接入 todo 数据源（与 DSH 同路消费 runtime.state.todos）", () => {
+test("ACP 会话的 plan 投影接入 todo 数据源（消费 runtime.state.todos）", () => {
 	const strip = stripSource();
 	// 主进程已把 ACP plan/todos 整表推进 agents:runtime-state（AcpUpdatePipeline 对
 	// todos/usage_update 变更主动 emitRuntimeState；AcpEventProjector case "plan" 归一化），
-	// 渲染层此前只有 DSH 分支消费 runtime.state.todos → ACP 会话的 CLI 代办任务列表
+	// 渲染层此前没有消费 runtime.state.todos → ACP 会话的 CLI 代办任务列表
 	// 永远不渲染（折叠条与「会话状态」面板共用本 hook，两处一起失明）。见 issue #428。
-	assert.match(strip, /backend === "dsh" \|\| runtime\?\.backend === "acp"/, "useSessionTodoSources must consume runtime.state.todos for ACP sessions too");
+	assert.match(strip, /\(runtime\?\.backend \?\? record\?\.backend\) === "acp"/, "useSessionTodoSources must consume runtime.state.todos for ACP sessions too");
 });

@@ -15,7 +15,7 @@ import { isGroupOpen } from "./useProcessGroupState";
 /**
  * 大折叠栏的内容区（过程组模式）。
  *
- * 语义（用户已确认，对齐 DSH standard 模式）：
+ * 语义（用户已确认）：
  * - 严格按 `groupTurnProcess` 给出的原始时序交替渲染「中间回复 / 过程组 / 一级行」；
  * - 中间回复保持正文样式，不加任何视觉标记；
  * - 过程组自行折叠，组体默认收起（由 `open` 控制）；

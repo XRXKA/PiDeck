@@ -4,8 +4,8 @@
  * 为什么不复用本机 catalog 导出：那条链是「临时本机 pi 进程的 `export_html` RPC」，它需要**本机会话文件**；
  * ssh locator 记录的本机 `filePath` 已被 `normalizeEntryLocator` 清空，远端路径也禁止交给本机文件实现。
  * 所以远端这条链只能是：`RemoteSessionHistoryReader`（有界窗口分页）读消息 → **同一套**投影式导出渲染器
- * （`dshSessionHtmlExport`，DSH 历史导出用的就是它）渲染 → 本机导出目录写文件。为远端再写一套模板，
- * 会在下一次样式/转义修正时与 DSH 那条分叉，正是 AGENTS.md 里「同一能力一个挂载点」要避免的事。
+ * （`sessions/sessionHtmlExport`，本地历史导出用的就是它）渲染 → 本机导出目录写文件。为远端再写一套模板，
+ * 会在下一次样式/转义修正时与本机那条分叉，正是 AGENTS.md 里「同一能力一个挂载点」要避免的事。
  *
  * 不变量：
  * - **只读远端**：本模块没有任何远端写/移动/删除动作，远端侧只有 reader 造出来的有界读命令。
@@ -20,7 +20,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SshSessionLocator } from "../../shared/projectLocation";
 import type { ChatMessage, SessionMessagePage } from "../../shared/types";
-import { renderDshSessionHtml, sanitizeExportFileName } from "../dsh/dshSessionHtmlExport";
+import { renderSessionHtml, sanitizeExportFileName } from "../sessions/sessionHtmlExport";
 
 /**
  * 导出上限。
@@ -144,7 +144,7 @@ export async function collectRemoteSessionMessages(input: { readPage: RemoteSess
 
 export type RemoteSessionExportPorts = {
 	readPage: RemoteSessionExportReadPort;
-	/** 本机导出目录（装配注入；与 DSH 投影式导出同一个目录，避免两处各拼一次路径）。 */
+	/** 本机导出目录（装配注入；与本地投影式导出同一个目录，避免两处各拼一次路径）。 */
 	resolveExportDir: () => string;
 	/** 用户可见文案（本地化由装配的 mainCopy 提供，模块内不硬编码）。 */
 	copy: { footer: string; partialNotice: string };
@@ -169,7 +169,7 @@ export async function exportRemoteSessionHtml(input: RemoteSessionExportPorts & 
 		...(input.limits !== undefined ? { limits: input.limits } : {}),
 		...(input.logger !== undefined ? { logger: input.logger } : {}),
 	});
-	const html = renderDshSessionHtml(collection.messages, {
+	const html = renderSessionHtml(collection.messages, {
 		title: input.title,
 		...(input.exportedAt !== undefined ? { exportedAt: input.exportedAt } : {}),
 		footerText: input.copy.footer,

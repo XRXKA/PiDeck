@@ -10,13 +10,11 @@
  * 协议参考：https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol
  * 需要设置响应头 x-vercel-ai-ui-message-stream: v1 才能被 useChat 识别。
  *
- * DSH 后端没有 pi 的 RPC 事件（agent_start/message_update/agent_settled），它的流式
- * 数据走自己的 IPC 通道，由 DshChannelToPiEvents 先翻译成同形状的 pi 事件再进同一套
- * 适配器（见 bindChannelSource）；ACP 后端同理，走 AcpChannelToPiEvents
- * （见 bindAcpChannelSource）。因此 Web 线协议与前端零分支。
+ * ACP 后端没有 pi 的 RPC 事件（agent_start/message_update/agent_settled），它的流式
+ * 数据走自己的 IPC 通道，由 AcpChannelToPiEvents 先翻译成同形状的 pi 事件再进同一套
+ * 适配器（见 bindAcpChannelSource）。因此 Web 线协议与前端零分支。
  */
 import { AcpChannelToPiEvents } from "./AcpChannelToPiEvents";
-import { DshChannelToPiEvents } from "./DshChannelToPiEvents";
 
 /** AI SDK UIMessageStream 单个 SSE 帧（data: 后的 JSON 对象）。 */
 export type UiMessageStreamFrame = Record<string, unknown>;
@@ -24,7 +22,7 @@ export type UiMessageStreamFrame = Record<string, unknown>;
 /** 事件来源 agentId → 目标 sessionId 的路由函数，由装配方注入。 */
 export type AgentToSessionRouter = (agentId: string) => string | undefined;
 
-/** 非 pi 后端（DSH / ACP）的 agent 通道事件源：由装配方提供订阅句柄。 */
+/** 非 pi 后端（ACP）的 agent 通道事件源：由装配方提供订阅句柄。 */
 export type AgentChannelEventSource = (handler: (agentId: string, channel: string, payload: unknown) => void) => () => void;
 
 /** SSE 帧写出函数；返回 false 表示连接已失效（对方已断开）。 */
@@ -362,8 +360,6 @@ export type SessionStreamEntry = {
 type SessionRunState = {
 	/** pi 事件 → 帧 的会话级翻译器（跨连接共享，收口时替换）。 */
 	adapter: PiEventToUiMessageStream;
-	/** 非 pi 后端（DSH）通道载荷 → pi 事件 的会话级翻译器。 */
-	channels: DshChannelToPiEvents;
 	/** 非 pi 后端（ACP）投影快照 → pi 事件 的会话级翻译器。 */
 	acpChannels: AcpChannelToPiEvents;
 	/** 本轮回放帧（text/reasoning 增量已合并）。 */
@@ -386,15 +382,7 @@ type SessionRunState = {
 export class WebEventStreamRouter {
 	private readonly sessionStreams = new Map<string, Set<SessionStreamEntry>>();
 	private unsubscribePi: (() => void) | null = null;
-	private unsubscribeChannels: (() => void) | null = null;
 	private unsubscribeAcp: (() => void) | null = null;
-	/**
-	 * 会话级「已收口正文」基准：每条连接一份翻译器，连接重建时基准必须延续——
-	 * 停止的握手是「abort 先收口，host 迟到的 turn/end 再带同一份全文收一次」，
-	 * 中间断开重连（Web 端 stop 后外部流重建）会让新翻译器把重复收口当成新一轮上屏。
-	 * key 按会话保留，值在下一轮 turn/start（reset）时被翻译器清空。
-	 */
-	private readonly closedRunTextBySession = new Map<string, string>();
 	/** 会话级实时状态（翻译器 + 本轮回放帧）；无订阅者也维护，见 SessionRunState。 */
 	private readonly sessionStates = new Map<string, SessionRunState>();
 
@@ -448,26 +436,6 @@ export class WebEventStreamRouter {
 	}
 
 	/**
-	 * 供后端绑定：订阅非 pi 后端（DSH）的 agent 通道事件。
-	 * 没有这一层时 DSH 会话在 Web 端只能靠状态轮询 + 磁盘重拉追赶（输出很慢），
-	 * 且整轮没有 finish 帧（察觉不到结束/停止）。
-	 */
-	bindChannelSource(subscribe: AgentChannelEventSource | undefined): void {
-		this.unsubscribeChannels?.();
-		if (!subscribe) {
-			this.unsubscribeChannels = null;
-			return;
-		}
-		this.unsubscribeChannels = subscribe((agentId, channel, payload) => this.onChannelEvent(agentId, channel, payload));
-	}
-
-	/** 解绑通道事件源（服务停止时调用）。 */
-	unbindChannelSource(): void {
-		this.unsubscribeChannels?.();
-		this.unsubscribeChannels = null;
-	}
-
-	/**
 	 * 供后端绑定：订阅 ACP 的 agent 通道事件。
 	 * ACP 的流式数据不是增量流而是「投影快照」（agents:message 全量替换 +
 	 * agents:runtime-state 回合终态），翻译见 AcpChannelToPiEvents。
@@ -496,29 +464,6 @@ export class WebEventStreamRouter {
 		this.recordRunFrames(state, frames);
 		this.emitToSession(sessionId, frames);
 		// 收口放在写出之后：finish/[DONE] 要先送到现有连接，再清空回放源、换新翻译器。
-		if (frames.some((frame) => frame.type === "finish")) this.endRun(state);
-	}
-
-	/**
-	 * 非 pi 后端的通道事件：先翻译成 pi 事件形状，再走同一个适配器产出 UI 帧。
-	 * 与 pi 事件一致，无订阅者也翻译——回放源必须连续，否则中途接入的连接看不到本轮前半段。
-	 */
-	private onChannelEvent(agentId: string, channel: string, payload: unknown): void {
-		const sessionId = this.resolveSession(agentId);
-		if (!sessionId) return;
-		const state = this.sessionStateFor(sessionId);
-
-		const frames: UiMessageStreamFrame[] = [];
-		for (const event of state.channels.push(channel, payload)) {
-			frames.push(...state.adapter.push(event));
-		}
-		// 会话级记住收口基准，供状态被淘汰后重建的翻译器 seed（见字段注释）。
-		const baseline = state.channels.baseline();
-		if (baseline === null) this.closedRunTextBySession.delete(sessionId);
-		else this.rememberClosedRun(sessionId, baseline);
-
-		this.recordRunFrames(state, frames);
-		this.emitToSession(sessionId, frames);
 		if (frames.some((frame) => frame.type === "finish")) this.endRun(state);
 	}
 
@@ -556,7 +501,6 @@ export class WebEventStreamRouter {
 		if (this.sessionStates.size >= SESSION_STATES_MAX) this.evictIdleSessionState();
 		const state: SessionRunState = {
 			adapter: new PiEventToUiMessageStream(),
-			channels: new DshChannelToPiEvents(this.closedRunTextBySession.get(sessionId) ?? null),
 			acpChannels: new AcpChannelToPiEvents(),
 			runFrames: [],
 			runClosed: true,
@@ -645,15 +589,6 @@ export class WebEventStreamRouter {
 		if (set.size === 0) this.sessionStreams.delete(sessionId);
 	}
 
-	/** 记录会话的收口基准；上限只兜底（真实场景是少量活跃会话）。 */
-	private rememberClosedRun(sessionId: string, text: string): void {
-		if (!this.closedRunTextBySession.has(sessionId) && this.closedRunTextBySession.size >= CLOSED_RUN_SESSIONS_MAX) {
-			const oldest = this.closedRunTextBySession.keys().next().value;
-			if (oldest !== undefined) this.closedRunTextBySession.delete(oldest);
-		}
-		this.closedRunTextBySession.set(sessionId, text);
-	}
-
 	/** 把一批 UI 帧写到单条连接上；finish 帧按 keepAlive 语义收尾或保活。 */
 	private emitFrames(entry: SessionStreamEntry, set: Set<SessionStreamEntry>, frames: UiMessageStreamFrame[]): void {
 		for (const frame of frames) {
@@ -671,7 +606,7 @@ export class WebEventStreamRouter {
 				return;
 			}
 			// keepAlive（外部流）：连接保留，等下一轮；客户端在下一轮的 start 帧上自行重置合并器。
-			// 会话级翻译器已由调用方（onPiEvent/onChannelEvent）在收口时替换，这里不动它。
+			// 会话级翻译器已由调用方（onPiEvent/onAcpChannelEvent）在收口时替换，这里不动它。
 			// 非 keepAlive（/api/chat）：[DONE] 后显式 end，否则 useChat 可能继续等待 HTTP body
 			// 关闭，界面会一直显示运行中。
 			if (entry.keepAlive) return;

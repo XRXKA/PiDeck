@@ -10,8 +10,7 @@ export { COMPOSER_MIN_HEIGHT };
 // 输入栏在时间线列内的高度上限：再高就让独立卡内部滚动，不吃掉对话区。
 export const COMPOSER_MAX_HEIGHT = 480;
 
-/** 输入正文区封顶高度（px），对齐 dsh-web `--dsh-composer-text-max-height`。
- *  超过后 ProseMirror 内部滚动，不再把输入卡/面板无限撑高。 */
+/** 输入正文区封顶高度（px）：超过后 ProseMirror 内部滚动，不再把输入卡/面板无限撑高。 */
 export const COMPOSER_TEXT_MAX_HEIGHT = 336;
 
 /**
@@ -39,7 +38,7 @@ export type SessionPanelSet = {
  * isHistoryRestorePending：ACP 的历史存在 agent CLI 侧，激活重放之前时间线必然为空，
  * 但历史一定会填进来。这个窗口期必须按「加载中」同等对待——否则用户先在居中起始页
  * 打字，重放落地那一刻输入框从居中换到列底（卸载重建），正在输入的字与焦点一起丢。
- * pi 有本地历史文件、DSH 是常驻 host，首帧就有消息，不需要这个窗口。
+ * pi 有本地历史文件，首帧就有消息，不需要这个窗口。
  */
 export function shouldMountBottomComposer(input: { hasActiveConversation: boolean; messageCount: number; isConversationLoading: boolean; isHistoryRestorePending?: boolean }): boolean {
 	if (!input.hasActiveConversation) return false;

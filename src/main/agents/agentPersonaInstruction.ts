@@ -7,8 +7,8 @@
  * - pi：拼进 SendPromptInput.agentMessage。AgentManager 在
  *   agentMessage 非空时**整体替换** message（只影响本轮/模型可见内容，时间线仍只显示用户原文），
  *   所以角色设定必须与真正要发的载荷拼在一起，不能单独成一个字段。
- * - DSH / ACP：都没有隐藏通道，且 host 见到 agentMessage 会拒收整条 prompt
- *   （DshAgentManager 显式拒绝；ACP 的 resolvePromptDispatch 同样直接拒收），
+ * - ACP：没有隐藏通道，且 host 见到 agentMessage 会拒收整条 prompt
+ *   （ACP 的 resolvePromptDispatch 直接拒收），
  *   因此退化为可见前缀（用户能看到角色设定——这是让请求成功的唯一方式）。
  *
  * 边界：空角色设定什么都不注入（连已有的 agentMessage 都原样保留，
@@ -27,7 +27,7 @@ export type ComposeAgentInstructionInput = {
 };
 
 export type ComposedAgentInstruction = {
-	/** 替换后的可见消息（DSH 后端才是「角色设定 + 原文」）。 */
+	/** 替换后的可见消息（ACP 后端才是「角色设定 + 原文」）。 */
 	message: string;
 	/** 隐藏载荷；undefined 表示本轮没有隐藏指令。 */
 	agentMessage?: string;
@@ -53,11 +53,11 @@ export function shouldInjectAgentPersona(input: AgentPersonaGateInput): boolean 
 
 /**
  * 没有隐藏载荷通道的后端：host 见到 agentMessage 会拒收整条 prompt
- * （DSH 显式拒绝；ACP 的 resolvePromptDispatch 同样直接拒收）。
+ * （ACP 的 resolvePromptDispatch 直接拒收）。
  * 角色设定只能作为可见前缀进入正文，隐藏载荷必须丢弃。
  */
 function usesVisiblePrefix(backend: string | undefined): boolean {
-	return backend === "dsh" || backend === "acp";
+	return backend === "acp";
 }
 
 export function composeAgentInstruction(input: ComposeAgentInstructionInput): ComposedAgentInstruction {
@@ -65,12 +65,12 @@ export function composeAgentInstruction(input: ComposeAgentInstructionInput): Co
 	if (!persona) {
 		return input.existingAgentMessage === undefined ? { message: input.message } : { message: input.message, agentMessage: input.existingAgentMessage };
 	}
-	// 原生命令（pi 的 /clear、DSH 的 /goal、ACP 的 /loop…）必须保持在正文行首：
+	// 原生命令（pi 的 /clear、ACP 的 /loop…）必须保持在正文行首：
 	// 可见前缀会让 CLI 把它当普通文本，隐藏通道（agentMessage）同样替换掉行首。
 	// 命令优先：这类首轮消息跳过角色设定，让命令原样送达。
 	if (input.message.trimStart().startsWith("/")) return { message: input.message };
 	if (usesVisiblePrefix(input.backend)) {
-		// DSH/ACP 没有隐藏通道且拒收 agentMessage：角色设定只能作为可见前缀；
+		// ACP 没有隐藏通道且拒收 agentMessage：角色设定只能作为可见前缀；
 		// 原有隐藏载荷也不能透传（哪怕是非空字符串），否则整条 prompt 被 host 拒绝。
 		return { message: `${persona}\n\n${input.message}` };
 	}
@@ -104,7 +104,7 @@ export type ApplyBoundAgentPersonaResult<T extends { message: string; agentMessa
  * 判定与组合语义，只在外面各自持有一个「已注入会话」集合。
  *
  * - 角色设定只在首轮注入（`shouldInjectAgentPersona`）；
- * - DSH/ACP 没有隐藏通道，首轮和后续轮次都必须丢掉 agentMessage（host 见到就拒收整条）；
+ * - ACP 没有隐藏通道，首轮和后续轮次都必须丢掉 agentMessage（host 见到就拒收整条）；
  * - 其余后端沿用 composeAgentInstruction 的隐藏通道语义。
  */
 export function applyBoundAgentPersona<T extends { message: string; agentMessage?: string }>(input: ApplyBoundAgentPersonaInput<T>): ApplyBoundAgentPersonaResult<T> {

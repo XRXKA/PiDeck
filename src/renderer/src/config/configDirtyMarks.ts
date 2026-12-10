@@ -48,7 +48,7 @@ export const ALL_CONFIG_DIRTY_KEYS: readonly ConfigDirtyKey[] = ["config:models"
  * 为什么：保存 settings 后走的 loadConfig("settings", force) 会连带重载 models/auth/raw 三个文件，
  * 仍处于脏状态（= 尚未保存）的草稿会被磁盘内容静默冲掉。先保存其它键再保存 settings，
  * 重载拿到的就是刚写下的内容（或本来就没改过的内容），不会丢草稿。
- * 其余键保持调用方给定的相对顺序（dsh 与 pi 配置文件互不影响）。
+ * 其余键保持调用方给定的相对顺序。
  */
 export function orderDirtyKeysForSave(keys: Iterable<string>): string[] {
 	const list = [...keys];

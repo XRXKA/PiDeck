@@ -79,7 +79,7 @@ export function sanitizePiChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 function applyPiProxyEnv(env: NodeJS.ProcessEnv, settings?: PiProxySettings) {
 	// 代理 env 的组装规则（含为什么必须带 NODE_USE_ENV_PROXY）集中在
-	// sessionProxyPolicy.buildPiProxyEnvPatch，与 DSH host 共用同一套语义，避免两处漂移。
+	// sessionProxyPolicy.buildPiProxyEnvPatch，避免两处漂移。
 	const patch = buildPiProxyEnvPatch(settings);
 	return patch ? { ...env, ...patch } : env;
 }

@@ -7,7 +7,7 @@
  *   源上缺失该命名空间时视图类型为 undefined（S3：缺席不 throw）。
  * - 收口域（consolidate）：sessions 按四子域 Pick 视图、config 按十子库 Pick 视图；
  *   组内缺失的方法静默缺席（SubPick 只保留源上真实存在的键）。
- * - 红线域（redline）：不进视图（pi/pi-auth/dsh/enhance 只透传原命名空间引用，见 domainCatalog）。
+ * - 红线域（redline）：不进视图（pi/pi-auth/enhance 只透传原命名空间引用，见 domainCatalog）。
  * - 导入器：统一挂 importers 键，键名用 IMPORTER_CATALOG 的 id，值取各自命名空间的 scan/import 面。
  *
  * 运行时组装（composeFacade）属 T5/T7 交付，本文件只落类型。

@@ -1,7 +1,7 @@
 /**
  * Web 端会话内消息搜索（Ctrl+K / 头部按钮打开）。
  *
- * 检索优先级见 `useWebSessionSearch`：后端全会话检索（session-index sidecar / DSH 历史
+ * 检索优先级见 `useWebSessionSearch`：后端全会话检索（session-index sidecar / 历史
  * 投影）→ 后端不可用时回退「已加载消息」本地扫描并提示范围受限。命中项点击后滚动定位
  * 到消息并闪烁高亮；锚点由父组件提供 scrollToMessage(id)。
  */

@@ -44,7 +44,7 @@ test("重发/编辑/删除确认文案按 busy 状态区分，zh/en 都提供 id
 		assert.match(zh, new RegExp(`"message\\.${key}"`), `zh-CN 缺少 ${key}`);
 		assert.match(en, new RegExp(`"message\\.${key}"`), `en-US 缺少 ${key}`);
 	}
-	// 文案按目标会话 runtime 切换；assistant 编辑、删除及 DSH/远端 catalog 路径仍先停 writer。
+	// 文案按目标会话 runtime 切换；assistant 编辑、删除及远端 catalog 路径仍先停 writer。
 	assert.match(hook, /t\("message\.historyStopToEditBodyIdle"\)/);
 	assert.match(hook, /t\("message\.historyStopToDeleteBodyIdle"\)/);
 	assert.match(hook, /t\("message\.historyStopToResendBodyIdle"\)/);
@@ -56,7 +56,7 @@ test("重发/编辑/删除确认文案按 busy 状态区分，zh/en 都提供 id
 test("编辑/重发走 fork 时不得再包「停止后编辑」确认弹窗", () => {
 	// pi 的 fork 在同一进程内完成（teardownCurrent 先 abort 当前 turn 再 createBranchedSession
 	// 换会话文件），与 CLI 双击 Esc 选树同路径；弹窗只会多一次点击并谎报「停止并重启」。
-	// assistant 编辑及 DSH/远端 catalog 文件路径仍需先停 Agent；只检查 fork 分支本身。
+	// assistant 编辑及远端 catalog 文件路径仍需先停 Agent；只检查 fork 分支本身。
 	const source = ts.createSourceFile("history.ts", hook, ts.ScriptTarget.Latest, true);
 	const forkBlocks = [];
 	function visit(node) {

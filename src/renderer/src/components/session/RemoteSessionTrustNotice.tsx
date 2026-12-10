@@ -17,7 +17,7 @@ import { shouldShowRemoteTrustNotice } from "./remoteTrustNoticeVisibility";
  * - **状态权威是 PiDeck 自己的决策存储**（主进程 `remoteProjectTrust` 段），不是 pi 事件：目标远端版本
  *   没有 `project_trust` 事件，而本机与远端 pi 版本可能不同，靠事件判断「远端 pi 实际信任了什么」
  *   既拿不到也不可信。这里回答的是可验证的问题——**下一次启动我们会传什么 flag**。
- * - **是否渲染**仍由静态标记 `remoteTrustUnhandled` 决定（远端会话才有这条提示；本机/WSL/DSH/生图会话、
+ * - **是否渲染**仍由静态标记 `remoteTrustUnhandled` 决定（远端会话才有这条提示；本机/WSL/生图会话、
  *   旧 main 的旧载荷一律不渲染），该标记与决策状态在 `sessionRemoteTrustStateAtomFamily` 里合成四态。
  * - 决策只影响**下一次 spawn**：已经跑着的远端 pi 不会因此改变（提示里写明「下次启动生效」），
  *   撤销同理（`remoteRuntimePort.prepare` 每轮现读决策）。

@@ -67,6 +67,10 @@ function compile() {
 		if (specifier === "./tokendanceAttribution") {
 			return loadTsCommonJs("src/main/config/tokendanceAttribution.ts");
 		}
+		// provider 名校验工具（纯函数）：加载真实实现，避免 stub 漏掉 isSafeProviderName。
+		if (specifier === "./piProviderConfig") {
+			return loadTsCommonJs("src/main/config/piProviderConfig.ts");
+		}
 		// 默认配置目录解析：vm 沙箱没有 process，不能加载真实模块，这里只固定回落路径。
 		if (specifier === "../pi/piAgentDir") {
 			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };

@@ -122,7 +122,7 @@ test("restores anthropic-style source images from tool results", () => {
 });
 
 test("strips the reasoning signature block before storing thinking for display", () => {
-	// 供应商把思维签名拼在推理正文最前面（DSH 0.2.1-rc.5 同场景）：时间线只显示正文。
+	// 供应商把思维签名拼在推理正文最前面（供应商 reasoningText 同场景）：时间线只显示正文。
 	const [assistant] = createProjector().convert("agent", [{ role: "assistant", content: [{ type: "thinking", thinking: "<signature>c2lnbmF0dXJl</signature>\nCheck the history" }], timestamp: 2 }], ["entry-assistant"]);
 	assert.equal(assistant.thinking, "Check the history");
 	assert.equal(assistant.text, "");

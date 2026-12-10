@@ -35,10 +35,6 @@ const JSON_OUT = args.includes("--json");
 const ENTRY_POINTS = [
 	// main（electron-vite main.entry 多入口）
 	"src/main/index.ts",
-	"src/main/dsh/hostEntry.ts",
-	"src/main/dsh/runnerConsolePreload.ts",
-	"src/main/dsh/pideckPluginBridge.ts",
-	"src/main/dsh/pideckCommandsBridge.ts",
 	// preload
 	"src/preload/index.ts",
 	"src/preload/hostPlugin.ts",

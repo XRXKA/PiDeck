@@ -7,7 +7,7 @@ const { CompositeAgentGateway } = loadTsCommonJs("src/main/agents/CompositeAgent
 /**
  * 假后端网关：按 SessionAgentGateway 形状构造，记录调用轨迹。
  * supportsOptional=false 时故意不实现 getCommands/exportHtml/editMessage/deleteMessage
- * （等价于 DshAgentManager 的「能力缺失 = 接口方法不实现」约定）。
+ * （等价于 宿主网关 的「能力缺失 = 接口方法不实现」约定）。
  */
 function makeFakeGateway(backend, { supportsOptional = true } = {}) {
 	const tabs = [];
@@ -101,7 +101,7 @@ function makeFakeGateway(backend, { supportsOptional = true } = {}) {
 			settledListeners.add(listener);
 			return () => settledListeners.delete(listener);
 		},
-		// 可选能力：supportsOptional=false 时这些键不存在（同 DshAgentManager）
+		// 可选能力：supportsOptional=false 时这些键不存在（同 宿主网关）
 		...(supportsOptional
 			? {
 					async getCommands(agentId) {
@@ -152,17 +152,17 @@ function makeFakeGateway(backend, { supportsOptional = true } = {}) {
 	return gateway;
 }
 
-/** 造一个「pi 网关 + dsh 网关」的合成器（pi 全能力，dsh 无可选能力）。 */
+/** 造一个「pi 网关 + gen 网关」的合成器（pi 全能力，gen 无可选能力）。 */
 function makeComposite() {
 	const pi = makeFakeGateway("pi");
-	const dsh = makeFakeGateway("dsh", { supportsOptional: false });
-	const composite = new CompositeAgentGateway([pi, dsh]);
-	return { pi, dsh, composite };
+	const gen = makeFakeGateway("imagegen", { supportsOptional: false });
+	const composite = new CompositeAgentGateway([pi, gen]);
+	return { pi, gen, composite };
 }
 
-test("create 按 backend 路由：dsh 走 dsh 网关，pi 走 pi 网关，缺省走默认后端", async () => {
-	const { pi, dsh, composite } = makeComposite();
-	await composite.create({ projectId: "p1", backend: "dsh" });
+test("create 按 backend 路由：gen 走 gen 网关，pi 走 pi 网关，缺省走默认后端", async () => {
+	const { pi, gen, composite } = makeComposite();
+	await composite.create({ projectId: "p1", backend: "imagegen" });
 	await composite.create({ projectId: "p1", backend: "pi" });
 	await composite.create({ projectId: "p1" });
 	// input 原样转发：显式传 backend 的记录保留该字段，缺省记录为 undefined。
@@ -171,16 +171,16 @@ test("create 按 backend 路由：dsh 走 dsh 网关，pi 走 pi 网关，缺省
 		["pi", undefined],
 	);
 	assert.deepEqual(
-		dsh.calls.filter(([name]) => name === "create").map(([, , input]) => input.backend),
-		["dsh"],
+		gen.calls.filter(([name]) => name === "create").map(([, , input]) => input.backend),
+		["imagegen"],
 	);
 });
 
 test("create 后 ownerByAgent 缓存命中：sendPrompt 直接路由到创建网关", async () => {
-	const { dsh, composite } = makeComposite();
-	const tab = await composite.create({ projectId: "p1", backend: "dsh" });
+	const { gen, composite } = makeComposite();
+	const tab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	await composite.sendPrompt({ agentId: tab.id, message: "hi" });
-	assert.deepEqual(dsh.calls.at(-1), ["sendPrompt", "dsh", tab.id]);
+	assert.deepEqual(gen.calls.at(-1), ["sendPrompt", "imagegen", tab.id]);
 });
 
 test("未知 backend 抛错（装配层应保证注册完整）", async () => {
@@ -199,8 +199,8 @@ test("capabilities 取所有子网关并集（含可选能力项）", async () =
 });
 
 test("可选能力缺失：getCommands/exportHtml/editMessage/deleteMessage/rewind 抛错且不落到子网关", async () => {
-	const { dsh, composite } = makeComposite();
-	const tab = await composite.create({ projectId: "p1", backend: "dsh" });
+	const { gen, composite } = makeComposite();
+	const tab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	await assert.rejects(composite.getCommands(tab.id), /does not support getCommands/);
 	await assert.rejects(composite.exportHtml(tab.id), /does not support exportHtml/);
 	await assert.rejects(composite.editMessage(tab.id, "m1", "x"), /does not support editMessage/);
@@ -209,7 +209,7 @@ test("可选能力缺失：getCommands/exportHtml/editMessage/deleteMessage/rewi
 	await assert.rejects(composite.getCheckpointDiff(tab.id, "cp1"), /does not support getCheckpointDiff/);
 	await assert.rejects(composite.restoreCheckpoint(tab.id, "cp1", "files"), /does not support restoreCheckpoint/);
 	assert.equal(
-		dsh.calls.some(([name]) => ["getCommands", "exportHtml", "editMessage", "deleteMessage", "listCheckpoints", "getCheckpointDiff", "restoreCheckpoint"].includes(name)),
+		gen.calls.some(([name]) => ["getCommands", "exportHtml", "editMessage", "deleteMessage", "listCheckpoints", "getCheckpointDiff", "restoreCheckpoint"].includes(name)),
 		false,
 	);
 });
@@ -233,51 +233,51 @@ test("可选能力存在：转发到所属网关并透传参数", async () => {
 	assert.deepEqual(pi.calls.filter(([name]) => name === "restoreCheckpoint").at(-1), ["restoreCheckpoint", "pi", tab.id, "cp-1", "files"]);
 });
 
-test("无 runtime 的 JSONL 改写按 pi 网关转发，不落到 DSH", async () => {
-	const { pi, dsh, composite } = makeComposite();
+test("无 runtime 的 JSONL 改写按 pi 网关转发，不落到 生图", async () => {
+	const { pi, gen, composite } = makeComposite();
 	await composite.mutatePersistedSessionMessage("C:/sessions/a.jsonl", "m1", "edit", { newText: "x" });
 	assert.deepEqual(pi.calls.filter(([name]) => name === "mutatePersistedSessionMessage").at(-1), ["mutatePersistedSessionMessage", "pi", "C:/sessions/a.jsonl", "m1", "edit", { newText: "x" }]);
 	assert.equal(
-		dsh.calls.some(([name]) => name === "mutatePersistedSessionMessage"),
+		gen.calls.some(([name]) => name === "mutatePersistedSessionMessage"),
 		false,
 	);
 });
 
-test("reviveIfProcessAlive 转发到 owner；dsh 未实现时返回 false 不抛错", async () => {
-	const { pi, dsh, composite } = makeComposite();
+test("reviveIfProcessAlive 转发到 owner；gen 未实现时返回 false 不抛错", async () => {
+	const { pi, gen, composite } = makeComposite();
 	const piTab = await composite.create({ projectId: "p1", backend: "pi" });
-	const dshTab = await composite.create({ projectId: "p1", backend: "dsh" });
+	const genTab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	assert.equal(composite.reviveIfProcessAlive(piTab.id), true);
-	assert.equal(composite.reviveIfProcessAlive(dshTab.id), false);
+	assert.equal(composite.reviveIfProcessAlive(genTab.id), false);
 	assert.deepEqual(pi.calls.filter(([name]) => name === "reviveIfProcessAlive").at(-1), ["reviveIfProcessAlive", "pi", piTab.id]);
 	assert.equal(
-		dsh.calls.some(([name]) => name === "reviveIfProcessAlive"),
+		gen.calls.some(([name]) => name === "reviveIfProcessAlive"),
 		false,
 	);
 });
 
 test("restart 走 owner 网关且缓存保持（不因其他网关 list 内容漂移）", async () => {
-	const { pi, dsh, composite } = makeComposite();
+	const { pi, gen, composite } = makeComposite();
 	const tab = await composite.create({ projectId: "p1", backend: "pi" });
 	// 另一个网关伪装持有该 agent：ownerByAgent 缓存优先，归属不应漂移。
-	dsh.list = () => [{ ...tab, id: tab.id }];
+	gen.list = () => [{ ...tab, id: tab.id }];
 	await composite.restart(tab.id);
 	assert.deepEqual(pi.calls.filter(([name]) => name === "restart").at(-1), ["restart", "pi", tab.id]);
 	// 缓存仍指向 pi：后续 sendPrompt 不经过 list 兜底查找。
 	await composite.sendPrompt({ agentId: tab.id, message: "hi" });
 	assert.deepEqual(pi.calls.filter(([name]) => name === "sendPrompt").at(-1), ["sendPrompt", "pi", tab.id]);
 	assert.equal(
-		dsh.calls.some(([name]) => name === "sendPrompt"),
+		gen.calls.some(([name]) => name === "sendPrompt"),
 		false,
 	);
 });
 
 test("onOutput 聚合转发所有子网关事件，退订后不再收到", async () => {
-	const { pi, dsh, composite } = makeComposite();
+	const { pi, gen, composite } = makeComposite();
 	const received = [];
 	const unsubscribe = composite.onOutput((channel, payload) => received.push([channel, payload]));
 	pi.listeners.forEach((listener) => listener("agents:state", { agentId: "a1" }));
-	dsh.listeners.forEach((listener) => listener("agents:message", { agentId: "a2" }));
+	gen.listeners.forEach((listener) => listener("agents:message", { agentId: "a2" }));
 	assert.deepEqual(received, [
 		["agents:state", { agentId: "a1" }],
 		["agents:message", { agentId: "a2" }],
@@ -289,36 +289,36 @@ test("onOutput 聚合转发所有子网关事件，退订后不再收到", async
 });
 
 test("notifyAskPending 路由到持有该 agent 的网关", async () => {
-	const { dsh, composite } = makeComposite();
-	const tab = await composite.create({ projectId: "p1", backend: "dsh" });
+	const { gen, composite } = makeComposite();
+	const tab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	composite.notifyAskPending(tab.id, "s1", "标题", "问题？");
-	assert.deepEqual(dsh.calls.at(-1), ["notifyAskPending", "dsh", tab.id, "s1", "标题", "问题？"]);
+	assert.deepEqual(gen.calls.at(-1), ["notifyAskPending", "imagegen", tab.id, "s1", "标题", "问题？"]);
 });
 
 test("backend 身份：对外以默认后端自居（接口自洽）", () => {
 	const { composite } = makeComposite();
 	assert.equal(composite.backend, "pi");
-	const custom = new CompositeAgentGateway([makeFakeGateway("dsh")], "dsh");
-	assert.equal(custom.backend, "dsh");
+	const custom = new CompositeAgentGateway([makeFakeGateway("imagegen")], "imagegen");
+	assert.equal(custom.backend, "imagegen");
 });
 
-test("draftCommands 只路由 pi 网关，dsh 网关实现被忽略", async () => {
-	const { pi, dsh, composite } = makeComposite();
+test("draftCommands 只路由 pi 网关，gen 网关实现被忽略", async () => {
+	const { pi, gen, composite } = makeComposite();
 	const result = await composite.draftCommands("project-1");
 	assert.deepEqual(result, [{ name: "preview:pi", description: "", source: "skill" }]);
 	assert.ok(pi.calls.some(([name]) => name === "draftCommands"));
-	assert.ok(!dsh.calls.some(([name]) => name === "draftCommands"), "dsh 无 standby 池，绝不能路由过去");
+	assert.ok(!gen.calls.some(([name]) => name === "draftCommands"), "gen 无 standby 池，绝不能路由过去");
 });
 
-test("getMessageWindow：无窗口实现的后端回退全量 getMessages（ACP/DSH 重下发修复）", async () => {
-	const { dsh, composite } = makeComposite();
-	const tab = await composite.create({ projectId: "p1", backend: "dsh" });
+test("getMessageWindow：无窗口实现的后端回退全量 getMessages（ACP/生图 重下发修复）", async () => {
+	const { gen, composite } = makeComposite();
+	const tab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	const messages = [
 		{ id: "m1", role: "user" },
 		{ id: "m2", role: "assistant" },
 	];
 	let routed = false;
-	dsh.getMessages = (agentId) => {
+	gen.getMessages = (agentId) => {
 		routed = true;
 		return messages;
 	};
@@ -341,31 +341,31 @@ test("getMessageWindow：pi 网关的窗口协议原样透传（窗口段 + wind
 });
 
 test("addStateListener 用聚合快照：任一端发 agents:state 都带全部后端的 tab", async () => {
-	const { pi, dsh, composite } = makeComposite();
+	const { pi, gen, composite } = makeComposite();
 	const piTab = await composite.create({ projectId: "p1", backend: "pi" });
-	const dshTab = await composite.create({ projectId: "p1", backend: "dsh" });
+	const genTab = await composite.create({ projectId: "p1", backend: "imagegen" });
 	const snapshots = [];
 	const unsubscribe = composite.addStateListener((tabs) => snapshots.push(tabs.map((tab) => tab.id)));
-	// 只从 dsh 发 agents:state：若把子网关载荷原样透传，快照会只剩 dsh 的 tab（宠物会丢 pi 会话）。
-	for (const listener of dsh.listeners) listener("agents:state", [dshTab]);
-	assert.deepEqual(snapshots, [[piTab.id, dshTab.id]]);
+	// 只从 gen 发 agents:state：若把子网关载荷原样透传，快照会只剩 gen 的 tab（宠物会丢 pi 会话）。
+	for (const listener of gen.listeners) listener("agents:state", [genTab]);
+	assert.deepEqual(snapshots, [[piTab.id, genTab.id]]);
 	// 非状态事件不触发状态快照
-	for (const listener of dsh.listeners) listener("agents:ui-request", { agentId: dshTab.id, requestId: "r1", method: "select" });
+	for (const listener of gen.listeners) listener("agents:ui-request", { agentId: genTab.id, requestId: "r1", method: "select" });
 	assert.equal(snapshots.length, 1);
 	unsubscribe();
-	for (const listener of dsh.listeners) listener("agents:state", [dshTab]);
+	for (const listener of gen.listeners) listener("agents:state", [genTab]);
 	assert.equal(snapshots.length, 1);
 });
 
 test("onAgentSettled 聚合所有实现了该能力的网关", () => {
-	const { pi, dsh, composite } = makeComposite();
+	const { pi, gen, composite } = makeComposite();
 	const seen = [];
 	const unsubscribe = composite.onAgentSettled((info) => seen.push(info));
 	pi.emitSettled({ agentId: "pi:1", title: "Pi" });
-	dsh.emitSettled({ agentId: "dsh:1", title: "Dsh" });
+	gen.emitSettled({ agentId: "gen:1", title: "Image" });
 	assert.deepEqual(seen, [
 		{ agentId: "pi:1", title: "Pi" },
-		{ agentId: "dsh:1", title: "Dsh" },
+		{ agentId: "gen:1", title: "Image" },
 	]);
 	unsubscribe();
 	pi.emitSettled({ agentId: "pi:2", title: "Pi 2" });

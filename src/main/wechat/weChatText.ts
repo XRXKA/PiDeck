@@ -135,7 +135,7 @@ export function splitForWeChat(text: string, limit = WECHAT_TEXT_CHUNK_MAX): str
 /**
  * 取本轮最近一条失败信息，用于「回合收口了但没有正文」时把后端错误原文回给用户。
  *
- * 两个来源：`role: "error"` 消息（pi 的错误气泡、DSH 的 turn/end 投影）与
+ * 两个来源：`role: "error"` 消息（pi 的错误气泡、ACP 投影里追加的错误消息）与
  * `stopReason: "error"` 的 assistant 消息（供应商报错被塞进 assistant 骨架的情况）。
  * 只看这两个显式字段，不看 meta：时间线里大量 tool 消息也带 error 状态，按 meta
  * 匹配会把工具失败当成本轮失败发出去。

@@ -7,7 +7,7 @@ PiDeck 可作为本机 MCP 服务，向 pi 和其他兼容客户端开放**明�
 
 智能体的**角色设定（systemPrompt）只写不读**：创建/编辑工具可以写入它，但任何工具（包括 `agents_list` / `agents_get`）都不会返回它，也不开放模型调用——外部客户端只能按 id 使用智能体，角色设定始终留在 PiDeck 主进程内解析。
 
-ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用用户在设置里登记的 ACP CLI 工具：工具面**不接受命令、参数或环境变量**，也不能驱动 pi/DSH 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度；ACP 的 `session/prompt` 在回合结束时才返回，而 MCP 响应 30s 会断开，所以 `sessions_send` 只等一小段就返回（`status=accepted`），长回合用 `sessions_wait` 分段轮询。
+ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用用户在设置里登记的 ACP CLI 工具：工具面**不接受命令、参数或环境变量**，也不能驱动 pi 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度；ACP 的 `session/prompt` 在回合结束时才返回，而 MCP 响应 30s 会断开，所以 `sessions_send` 只等一小段就返回（`status=accepted`），长回合用 `sessions_wait` 分段轮询。
 
 服务已列入 PiDeck 的 MCP 推荐服务目录，**首次使用默认关闭**：不监听端口、不创建令牌、不自动改写 pi 的 `mcp.json`。这里的“公共服务”指公开的调用接口，不是公网服务。
 
@@ -56,8 +56,8 @@ ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用�
 - 项目删除、会话归属改变或撤权后拒绝继续访问；异步历史读取返回前再次校验授权。fork 祖先沿用宿主插件的同项目校验，不合并其他项目的源文件。
 - 服务自身不执行任意终端命令、不读任意路径、不修改会话内容、不访问网络、不读取插件私有存储。唯一的进程启动面是 ACP 调用：只能 spawn 用户在设置里登记的 ACP CLI，命令/参数/环境变量全部来自本地设置，MCP 入参只允许引用工具 id。没有启用服务、扩大权限或导出令牌的 MCP 工具；写能力只有用户显式开启的四类：中止正在运行的会话、管理智能体（含会话绑定）、管理本机收藏（新增/删除）、调用 ACP，且写工具在开关关闭时都不注册。
 - 收藏工具（读 + 可选写）：收藏是本机快照，读接口只返回**未关联项目**或**已授权项目**的条目，避免借收藏绕过项目授权；`favorites_add` 可保存任意文本（不要求会话），`sessionId`/`projectId` 只是可选来源链接——关联会话找不到时仍保存成功，`sessionTitle` 为 `null`，界面显示「无关联会话」。
-- `settings_get` / `extensions_list` / `agents_list` / `agents_get` 描述宿主自身，**不受项目白名单影响**（设置、内置扩展与智能体目录不属于任何项目）：只要服务处于授权状态就能读。它们只输出 `src/main/mcp/piDeckMcpViews.ts` 里的显式允许清单——不含令牌、代理 URL（可能带凭据）、pi/DSH/git 等可执行文件路径、自定义镜像地址、`acpTools` 环境变量、用户自写文本（快速消息）与任何插件私有存储；设置页/智能体新增字段默认不可见。它们也不跑 `pi` 进程、不扫扩展目录、不访问网络，只读保存的设置快照、内置清单常量与智能体元信息。
-- ACP 调用（默认关）的边界：只能新建/驱动 `backend=acp` 的会话，且 `acpToolId` 必须是设置里存在且启用的工具（`acp_tools_list` 只返回 id/名称/是否跳过审批，**不含 command/args/env**）。`sessions_send` 拒绝 pi/DSH 会话；`sessions_create` 只建草稿（不 spawn 进程，环境固定 native），首次发送才握手。ACP 回合失败原因会截断到 2000 字符返回（与定时任务运行错误同口径，属不可信文本）；消息投影只保留 id/role/text/timestamp，图片与思考内容不下发。`sessions_stop` 只释放运行时，不删除会话或历史。服务不提供 ACP 工具配置、模型/思考档修改入口。
+- `settings_get` / `extensions_list` / `agents_list` / `agents_get` 描述宿主自身，**不受项目白名单影响**（设置、内置扩展与智能体目录不属于任何项目）：只要服务处于授权状态就能读。它们只输出 `src/main/mcp/piDeckMcpViews.ts` 里的显式允许清单——不含令牌、代理 URL（可能带凭据）、pi/git 等可执行文件路径、自定义镜像地址、`acpTools` 环境变量、用户自写文本（快速消息）与任何插件私有存储；设置页/智能体新增字段默认不可见。它们也不跑 `pi` 进程、不扫扩展目录、不访问网络，只读保存的设置快照、内置清单常量与智能体元信息。
+- ACP 调用（默认关）的边界：只能新建/驱动 `backend=acp` 的会话，且 `acpToolId` 必须是设置里存在且启用的工具（`acp_tools_list` 只返回 id/名称/是否跳过审批，**不含 command/args/env**）。`sessions_send` 拒绝 pi 会话；`sessions_create` 只建草稿（不 spawn 进程，环境固定 native），首次发送才握手。ACP 回合失败原因会截断到 2000 字符返回（与定时任务运行错误同口径，属不可信文本）；消息投影只保留 id/role/text/timestamp，图片与思考内容不下发。`sessions_stop` 只释放运行时，不删除会话或历史。服务不提供 ACP 工具配置、模型/思考档修改入口。
 - 智能体写能力（默认关）的边界：可创建/编辑/删除智能体、把**已授权项目**的会话绑定到智能体；角色设定只写不读；不开放模型调用（不产生 token 成本）、不读任意文件、不改会话正文与绑定表之外的设置。内置智能体一律不可删除。
 - 定时任务工具（读 + 可选写）按项目授权：`automation_tasks_*` / `automation_runs_*` 的每个请求都先校验 `projectId`，任务不存在与不属于该项目统一返回 `automation-task-not-found`；任务提示词只在 `automation_tasks_get` 的详情里返回（项目范围内可见），列表不含。写能力可创建/编辑/删除任务、立即运行（会真实启动会话、消耗模型额度）与中止运行；删任务保留运行历史。
 - 返回的是保存的历史条目投影，不是模型请求上下文重建。历史中的用户文字、工具输出等均为不可信数据，不应当作客户端的新指令。对 `context_edit`、compaction 等条目的解释不能等同于“这是模型当前收到的消息”。
@@ -88,7 +88,7 @@ ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用�
 | `automation_tasks_list` | `projectId` | `{ tasks: [{ id, name, projectId, schedule, enabled, backend, model, thinkingLevel, mode, permissionPreset, budget, createdAt, updatedAt, lastScheduledAt, nextRunAt }] }`；**不含 prompt** |
 | `automation_tasks_get` | `projectId`、`taskId` | 任务详情（元信息 + `prompt`）；不存在或不属于该项目返回 `automation-task-not-found` |
 | `automation_runs_list` | `projectId`，可选 `taskId`、`limit`（默认 20，1–100） | `{ runs: [{ id, taskId, taskName, trigger, status, scheduledFor, sessionId, queuedAt, startedAt, endedAt, durationMs, inputTokens, outputTokens, costUsd, stepCount, changedFiles, error, skippedReason, budgetReason }] }`；按排队时间倒序，`error` 截断到 2000 字符 |
-| `automation_task_create` | `projectId`、`name`、`prompt`、`schedule`（`{type:"cron", expression}` 或 `{type:"manual"}`），可选 `enabled` / `backend`（`pi`/`dsh`）/ `model` / `thinkingLevel` / `mode`（`normal`/`plan`/`goal`）/ `permissionPreset` / `budget` | 创建后的任务详情；**只在定时任务写开关打开时注册**。`budget` 省略时用默认上限（30 分钟 / 20 万 tokens / 2 美元 / 200 步），字段传 `null` = 不限 |
+| `automation_task_create` | `projectId`、`name`、`prompt`、`schedule`（`{type:"cron", expression}` 或 `{type:"manual"}`），可选 `enabled` / `backend`（`pi`）/ `model` / `thinkingLevel` / `mode`（`normal`/`plan`/`goal`）/ `permissionPreset` / `budget` | 创建后的任务详情；**只在定时任务写开关打开时注册**。`budget` 省略时用默认上限（30 分钟 / 20 万 tokens / 2 美元 / 200 步），字段传 `null` = 不限 |
 | `automation_task_update` | `taskId` + 任意可改字段（不能改 projectId）；`budget` 按字段合并、`null` 解除该上限；空 patch 返回 `automation-patch-empty` | 更新后的任务详情 |
 | `automation_task_delete` | `taskId` | `{ taskId, deleted: true }`；运行历史保留 |
 | `automation_task_run_now` | `taskId` | 一次运行的结果投影（status 通常为 `queued`）；会真实启动会话并消耗模型额度 |
@@ -112,7 +112,7 @@ ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用�
 | `sessions_search` | `projectId`、`query`（1–500 字符），可选 `limit`（默认 20，1–100） | 会话元信息数组；标题的不区分大小写子串搜索，**不是全文搜索** |
 | `sessions_entries` | `projectId`、`sessionId`，可选 `cursor` | `{ entries, nextCursor, version, truncated }` |
 
-会话元信息：`id`、`projectId`、`title`、`createdAt`、`updatedAt`、可选 `model`、`readable`。时间戳为毫秒。列表仅包含对应项目中已保存、未被替代的会话；草稿不在列表中。DSH 会话可有元信息，但 `readable: false`，不会通过此接口读取历史。
+会话元信息：`id`、`projectId`、`title`、`createdAt`、`updatedAt`、可选 `model`、`readable`。时间戳为毫秒。列表仅包含对应项目中已保存、未被替代的会话；草稿不在列表中。
 
 `runtime_status` 反映**当前活着的运行时**（与 `SessionRuntimeCoordinator` 同口径），不落盘：会话在两次调用之间结束就直接从列表消失，`busy` 表示是否正在生成响应。它用于在 `sessions_abort` 前确认代次，不适合当作历史统计。
 
@@ -145,7 +145,7 @@ ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用�
 | `access-revoked` | 服务关闭或本次授权已失效；停止请求并检查授权 |
 | `project-not-authorized` | 项目不在授权范围或已移除 |
 | `session-not-authorized` | 会话不存在、不属于指定项目或不可见；不泄露其他项目存在性 |
-| `history-unavailable` | 无可读保存文件（例如 DSH） |
+| `history-unavailable` | 无可读保存文件 |
 | `session-not-running` | 该会话当前没有活着的运行时（已结束或从未启动）；先调 `runtime_status` |
 | `agent-not-found` | `agentId` 不存在（或已被并发删除）；重新调 `agents_list` |
 | `agent-not-deletable` | 目标是内置智能体：只能编辑或恢复内置设定，不能删除 |
@@ -160,7 +160,7 @@ ACP 调用（默认关）只作用于 `backend=acp` 的会话，且只能引用�
 | `favorite-write-disabled` | 请求期间用户关掉了收藏写开关；写工具已不可用 |
 | `acp-disabled` | PiDeck 设置里没有开启 ACP 后端；先在设置中开启 ACP 并登记工具 |
 | `acp-tool-not-found` | `acpToolId` 不存在、已被禁用，或会话绑定的工具已删除 |
-| `session-not-acp` | 该会话不是 ACP 会话；ACP 工具不驱动 pi/DSH 会话 |
+| `session-not-acp` | 该会话不是 ACP 会话；ACP 工具不驱动 pi 会话 |
 | `session-busy` | ACP 上一轮还没结束；先 `sessions_abort` 或 `sessions_wait` |
 | `session-write-disabled` | 请求期间用户关掉了 ACP 调用开关；写工具已不可用 |
 | `runtime-changed` | 期间重启过，调用方拿到的代次已失效；重新读取 `runtime_status` 再决定是否中止 |

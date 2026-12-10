@@ -9,7 +9,6 @@ const webModelSheet = readFileSync("src/renderer/src/web/WebModelSheet.tsx", "ut
 const webChatApp = readFileSync("src/renderer/src/web/WebChatApp.tsx", "utf8");
 const webSessionStrips = readFileSync("src/renderer/src/web/WebSessionStrips.tsx", "utf8");
 const webTimeline = readFileSync("src/renderer/src/web/WebTimeline.tsx", "utf8");
-const webDshToolsPanel = readFileSync("src/renderer/src/web/WebDshToolsPanel.tsx", "utf8");
 
 test("Web shell keeps sidebar and chat pane in a horizontal split", () => {
 	assert.match(webCss, /\.app\.wechat-shell\s*\{[\s\S]*?flex-direction:\s*row;/, "the desktop shell defaults to a vertical layout, so Web must explicitly restore the horizontal split");
@@ -156,14 +155,17 @@ test("Web header status stays compact and aligned with the mobile title", () => 
 	assert.match(webHeader, /animate-pulse bg-\[var\(--color-accent\)\]/);
 });
 
-// 回归：DSH 权限预设入口是单盾牌图标（#214 保护强度语义），下拉选档；
+// 回归：权限预设入口是单盾牌图标（#214 保护强度语义），下拉选档；
 // 曾是 w-36 宽 Select（盾牌+预设文字+箭头三个视觉件），窄屏把标题挤没。
-test("Web header DSH permission entry is a single strength icon button", () => {
-	assert.match(webHeader, /permissionStrengthIcon\(knownPreset\?\.strength/);
-	assert.doesNotMatch(webHeader, /SelectTrigger|SelectValue/);
-	assert.match(webHeader, /<PermissionIcon className="size-4" aria-hidden="true" \/>/);
-	// 数据源对齐桌面：runtime state 直出优先，会话记录只兜底——否则乐观切换被轮询冲掉、图标切完弹回。
-	assert.match(webChatApp, /permissionPreset=\{contextUsage\?\.permissionPreset\s*\?\?\s*activeSession\?\.permissionPreset\}/);
+test("Web header security level entry is a single strength icon button", () => {
+	const webSecurityMenu = readFileSync("src/renderer/src/web/WebSecurityMenu.tsx", "utf8");
+	assert.match(webSecurityMenu, /permissionStrengthIcon\(/);
+	assert.match(webSecurityMenu, /securityLevelIcon\(/);
+	assert.doesNotMatch(webSecurityMenu, /SelectTrigger|SelectValue/);
+	assert.match(webSecurityMenu, /<Icon className="size-4" aria-hidden="true" \/>/);
+	// 数据源对齐桌面：runtime state 直出，ACP 会话不渲染安全等级入口。
+	assert.match(webHeader, /<WebSecurityMenu sessionId=\{props\.sessionId\}/);
+	assert.match(webChatApp, /security=\{activeSession && activeSession\.backend !== "acp" \? state\.security : undefined\}/);
 });
 
 // 回归：三条 strip 默认折叠、无框化，且不使用不存在的 Tailwind token
@@ -199,15 +201,6 @@ test("Web load-more-history entry stays at the top of the message flow", () => {
 	assert.equal((webTimeline.match(/hasMoreHistory && \(/g) ?? []).length, 1);
 });
 
-// 回归：DSH 工具面板的内容容器必须限高——静态插件清单 30+ 条曾把 Dialog 撑出屏幕，
-// shadcn DialogContent（default 尺寸）本身不限高，上限必须在面板内部。
-test("Web DSH tools panel caps its scroll area so long plugin lists stay on-screen", () => {
-	assert.match(webDshToolsPanel, /max-h-\[60vh\]\s+min-h-40\s+overflow-y-auto/);
-	// 同面板横向超屏：4 个 tab 在窄屏放不下曾把最后一个 tab 裁掉，tab 条必须可横向滚动且按钮不压缩。
-	assert.match(webDshToolsPanel, /flex\s+gap-1\s+overflow-x-auto\s+border-b\s+border-border-subtle/);
-	assert.ok((webDshToolsPanel.match(/shrink-0\s+gap-1\.5/g) ?? []).length >= 4, "all tab buttons must be shrink-0");
-});
-
 // 回归：头部上下文环必须可点开详情弹层（移动端无悬停 title，纯展示等于点不动）。
 test("Web header context ring opens a usage sheet instead of being display-only", () => {
 	// 环渲染带 onClick（非纯展示），且套了 32px 触区按钮。
@@ -231,7 +224,7 @@ test("Web rewind checkpoint UI is fully removed from the renderer", () => {
 });
 
 // 回归：后端切换仅对「本页新建零消息草稿」开放。历史会话（含复制/克隆/fork 出的）自带
-// 消息记录，后端不可切——否则 pi/DSH/生图的历史消息会被错挂到另一个后端上。
+// 消息记录，后端不可切——否则 pi/生图的历史消息会被错挂到另一个后端上。
 test("Web backend switcher stays draft-only; historical sessions are locked", () => {
 	assert.match(webChatApp, /webDraftSessionsRef = useRef<Set<string>>\(new Set\(\)\)/);
 	assert.match(webChatApp, /markSessionLoaded = \(id: string, freshDraft = false\)/);
@@ -413,7 +406,7 @@ test("Web context sheet shows provider quota usage next to the context numbers",
 	// m02502：用户要的是「额度用量」，不是上下文——详情弹层在上下文数字之下追加
 	// 供应商额度区块；数据来自 /api/usage（Web 端自写 hook，不依赖桌面 jotai atoms）。
 	assert.match(webChatApp, /usageProvider=\{contextUsage\?\.provider \?\? activeSession\?\.model\?\.provider\}/);
-	assert.match(webChatApp, /usageBackend=\{activeSession\?\.backend === "dsh" \? "dsh" : "pi"\}/);
+	assert.match(webChatApp, /usageBackend="pi"/);
 	assert.match(webHeader, /<ContextUsageSheetBody usage=\{contextUsage\} provider=\{usageProvider\} backend=\{usageBackend\}/);
 	assert.match(webHeader, /function ProviderUsageBlock\(props: \{ provider\?: string; backend\?: UsageProbeBackend; enabled\?: boolean \}\)/);
 	assert.match(webHeader, /useWebProviderUsage\(props\.provider, props\.backend \?\? "pi", props\.enabled !== false && Boolean\(props\.provider\)\)/);

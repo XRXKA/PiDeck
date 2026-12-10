@@ -61,11 +61,6 @@ export type WebServiceDependencies = {
 	/** 订阅主进程内部的 pi agent 事件流（agentId, event），返回退订函数。 */
 	subscribePiEvents: (handler: (agentId: string, event: PiEvent) => void) => () => void;
 	/**
-	 * 订阅非 pi 后端（DSH）的 agent 通道事件（agentId, 通道名, 载荷），返回退订函数。
-	 * 未注入时该后端在 Web 端退化为「状态轮询 + 磁盘重拉」的旧行为（fail-safe）。
-	 */
-	subscribeAgentChannelEvents?: AgentChannelEventSource;
-	/**
 	 * 订阅 ACP 的 agent 通道事件（agents:message 投影快照 / agents:runtime-state 回合终态）。
 	 * 未注入时 ACP 会话在 Web 端退化为「状态轮询 + 磁盘重拉」（fail-safe）。
 	 */
@@ -121,13 +116,13 @@ export type WebServiceDependencies = {
 	/**
 	 * 会话内全文检索（跨全会话，不限已加载历史）：与桌面端 Ctrl+Shift+F 同源，
 	 * 入参是 SessionRecord.id，主进程按 catalog 分派 pi（session-index sidecar）/
-	 * DSH（host 历史投影）。未装配或索引未就绪返回 null——渲染层据此回退本地已加载
+	 * ACP（运行时投影）。未装配或索引未就绪返回 null——渲染层据此回退本地已加载
 	 * 搜索，绝不把「读不到」显示成「没有匹配」。
 	 */
 	searchSessionMessages?: (sessionId: string, query: string) => Promise<SessionSearchResult | null>;
 	/**
 	 * 供应商额度/余额用量查询（与桌面端圆球面板同源，走 ConfigManager 的用量探针）：
-	 * backend 决定配置与凭据链路（pi 用 $PI_HOME，dsh 用 $DSH_HOME）。
+	 * backend 决定配置与凭据链路（pi 用 $PI_HOME）。
 	 * 未装配 / 用户未开启用量查询 / 供应商无可用端点 → 返回结构化失败结果（success=false），
 	 * 渲染层据此不渲染额度区块；抛异常由路由层兜底成 disabled 结果，不向浏览器暴露内部错误。
 	 */
@@ -196,31 +191,4 @@ export type WebServiceDependencies = {
 	 * 返回切换后的完整配置，路由层投影成 Web 形状。
 	 */
 	setSessionSecurityLevel?: (sessionId: string, levelId: string | null) => Promise<SecurityConfig>;
-	/** DSH 子代理列表（S6.3：web 端工具面板；未装配 DSH 时缺省）。 */
-	listDshSubagents?: (agentId: string) => Promise<
-		Array<{
-			id: string;
-			label?: string;
-			activity: "running" | "inactive";
-			hasChildren: boolean;
-			mode: "one-shot" | "continuable";
-			kind: "child" | "diagnostic";
-		}>
-	>;
-	/** DSH 子代理历史（S6.3：只读 transcript）。 */
-	readDshSubagentHistory?: (agentId: string, childSessionId: string, beforeSeq?: number, maxMessages?: number) => Promise<{ messages: ChatMessage[]; hasMore: boolean }>;
-	/** DSH 技能目录（S6.3：skill.list 只读）。 */
-	listDshSkills?: (agentId: string) => Promise<import("../../shared/types").DshSkillView[]>;
-	/** DSH 动态插件清单（S6.5：进程内临时扩展；未装配 DSH 时缺省）。 */
-	listDshDynamicPlugins?: () => Promise<import("../../shared/types").DshPluginView[]>;
-	/** DSH 静态 Loader 条目清单（S6.5：origin 标注 user/builtin 来源）。 */
-	listDshStaticPlugins?: () => Promise<import("../../shared/types").DshStaticPluginView[]>;
-	/** DSH 用户自装静态插件卸载（移除用户补丁层行 + 可选回收插件目录）。 */
-	uninstallDshUserPlugin?: (input: import("../../shared/types").DshUserPluginUninstallInput) => Promise<import("../../shared/types").DshUserPluginUninstallResult>;
-	/** DSH 动态插件安装（define：定义源码包，不运行；按会话归属）。 */
-	installDshPlugin?: (input: import("../../shared/types").DshPluginInstallInput) => Promise<unknown>;
-	/** DSH 动态插件生命周期（run/stop/uninstall；面板手势无需审批）。 */
-	runDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
-	stopDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
-	uninstallDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
 };

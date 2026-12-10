@@ -7,7 +7,7 @@ const { DEFAULT_SESSION_SHARE_OPTIONS } = loadTsCommonJs("src/shared/types/sessi
 const message = { id: "tool", agentId: "_share", role: "tool", text: "✓ read", timestamp: 0, meta: { entryId: "entry", toolName: "read" } };
 function fixture(backend = "pi", locator) {
 	const calls = [];
-	const entry = { id: "s1", projectId: "p1", title: "sample", backend, dshSessionId: "dsh1" };
+	const entry = { id: "s1", projectId: "p1", title: "sample", backend };
 	const load = createSessionShareSourceLoader({
 		catalog: { get: (id) => (id === "s1" ? entry : undefined), getLocator: () => locator, getLocalFilePath: () => "/fixture/session.jsonl" },
 		projects: { get: () => ({ id: "p1", path: "/fixture/workspace" }) },
@@ -19,12 +19,6 @@ function fixture(backend = "pi", locator) {
 			readMessageFullTextFromFile: async (...args) => {
 				calls.push(["full", ...args]);
 				return { text: "full result" };
-			},
-		},
-		dsh: {
-			readSessionExportMessages: async (...args) => {
-				calls.push(["dsh", ...args]);
-				return { messages: [message], truncated: false };
 			},
 		},
 	});
@@ -43,16 +37,10 @@ test("source loader uses the read-only export projector and never re-reads tool 
 	assert.equal(h.calls[1][0], "pi");
 });
 
-test("DSH source reads host projections and avoids attachment hydration when images are excluded", async () => {
-	const h = fixture("dsh");
-	const result = await h.load("s1", DEFAULT_SESSION_SHARE_OPTIONS);
-	assert.equal(result.backend, "dsh");
-	assert.equal(h.calls.length, 1);
-	assert.equal(h.calls[0][0], "dsh");
-	assert.equal(h.calls[0][1], "dsh1");
-	assert.equal(h.calls[0][2].includeImages, false);
-	await h.load("s1", { ...DEFAULT_SESSION_SHARE_OPTIONS, excludeImages: false });
-	assert.equal(h.calls[1][2].includeImages, true);
+test("non-pi backends are refused instead of being read as pi sessions", async () => {
+	const h = fixture("acp");
+	await assert.rejects(() => h.load("s1", DEFAULT_SESSION_SHARE_OPTIONS), /SESSION_SHARE_UNSUPPORTED/);
+	assert.deepEqual(h.calls, []);
 });
 
 test("local WSL shares use the session's distribution without routing Linux paths into native readers", async () => {

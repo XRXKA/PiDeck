@@ -9,11 +9,11 @@ const require = createRequire(import.meta.url);
 const baseline = require("../scripts/linux-native-baseline.js");
 
 /**
- * 真实证据：node_modules/@deepseek-ai/dsh-subprocess-local/node_modules/node-pty/
+ * 真实证据：node_modules/node-pty/
  * prebuilds/linux-arm64/pty.node 的 objdump -T 片段（v1.1.0 官方 arm64 预编译产物，
  * 需求 GLIBC_2.17/2.28、GLIBCXX 最高 3.4.22 → 能在 glibc 2.28 的发行版上加载）。
  */
-const BASELINE_ARM64_OBJDUMP = `node_modules/@deepseek-ai/dsh-subprocess-local/node_modules/node-pty/prebuilds/linux-arm64/pty.node:     file format elf64-little
+const BASELINE_ARM64_OBJDUMP = `node_modules/node-pty/prebuilds/linux-arm64/pty.node:     file format elf64-little
 
 DYNAMIC SYMBOL TABLE:
 0000000000003470 l    d  .init\t0000000000000000              .init
@@ -110,17 +110,11 @@ test("readElfMachine reads e_machine without relying on objdump", async () => {
 });
 
 test("findNodePtyDirs only walks npm node_modules layout", async () => {
-	const root = await createTempTree([
-		"node_modules/node-pty/package.json",
-		"node_modules/@deepseek-ai/dsh-subprocess-local/node_modules/node-pty/package.json",
-		"node_modules/other-pkg/node_modules/node-pty/package.json",
-		"release/win-unpacked/resources/app.asar.unpacked/node_modules/node-pty/package.json",
-		".tmp-asar/node_modules/node-pty/package.json",
-	]);
+	const root = await createTempTree(["node_modules/node-pty/package.json", "node_modules/other-pkg/node_modules/node-pty/package.json", "release/win-unpacked/resources/app.asar.unpacked/node_modules/node-pty/package.json", ".tmp-asar/node_modules/node-pty/package.json"]);
 	const dirs = baseline.findNodePtyDirs(root);
 	assert.deepEqual(
 		dirs.map((dir) => dir.slice(root.length + 1).replaceAll("\\", "/")),
-		["node_modules/@deepseek-ai/dsh-subprocess-local/node_modules/node-pty", "node_modules/node-pty", "node_modules/other-pkg/node_modules/node-pty"],
+		["node_modules/node-pty", "node_modules/other-pkg/node_modules/node-pty"],
 	);
 	await rm(root, { recursive: true, force: true });
 });

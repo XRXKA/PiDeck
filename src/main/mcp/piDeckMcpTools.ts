@@ -117,7 +117,7 @@ const agentModelRef = z
 const automationName = z.string().trim().min(1).max(120);
 const automationPrompt = z.string().trim().min(1).max(100_000);
 const automationSchedule = z.discriminatedUnion("type", [z.object({ type: z.literal("cron"), expression: z.string().trim().min(1).max(200) }).strict(), z.object({ type: z.literal("manual") }).strict()]);
-const automationBackend = z.enum(["pi", "dsh"]);
+const automationBackend = z.enum(["pi"]);
 const automationMode = z.enum(["normal", "plan", "goal"]);
 const automationThinkingLevel = z.string().trim().min(1).max(100);
 const automationPermissionPreset = z.string().trim().min(1).max(100);
@@ -337,7 +337,7 @@ export function createPiDeckMcpServer(deps: PiDeckMcpToolDeps): McpServer {
 		);
 		tool(
 			"agents_bind_session",
-			"Bind (or unbind with agentId:null) a saved draft session to an agent preset, the same as the UI's \"Use\" action: the session's first send gets the agent's role prompt prepended and later turns reuse that context, while the timeline keeps showing only the user's text (except DSH's visible fallback). Binding an already-active session does not retroactively inject the role prompt. The session must belong to an authorized project; role prompts are never returned.",
+			"Bind (or unbind with agentId:null) a saved draft session to an agent preset, the same as the UI's \"Use\" action: the session's first send gets the agent's role prompt prepended and later turns reuse that context, while the timeline keeps showing only the user's text (except ACP's visible fallback). Binding an already-active session does not retroactively inject the role prompt. The session must belong to an authorized project; role prompts are never returned.",
 			{ projectId: id, sessionId: id, agentId: id.nullable() },
 			async ({ projectId, sessionId, agentId }) => {
 				assertAgentWrite();

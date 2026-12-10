@@ -101,15 +101,15 @@ for (const status of ["starting", "idle", "running"]) {
 	});
 }
 
-test("DSH stopped-host reload preserves cached messages and its recoverable error reason", async () => {
+test("reload onto an unavailable history preserves cached messages and its structured reason", async () => {
 	const h = harness({ status: "closed" });
 	const cached = { messages: messagePage().messages, source: "runtime", revision: 1 };
 	h.cache["source-a"] = cached;
-	h.sessions.readRecordMessagePage = async () => ({ messages: [], total: 0, nextBefore: null, unavailable: "dsh-host-stopped" });
+	h.sessions.readRecordMessagePage = async () => ({ messages: [], total: 0, nextBefore: null, unavailable: "file-missing" });
 	await h.hook.reloadSessionMessages("source-a");
 	assert.equal(h.cache["source-a"], cached);
 	assert.deepEqual(h.cacheWrites, []);
-	assert.deepEqual(plain(h.loads["source-a"]), { status: "error", reason: "dsh-host-stopped" });
+	assert.deepEqual(plain(h.loads["source-a"]), { status: "error", reason: "file-missing" });
 	assert.deepEqual(h.toasts, []);
 	assert.equal(h.render().getSessionRunCapabilities("source-a").pending, false);
 });

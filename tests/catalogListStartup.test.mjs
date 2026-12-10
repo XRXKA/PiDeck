@@ -22,10 +22,10 @@ test("cached catalog branch is sorted by recency and filters dead file links", (
 	// 2027-02 小窗 ENOENT 事故：缓存分支乱序返回，小窗项目切换取 sessions[0]
 	// 拿到 8 月陈旧子代理死链记录（文件已删、清理闸未跑到）→ 小窗报
 	// ENOENT + 「选择了别的项目却建到 Chat」。缓存分支必须与 mergeScanned
-	// 同口径排序（updatedAt desc），并在返回前滤掉文件已消失的非 WSL/dsh 记录。
+	// 同口径排序（updatedAt desc），并在返回前滤掉文件已消失的非 WSL/ACP 记录。
 	const handler = sessionIpc.slice(sessionIpc.indexOf("ipcChannels.sessionsCatalogList"), sessionIpc.indexOf("ipcChannels.sessionsCatalogCreateDraft"));
 	assert.match(handler, /\.sort\(\s*\(left,\s*right\)\s*=>\s*right\.updatedAt\s*-\s*left\.updatedAt\s*\)/);
-	assert.match(handler, /record\.backend\s*===\s*"dsh"/);
+	assert.match(handler, /record\.filePath\.startsWith\("\\\\\\\\"\)/, "WSL 路径豁免死链过滤");
 	// 2027-02 起死链判定走 TTL 缓存（sessionFileExistsCached，见 sessionFileLiveness.ts）：
 	// 几百条记录逐条同步 stat 是每次 5-30ms 的固定税，存在性 2s 陈旧无害。
 	assert.match(handler, /sessionFileExistsCached\(record\.filePath\)/);

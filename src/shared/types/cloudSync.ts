@@ -242,8 +242,8 @@ export interface CloudSyncFileBundle {
 /** A selected session reference. Full content lives in a separate object. */
 export interface CloudSyncSessionRef {
 	sessionId: string;
-	/** dsh：$DSH_HOME/sessions 下的会话（relativePath 相对 $DSH_HOME/sessions）。 */
-	scope: "global" | "project" | "dsh";
+	/** 会话范围：全局 / 项目（relativePath 相对会话根）。 */
+	scope: "global" | "project";
 	projectId?: string;
 	relativePath: string;
 	size: number;
@@ -301,10 +301,6 @@ export interface PiDeckSyncIndexV1 {
 		auth?: Record<string, { type?: string; key?: string }>;
 		settings?: Record<string, unknown>;
 	};
-	dsh?: {
-		settingsYaml?: string;
-		credentials?: Record<string, string>;
-	};
 	projects?: CloudSyncProject[];
 	imageGen?: {
 		activeProviderId?: string;
@@ -329,7 +325,7 @@ export interface CloudSyncSessionCandidate {
 	sessionId: string;
 	title: string;
 	projectId: string;
-	scope: "global" | "project" | "dsh";
+	scope: "global" | "project";
 	relativePath: string;
 	size: number;
 	mtimeMs: number;
@@ -359,7 +355,7 @@ export interface CloudSyncResourceCandidate {
 export interface CloudSyncScanRootStatus {
 	id: string;
 	label: string;
-	kind: "global-sessions" | "project-sessions" | "global-resources" | "project-resources" | "dsh-sessions";
+	kind: "global-sessions" | "project-sessions" | "global-resources" | "project-resources";
 	projectId?: string;
 	ok: boolean;
 	count: number;
@@ -393,8 +389,6 @@ export interface CloudSyncContentPreferences {
 	desktopSettings: boolean;
 	piModels: boolean;
 	piCredentials: boolean;
-	dshSettings: boolean;
-	dshCredentials: boolean;
 	projects: boolean;
 	catalog: boolean;
 	prompts: boolean;

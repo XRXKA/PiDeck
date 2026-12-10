@@ -210,7 +210,6 @@ function MiniOverlayNewSession({ workspace }: { workspace: MiniOverlayWorkspace 
 					refreshing={catalog.refreshing}
 					onRefresh={() => catalog.reload(true)}
 					current={workspace.displayModel}
-					backend={workspace.backend === "pi" || workspace.backend === "dsh" ? workspace.backend : undefined}
 					onClose={() => setModelPickerOpen(false)}
 					onClear={
 						workspace.selectedModel

@@ -24,7 +24,7 @@ export class FeishuRuntimeAuth {
 	/** Reuse requires both a live handle and gateway authorization for the same stable Session. */
 	async authorize(binding: FeishuChatBinding): Promise<string | undefined> {
 		if (!binding.agentId) return undefined;
-		// runtime handle 归属由网关判定：pi 之外的后端（DSH）不在 AgentManager 里。
+		// runtime handle 归属由网关判定：pi 之外的后端（ACP）不在 AgentManager 里。
 		const tab = this.host.findRuntimeAgent(binding.agentId);
 		if (!tab || tab.status === "error" || tab.status === "closed") {
 			this.clearRuntimeAgentId(binding);

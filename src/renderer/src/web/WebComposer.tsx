@@ -206,11 +206,11 @@ export function WebComposer(props: {
 	};
 
 	const collapsed = resolveComposerCollapsed({ mobileViewport, draft, imageCount: images.length, focused, busy, attachError, planMode: mode === "plan" });
-	// 计划模式的隐藏标记只由 pi 内置扩展识别：DSH/ACP 收到 agentMessage 会拒收整条 prompt，
+	// 计划模式的隐藏标记只由 pi 内置扩展识别：ACP 收到 agentMessage 会拒收整条 prompt，
 	// 生图/生视频没有 LLM 模式概念——这些后端不摆一个点了必然失败的按钮。
 	const modeAvailable = (props.backend ?? "pi") === "pi";
 	// 切到不支持计划模式的后端时清掉残留模式：否则按钮已隐藏，发送仍会带上隐藏标记
-	// （ACP/DSH 会拒收整条 prompt，生图后端也没有这个通道）。
+	// （ACP 会拒收整条 prompt，生图后端也没有这个通道）。
 	useEffect(() => {
 		if (!modeAvailable && mode !== "normal") setMode("normal");
 	}, [modeAvailable, mode]);

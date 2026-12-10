@@ -132,6 +132,6 @@ test("ACP：无会话文件、无 entryId 时用投递窗口起点当游标", ()
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: {} }], windowStart: 100 }).before, 100);
 	// 0 是窗口头（整段都在窗口里）：没有更早历史，按钮不能常驻
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: {} }], windowStart: 0 }), null);
-	// entryId 仍然优先（本地/DSH 路径行为不变）
+	// entryId 仍然优先（本地路径行为不变）
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: { entryId: "e1" } }], windowStart: 100 }).beforeEntryId, "e1");
 });

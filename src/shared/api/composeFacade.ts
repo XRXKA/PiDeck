@@ -6,7 +6,7 @@
  * 聚合域与红线域恒等透传命名空间引用（无包装、无缓存、无重试、无去重，A11），
  * sessions/config 收口域按方法分组表重组，导入器统一挂 importers 键。
  * 数据流（PLAN）：只按目录表映射，绝不枚举源对象键；组合按 preloadNamespaces
- * 映射、不按通道前缀反推；红线域（pi/dsh/pi-auth/enhance）只透传引用不聚合扩展。
+ * 映射、不按通道前缀反推；红线域（pi/pi-auth/enhance）只透传引用不聚合扩展。
  *
  * S3：源上缺失/未知命名空间或分组缺失方法名 → 对应键 undefined 或静默缺席，不 throw；
  * 运行时漂移由数据层测试（F1/F5/F6/F8）拦截。S7：渲染层薄入口在 preload 缺席时经
@@ -36,7 +36,7 @@ type SourceNamespace<TSource extends UnifiedApiSource, TKey extends string> = TS
 	: undefined;
 
 /** 目录表透传命名空间：DOMAIN_CATALOG 中 aggregate/redline 行认领的命名空间，减去
- *  收口视图占用的 sessions/config（伴生行 dsh→sessions、web→settings 由视图键承载），
+ *  收口视图占用的 sessions/config（伴生行 web→settings 由视图键承载），
  *  再减去 UnifiedApiView 已含的 23 个视图键。 */
 type CatalogPassthroughNamespace = Exclude<Extract<(typeof DOMAIN_CATALOG)[number], { aggregation: "aggregate" | "redline" }>["preloadNamespaces"][number], keyof UnifiedApiView<UnifiedApiSource> | "sessions" | "config">;
 

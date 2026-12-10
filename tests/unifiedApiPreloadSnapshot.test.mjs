@@ -3,7 +3,7 @@
  *
  * 捕获 src/preload/index.ts 经 contextBridge 实际暴露的 piDesktop API，对
  * 86 命名空间清单与每命名空间方法清单做 sha256 快照（A10：暴露面零变化），
- * 并核对数量锚点（sessions 122 / config 55 / git 71 / app 34）与订阅形态。
+ * 并核对数量锚点（sessions 70 / config 51 / git 71 / app 33）与订阅形态。
  * 摘要来源：T7 只读探针实测（2026-10-14；2026-10-16 合并刷新随 dev 演进重算：
  * yaoPrompts 方法与 sessions.searchContent、skillHub.onInstallProgress 入场，命名空间数不变；
  * 2026-10-17 再刷新：files.searchContent（file-index 工作区文件内容检索）入场，命名空间/方法数锚点不变；
@@ -13,7 +13,7 @@
  *   （整份 pluginDev 命名空间 3 方法）：命名空间 70→69、sessions 113→111；
  * 2026-10-21 刷新：轨迹 S4（sessions.readOutline / readOutlineTitle 入场）+ 远端市场/划词/
  *   技能目录等改动合并：命名空间 69→73、sessions 111→114（config/git/app 不变）；
- * 2026-10-21：下线 readDshSystemPrompt 与 readOutlineTitle（轨迹事实/索引 preview 取代），114→112；
+ * 2026-10-21：下线两条轨迹索引读取通道（轨迹事实/索引 preview 取代），114→112；
  *   同批合并 selectionTool.resize（划词浮窗折叠 / 展开高度上报）入场，命名空间数与数量锚点不变。
  * 2026-10-23 刷新：favorites 命名空间入场（收藏功能提交 f3075f08c 漏刷快照，73→74）；
  *   agentProfiles.reorder / favorites.reorder（智能体与收藏列表拖拽排序）各 +1 方法。
@@ -79,7 +79,7 @@ const NS_LIST_SHA256 = "6932e90a8051354deb1e881b5acea04ff47ed41ebe75747e29328b79
 // Cmd/Ctrl+W 新增 terminal.liveCount，统计当前工作区实例的存活终端；其余暴露面不变。
 // 2026-12-02：app 新增 isWindowFullScreen / onWindowFullScreenChange（32→34），
 // 对应原生全屏查询/推送；剔除这两方法后的摘要与旧快照一致，其余暴露面不变。
-const FULL_METHODS_SHA256 = "a0a7b16e2d007eea4ef8f47e2430b2f3e21c9a6e70dc7bcc50cc50f0ca9c8cba";
+const FULL_METHODS_SHA256 = "e6dfc8e9bc991a3c15dcb0d06b1ee2e4e02d1263bd7b6f634a8b63972c3cbd93";
 const NAMESPACE_COUNT = 86;
 
 /** 捕获 preload 暴露的 piDesktop；null/undefined/形态不符时显式红并给诊断（F8-6 共用）。 */
@@ -132,9 +132,9 @@ test("F8-2 每命名空间排序方法清单摘要零漂移", () => {
 	assert.equal(sha256(methodLines.join(";")), FULL_METHODS_SHA256, "方法清单摘要漂移：任一命名空间的方法暴露面发生变化（A10 红线）");
 });
 
-test("F8-3 数量锚点：sessions 122 / config 53 / git 71 / app 33", () => {
-	assert.equal(Object.keys(api.sessions).length, 122, "sessions 方法数漂移");
-	assert.equal(Object.keys(api.config).length, 53, "config 方法数漂移");
+test("F8-3 数量锚点：sessions 70 / config 51 / git 71 / app 33", () => {
+	assert.equal(Object.keys(api.sessions).length, 70, "sessions 方法数漂移");
+	assert.equal(Object.keys(api.config).length, 51, "config 方法数漂移");
 	assert.equal(Object.keys(api.git).length, 71, "git 方法数漂移");
 	assert.equal(Object.keys(api.app).length, 33, "app 方法数漂移");
 });

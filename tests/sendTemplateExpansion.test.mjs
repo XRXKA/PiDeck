@@ -63,7 +63,7 @@ test("ensureTemplates 抛错不阻断发送（fail-open：退回交给 pi 展开
 	assert.match(enqueued[0].message, /(^|\s)\/review(\s|$)/, "未展开时保留原文，由 pi 兜底展开");
 });
 
-test("队列分支也遵守保留集：后端命令原样入队（DSH host 命令不被抢）", async () => {
+test("队列分支也遵守保留集：后端命令原样入队（不被模板展开抢走）", async () => {
 	const templates = [{ name: "permission", path: "", description: "", content: "PERMISSION-BODY" }];
 	const enqueued = [];
 	const harness = createSendHarness({
@@ -77,5 +77,5 @@ test("队列分支也遵守保留集：后端命令原样入队（DSH host 命�
 	});
 	await harness.send("steer");
 	assert.equal(enqueued.length, 1);
-	assert.equal(enqueued[0].message, "/permission allow", "DSH 的 /permission 必须原样交给 host 执行");
+	assert.equal(enqueued[0].message, "/permission allow", "保留集里的后端命令必须原样交给后端执行");
 });

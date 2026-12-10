@@ -4,7 +4,7 @@ import test from "node:test";
 import { rendererAppSource } from "./helpers/rendererAppSources.mjs";
 
 // 远端项目空态与本地同构：先给输入页，文件浏览是同一页的次级视图。
-// 同时锁定后端门控：远端项目只能跑主机上的 pi，不能把本地 dsh/acp runtime 绑上去。
+// 同时锁定后端门控：远端项目只能跑主机上的 pi，不能把本地 acp runtime 绑上去。
 
 const emptyState = readFileSync("src/renderer/src/components/session/ProjectEmptyState.tsx", "utf8");
 const startSurface = readFileSync("src/renderer/src/components/session/SessionStartSurface.tsx", "utf8");
@@ -63,6 +63,6 @@ test("remote projects are locked to pi on both the composer and first send", () 
 	assert.match(controller, /if\s*\(isRemoteProjectSession\)\s*return;\s*if\s*\(store\.get\(sessionComposerContextLockedAtomFamily\(sessionId\)\)\)\s*return;/);
 	assert.match(controller, /backend: isRemoteProjectSession \? "pi"/);
 	assert.match(controller, /changeBackend: backendLocked \|\| isRemoteProjectSession \? undefined : changeBackend/);
-	// 首次发送：欢迎页残留的 dsh/acp 偏好不能在远端项目上生效。
+	// 首次发送：欢迎页残留的 acp 偏好不能在远端项目上生效。
 	assert.match(app, /const draftBackend = isRemoteProject\(project\) \? "pi" : \(target\?\.backend \?\? effectiveAgentBackend\)/);
 });

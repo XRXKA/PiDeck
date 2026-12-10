@@ -88,7 +88,7 @@ test("ProxyTab: 两种未列出的供应商分节渲染，判据走 shared 纯�
 test("供应商表单：API Key 留空时提示 pi 不会列出该供应商（且不再复述于已填写的场景）", () => {
 	const source = readFileSync(ENDPOINT_FIELDS, "utf8");
 	assert.match(source, /props\.apiKey\.trim\(\)\s*===\s*""[\s\S]{0,200}?config\.field\.apiKeyEmptyHint/, "空 Key 时必须渲染原因提示");
-	assert.match(source, /props\.backend\s*!==\s*"dsh"/, "提示只属于 pi 后端（DSH 的凭据语义不同）");
+	assert.match(source, /props\.apiKey\.trim\(\)\s*===\s*""\s*&&\s*!props\.authKeyHint/, "填了 Key（或已有 auth.json 凭据）时不再复述该提示");
 });
 
 test("i18n：新增文案在 zh-CN 与 en-US 词典都存在（繁体为生成物，由 genZhTwCopy 同步）", () => {

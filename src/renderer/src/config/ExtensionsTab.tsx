@@ -327,7 +327,7 @@ export function ExtensionsTab(props: {
 				    计数紧跟搜索框，眼睛不用横跨整屏去找结果数。 */}
 						<div className="mb-3 flex flex-col gap-1.5">
 							<div className="flex flex-wrap items-center gap-2">
-								{/* 搜索框：写法对齐 DshPluginSection / ProxyTab 的「左图标 + Input」组合 */}
+								{/* 搜索框：写法对齐 ProxyTab 的「左图标 + Input」组合 */}
 								<div className="relative min-w-0 max-w-xs flex-1 basis-52">
 									<Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" aria-hidden="true" />
 									<Input type="search" value={extensionQuery} onChange={(event) => setExtensionQuery(event.currentTarget.value)} placeholder={t("config.extensionListSearchPlaceholder")} aria-label={t("config.extensionListSearchPlaceholder")} size="sm" className="pl-8" />

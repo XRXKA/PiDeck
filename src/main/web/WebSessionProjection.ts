@@ -2,7 +2,7 @@
  * /api/state 会话投影（Web 端专用）。
  *
  * 背景：`/api/state` 的会话数组占整个快照 ~99%（525 条会话 ≈ 295KB），其中
- * `filePath` / `environment` / `dshSessionId` / `agentPreset` / `preview` /
+ * `filePath` / `environment` / `agentPreset` / `preview` /
  * `messageCount` 等字段 Web 端（React A2 与 legacy A1 兜底页）从不读取——它们只服务
  * 桌面端主进程内部逻辑。局域网/外网访问时这些字节是纯浪费，故在此按「Web 真正消费的
  * 字段集」投影一次，快照体积降到原来的 ~1/3。
@@ -23,7 +23,7 @@ export type WebPublicSession = {
 	projectPath?: string;
 	model?: SessionModelPreference;
 	thinkingLevel?: string;
-	/** 运行时后端（pi/dsh；缺省 pi），侧栏/头部徽标展示用 */
+	/** 运行时后端（pi/acp；缺省 pi），侧栏/头部徽标展示用 */
 	backend?: AgentBackend;
 	/** ACP 工具 id（AcpToolConfig.id）：acp 会话的后端选择器要回填具体 CLI */
 	acpToolId?: string;
@@ -37,7 +37,7 @@ export type WebPublicSession = {
 	/** 是否为 fork 产物（仅身份标记，与父关系折叠无关） */
 	forked?: boolean;
 	createdAt?: number;
-	/** DSH 权限预设（与 SessionRecord 同名，原样投影） */
+	/** 权限预设（与 SessionRecord 同名，原样投影） */
 	permissionPreset?: string;
 };
 

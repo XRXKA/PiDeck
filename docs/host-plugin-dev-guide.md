@@ -254,7 +254,7 @@ const history = await pideck.sessions.entries("session-id"); // → { entries, n
 `HostPluginSession`：`{ id, projectId, projectName?, directory?, title, backend?, model?, updatedAt, createdAt, readable }`。
 
 - `directory` 是**项目根目录**（如 `D:\project\java\T6`），用于在列表里区分同名会话；不是会话文件路径（JSONL 路径永不下发）。
-- `backend` 取 `pi` / `dsh` / `acp` / `imagegen` / `videogen`（缺省视为 `pi`）。
+- `backend` 取 `pi` / `acp` / `imagegen` / `videogen`（缺省视为 `pi`）。
 - `projectName` / `directory` 只在宿主知道该项目时才有值，`workspace` 范围下列表可能混着多个项目。
 
 `entries` 的边界（都需要记住）：
@@ -269,7 +269,7 @@ const history = await pideck.sessions.entries("session-id"); // → { entries, n
 | 读期间文件被改写 | 整页作废，报 `history-changed`，重读即可 |
 | 图片 / 长压缩摘要 | 图片内联字节与超长 compaction summary 不会传给插件；分页读原始条目不受影响 |
 | 被剥掉的字段 | `cwd`、`parentSession`、`sessionFile`、`filePath`，以及图片的 `data` / `imageRef` / `url` / `source` |
-| `readable: false` | 该会话没有可读的 JSONL 历史（DSH/ACP/生图等），**但可以正常导航**；不要尝试读它的 `entries` |
+| `readable: false` | 该会话没有可读的 JSONL 历史（ACP/生图等），**但可以正常导航**；不要尝试读它的 `entries` |
 
 ### 5.3 storage（无需权限）
 
@@ -295,7 +295,7 @@ await pideck.workbench.navigate("session-id", "entry-id"); // 让 PiDeck 打开�
 await pideck.workbench.openExternal("https://github.com/XRXKA/PiDeck/blob/main/docs/host-plugin-dev-guide.md");
 ```
 
-- `navigate` 只对**插件数据范围内**的已保存会话生效（默认当前项目；声明 `sessions.read.workspace` 后是整个工作区，导航会自己切到会话所属项目），否则 `session-not-authorized`；它由 PiDeck 主界面执行，插件页不做任何跳转。没有 JSONL 历史的会话（DSH/ACP/生图/生视频）也能导航——能否导航只看会话是否在范围内，“能否读历史”另由 `readable` 表示。
+- `navigate` 只对**插件数据范围内**的已保存会话生效（默认当前项目；声明 `sessions.read.workspace` 后是整个工作区，导航会自己切到会话所属项目），否则 `session-not-authorized`；它由 PiDeck 主界面执行，插件页不做任何跳转。没有 JSONL 历史的会话（ACP/生图/生视频）也能导航——能否导航只看会话是否在范围内，“能否读历史”另由 `readable` 表示。
 - `openExternal` 只接受 **https** 且不能带账号密码；系统浏览器打开。带 `http:`、`file:`、`javascript:`、`pideck-plugin:` 一律 `invalid-request`。
 
 > 5.2 + 5.3 + 5.4 合起来的完整示例：`docs/examples/host-plugins/session-groups/`（列会话、分组经 `pideck.sessionGroups.*` 读写宿主 store、点击经 `navigate` 跳转），不随包，安装时从文件夹选这一层目录；它也是 `page` 面板形态的参考实现。
@@ -552,7 +552,7 @@ type SessionGroup = {
 |--------|------|--------|
 | `permission-denied` | manifest 未声明该权限 | 补 `permissions` 后重新扫描 + 重新授权 |
 | `session-not-authorized` | 会话不在插件数据范围内（或已被删除） | 只用 `sessions.list` 返回的 id；需要跨项目就声明 `sessions.read.workspace` |
-| `history-unavailable` | 该会话没有可读的历史文件（DSH/ACP/生图等） | 以 `readable` 判断，不要把它当作不可导航 |
+| `history-unavailable` | 该会话没有可读的历史文件（ACP/生图等） | 以 `readable` 判断，不要把它当作不可导航 |
 | `history-too-large` | 本次读取超扫描预算 | 分页、缩小范围，不要整包拉 |
 | `history-changed` / `stale-cursor` | 读期间文件变化 / 游标过期 | 清掉游标重新从 `undefined` 拉 |
 | `invalid-request` / `invalid-offset` / `invalid-context` | 参数不合法（offset 上限 100000、search limit 1–100…） | 按第 5 节的范围传参 |

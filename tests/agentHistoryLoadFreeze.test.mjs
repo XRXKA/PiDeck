@@ -2,7 +2,7 @@ import { agentManagerSource } from "./helpers/agentManagerSources.mjs";
 /**
  * 打开已有 pi 会话时主进程卡死（窗口关闭/最小化/设置都点不了）。
  *
- * 用户症状：dev 启动后点 pi 会话，界面停在「正在启动 Agent…」，DSH 会话正常。
+ * 用户症状：dev 启动后点 pi 会话，界面停在「正在启动 Agent…」。
  * 根因：attach 走 get_messages 时 pi 把整段历史打成单行 JSON；PiRpcClient 在 stdout
  * data 回调里同步 JSON.parse，主进程事件循环被堵住（窗口按钮也是 IPC）。
  * 即便改走 JSONL 文件，readRecentMessages 若整文件 split + 逐行 parse 且不让出

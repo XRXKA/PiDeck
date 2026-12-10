@@ -11,16 +11,16 @@ import { resolveMarkdownImageSrc } from "./markdownImageSrc";
 /**
  * Markdown 正文图片的唯一渲染入口（`MarkdownStream` 的 `img` 组件）。
  *
- * 布局照 dsh（两档，数值直接抄）：
+ * 布局两档：
  * - 单图：`display: block` + `max-width: min(100%, 640px)` + `max-height: 360px`（contain）
  *   —— 大截图不会占满整条时间线，宽图按比例缩，竖排堆叠。
- * - 同段多图（≥2）：96px 方块瓷砖（cover），细节靠点击看原图 —— 形制照 dsh 的
- *   `MessageImage` tile，尺寸按 PiDeck 观感从 64px 放大到 96px。张数由 `p` 组件数出来后
+ * - 同段多图（≥2）：96px 方块瓷砖（cover），细节靠点击看原图 ——
+ *   尺寸按 PiDeck 观感从 64px 放大到 96px。张数由 `p` 组件数出来后
  *   经 `MarkdownImageGroupProvider` 下发（不能用 HTML 属性：`rehype-sanitize` 会剥掉）。
  *
  * 三条硬约束：
  * 1. 解析不出可加载 URL 时渲染 alt 原文，**绝不产出空 src 的白图**——失败要能被看见。
- * 2. 加载失败降级成「失败文案 · alt 或原路径」+ 可重试（瓷砖态给刷新图标，同 dsh）。
+ * 2. 加载失败降级成「失败文案 · alt 或原路径」+ 可重试（瓷砖态给刷新图标）。
  * 3. 失败态绑定具体 `src`：流式期间半截路径会先 404，完整路径到达后必须能自愈。
  *
  * 相对路径的基准取本站会话的 cwd（`useFileLinkBaseDir`，与文件链接同一份上下文），

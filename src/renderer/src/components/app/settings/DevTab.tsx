@@ -14,7 +14,6 @@ import { DirtyMarker, SettingApplyBadge, SettingRow, SettingSwitchRow } from "./
 import { ConfirmDialog } from "../../ui-shadcn/ConfirmDialog";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { CatalogSection } from "./CatalogSection";
-import { DshRunnerNodeRow } from "./DshRunnerNodeRow";
 import { PiCommandSourcePanel } from "../PiCommandSourcePanel";
 import { PiChangelogDialog } from "./PiChangelogDialog";
 
@@ -412,7 +411,6 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 						shellProbing={props.shellProbingPiInstallations}
 					/>
 				</div>
-				{props.appInfo.platform === "win32" && <DshRunnerNodeRow draft={draft} updateDraft={updateDraft} isDirty={isDirty} />}
 			</SettingsSection>
 
 			{/* 版本与更新（electron-updater 快照驱动：检测/下载/安装状态一览，语义对齐 Netcatty 设置卡片） */}
@@ -564,11 +562,6 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					</Button>
 				</SettingRow>
 				<DiagnosticsPanel enabled={draft.developerDiagnostics} onChange={(checked) => updateDraft({ developerDiagnostics: checked })} />
-			</SettingsSection>
-
-			{/* 隐私 */}
-			<SettingsSection id="settings-section-dev-privacy" title={t("settings.privacy")}>
-				<SettingSwitchRow anchor="dev-telemetry" title={t("settings.telemetry")} description={t("settings.telemetryDesc")} checked={draft.telemetryEnabled} onChange={(checked) => updateDraft({ telemetryEnabled: checked })} />
 			</SettingsSection>
 		</>
 	);

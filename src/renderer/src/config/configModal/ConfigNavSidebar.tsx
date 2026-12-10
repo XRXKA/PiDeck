@@ -19,7 +19,7 @@ export type ConfigNavSidebarProps = {
 
 /**
  * 配置弹窗左侧导航（shadcn Vertical Tabs 的 TabsList）：按环境能力表渲染分组，
- * 未保存的黄点与 DSH 导航同款。只读 props，不持有状态。
+ * 未保存的黄点与设置页导航同款。只读 props，不持有状态。
  */
 export function ConfigNavSidebar({ resourceOnly, items, dirtyTabs, showSecurityPage, showResourcePages }: ConfigNavSidebarProps) {
 	return (
@@ -35,7 +35,7 @@ export function ConfigNavSidebar({ resourceOnly, items, dirtyTabs, showSecurityP
 						<TabsTrigger key={item.id} value={`config:${item.id}`} className="config-nav-btn h-8 justify-start gap-1.5 px-2.5 text-control font-medium">
 							<span className="config-nav-icon">{item.icon}</span>
 							{item.label}
-							{/* 未保存黄点：与 DSH 导航同款 */}
+							{/* 未保存黄点：与设置页导航同款 */}
 							{dirtyTabs.has(`config:${item.id}`) || dirtyTabs.has(item.id) ? <span className="ml-auto size-1.5 rounded-full bg-warning" aria-hidden="true" /> : null}
 						</TabsTrigger>
 					))}

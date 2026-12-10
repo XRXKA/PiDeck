@@ -5,7 +5,7 @@ import test from "node:test";
 /**
  * Web 端折叠开合动画契约（2026-10 motion 体验优化，第五批：桌面 parity）。
  *
- * 桌面端 composer 折叠条（7bd3733f0）与 DSH 安装表单（3febb1391）已统一走
+ * 桌面端 composer 折叠条（7bd3733f0）与安装表单（3febb1391）已统一走
  * ui-shadcn/collapsible；Web 端对应物仍是瞬时挂载（{open ? <div> : null}），
  * 开合高度硬跳。Web 构建本就依赖 Radix（Dialog/Tabs/Popover 等已在用），
  * 无新增依赖，直接复用同一原语（真高度渐变、Presence 等 exit 动画播完再卸载、
@@ -36,13 +36,6 @@ test("WebSessionStrips 子代理行详情走共享折叠原语", () => {
 	assert.match(source, /<Collapsible\s+open=\{isOpen\}\s+className="contents">/, "行详情折叠根必须受控且不生成盒子");
 	assert.doesNotMatch(source, /\{isOpen \? <pre/, "不得复活瞬时挂载");
 	assert.match(source, /max-h-32 overflow-auto whitespace-pre-wrap/, "限高原文 pre 契约保持原样");
-});
-
-test("WebDshToolsPanel 安装表单开合走共享折叠原语", () => {
-	const source = read("WebDshToolsPanel.tsx");
-	assert.match(source, /import \{\s*Collapsible,\s*CollapsibleContent\s*\}\s*from "@\/components\/ui-shadcn\/collapsible"/);
-	assert.match(source, /<Collapsible\s+open=\{showInstall\}\s+className="contents">/, "安装表单折叠根必须受控且不生成盒子");
-	assert.doesNotMatch(source, /\{showInstall\s*&&\s*\(/, "不得复活瞬时挂载");
 });
 
 test("WebTimeline 思考块刻意不迁折叠原语（流式逐帧长高会抖动外层）", () => {

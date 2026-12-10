@@ -196,7 +196,7 @@ function RecentSessionRowItem(props: { row: RecentSessionRow; depth: number; lin
 							{props.linkedChild && <Link2 className="size-3 shrink-0 text-muted-foreground" aria-label={t("linkedSessions.childBadge")} />}
 							{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={runtime?.status} sessionId={sessionId} /> : <SidebarStatusDot status={runtime?.status} />}
 							{/* 后端/来源身份标放标题左侧（与顶部 Tab 一致，用户反馈原先在标题右侧）。 */}
-							{row.session.backend === "acp" ? <AcpBackendMark acpToolId={row.session.acpToolId} /> : (row.session.backend === "dsh" || row.session.backend === "imagegen") && <SessionBackendMark backend={row.session.backend} />}
+							{row.session.backend === "acp" ? <AcpBackendMark acpToolId={row.session.acpToolId} /> : row.session.backend === "imagegen" && <SessionBackendMark backend={row.session.backend} />}
 							{row.session.source && row.session.source !== "pi" && <SessionSourceBadge source={row.session.source} />}
 							<TitleScrollText text={displayTitle} className={runtime ? "font-medium" : "font-normal text-muted-foreground/90"} />
 							{pendingAsk && <PendingAskBadge count={1} />}

@@ -5,12 +5,12 @@ import type { SessionProxyMode, SessionProxyOverride } from "../../shared/types/
 /**
  * 会话级代理策略（纯函数，可单测）。
  *
- * 背景：pi 代理与 DSH host 的代理本质上都是「子进程 spawn 时的环境变量注入」,
- * 但两者粒度不同——pi 每个会话一个子进程，可以按会话覆盖；DSH 是单一共享 host
- * 进程（所有 DSH 会话共用），只能做 host 级聚合（用户确认的降级方案）。
- * 使 DSH 真正生效的关键：host 的 LLM/网络请求用 globalThis.fetch（undici），需要
+ * 背景：代理本质上都是「子进程 spawn 时的环境变量注入」。pi 每个会话一个子进程，
+ * 可以按会话覆盖；共享宿主进程（如 ACP 外部 CLI 的宿主侧、utilityProcess）只能做
+ * host 级统一注入。
+ * 关键：宿主进程里的 LLM/网络请求常用 globalThis.fetch（undici），需要
  * NODE_USE_ENV_PROXY=1 开关才会读注入的 HTTP_PROXY/NO_PROXY env（见常量注释，已实测）。
- * 本模块只输出策略结果，环境变量注入由 PiProcess / DshHost 各自执行。
+ * 本模块只输出策略结果，环境变量注入由 PiProcess / 宿主侧各自执行。
  */
 
 /** 标准 HTTP(S)/ALL 代理环境变量（大小写双份，覆盖 linux/mac/windows 工具链）。 */
@@ -23,8 +23,8 @@ export const PROXY_BYPASS_ENV_KEYS = ["NO_PROXY", "no_proxy"] as const;
  * Node 内置 fetch（undici）的 env 代理开关。
  * undici 默认不读 HTTP_PROXY 等环境变量，只有设置 NODE_USE_ENV_PROXY=1（Node 22.21+/24.5+，
  * Electron 43 内置 Node 24.18.1 支持，已实测）后，globalThis.fetch / node:http(s) 才会按
- * HTTP_PROXY/HTTPS_PROXY/NO_PROXY 走代理。DSH host 运行在 utilityProcess（Electron 内置 Node），
- * LLM 客户端用 globalThis.fetch，因此不设此开关时，PiDeck 注入的代理 env 对 DSH 完全无效。
+ * HTTP_PROXY/HTTPS_PROXY/NO_PROXY 走代理。共享宿主进程（Electron utilityProcess 等
+ * 内置 Node 环境）里的 LLM 客户端若用 globalThis.fetch，不设此开关时注入的代理 env 完全无效。
  */
 export const NODE_USE_ENV_PROXY = "NODE_USE_ENV_PROXY";
 /** 标记当前 pi 进程的代理 env 由 PiDeck 注入；内置 shell 隔离扩展据此只剥离 agent 命令的代理。 */
@@ -32,7 +32,7 @@ export const PIDECK_PI_PROXY_SCOPE = "PIDECK_PI_PROXY_SCOPE";
 export const PIDECK_PI_PROXY_SCOPE_MODEL_ONLY = "model-only";
 
 /**
- * DSH host fork env patch：set 为注入键值，unset 为从继承环境剥离的键。
+ * 宿主进程 fork env patch：set 为注入键值，unset 为从继承环境剥离的键。
  * set/unset 除了标准代理键，还包括 NODE_USE_ENV_PROXY（undici env 代理开关，见常量注释）。
  */
 export type HostProxyEnvPatch = {
@@ -147,44 +147,12 @@ export function resolveEffectiveSessionProxyMode(sessionMode: SessionProxyMode |
 }
 
 /**
- * DSH host 级代理模式聚合：共享 host 无法按会话隔离，只能取所有 DSH 会话覆盖的并集。
- * 冲突规则：off（强制直连）优先于 on——直连是安全默认（不会因代理配置错误而全断），
- * 显式「直连」表达了用户的最强意图；任一 off → host 剥离代理 env；无 off 但任一
- * on → host 注入全局代理；全部 follow/无覆盖 → 沿用当前行为（不动）。
- */
-export function aggregateDshProxyMode(overrides: ReadonlyArray<SessionProxyOverride | undefined>): SessionProxyMode {
-	let forcedOn = false;
-	for (const override of overrides) {
-		if (!override) continue;
-		// off 是「必须直连」，一票否决（先于 on 判断）。
-		if (override.mode === "off") return "off";
-		if (override.mode === "on") forcedOn = true;
-	}
-	return forcedOn ? "on" : "follow";
-}
-
-/**
- * DSH host 聚合模式 + 全局开关兜底（纯函数，可单测）。
- * - 会话聚合结果非 follow → 直接返回（显式 on/off 最高优，off 一票否决已在聚合内完成）；
- * - 聚合结果为 follow 时看全局：pr0xy 开关开启且**未启用模型/供应商名单** → host 走代理
- *   （与 pi 会话「名单空时跟随全局」语义一致）；
- * - 名单已启用（piProxyModels/piProxyProviders 非空）时不 fallback：DSH 会话已在
- *   resolveEffectiveSessionProxyMode 层按名单换算成 on/off，follow 即「名单未命中」，
- *   保持直连（同 pi 名单外直连语义），避免全局开关把名单破坏。
- */
-export function resolveDshHostProxyMode(sessionBasedMode: SessionProxyMode, global: { piProxyEnabled: boolean; hasList: boolean }): SessionProxyMode {
-	if (sessionBasedMode !== "follow") return sessionBasedMode;
-	if (global.piProxyEnabled && !global.hasList) return "on";
-	return "follow";
-}
-
-/**
- * 由聚合模式 + 全局代理配置生成 DSH host fork env patch。
+ * 由代理模式 + 全局代理配置生成宿主进程 fork env patch。
  * - on：注入全局 URL（URL 为空时无法代理，返回 undefined 表示不动，等用户先配 URL），
- *   并注入 NODE_USE_ENV_PROXY=1 —— 没有它，DSH 内部的 globalThis.fetch（undici）不会读
+ *   并注入 NODE_USE_ENV_PROXY=1 —— 没有它，宿主内部的 globalThis.fetch（undici）不会读
  *   代理环境变量，注入的 HTTP_PROXY 等只是摆设（见 NODE_USE_ENV_PROXY 常量注释）；
  * - off：剥离标准代理环境变量（含 NO_PROXY）与 NODE_USE_ENV_PROXY（避免残留配置互相干扰）；
- * - follow：undefined（不动，保持 dsh host 现有行为）。
+ * - follow：undefined（不动，保持宿主现有行为）。
  */
 export function buildHostProxyEnvPatch(mode: SessionProxyMode, global: { url: string; bypass: string }): HostProxyEnvPatch | undefined {
 	if (mode === "off") {
@@ -293,7 +261,7 @@ export function applyConfigProxyTarget<T extends { piProxyEnabled: boolean; piPr
  *   仅 HTTPS_PROXY         → FAIL Connection error
  *   HTTPS_PROXY + 本开关   → OK models=15
  * 该开关只在**进程启动时**被 undici 读取，运行时改 env 无效，所以必须进 spawn env。
- * DSH host 侧早有同一开关（见 buildHostProxyEnvPatch），此处补齐 pi 子进程的对应项。
+ * 宿主侧（见 buildHostProxyEnvPatch）用同一开关，此处是 pi 子进程的对应项。
  */
 export function buildPiProxyEnvPatch(settings: (PiProxyModeSettings & { piProxyBypass: string }) | undefined): Record<string, string> | undefined {
 	if (!settings?.piProxyEnabled) return undefined;

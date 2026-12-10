@@ -67,13 +67,13 @@ function createRecordingManager(commands, options = {}) {
 
 test("parsePiListOutput 保留 pi install 的本地目录包：source 与 path 正确且标记 local", () => {
 	const { parsePiListOutput } = loadCatalogModule();
-	const raw = ["User packages:", "  npm:pi-tracker", "    C:\\Users\\demo\\AppData\\Roaming\\npm\\node_modules\\pi-tracker", "  F:\\dsh-office-skills", "    F:\\dsh-office-skills", ""].join("\n");
+	const raw = ["User packages:", "  npm:pi-tracker", "    C:\\Users\\demo\\AppData\\Roaming\\npm\\node_modules\\pi-tracker", "  F:\\office-skills", "    F:\\office-skills", ""].join("\n");
 
 	const rows = Array.from(parsePiListOutput(raw), plainRow);
 	assert.deepEqual(rows, [
 		{ id: "user:npm:pi-tracker", source: "npm:pi-tracker", path: "C:\\Users\\demo\\AppData\\Roaming\\npm\\node_modules\\pi-tracker", local: null, filtered: null, scope: "user" },
 		// 旧实现把这一整行丢掉：路径型 source 不带协议前缀，扩展页永远看不到该包。
-		{ id: "user:F:\\dsh-office-skills", source: "F:\\dsh-office-skills", path: "F:\\dsh-office-skills", local: true, filtered: null, scope: "user" },
+		{ id: "user:F:\\office-skills", source: "F:\\office-skills", path: "F:\\office-skills", local: true, filtered: null, scope: "user" },
 	]);
 });
 
@@ -93,12 +93,12 @@ test("parsePiListOutput 覆盖盘符/相对/POSIX 绝对/UNC 四种路径型 sou
 test("路径型 source 与 (filtered) 组合：后缀剥离，同时标记 local 与 filtered", () => {
 	const { parsePiListOutput, FILTERED_SUFFIX } = loadCatalogModule();
 	assert.equal(FILTERED_SUFFIX, " (filtered)");
-	const raw = ["User packages:", "  F:\\dsh-office-skills (filtered)", "    F:\\dsh-office-skills", "  ./pkg (filtered)", "    ./pkg", ""].join("\n");
+	const raw = ["User packages:", "  F:\\office-skills (filtered)", "    F:\\office-skills", "  ./pkg (filtered)", "    ./pkg", ""].join("\n");
 
 	const rows = Array.from(parsePiListOutput(raw), plainRow);
 	assert.deepEqual(rows, [
 		// source 必须是剥离后缀后的干净路径：pi remove 与版本读取都以它为参数。
-		{ id: "user:F:\\dsh-office-skills", source: "F:\\dsh-office-skills", path: "F:\\dsh-office-skills", local: true, filtered: true, scope: "user" },
+		{ id: "user:F:\\office-skills", source: "F:\\office-skills", path: "F:\\office-skills", local: true, filtered: true, scope: "user" },
 		{ id: "user:./pkg", source: "./pkg", path: "./pkg", local: true, filtered: true, scope: "user" },
 	]);
 	assert.equal(rows[0].source.endsWith(FILTERED_SUFFIX), false);
@@ -131,9 +131,9 @@ test("npm / git / url 行行为不变：source 原样、不带 local、filtered 
 test("扩展页展示的本地包版本取自包自身 package.json，不查 registry / 不产生 hasUpdate", async () => {
 	const home = await mkdtemp(join(tmpdir(), "pideck-ext-local-version-"));
 	try {
-		const packageDir = join(home, "dsh-office-skills");
+		const packageDir = join(home, "office-skills");
 		await mkdir(packageDir, { recursive: true });
-		await writeFile(join(packageDir, "package.json"), JSON.stringify({ name: "dsh-office-skills", version: "0.3.1" }), "utf8");
+		await writeFile(join(packageDir, "package.json"), JSON.stringify({ name: "office-skills", version: "0.3.1" }), "utf8");
 
 		const manager = createRecordingManager([]);
 		let registryQueries = 0;
@@ -176,9 +176,9 @@ test("uninstall：路径型 source 走 pi remove（保留 scope/projectRoot）�
 	try {
 		const extensionsDir = join(home, ".pi", "agent", "extensions");
 		await mkdir(extensionsDir, { recursive: true });
-		// 旧实现的诱饵：basename(F:\dsh-office-skills) === dsh-office-skills，会被拼成
-		// ~/.pi/agent/extensions/dsh-office-skills 删掉（路径根本不存在，卸载必然失败）。
-		const decoy = join(extensionsDir, "dsh-office-skills");
+		// 旧实现的诱饵：basename(F:\office-skills) === office-skills，会被拼成
+		// ~/.pi/agent/extensions/office-skills 删掉（路径根本不存在，卸载必然失败）。
+		const decoy = join(extensionsDir, "office-skills");
 		await writeFile(decoy, "export default {};", "utf8");
 
 		const commands = [];
@@ -191,8 +191,8 @@ test("uninstall：路径型 source 走 pi remove（保留 scope/projectRoot）�
 			return recordCommand(args, timeout, options);
 		};
 
-		await manager.uninstall("F:\\dsh-office-skills");
-		assert.deepEqual(commands, [["remove", "F:\\dsh-office-skills"]], "路径型 source 必须交给 pi remove");
+		await manager.uninstall("F:\\office-skills");
+		assert.deepEqual(commands, [["remove", "F:\\office-skills"]], "路径型 source 必须交给 pi remove");
 		await readFile(decoy, "utf8");
 
 		// 项目层卸载保持既有语义：-l + 项目 cwd + projectInstall。
@@ -209,7 +209,7 @@ test("updateExtension：路径型 source 走 pi update --extensions，npm source
 	const commands = [];
 	const manager = createRecordingManager(commands);
 
-	const localResult = await manager.updateExtension("F:\\dsh-office-skills");
+	const localResult = await manager.updateExtension("F:\\office-skills");
 	assert.deepEqual(commands, [["update", "--extensions"]], "路径型 source 不能走 pi update <本地路径>（语义不稳定）");
 	assert.equal(localResult.command, "pi update --extensions", "结果里的 command 必须如实反映实际执行的命令");
 	assert.equal(localResult.updated, true);

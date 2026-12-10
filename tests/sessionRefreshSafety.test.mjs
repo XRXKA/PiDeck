@@ -232,18 +232,6 @@ test("defers settlement through silent retries and identity-cleans the shared co
 	assert.doesNotMatch(block, /sessionRefreshPendingRetryRef|ProjectSessionRefreshCycle|ProjectSessionRefreshPhase/);
 });
 
-test("add project and right-click refresh sync DSH foreign sessions", () => {
-	// DSH 会话在 $DSH_HOME，不在项目目录 JSONL；添加/刷新若只扫 pi，侧栏会缺会话。
-	assert.match(projectSync, /async function syncDshForeignSessionsIfEnabled\(\)/, "project sync should own the DSH disk import");
-	assertInOrder(projectSync, ["async function refreshProjectTree(project: Project) {", "await syncDshForeignSessionsIfEnabled()", "await refreshProjectSessions(latestProject.id)"], "right-click refresh must import DSH before catalog scan");
-	assertInOrder(
-		addProjectBlock(),
-		["const project = await api.projects.add();", "if (!project) return;", "await syncDshForeignSessionsIfEnabled();", "await refreshProjects();", "setActiveProjectId(project.id);", "await refreshProjectSessions(project.id);"],
-		"adding a project must import DSH after the path is registered and before catalog scan",
-	);
-	assert.match(projectSync, /dshAutoImportSessions === false/);
-});
-
 test("retains public signatures without assertion casts", () => {
 	// listCatalog 签名扩展：options.scan=false 为纯读缓存路径（后台扫描推送回调专用），
 	// onCatalogRefreshed 订阅为可选（缺省退化为纯轮询）

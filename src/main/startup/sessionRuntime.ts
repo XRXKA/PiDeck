@@ -4,7 +4,6 @@ import { CompositeAgentGateway } from "../agents/CompositeAgentGateway";
 import { memoryDirOfMount, sourcesOfMount } from "../agentMemory/agentMemoryMounts";
 import { runLearnerForAgent } from "../agentMemory/agentMemoryLearner";
 import type { AgentMemoryMount } from "../agentMemory/agentMemoryMounts";
-import type { DshAgentManager } from "../dsh/DshAgentManager";
 import type { AppLogger } from "../logging/AppLogger";
 import { notifySessionFinished, type AgentToastDeps } from "../notifications/agentToast";
 import type { AgentManager } from "../pi/AgentManager";
@@ -17,7 +16,7 @@ import type { SendPromptInput, SendPromptResult } from "../../shared/types";
 
 /**
  * 多后端会话协调装配（自 index.ts 的 whenReady 装配体就地外移，行为零变化）：
- * 合成网关（pi + dsh + acp）→ 三个回合结算订阅 → 会话运行时协调器 → 解绑推送与活性探针。
+ * 合成网关（pi + acp）→ 三个回合结算订阅 → 会话运行时协调器 → 解绑推送与活性探针。
  */
 export interface SessionRuntimeContext {
 	readonly acpAgentManager: AcpAgentManager;
@@ -25,7 +24,6 @@ export interface SessionRuntimeContext {
 	readonly agentToastDeps: () => AgentToastDeps;
 	readonly appLogger: AppLogger;
 	readonly createAgentMemoryMount: (cwd?: string) => AgentMemoryMount;
-	readonly dshAgentManager: DshAgentManager;
 	readonly emitSessionRuntimeDetach: (binding: SessionRuntimeBinding) => void;
 	readonly getRemoteSessionMessageMutation: () => RemoteSessionMessageMutationPort | undefined;
 	readonly memoryLearnComplete: (sessionId: string, input: { systemPrompt: string; text: string }) => Promise<string>;
@@ -41,9 +39,9 @@ export interface SessionRuntimeHandle {
 }
 
 export function startSessionRuntime(ctx: SessionRuntimeContext): SessionRuntimeHandle {
-	const { acpAgentManager, agentManager, agentToastDeps, appLogger, createAgentMemoryMount, dshAgentManager, emitSessionRuntimeDetach, getRemoteSessionMessageMutation, memoryLearnComplete, projectStore, sendAgentPromptWithIntegrations, sessionCatalog, settingsStore } = ctx;
+	const { acpAgentManager, agentManager, agentToastDeps, appLogger, createAgentMemoryMount, emitSessionRuntimeDetach, getRemoteSessionMessageMutation, memoryLearnComplete, projectStore, sendAgentPromptWithIntegrations, sessionCatalog, settingsStore } = ctx;
 
-	const compositeAgentGateway = new CompositeAgentGateway([agentManager, dshAgentManager, acpAgentManager]);
+	const compositeAgentGateway = new CompositeAgentGateway([agentManager, acpAgentManager]);
 	// 非 pi 后端没有 AgentManager 的内部完成通知：这里统一补「会话完成」。
 	// pi 已经在自己内部发过（门控/文案一致），跳过避免双弹。
 	compositeAgentGateway.onAgentSettled((info) => {

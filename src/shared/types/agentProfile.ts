@@ -30,13 +30,13 @@ export type AgentModelRef = { provider: string; modelId: string };
 
 /**
  * 智能体可指定的会话后端（「使用」新建会话时的后端）。
- * 一次性划词调用始终走 pi 模型目录（侧车是 pi ModelRuntime，DSH 模型是 host route），
- * 因此这里只开放两个对话后端；imagegen/videogen 没有提示词 agent 语义，acp 需要用户点选外部 CLI。
+ * 一次性划词调用始终走 pi 模型目录（侧车是 pi ModelRuntime），
+ * 因此这里只开放 pi 对话后端；imagegen/videogen 没有提示词 agent 语义，acp 需要用户点选外部 CLI。
  */
-export type AgentProfileBackend = Extract<AgentBackend, "pi" | "dsh">;
+export type AgentProfileBackend = Extract<AgentBackend, "pi">;
 
 /** 编辑器里可选的智能体后端（顺序即展示顺序；缺省 = 跟随设置里的默认后端）。 */
-export const AGENT_PROFILE_BACKENDS: readonly AgentProfileBackend[] = ["pi", "dsh"];
+export const AGENT_PROFILE_BACKENDS: readonly AgentProfileBackend[] = ["pi"];
 
 export type AgentProfile = {
 	id: string;

@@ -42,7 +42,7 @@ export { applySuggestion, clearSuggestionTrigger, detectTrigger } from "./appUti
 export type { ComposerSuggestionResult, ComposerTrigger } from "./appUtils/composerTrigger";
 export { buildSuggestionItems } from "./appUtils/suggestionItems";
 export type { SuggestionItem } from "./appUtils/suggestionItems";
-export { DSH_COMMAND_SUGGESTIONS, mergeCommands } from "./appUtils/commandMenu";
+export { mergeCommands } from "./appUtils/commandMenu";
 
 /* ── 工具参数 ── */
 export { countTextLines, getToolChangedLineCount, getToolEditDiff, getToolFilePath, getToolNewContent } from "./appUtils/toolArgs";

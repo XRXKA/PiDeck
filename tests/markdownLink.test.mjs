@@ -202,7 +202,7 @@ test("isLocalPathRef: protocol-less hrefs are local paths, real URLs are not", (
 test("defaultUrlTransform keeps local file hrefs on win/mac/linux and clears unsafe protocols", () => {
 	const { defaultUrlTransform } = markdownCore;
 	// Windows：裸盘符（F:/、F:\\）+ 行号不能当协议清空（回归：href 被清 → 点击无反应）
-	assert.equal(defaultUrlTransform("F:/PiDeck/packages/dsh-tool-pwsh-persistent/src/index.ts:309"), "F:/PiDeck/packages/dsh-tool-pwsh-persistent/src/index.ts:309");
+	assert.equal(defaultUrlTransform("F:/PiDeck/packages/my-tool/src/index.ts:309"), "F:/PiDeck/packages/my-tool/src/index.ts:309");
 	assert.equal(defaultUrlTransform("C:\\Users\\x\\a.ts:12"), "C:\\Users\\x\\a.ts:12");
 	// mac/linux：POSIX 绝对路径（/ 开头 + 行号）本就被「首个冒号在斜杠后」规则放行
 	assert.equal(defaultUrlTransform("/Users/x/proj/src/app.py:12:4"), "/Users/x/proj/src/app.py:12:4");

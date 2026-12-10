@@ -3,14 +3,13 @@ import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 /**
- * SessionRuntimePreferences.applyPreferences 的两条降级契约：
+ * SessionRuntimePreferences.applyPreferences 的契约：
  * - #545：本地 pi 会按模型 thinkingLevelMap 收敛档位，激活后必须把实际档位写回 catalog；
- * - #548：DSH 权限预设重放失败不能阻断用户消息投递（降级 + 提示），其它后端照旧抛错。
+ * - 权限预设激活时经 /permission 应用；下发失败不改写既有错误语义（照旧抛出）。
  */
 const { SessionRuntimePreferences } = loadTsCommonJs("src/main/sessions/runtime/sessionRuntimePreferences.ts");
 
 const PI_ENTRY = { id: "session-1", backend: "pi", model: { provider: "custom", modelId: "model-b", modelName: "Model B" }, thinkingLevel: "xhigh" };
-const DSH_ENTRY = { id: "dsh-1", backend: "dsh", model: { provider: "deepseek", modelId: "v4", modelName: "V4" }, thinkingLevel: "high", permissionPreset: "danger-full-access" };
 
 function createHarness({ entry = PI_ENTRY, runtimeLevel = "high", isRemote = false, permissionError } = {}) {
 	const updates = [];
@@ -68,26 +67,15 @@ test("remote sessions keep the no-extra-round-trip contract", async () => {
 	assert.deepEqual(h.updates, []);
 });
 
-test("DSH permission replay failure degrades instead of blocking the send (#548)", async () => {
-	const h = createHarness({ entry: DSH_ENTRY, permissionError: new Error("dsh /permission was accepted but preset did not become active: danger-full-access") });
-	await h.preferences.applyLatestPreferences(DSH_ENTRY.id, "agent-1");
-	assert.equal(h.calls.setPermission, 1);
-	assert.deepEqual(h.notified, [{ agentId: "agent-1", preset: "danger-full-access" }], "用户必须看到「权限没生效」而不是静默的不一致");
-	assert.ok(
-		h.warnings.some((entry) => entry.message === "DSH permission preference ignored"),
-		"降级要留痕，便于诊断",
-	);
-});
-
-test("a successful DSH permission replay stays silent", async () => {
-	const h = createHarness({ entry: DSH_ENTRY });
-	await h.preferences.applyLatestPreferences(DSH_ENTRY.id, "agent-1");
+test("a successful permission replay stays silent", async () => {
+	const h = createHarness({ entry: { ...PI_ENTRY, permissionPreset: "unrestricted" } });
+	await h.preferences.applyLatestPreferences(PI_ENTRY.id, "agent-1");
 	assert.equal(h.calls.setPermission, 1);
 	assert.deepEqual(h.notified, []);
 });
 
-test("non-DSH backends still fail closed when their permission setter rejects", async () => {
-	// 只有 DSH 的 /permission 是「尽力应用」；其它后端若实现了这个能力面，失败必须照旧抛出。
+test("a permission setter rejection fails the activation instead of degrading silently", async () => {
+	// 权限没生效必须照旧抛出，不能静默吞掉造成「记录与运行态不一致」。
 	const h = createHarness({ entry: { ...PI_ENTRY, permissionPreset: "unrestricted" }, permissionError: new Error("boom") });
 	await assert.rejects(() => h.preferences.applyLatestPreferences(PI_ENTRY.id, "agent-1"), /boom/);
 	assert.deepEqual(h.notified, []);

@@ -162,12 +162,12 @@ test("hot reload is only available for live idle sessions with no queued sends",
 	assert.equal(sessionRunCapabilities({ state: "idle", hasBinding: true, hasInFlightQueuedPrompt: true }).canHotReload, false);
 });
 
-test("reload entry is pi-only: DSH and ACP report no reload mode", () => {
+test("reload entry is pi-only: ACP and imagegen report no reload mode", () => {
 	assert.equal(resolveSessionReloadMode(undefined), "resources");
 	assert.equal(resolveSessionReloadMode("pi"), "resources");
-	// DSH 共享 host、ACP 由外部 CLI 托管：没有会话级 reload，头部工具条也整组不显示。
-	assert.equal(resolveSessionReloadMode("dsh"), "none");
+	// ACP 由外部 CLI 托管、生图不跑 agent 会话：没有会话级 reload，头部工具条也整组不显示。
 	assert.equal(resolveSessionReloadMode("acp"), "none");
+	assert.equal(resolveSessionReloadMode("imagegen"), "none");
 });
 
 test("resolveSessionRunState normalizes runtime snapshots", () => {
@@ -199,8 +199,7 @@ test("canRunSessionAction maps start and restart onto the same capability", () =
 // ── 会话代理设置的生效方式（一步开代理）──
 //
 // 用户痛点：改了代理设置后要自己「停止 → 启动」两步才能生效。
-// 规则：代理注入在 spawn env 上，能重启就自动重启（一步生效）；
-// DSH 共享 host 永远不按会话重启（会波及所有 DSH 会话）。
+// 规则：代理注入在 spawn env 上，能重启就自动重启（一步生效）。
 
 test("proxy apply strategy restarts a live pi session so the change takes effect at once", () => {
 	assert.equal(resolveProxyApplyStrategy({ backend: "pi", hasBinding: true, isLive: true }), "restart-now");
@@ -213,13 +212,4 @@ test("proxy apply strategy waits for next start when there is no live process", 
 	assert.equal(resolveProxyApplyStrategy({ backend: "pi", hasBinding: false, isLive: false }), "next-start");
 	// 终态（error/closed）持有绑定但进程已死：重启没有意义，等下次启动。
 	assert.equal(resolveProxyApplyStrategy({ backend: "pi", hasBinding: true, isLive: false }), "next-start");
-});
-
-test("proxy apply strategy never auto-restarts the shared DSH host", () => {
-	// DSH 是单一共享 host：按会话重启会杀掉所有 DSH 会话，必须只提示不重启。
-	for (const isLive of [true, false]) {
-		for (const hasBinding of [true, false]) {
-			assert.equal(resolveProxyApplyStrategy({ backend: "dsh", hasBinding, isLive }), "dsh-host-restart", `dsh live=${isLive} binding=${hasBinding} must not auto-restart`);
-		}
-	}
 });

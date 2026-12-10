@@ -10,10 +10,7 @@ import type { ProjectStore } from "../../projects/ProjectStore";
 import type { AgentManager } from "../../pi/AgentManager";
 import type { PiModelCapabilityCache } from "../../pi/PiModelCapabilityCache";
 import { syncAgentMemoryRegistration } from "../../agentMemory/AgentMemoryMcpRegistration";
-import type { DshHost } from "../../dsh/DshHost";
-import type { DshRuntimeManager } from "../../dsh/runtime/DshRuntimeManager";
-import { createNetDownloader, createTarExtractor } from "../../dsh/runtime/dshRuntimeIo";
-import type { DshAgentManager } from "../../dsh/DshAgentManager";
+import { createNetDownloader, createTarExtractor } from "../../fs/archiveIo";
 import type { PiLocator } from "../../pi/PiLocator";
 import { testPiProxy } from "../../pi/PiProxyTester";
 import type { SessionRuntimeCoordinator } from "../../sessions/SessionRuntimeCoordinator";
@@ -69,9 +66,6 @@ export interface SystemStackContext {
 	readonly currentFeishuLocale: () => FeishuLocale;
 	readonly devGitBranch: string | undefined;
 	readonly diagnosticsMonitor: DiagnosticsMonitor | null;
-	readonly dshAgentManager: DshAgentManager;
-	readonly dshHost: DshHost;
-	readonly dshRuntimeManager: DshRuntimeManager;
 	readonly environmentDoctor: EnvironmentDoctor | null;
 	readonly extensionManager: ExtensionManager;
 	readonly feishuBridgeRef: { current: FeishuBridge | null };
@@ -96,7 +90,6 @@ export interface SystemStackContext {
 	readonly settingsStore: SettingsStore;
 	readonly skillManager: SkillManager;
 	readonly stopAgentFromMonitor: (agentId: string) => Promise<SessionCommandResult<SessionRuntimeTarget | undefined>>;
-	readonly stopDshHostFromMonitor: () => Promise<SessionCommandResult<undefined>>;
 	readonly syncSelectionToolShortcut: () => void;
 	readonly syncWslConfig: () => Promise<void>;
 	readonly terminalManager: TerminalSessionManager;
@@ -120,9 +113,6 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 		currentFeishuLocale,
 		devGitBranch,
 		diagnosticsMonitor,
-		dshAgentManager,
-		dshHost,
-		dshRuntimeManager,
 		environmentDoctor,
 		extensionManager,
 		feishuBridgeRef,
@@ -143,7 +133,6 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 		settingsStore,
 		skillManager,
 		stopAgentFromMonitor,
-		stopDshHostFromMonitor,
 		syncSelectionToolShortcut,
 		syncWslConfig,
 		terminalManager,
@@ -188,7 +177,7 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 			const trustPath = process.platform === "win32" && trustWslDistro ? toWslLinuxPath(projectRoot, { distro: trustWslDistro }) : projectRoot;
 			return (await configManager.getProjectTrustDecision(trustPath)) === true;
 		},
-		// pi 环境引导：便携 Node 安装器的真实 IO（下载/解压与 DSH runtime 同源，
+		// pi 环境引导：便携 Node 安装器的真实 IO（下载/解压复用归档安装同源实现，
 		// 测试里注入替身；未装配时引导安装入口降级不可用）。
 		piRuntimeNodeInstaller: {
 			download: createNetDownloader((scope, message, detail) => {
@@ -196,35 +185,11 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 			}),
 			extract: createTarExtractor((scope, message, detail) => void appLogger.warn(scope, message, detail)),
 		},
-		// 「关于」面板读取启用中的 DSH 运行时版本
-		dshRuntimeManager: dshRuntimeManager ?? undefined,
-		// G17：RPC 日志按 backend 分流（DSH 走 DshAgentManager 领域调用记录）
-		isDshAgent: (agentId) => dshAgentManager?.list().some((tab) => tab.id === agentId) === true,
-		setDshRpcLogging: (agentId, enabled) => dshAgentManager.setRpcLogging(agentId, enabled),
-		isDshRpcLogging: (agentId) => dshAgentManager.isRpcLogging(agentId),
-		// 实时观看登记同样分流到 DSH 的广播器
-		setDshRpcLogWatching: (agentId, watching) => dshAgentManager.setRpcLogWatching(agentId, watching),
 		diagnosticsMonitor: diagnosticsMonitor ?? undefined,
 		environmentDoctor: environmentDoctor ?? undefined,
 		logBundleExporter: logBundleExporter ?? undefined,
 		// 进程监控停止 agent：按 agentId 走完整会话停止链路（含 detach 推送）
 		stopAgentFromMonitor,
-		getDshHostPid: () => dshHost.getHostPid(),
-		restartDshHost: async () => {
-			await dshAgentManager.stopAll();
-			await dshHost.restart();
-			try {
-				await dshHost.ensureStarted();
-				return dshHost.isHostProcessRunning() && dshHost.isHostReady();
-			} catch {
-				return false;
-			}
-		},
-		dshHostIsStarted: () => dshHost.isStarted(),
-		providerMigration: {
-			configManager,
-			dshHost,
-		},
 		modelCapabilityCache: piModelCapabilityCache,
 		remoteModelCatalogForProject,
 		remoteModelCatalog: remotePiModelCatalog,
@@ -241,13 +206,11 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 			resolveEndpoint: () => configManager.resolveProviderEndpoint(TOKENDANCE_PROVIDER),
 			request: usageProbeRequest,
 		}),
-		// 一键安装：pi models.json + DSH llm-pi-ai 双落盘（复用迁移服务的写盘策略：
-		// host 就绪走官方 settings API，否则直写 settings.yaml/.credentials.yaml）
+		// 一键安装：目录模型 upsert 进 pi models.json（幂等覆盖模型，保留用户改过的字段）
 		tokendanceInstall: (apiKey) =>
 			installTokendanceProvider(
 				{
 					configManager,
-					dshHost,
 					tokendanceCatalog: tokendanceCatalogStore,
 					// 能力字段补全：目录只下 id/name/context_length，maxTokens/reasoning/
 					// input/thinkingLevelMap 按模型 id 从 pi-ai 目录精确匹配（无模糊匹配，
@@ -256,8 +219,6 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 				},
 				{ apiKey },
 			),
-		listDshMonitorSessions: () => dshAgentManager.list().map((tab) => ({ title: tab.title })),
-		stopDshHostFromMonitor,
 		getMainWindow: () => ctx.getMainWindow(),
 		// Logo 风格切换要同时刷托盘；Tray 实例归本文件持有，按 getter 注入避免 systemIpc 直接引用。
 		getTray: () => ctx.getTray(),

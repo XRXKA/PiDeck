@@ -19,7 +19,7 @@
 | `WebTokenAuth.ts` | `applyTokenPolicy`、`computeTokenExpiresAt`、`refreshTokenRuntime`、`setTokenPolicy`、`rotateToken`、`isAuthorized`、`safeTokenEqual`、`authToken`/`tokenGeneratedAt`/`tokenExpiresInMs` | `WebTokenAuth` 状态机类 + `persistToken`/`onChange` 回调 | ✅ Wave 3 |
 | `WebStateEventHub.ts` | `handleStateEvents`、`scheduleStatePush`、`pushStateSnapshot`、`stateEventClients`/`statePushTimer`/`lastStatePushJson`/`stateTickTimer` | `handle()`/`schedule()`/`push()`/`dispose()`/`startTick()` | ✅ Wave 4 |
 | `WebSessionStream.ts` | `handleStream`、`writeStreamError` | `openSessionStream(router, sessionId, request, response, options)` / `writeSessionStreamError(response, errorText)` | ✅ Wave 6 |
-| `WebApiRoutes.ts` | `handleRequest` 中全部 `/api/*` 业务分支（projects/sessions/messages/prompt/export/`/api/chat`/dsh/runtime）+ `extractChatImages` + `CHAT_IMAGE_MAX_*` | `handle(url, request, response): Promise<boolean>`，port 注入 12 个宿主能力 | ✅ Wave 5（原计划的三个 routes 模块合并为一个，保持原路由顺序即优先级） |
+| `WebApiRoutes.ts` | `handleRequest` 中全部 `/api/*` 业务分支（projects/sessions/messages/prompt/export/`/api/chat`/runtime）+ `extractChatImages` + `CHAT_IMAGE_MAX_*` | `handle(url, request, response): Promise<boolean>`，port 注入 12 个宿主能力 | ✅ Wave 5（原计划的三个 routes 模块合并为一个，保持原路由顺序即优先级） |
 | `WebServiceManager.ts` | 生命周期（applySettings/restart/start/stop/getStatus）、HTTP server 装配、顶层路由分派（OPTIONS/health/鉴权/events/工作区兜底）、`getState`、`normalizeWebHost`、port 适配器 | 对外 API 不变（`main/index.ts` 只拿 `WebServiceManager`） | 收口 551 行 |
 
 ## 接线点（不可破坏）
@@ -40,15 +40,14 @@
 | `tests/webServiceDefaultHost.test.mjs` | `normalizeWebHost(` 出现在 manager | 不变（host 归一仍在 manager） |
 | `tests/zhTwCopy.test.mjs` | 注入脚本 `replace(/_/g,"-…")`、`hant` | `webPageTemplate.ts` |
 | `tests/webEventStream.test.mjs` | `/stream` 端点、协议头、内嵌页渲染脚本 | `WebServiceManager.ts`（注册）+ `WebSessionStream.ts` + `webPageTemplate.ts` |
-| `tests/webDshChannelStream.test.mjs` | `bindChannelSource(`/`unbindChannelSource`/`scheduleStatePush` 相邻性 | `WebServiceManager.ts` + `WebStateEventHub.ts` |
 | `tests/webServiceSessionRoutes.test.mjs` | `getSessionRuntimeMessages` 零残留 | 不变 |
 | `tests/queuedPromptQueue.test.mjs` | `sendJson(response, { result })` / 禁 `sendError(...,409, result.error)` | `WebApiRoutes.ts` |
-| 行为测试（auth/bodyLimit/devProxy/stateEvents/dsh/sessionRoutes） | `loadTsCommonJs("src/main/web/WebServiceManager.ts")` | 不变（公共面保持） |
+| 行为测试（auth/bodyLimit/devProxy/stateEvents/sessionRoutes） | `loadTsCommonJs("src/main/web/WebServiceManager.ts")` | 不变（公共面保持） |
 
 ## 合并门禁
 
 - `npm run typecheck` 0 错（唯一语法门禁，测试转译对语法错误容错）。
-- 每个 wave 后跑该域针对性测试全绿：`node --test tests/webService*.test.mjs tests/webEventStream.test.mjs tests/webDshChannelStream.test.mjs tests/webSessionRoute.test.mjs tests/queuedPromptQueue.test.mjs tests/zhTwCopy.test.mjs tests/expandedRefBlocks.test.mjs`
+- 每个 wave 后跑该域针对性测试全绿：`node --test tests/webService*.test.mjs tests/webEventStream.test.mjs tests/webSessionRoute.test.mjs tests/queuedPromptQueue.test.mjs tests/zhTwCopy.test.mjs tests/expandedRefBlocks.test.mjs`
 - `npx biome format --write` 该目录文件；`wc -l src/main/web/WebServiceManager.ts` 单调下降：2165 → 1518 → 1334 → 1160 → 630 → 551。
   - 收口 551 行，**未压到 ≤400**：剩余内容全是「进程级生命周期门面」（start/stop/applySettings/restart、server 字段、对 6 个协作者的装配与 port 适配）与 44 行的顶层分派。再往下只能把 server/current 所有权挪走，而测试有 36 处直接读 `manager.current`、26 处调 `manager.start`，收益低于回归风险；551 < 600 已满足 `AGENTS.md` 的硬评估线。
 - 反例守卫：拆完 grep 确认旧符号在 manager 零残留（除薄包装与 re-export）。

@@ -323,9 +323,9 @@ test("groupToolMessages 运行中 ask_question 标记 askPending 并冻结在提
 	assert.equal(run.askWaitMs, 0);
 });
 
-test("groupToolMessages DSH 整轮多步 toolUse 中间回复保持单 run（stopReason 拆碎回合回归）", () => {
-	// 回归（2026-09-17）：DSH 投影器曾把每条 assistant/message 都标 stopReason="stop"，
-	// 而 DSH 一次 turn 的每步模型响应各落一条 assistant/message（中间步骤也带 tool-call），
+test("groupToolMessages 整轮多步 toolUse 中间回复保持单 run（stopReason 拆碎回合回归）", () => {
+	// 回归（2026-09-17）：旧投影器曾把每条 assistant/message 都标 stopReason="stop"，
+	// 而一次 turn 的每步模型响应各落一条 assistant/message（中间步骤也带 tool-call），
 	// 导致同一 turn 的每条中间短文本被拆成独立 agent-run（头像+时间戳+「执行过程」chip 重复）。
 	// 投影器改为带 tool-call 标 toolUse 后：单 turn 内多条 toolUse 中间回复 + 末尾一条
 	// stop 最终回复应合并为一个 run；真实用户消息到来时才开启下一 run。
@@ -664,8 +664,8 @@ test("重试行时序：retry 到来时未成组的工具先 flush，重试行�
  * 投影契约（#413 + task-3）：工具卡把一条回复切成两段时，工具前的正文是「中间回复」，
  * 收口为 stopReason="toolUse"；工具后的收尾文本才是 "stop"。渲染层
  * AppUtils.hasFinishedTurnInRun 只把 stop 当「回合已收尾」，切段若标 stop 会在工具卡
- * 到达时把同一用户回合 flush 成多个 agent-run（DSH 2026-09-17 同款回归，见
- * dshEventProjector 的 stopReason 归一化注释），且旧段会被 buildTurnDisplay 提升为
+ * 到达时把同一用户回合 flush 成多个 agent-run（2026-09-17 同款回归，见
+ * 投影器的 stopReason 归一化注释），且旧段会被 buildTurnDisplay 提升为
  * 常驻「最终回答」——一轮两个最终回答。此用例锁住投影与分组的接缝。
  */
 test("ACP 形状：工具前正文段(toolUse) + 工具卡 + 最终回复(stop) 只产出一个 agent-run", () => {

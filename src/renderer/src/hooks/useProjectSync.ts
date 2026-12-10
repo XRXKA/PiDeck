@@ -40,15 +40,10 @@ type UseProjectSyncInput = {
 	api: {
 		projects: { list: () => Promise<Project[]> };
 		git: { worktreeList: (projectId: string) => Promise<WorktreeEntry[]>; branches: (projectId: string) => Promise<{ current: string | null; branches: string[] }> };
-		settings?: {
-			get: () => Promise<{ dshAutoImportSessions?: boolean }>;
-		};
 		sessions: {
 			listCatalog: (projectId: string, options?: { scan?: boolean }) => Promise<SessionRecord[]>;
 			/** 后台扫描完成推送（主进程 → 渲染层）；可选，缺省时退化为纯轮询。 */
 			onCatalogRefreshed?: (listener: (input: { projectId: string }) => void) => () => void;
-			/** 只读扫 $DSH_HOME，把外部根会话写入 catalog；关闭自动导入时调用方不应触发。 */
-			syncDshForeignSessions?: () => Promise<{ imported: number; skipped: number }>;
 		};
 		files: {
 			list: (project: string | ProjectFileTarget, options?: { maxDepth?: number; directory?: string }) => Promise<FileTreeNode[]>;
@@ -286,7 +281,7 @@ export function useProjectSync(input: UseProjectSyncInput) {
 					// 场景：非 silent 刷新（loading）进行中，catalog-refreshed 推送的静默
 					// 拉取覆盖了 request 序号——原请求的 finally 因 isCurrentRequest=false
 					// 不再清理 loading（也不 set ready），这里补上，否则侧栏「加载中」
-					// （project-session-loading）永远转。典型触发：重命名 DSH 会话
+					// （project-session-loading）永远转。典型触发：重命名会话
 					// （onTitleChanged → catalog 更新 → catalog-refreshed 推送）。
 					setCatalogLoadStateGuarded({ projectId, state: { status: "ready" } });
 				})
@@ -300,21 +295,6 @@ export function useProjectSync(input: UseProjectSyncInput) {
 		return unsubscribe;
 		// replaceProjectSessions/api 由 App 以稳定引用提供（useCallback/useMemo），依赖安全
 	}, [api, replaceProjectSessions, setCatalogLoadStateGuarded]);
-
-	/**
-	 * DSH 会话在 $DSH_HOME，不在项目目录 JSONL。添加项目 / 右键刷新若只扫 pi，
-	 * 侧栏会缺刚对上 cwd 的外部会话。关闭自动导入后保持现状，不偷偷写入。
-	 */
-	async function syncDshForeignSessionsIfEnabled() {
-		if (!api.sessions.syncDshForeignSessions || !api.settings?.get) return;
-		const settings = await api.settings.get();
-		if (settings.dshAutoImportSessions === false) return;
-		try {
-			await api.sessions.syncDshForeignSessions();
-		} catch {
-			// 磁盘扫描失败不阻断项目刷新：已入册的 DSH/pi 会话仍应出现。
-		}
-	}
 
 	/**
 	 * loading 兜底两级看门狗：一级超时静默重试一轮（主进程目录缓存在扫描后已含记录，
@@ -345,7 +325,6 @@ export function useProjectSync(input: UseProjectSyncInput) {
 	}
 
 	async function refreshProjectTree(project: Project) {
-		await syncDshForeignSessionsIfEnabled();
 		const latestProjects = await refreshProjects();
 		const latestProject = latestProjects.find((candidate) => candidate.id === project.id);
 		// 项目可能在菜单打开后被外部删除。刷新存在性后立即停止后续会话/Git 扫描，
@@ -384,6 +363,5 @@ export function useProjectSync(input: UseProjectSyncInput) {
 		refreshSessions,
 		refreshProjectSessions,
 		refreshProjectTree,
-		syncDshForeignSessionsIfEnabled,
 	};
 }

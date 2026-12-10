@@ -42,8 +42,6 @@ export interface SessionHistoryMutationsDeps {
 	hasPersistedSessionFile: (sessionId: string) => boolean;
 	/** 会话是否为生图 draft（无 pi JSONL、直连生图 API，重发目标不是 pi 会话文件）。 */
 	isImageGenSession?: (sessionId: string) => boolean;
-	/** DSH 会话判定：fork 化重发/编辑只服务 pi 后端，DSH 维持 legacy 路径。 */
-	isDshSession?: (sessionId: string) => boolean;
 	/** 远端 SSH 会话判定：编辑/重发仍走 catalog（主机上的会话文件原地改写），不 fork。 */
 	isRemoteSession?: (sessionId: string) => boolean;
 	/** 目标消息是否是会话最后一条用户消息：决定 fork 后旧会话隐藏（替换）还是保留可见（分支）。 */
@@ -54,7 +52,7 @@ export interface SessionHistoryMutationsDeps {
 
 /**
  * pi 历史消息改写：用户消息编辑/重发走 fork 化重试（fork 到目标 entry → 子会话立即重发，旧分支完整保留在原文件，旧会话记录打 supersededBy 从列表隐藏）；
- * 删除与 assistant 编辑走 catalog 追加 context_edit（有 runtime 先停 writer）；DSH 不迁移（策略层返回 catalog legacy，且入口按
+ * 删除与 assistant 编辑走 catalog 追加 context_edit（有 runtime 先停 writer）；其余后端不迁移（策略层返回 catalog legacy，且入口按
  * backend 隐藏）。**远端 SSH 会话也不迁移**：会话文件在主机上，编辑/重发走 catalog →
  * RemoteSessionHistoryWriter 原地改写与外部改动冲突检测；pi 的 fork RPC 只接受 user 条目，
  * 编辑目标（assistant 回复）走 fork 化会被 pi 拒绝。匿名会话无文件：编辑/删除明确不支持，
@@ -113,7 +111,7 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 			showOverlay(sessionId, "reloading");
 			setLoadState({ sessionId, state: { status: "loading" } });
 			const page = await api.sessions.readRecordMessagePage(sessionId, undefined, 100);
-			// 与 App 的重载同源：DSH host 被手动停止时读到的是「暂时读不了」的空页，
+			// 与 App 的重载同源：后端被手动停止时读到的是「暂时读不了」的空页，
 			// force 写进去会把刚改过的会话显示成空白（编辑/删除/重发后立刻触发，最迷惑）。
 			const unavailable = sessionHistoryUnavailableState(page);
 			if (unavailable) {
@@ -189,8 +187,6 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 	/**
 	 * 解析 fork 锚点 entryId。
 	 * - pi：优先 meta.entryId，其次消息 id 的 "-history-" 后缀，最后 getForkMessages 文本回退匹配。
-	 * - DSH：消息 id 形如 "dsh:<seq>"，seq 即 fork 锚点（session.fork 的 atSeq），直接解析，
-	 *   不依赖文本匹配（重复/空文本消息也能 fork）。
 	 * target 由调用方传入（而非按 agentId 反查），避免「刚 activateRuntime 完、
 	 * 渲染层 agentId→sessionId 映射尚未落库」的竞态导致回退匹配拿不到 target。
 	 */
@@ -206,9 +202,6 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 				return fromId;
 			}
 		}
-		// DSH：直接按消息 id 解析 seq 锚点（乐观上屏的 randomUUID id 不命中，走下方文本回退）。
-		const dshMatch = /^dsh:(\d+)$/.exec(message.id);
-		if (dshMatch) return `seq:${dshMatch[1]}`;
 		if (!target) return undefined;
 		try {
 			const wrapped = requireSessionCommand(await api.sessions.getRuntimeForkMessages(target));
@@ -318,7 +311,6 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 				messageRole: message.role,
 				live: latest.isSessionRuntimeLive(sessionId),
 				persisted: latest.hasPersistedSessionFile(sessionId),
-				isDshSession: latest.isDshSession?.(sessionId),
 				// 远端会话的编辑必须走 catalog：pi 的 fork 只接受 user 条目，编辑目标是 assistant 回复。
 				isRemoteSession: latest.isRemoteSession?.(sessionId) === true,
 			});
@@ -343,7 +335,7 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 				}
 				return;
 			}
-			// assistant 编辑及 DSH/远端走 catalog；live 时先停 writer，再由主进程按后端契约追加编辑。
+			// assistant 编辑及远端走 catalog；live 时先停 writer，再由主进程按后端契约追加编辑。
 			confirmStopIfRunning(
 				sessionId,
 				{
@@ -432,8 +424,6 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 				live: latest.isSessionRuntimeLive(sessionId),
 				persisted: latest.hasPersistedSessionFile(sessionId),
 				isImageGenSession: latest.isImageGenSession?.(sessionId),
-				// DSH 兜底：正常 UI 已按 backend 隐藏重发入口，这里仅防御冷 DSH 误入
-				isDshSession: latest.isDshSession?.(sessionId),
 				// 远端会话重发改写主机上的会话文件（远端 writer），不做 pi fork。
 				isRemoteSession: latest.isRemoteSession?.(sessionId) === true,
 			});
@@ -488,7 +478,7 @@ export function useSessionHistoryMutations(deps: SessionHistoryMutationsDeps) {
 				void run();
 				return;
 			}
-			// legacy catalog 路径（DSH 兜底；UI 已对 DSH 隐藏重发入口，正常不会到达）：
+			// legacy catalog 路径（远端/非 pi 后端兜底；正常不会到达）：
 			// 保持迁移前的 prepare/truncate 流程。
 			const run = async () => {
 				resendingIdsRef.current.add(message.id);

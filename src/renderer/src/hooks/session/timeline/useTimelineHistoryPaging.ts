@@ -27,7 +27,6 @@ export type TaggedTimelinePrependAnchor = { ownerKey: string; value: TimelinePre
  */
 export interface TimelineHistoryPagingPorts {
 	readRecordMessagePage: (sessionId: string, before?: number, pageSize?: number, options?: { beforeEntryId?: string; includeBeforeEntry?: boolean; afterEntryId?: string }) => Promise<SessionMessagePage>;
-	startDshHost: () => Promise<boolean>;
 	setLoadState: (input: { sessionId: string; state: SessionLoadState }) => void;
 	cacheMessages: (input: { sessionId: string; messages: ChatMessage[]; source: "disk"; expectedRevision: number; page: SessionMessageCacheEntry["page"]; force?: boolean }) => void;
 	prependMessagePage: (input: { sessionId: string; before: number; expectedRevision: number; page: SessionMessagePage }) => boolean;
@@ -77,11 +76,10 @@ export interface TimelineHistoryPagingState {
 	loadMoreMessages: (source?: "scroll" | "button" | "backfill") => void;
 	loadNewerMessages: () => void;
 	reloadFromDisk: () => Promise<void>;
-	startDshHostAndReload: () => Promise<boolean>;
 }
 
 /**
- * 历史窗口加载与分页：首屏之后的「加载更多对话」、DSH host 恢复、以及贴底稳定后释放历史前缀。
+ * 历史窗口加载与分页：首屏之后的「加载更多对话」，以及贴底稳定后释放历史前缀。
  *
  * 只搬状态与请求编排；游标/窗口增长/贴底判定等策略仍是纯函数模块，行为与搬迁前逐行一致。
  */
@@ -111,7 +109,7 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 		isTimelineAtBottom,
 		ports,
 	} = options;
-	const { readRecordMessagePage, startDshHost, setLoadState, cacheMessages, prependMessagePage, appendMessagePage, prependHistoryPage, clearHistory, translate: t } = ports;
+	const { readRecordMessagePage, setLoadState, cacheMessages, prependMessagePage, appendMessagePage, prependHistoryPage, clearHistory, translate: t } = ports;
 	const reloadFromDisk = useCallback(async () => {
 		if (!sessionId) return;
 		const sequence = allocateLoadSequence();
@@ -149,22 +147,6 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 		}
 	}, [allocateLoadSequence, cacheMessages, getLatestLoad, parentSessionPath, readRecordMessagePage, sessionId, setLoadState, trackLatestLoad]);
 
-	/**
-	 * DSH host 被手动停止时的恢复入口（时间线专态的「启动 host 并重试」）。
-	 *
-	 * 为什么不能只重试读盘：手动停止态不会自愈——预热 / 按需兜底 / 崩溃重启 /
-	 * runtime 安装恢复全被 isManualStopped 门控拒掉（见 dshManualStop），只有用户
-	 * 显式 startDshHost（主进程清标记后 boot）才能恢复。所以先启动、再重载。
-	 */
-	const startDshHostAndReload = useCallback(async () => {
-		// 启动失败不抛：保持专态等用户再点（真正原因会由后续读盘的错误态/日志暴露）。
-		const started = await startDshHost().catch(() => false);
-		if (!started) return false;
-		// reloadFromDisk 失败会自行写 error 态并 rethrow，这里不重复上报。
-		await reloadFromDisk().catch(() => undefined);
-		return true;
-	}, [reloadFromDisk, startDshHost]);
-
 	const diskPage = controllerEnabled && cachedEntry?.source === "disk" ? cachedEntry.page : undefined;
 	// 窗口前还有历史可加载：判断与「这次点击真能推进一页」必须同源，否则按钮变成死按钮
 	// （2026-12 真机：已经是第一条消息了按钮还在，点了无任何变化）。旧写法两份实现：
@@ -192,7 +174,7 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 	const visibleMessages = combinedMessages;
 	const [isLoadingMessagePage, setIsLoadingMessagePage] = useState(false);
 	/**
-	 * 「加载更多对话」失败态：IPC 抛错（DSH host 不可用 / 会话文件失效）原先没人接，
+	 * 「加载更多对话」失败态：IPC 抛错（后端不可用 / 会话文件失效）原先没人接，
 	 * finally 只复位 loading，表现为「点了没反应」。这里留原始文案给时间线出错误行。
 	 */
 	const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
@@ -240,10 +222,10 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 				void readRecordMessagePage(sessionId, before, pageSize, pageOptions)
 					.then((page: SessionMessagePage) => {
 						if (getLatestLoad(sessionId) !== sequence) return;
-						// 翻页期间 host 被停：保留已加载内容，出可辨识的失败行（静默丢弃这一页
+						// 翻页期间出现不可读页：保留已加载内容，出可辨识的失败行（静默丢弃这一页
 						// 会让「加载更多」看起来没反应），下次点击仍可重试。
 						if (sessionHistoryUnavailableState(page)) {
-							setLoadMoreError(t("timeline.dshHostStopped"));
+							setLoadMoreError(t("timeline.loadMoreFailed"));
 							return;
 						}
 						if (prependMessagePage({ sessionId, before, expectedRevision, page })) {
@@ -310,9 +292,9 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 				void readRecordMessagePage(sessionId, before ?? undefined, pageSize, { beforeEntryId })
 					.then((page: SessionMessagePage) => {
 						if (getLatestLoad(sessionId) !== sequence) return;
-						// 与 disk 翻页同一语义：host 被停时不把空页当新历史，出失败行
+						// 与 disk 翻页同一语义：不可读页不当作新历史，出失败行
 						if (sessionHistoryUnavailableState(page)) {
-							setLoadMoreError(t("timeline.dshHostStopped"));
+							setLoadMoreError(t("timeline.loadMoreFailed"));
 							return;
 						}
 						if (prependHistoryPage({ sessionId, expectedRevision, before, page })) {
@@ -461,6 +443,5 @@ export function useTimelineHistoryPaging(options: TimelineHistoryPagingOptions):
 		loadMoreMessages,
 		loadNewerMessages,
 		reloadFromDisk,
-		startDshHostAndReload,
 	};
 }

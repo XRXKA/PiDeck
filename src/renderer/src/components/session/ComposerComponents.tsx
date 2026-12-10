@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { useAtomValue } from "jotai";
-import { dshModuleHiddenAtom, imageGenModuleHiddenAtom, videoGenModuleHiddenAtom, acpEnabledAtom, acpToolsAtom, sessionIsRemoteAtomFamily, sessionRemoteExtensionsAtomFamily } from "../../atoms";
+import { imageGenModuleHiddenAtom, videoGenModuleHiddenAtom, acpEnabledAtom, acpToolsAtom, sessionIsRemoteAtomFamily, sessionRemoteExtensionsAtomFamily } from "../../atoms";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, CornerDownLeft, Eye, EyeOff, FileText, GitBranch, ImageIcon, ImagePlus, LayoutGrid, ListChecks, Loader2, Paperclip, RefreshCw, Sparkles, Star, Target, X, Zap } from "lucide-react";
 import { t, type TranslationKey } from "../../i18n";
 import type { PromptEnhanceView } from "../../hooks/usePromptEnhance";
@@ -22,18 +22,18 @@ import type { ImageGenConfigFile } from "../../../../shared/imageGenConfig";
 import type { VideoGenConfigFile } from "../../../../shared/videoGenConfig";
 import { ProviderUsageInline } from "../app/ProviderUsageInline";
 import { useProviderUsageBatchRefresh } from "../../hooks/useProviderUsage";
-import { AcpToolLogo, DshLogo, PiLogo } from "./SessionSourceBadge";
+import { AcpToolLogo, PiLogo } from "./SessionSourceBadge";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "../ui-shadcn/select";
-import { computeModelDisplay, formatModelName, formatModelRef, resolveComposerLiveModel, resolveGuideDisplayModel, type ModelPending } from "../../utils/modelPendingDisplay";
+import { computeModelDisplay, formatModelName, formatModelRef, resolveComposerLiveModel, type ModelPending } from "../../utils/modelPendingDisplay";
 import { backendLockCopyKeys } from "../../utils/remoteCapabilityLimits";
-import { WELCOME_DSH_MODEL_KEY, WELCOME_MODEL_KEY, isWelcomeModelLost, readWelcomeDshModelPreference, readWelcomeModelPreference, shouldClearWelcomePreference } from "../../utils/chatSessionBootstrap";
+import { WELCOME_MODEL_KEY, isWelcomeModelLost, readWelcomeModelPreference, shouldClearWelcomePreference } from "../../utils/chatSessionBootstrap";
 import { useBackendModelCatalog } from "../../hooks/useBackendModelCatalog";
 import { CommandPickerGroup, CommandPickerPanel, type CommandPickerFilter } from "../ui-shadcn/command-picker";
 import { computeModelPickerDefaultExpanded, groupModelsByProvider, modelPickerSearchFilter, modelRowLabel, modelRowName, orderProviderGroups, resolveModelPickerBody } from "./sessionPickerOptions";
 import { ComposerModeChip } from "./composer/ComposerModeChip";
 import { AcpConfigControls } from "./AcpConfigControls";
 import { ModelPriceTagBadge } from "./ModelPriceTagBadge";
-import type { AgentBackend, AgentRuntimeState, AvailableModel, ComposerAgentMode, GitBranchInfo, ModelListFailReason, ModelListReport, SessionRecord, SessionRuntimeTarget, UsageProbeBackend } from "../../../../shared/types";
+import type { AgentBackend, AgentRuntimeState, AvailableModel, ComposerAgentMode, GitBranchInfo, ModelListFailReason, ModelListReport, SessionRecord, SessionRuntimeTarget } from "../../../../shared/types";
 
 /** 单个 extension widget 卡片：可折叠标题栏 + 内容行，支持手动关闭 */
 // widgetKey 由扩展定义且跨重启稳定,可按 widgetKey 持久化折叠状态。
@@ -170,9 +170,9 @@ export function ExtensionWidgetCard(props: {
 	);
 }
 
-/** 输入框底栏的后端选择下拉（pi / dsh / 生图）：跟随会话后端（新建会话默认 pi，由设置项 defaultAgentBackend 决定）。
+/** 输入框底栏的后端选择下拉（pi / 生图 / ACP）：跟随会话后端（新建会话默认 pi，由设置项 defaultAgentBackend 决定）。
  * 触发区只显示当前后端 logo（不再带文字）；下拉选项保留文字便于选择时区分。
- * 用户在设置里隐藏了 DSH / 生图模块时不列对应选项；但当前草稿已选中该后端时仍保留，
+ * 用户在设置里隐藏了生图/生视频模块时不列对应选项；但当前草稿已选中该后端时仍保留，
  * 否则 Select 的当前值在列表里没有对应项，用户也无法看清自己选了什么。 */
 /**
  * ACP 工具品牌标记：按 acpToolId 从已登记工具里查（工具已被删除时找不到 → 通用终端图标）。
@@ -184,11 +184,10 @@ function AcpToolMark(props: { acpToolId?: string; className: string }) {
 }
 
 export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?: string; disabled?: boolean; onChangeBackend: (backend: AgentBackend, acpToolId?: string) => void }) {
-	const dshHidden = useAtomValue(dshModuleHiddenAtom);
 	const imageGenHidden = useAtomValue(imageGenModuleHiddenAtom);
 	const videoGenHidden = useAtomValue(videoGenModuleHiddenAtom);
 	// ACP 是 opt-in：开关开启且登记了工具才列入口；已是 acp 会话时始终保留
-	//（同 dsh/imagegen 的「+当前后端」规则，避免切走后回不来）。
+	//（同 imagegen 的「+当前后端」规则，避免切走后回不来）。
 	const acpEnabled = useAtomValue(acpEnabledAtom);
 	const acpTools = useAtomValue(acpToolsAtom);
 	const showAcp = (acpEnabled && acpTools.length > 0) || props.backend === "acp";
@@ -196,8 +195,7 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 	// 还是 Codex」）——logo 区分品牌，悬停/读屏再给具体名称。
 	const currentTool = props.backend === "acp" ? acpTools.find((tool) => tool.id === props.acpToolId) : undefined;
 	const triggerLabel = currentTool?.name ?? t("sessionBackend.acp");
-	const displayLabel = props.backend === "acp" ? triggerLabel : props.backend === "dsh" ? t("sessionBackend.dsh") : props.backend === "imagegen" ? t("sessionBackend.imagegen") : props.backend === "videogen" ? t("sessionBackend.videogen") : t("sessionSource.pi");
-	const showDsh = !dshHidden || props.backend === "dsh";
+	const displayLabel = props.backend === "acp" ? triggerLabel : props.backend === "imagegen" ? t("sessionBackend.imagegen") : props.backend === "videogen" ? t("sessionBackend.videogen") : t("sessionSource.pi");
 	const showImageGen = !imageGenHidden || props.backend === "imagegen";
 	const showVideoGen = !videoGenHidden || props.backend === "videogen";
 	// 单层下拉 + 选项组：Agent CLI 组下直接列工具项（value 携带工具 id），
@@ -231,9 +229,7 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 				    隐藏 shadcn SelectTrigger 自带的 chevron（[data-slot='select-icon']），
 				    否则 logo 与 chevron 并排（justify-between）→ 图标偏左不居中、
 				    16px chevron 与 14px logo 混排导致上下不齐。 */}
-				{props.backend === "dsh" ? (
-					<DshLogo className="size-[15px] shrink-0" />
-				) : props.backend === "imagegen" ? (
+				{props.backend === "imagegen" ? (
 					<ImageIcon className="size-[15px] shrink-0 text-muted-foreground" />
 				) : props.backend === "videogen" ? (
 					<Clapperboard className="size-[15px] shrink-0 text-muted-foreground" />
@@ -248,12 +244,6 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 					<PiLogo className="size-3.5 shrink-0" />
 					{t("sessionSource.pi")}
 				</SelectItem>
-				{showDsh ? (
-					<SelectItem value="dsh">
-						<DshLogo className="size-3.5 shrink-0" />
-						{t("sessionBackend.dsh")}
-					</SelectItem>
-				) : null}
 				{showVideoGen ? (
 					<SelectItem value="videogen">
 						<Clapperboard className="size-3.5 shrink-0 text-muted-foreground" />
@@ -441,23 +431,20 @@ export function ComposerBottomBar(props: {
 	// 才读取 welcome localStorage。这样用户点选模型/思考档位后能立即看到结果，
 	// 首次发送再由 App.ensureSessionForSend 把同一显式选择带入真实会话。
 	// 该偏好可能指向已删除的模型（localStorage 残留，用户删除模型后底栏仍显示旧默认）：
-	// 引导页（无 record）模型目录：后端各自的目录都要加载，才能对各自的点选做存在性
-	// 校验（pi 读 models.json 列表，DSH 读 host catalog）。目录命中主进程全局缓存
-	//（模型选择器同源），通常不会额外 fork pi。
-	const isDsh = props.backend === "dsh";
+	// 引导页（无 record）模型目录：后端目录都要加载，才能对点选做存在性校验（pi 读
+	// models.json 列表）。目录命中主进程全局缓存（模型选择器同源），通常不会额外 fork pi。
 	const needsWelcomeCatalog = !props.record;
 	const { models: welcomeCatalogModels, report: welcomeCatalogReport } = useBackendModelCatalog({
 		sessionId: props.sessionId,
-		backend: isDsh ? "dsh" : "pi",
+		backend: "pi",
 		// 目录按项目路由：远端项目的引导页/草稿拿到的是那台服务器上的模型，
 		// 否则用户选到的模型在远端不存在，首条消息后又“变成”服务器上的列表。
 		// 与 ComposerPickerHost 同一份作用域（两处展示必须同一个目录）。
 		projectId: props.catalogProjectId,
 		enabled: needsWelcomeCatalog,
 	});
-	// 引导页点选按后端读各自的存储（issue #253）：DSH 的模型是 host route 名，
-	// 存在 WELCOME_DSH_MODEL_KEY；读错会拿到 pi 的 model 去校验 DSH 目录（必然「失效」）。
-	const welcomeModel = needsWelcomeCatalog ? (isDsh ? readWelcomeDshModelPreference()?.model : readWelcomeModelPreference()?.model) : undefined;
+	// 引导页点选存 WELCOME_MODEL_KEY（issue #253）。
+	const welcomeModel = needsWelcomeCatalog ? readWelcomeModelPreference()?.model : undefined;
 	const welcomeModelLost = isWelcomeModelLost(welcomeModel, welcomeCatalogModels);
 	// 删除不可逆，走保守判定：只有「一次成功的完整加载」才具备判死资格。
 	// 目录是按项目取的时候就是项目范围目录，不能拿它判死全局偏好的存在性。
@@ -471,40 +458,32 @@ export function ComposerBottomBar(props: {
 		// 失效偏好只清一次：下次引导页不再默认已删除的模型（创建时主进程也会兜底丢弃）。
 		if (clearWelcomePreference) {
 			try {
-				localStorage.removeItem(isDsh ? WELCOME_DSH_MODEL_KEY : WELCOME_MODEL_KEY);
+				localStorage.removeItem(WELCOME_MODEL_KEY);
 			} catch {
 				// localStorage 不可用时静默；展示层已忽略该偏好。
 			}
 		}
-	}, [clearWelcomePreference, isDsh]);
+	}, [clearWelcomePreference]);
 	const effectiveWelcomeModel = welcomeModelLost ? undefined : welcomeModel;
-	// 引导页（无 record）默认模型展示：与各后端创建时的真实套用同序（点选 > 默认）。
-	// 规则收拢到 resolveGuideDisplayModel，与 ComposerPickerHost 共用一份，避免两侧各自演化。
-	const guideDefaultModel = resolveGuideDisplayModel({
-		isDsh,
-		welcomeModel: effectiveWelcomeModel,
-		defaultModel: props.defaultModel,
-	});
+	// 引导页（无 record）默认模型展示：与创建时的真实套用同序（点选 > 默认），
+	// 次序与主进程 resolveLaunchDefaultOptions 一致。
+	const guideDefaultModel = effectiveWelcomeModel ?? props.defaultModel;
 	// 模型优先取会话记录或引导页默认。记录缺 model 时用运行时状态兜底：
-	// - DSH 的 runtime.state 是 host 的会话级选择投影，缺记录时必须用它，否则会显示
-	//   全局部署默认，看起来像「别的会话的模型也改了」。
-	// - pi 的 runtime.state 是 get_state 执行态，只在**没有已保存选择**时兜底（新建会话、
-	//   历史目录缺 model），把「正在跑的模型」显示出来而不是裸「模型: -」。
+	// pi 的 runtime.state 是 get_state 执行态，只在**没有已保存选择**时兜底（新建会话、
+	// 历史目录缺 model），把「正在跑的模型」显示出来而不是裸「模型: -」。
 	// 有记录时必须仍然以记录为准：运行时状态不能覆盖用户保存的选择。
 	const runtimeModel = props.state ? { provider: props.state.provider, modelId: props.state.modelId, modelName: props.state.modelName } : undefined;
 	const liveModel = resolveComposerLiveModel({
 		record: props.record?.model,
-		runtime: isDsh || !props.record?.model ? runtimeModel : undefined,
+		runtime: !props.record?.model ? runtimeModel : undefined,
 		fallback: guideDefaultModel,
 	});
-	// 用量查询链路随会话后端：DSH 会话走 dsh（$DSH_HOME 配置 + 凭据库），其余走 pi。
-	// 圆球面板必须与 DSH 卡片/选择器同一 backend，否则查的是另一条 usage-probes.json。
 	const isImageGenMode = props.composerAgentMode === "imagegen";
 	const isVideoGenMode = props.composerAgentMode === "videogen";
 	// 生图/生视频底栏的「媒体后端」判据：模式 or 后端任一命中。
 	// 只按 mode 判会漏屏蔽引导页窗口——引导页没有 record，mode 由 record.backend 推导
 	// （controller 的 mode 三态分支），选了生图/生视频后端时 mode 仍是 normal，
-	// 于是权限（pi 安全等级 / DSH 权限预设）、飞书镜像、会话 LLM 模型 chip 全部照旧显示。
+	// 于是权限（pi 安全等级）、飞书镜像、会话 LLM 模型 chip 全部照旧显示。
 	// 生图判据：模式 or 后端任一命中（引导页没有 record，选了生图后端时 mode 仍是 normal）。
 	const imageGenComposer = isImageGenMode || props.backend === "imagegen";
 	const isMediaComposer = imageGenComposer || isVideoGenMode || props.backend === "videogen";
@@ -569,7 +548,7 @@ export function ComposerBottomBar(props: {
 							<ComposerBackendPicker backend={props.backend ?? "pi"} acpToolId={props.acpTool?.toolId} disabled={props.disabled} onChangeBackend={props.onChangeBackend} />
 						</>
 					) : props.backend ? (
-						/* 后端已锁定（已发出第一条消息：pi 文件、DSH session log 与生图/生视频历史格式互不相同，
+						/* 后端已锁定（已发出第一条消息：pi 文件与生图/生视频历史格式互不相同，
 						   中途切换会导致消息同步渲染不可靠）：只读标识，只显示官方 logo 不重复文字。
 						   inline-flex 居中：span 默认 inline，svg 按 baseline 排会偏上，
 						   与底栏其它按钮（flex 居中 15px 图标）水平不平齐。
@@ -581,9 +560,7 @@ export function ComposerBottomBar(props: {
 							aria-label={lockedAcpTool ? `${lockedAcpTool.name} · ${t(backendLockCopy.hint)}` : t(backendLockCopy.hint)}
 							onClick={() => showNotice(t(backendLockCopy.notice), 5000)}
 						>
-							{props.backend === "dsh" ? (
-								<DshLogo className="size-[15px] shrink-0" />
-							) : props.backend === "imagegen" ? (
+							{props.backend === "imagegen" ? (
 								<ImageIcon className="size-[15px] shrink-0 text-muted-foreground" />
 							) : props.backend === "videogen" ? (
 								<Clapperboard className="size-[15px] shrink-0 text-muted-foreground" />
@@ -670,7 +647,7 @@ export function ComposerBottomBar(props: {
 							) : null}
 						</DropdownMenuContent>
 					</DropdownMenu>
-					{/* 生图/生视频后端无 pi/DSH runtime：安全等级（pi 安全门）与 DSH 权限预设都对图片/视频生成无意义，
+					{/* 生图/生视频后端无 pi runtime：安全等级（pi 安全门）对图片/视频生成无意义，
 					   且 SecurityControl 按 backend 分发时没有 imagegen 分支会误显示成 pi 安全等级菜单；
 					   飞书镜像把输入同步到 IM，生图/生视频的 prompt 不走会话 runtime；
 					   快捷消息同理（正文是给对话模型的指令），四个控制位一起屏蔽。 */}
@@ -741,10 +718,6 @@ export function ComposerBottomBar(props: {
 							<span className="truncate">{t("app.agentStartingPlaceholder")}</span>
 						</span>
 					) : null}
-					{/* DSH 压缩入口与 pi 统一：上下文圆环（右侧）常驻并带压缩按钮。
-					    2026-12 兼容期：dsh runtime state 已由主进程提供 contextPercent 兜底
-					    （request/context 的 contextWindow + 消息估算），圆环不再因缺数据隐藏，
-					    原独立 compact 按钮移除，避免双入口。 */}
 				</div>
 				<div className="composer-bottom-right ml-auto flex shrink-0 items-center gap-1">
 					{/* 分支只读 chip 升级为可切换下拉：当前分支即触发器，展开列表选目标分支后
@@ -852,7 +825,6 @@ const MODEL_LIST_FAILURE_REASON_TEXT: Record<ModelListFailReason, TranslationKey
 	"config-invalid": "app.modelListFailConfigInvalid",
 	"cli-failed": "app.modelListFailCliFailed",
 	"waf-blocked": "app.modelListFailWafBlocked",
-	"dsh-host-stopped": "app.modelListFailDshStopped",
 	"remote-inactive": "app.modelListFailRemoteInactive",
 	empty: "app.modelListFailEmpty",
 };
@@ -920,13 +892,11 @@ export function ModelPicker(props: {
 	refreshing?: boolean;
 	/** 手动刷新：绕过缓存重新拉取模型列表 */
 	onRefresh?: () => void;
-	/** 用量查询链路：DSH 会话（目录 provider 是 DSH route 名）传 "dsh"，缺省 pi。 */
-	backend?: UsageProbeBackend;
 	/** 最近使用的供应商 ID 列表（最新在前）：已用过的分组排最前，未用过的按内置置顶+字母序。 */
 	recentProviders?: string[];
 	/** 供应商自定义顺序（模型页排序结果，后端对应数组由宿主选择）：列出的严格按此展示且不再被最近使用覆盖。 */
 	providerOrder?: string[];
-	/** 用户隐藏的供应商 key 列表（Pi 模型页眼睛开关）；Pi 后端按 provider 过滤，DSH 不生效。 */
+	/** 用户隐藏的供应商 key 列表（Pi 模型页眼睛开关）；按 provider 过滤。 */
 	hiddenProviders?: string[];
 	/** 用户隐藏的模型列表（格式："provider/modelId"）；Pi 后端过滤单个模型。 */
 	hiddenModels?: string[];
@@ -937,10 +907,10 @@ export function ModelPicker(props: {
 }) {
 	const currentModelKey = props.current?.provider && props.current?.modelId ? `${props.current.provider}/${props.current.modelId}` : undefined;
 	const favoritesSet = new Set(props.favoriteModels ?? []);
-	// 隐藏开关：Pi 后端按 provider 与 model 过滤（DSH 的 route 名不参与隐藏列表）；
-	// 过滤后收藏/分组/搜索都基于可见模型，隐藏供应商与隐藏模型不出现在主选择区。
-	const hiddenProviderSet = new Set(props.backend === "dsh" ? [] : (props.hiddenProviders ?? []));
-	const hiddenModelSet = new Set(props.backend === "dsh" ? [] : (props.hiddenModels ?? []));
+	// 隐藏开关按 provider 与 model 过滤；过滤后收藏/分组/搜索都基于可见模型，
+	// 隐藏供应商与隐藏模型不出现在主选择区。
+	const hiddenProviderSet = new Set(props.hiddenProviders ?? []);
+	const hiddenModelSet = new Set(props.hiddenModels ?? []);
 	const visibleModels: AvailableModel[] = [];
 	const hiddenModelList: AvailableModel[] = [];
 	for (const model of props.models) {
@@ -989,12 +959,11 @@ export function ModelPicker(props: {
 
 	// 供应商用量行（inline 数值）：打开选择器时批量 TTL 去重查询，供应商标题行右侧
 	// 显示彩色剩余/百分比；查不到（未启用/不支持/失败/查询中）的分组保持干净不渲染。
-	// backend 按会话后端透传（DSH 目录的 provider 是 route 名，配置/凭据在 dsh 链路）。
 	const batchRefreshUsage = useProviderUsageBatchRefresh();
 	const providerKey = sortedProviders.join("\n");
 	useEffect(() => {
-		if (providerKey) batchRefreshUsage(providerKey.split("\n"), props.backend);
-	}, [providerKey, batchRefreshUsage, props.backend]);
+		if (providerKey) batchRefreshUsage(providerKey.split("\n"));
+	}, [providerKey, batchRefreshUsage]);
 
 	const renderModelRow = (model: AvailableModel, valueOverride?: string) => {
 		const modelKey = `${model.provider}/${model.id}`;
@@ -1089,7 +1058,7 @@ export function ModelPicker(props: {
 						</CommandPickerGroup>
 					)}
 					{sortedProviders.map((provider) => (
-						<CommandPickerGroup id={`provider:${provider}`} key={provider} label={provider} count={groupedModels[provider].length} countText={t("config.count.models", { count: groupedModels[provider].length })} trailing={<ProviderUsageInline provider={provider} variant="row" backend={props.backend} />}>
+						<CommandPickerGroup id={`provider:${provider}`} key={provider} label={provider} count={groupedModels[provider].length} countText={t("config.count.models", { count: groupedModels[provider].length })} trailing={<ProviderUsageInline provider={provider} variant="row" />}>
 							{groupedModels[provider].map((model) => renderModelRow(model))}
 						</CommandPickerGroup>
 					))}

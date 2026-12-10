@@ -29,7 +29,7 @@ test("formatToolDetail 拼出工具/状态/参数/结果（中文兜底文案）
 	assert.doesNotMatch(text, /详情：/);
 });
 
-test("formatToolDetail 接受 DSH 纯字符串结果，不二次 JSON 编码", () => {
+test("formatToolDetail 接受纯字符串结果，不二次 JSON 编码", () => {
 	const text = formatToolDetail("read", { file_path: "a.ts" }, "hello world", "done", enTranslate);
 	assert.match(text, /Result:\nhello world/);
 	assert.doesNotMatch(text, /"hello world"/);
@@ -96,7 +96,7 @@ test("fullOutputPath 与 fullOutputError 同时出现时以路径为准", () => 
 	assert.equal("fullOutputError" in (info ?? {}), false, "有路径就不必再给失败原因");
 });
 
-test("extractPiToolTruncation 无截断信息时返回 undefined（普通结果/DSH 平铺结果）", () => {
+test("extractPiToolTruncation 无截断信息时返回 undefined（普通结果/平铺结果）", () => {
 	assert.equal(extractPiToolTruncation({ content: [{ type: "text", text: "ok" }] }), undefined);
 	assert.equal(extractPiToolTruncation("plain string"), undefined);
 	assert.equal(extractPiToolTruncation(undefined), undefined);

@@ -4,16 +4,15 @@
  * 纯契约层：只描述「域 → 分组 / Manager / main 侧注册文件 / preload 命名空间 / 通道前缀」
  * 的静态映射，不 import 运行时代码。行数据由通道面探针推导（锚定数字见 TEST-PLAN §0），非手写臆测。
  * 守卫测试 tests/unifiedApiDomainCatalog.test.mjs
- * 校验：id 唯一且 kebab-case、69 行、每行 channelPrefix ⊆ shared/ipc.ts 实际 96 前缀、
- * 两表并集认领全部 96 前缀与 84 命名空间（F1-4/5/6）、红线行 aggregation === "redline"（F1-7）。
+ * 校验：id 唯一且 kebab-case、69 行、每行 channelPrefix ⊆ shared/ipc.ts 实际 94 前缀、
+ * 两表并集认领全部 94 前缀与 84 命名空间（F1-4/5/6）、红线行 aggregation === "redline"（F1-7）。
  * 2026-10-16 合并刷新：随 dev 演进补 acp/wechat/host-plugins/pideck-mcp/videogen/notice-history
  * 六行（+7 前缀 +6 命名空间，探针口径同 §0），sessions/config 收口组同步补新方法。
  * 2026-10-18 远端合并刷新：补 remote 行（remote:* 前缀 + remoteHosts/probeRemoteModels/
  * remoteTrust/remoteSessions 四命名空间），远端通道面从 dev 的 679 增至 743 后再次闭合。
  *
  * 命名空间认领的唯一冻结例外（伴生行，F1-6 例外表）：settings 由 settings/web 两行认领
- * （web:status → settings.webServiceStatus，systemIpc.ts:1752）、sessions 由 sessions/dsh
- * 两行认领（dsh:* 与 dsh-runtime:* 的渲染面就是 sessions 命名空间的 DSH 方法组）。
+ * （web:status → settings.webServiceStatus，systemIpc.ts:1752）。
  * ipcFile 为 src/main/ 内相对路径，多对多（一个前缀的 handler 可能分布在多个文件）。
  */
 import type { DomainCatalogEntry } from "./domainTypes";
@@ -40,11 +39,6 @@ export const DOMAIN_CATALOG = [
 		channelPrefix: ["sessions", "agents", "gtd"],
 		aggregation: "consolidate",
 	},
-	// 裁决（伴生行）：DSH 插件体系红线（RESEARCH §4.7：DSH 域既有能力，非 PiDeck 自有扩展
-	// 点，禁止当作 PiDeck 扩展机制暴露）。dsh:* 与 dsh-runtime:* 共 50 通道的渲染面是 sessions
-	// 命名空间的 DSH 方法组（preload 的 sessions.*Dsh* 方法），无独立命名空间，故本行伴生
-	// 认领 sessions（F1-6 冻结例外表）；红线 = 门面不聚合、只透传 sessions 引用。
-	{ id: "dsh", group: "core", manager: "DshHost + DshAgentManager + DshApiClient + DshPluginInstallService + DshRuntimeInstaller/DshRuntimeManager", ipcFile: ["ipc/sessionIpc.ts"], preloadNamespaces: ["sessions"], channelPrefix: ["dsh", "dsh-runtime"], aggregation: "redline" },
 	{ id: "security", group: "core", manager: "SecurityStore", ipcFile: ["ipc/securityIpc.ts"], preloadNamespaces: ["security"], channelPrefix: ["security"], aggregation: "aggregate" },
 	{ id: "system", group: "core", manager: "系统信息与运行时检查（systemIpc 汇聚面）", ipcFile: ["ipc/systemIpc.ts"], preloadNamespaces: ["system"], channelPrefix: ["system"], aggregation: "aggregate" },
 	// 裁决：ipcChannels.appGetChannel 的值是 "update:get-channel"（键名与通道域前缀不一致，

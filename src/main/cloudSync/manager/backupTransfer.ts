@@ -15,8 +15,8 @@ import { CLOUD_SYNC_SCANNER_LIMITS } from "../CloudSyncScanner.ts";
 import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
 import { verifyPassword } from "../EncryptionService.ts";
 import { BackupFileReader, BackupFileWriter, parseBackupManifest, type PiDeckBackupManifestV1 } from "../exportImport.ts";
-import { dshSessionObjectKey, filterSyncableDesktopSettings, sessionObjectKey } from "../payload.ts";
-import { ensureNoSymlinkEscape, readDshSessionText, readDshSessionTextHash, readTextBounded, writeDshSessionContent, writeFileAtomic } from "./objectIo.ts";
+import { filterSyncableDesktopSettings, sessionObjectKey } from "../payload.ts";
+import { ensureNoSymlinkEscape, readTextBounded, writeFileAtomic } from "./objectIo.ts";
 
 /** 备份域需要宿主提供的窄接口：读写状态与落位入口全部留在宿主。 */
 export interface CloudSyncBackupTransferHost {
@@ -73,11 +73,10 @@ export class CloudSyncBackupTransfer {
 
 		const entries: Array<{ name: string; bytes: Uint8Array }> = [];
 		for (const item of selectedSessions) {
-			// DSH 会话：.zstd 解压为文本后打包（与上传路径一致）。
-			const content = item.candidate.scope === "dsh" ? await readDshSessionText(item.filePath) : await readTextBounded(item.filePath, CLOUD_SYNC_SCANNER_LIMITS.maxSessionBytes);
+			const content = await readTextBounded(item.filePath, CLOUD_SYNC_SCANNER_LIMITS.maxSessionBytes);
 			const file = await this.host.encryptObject(content);
 			entries.push({
-				name: item.candidate.scope === "dsh" ? dshSessionObjectKey(item.candidate.sessionId) : sessionObjectKey(item.candidate.sessionId),
+				name: sessionObjectKey(item.candidate.sessionId),
 				bytes: Buffer.from(JSON.stringify(file), "utf8"),
 			});
 		}
@@ -226,10 +225,6 @@ export class CloudSyncBackupTransfer {
 	}
 
 	private async restoreBackupSession(sessionRef: CloudSyncSessionRef, entryBytes: Uint8Array, mode: CloudSyncImportMode): Promise<{ written: boolean; pending: boolean }> {
-		// DSH 会话：hash 基于解压文本、写回按原格式（.zstd 重新压缩）。
-		if (sessionRef.scope === "dsh") {
-			return this.restoreDshBackupSession(sessionRef, entryBytes, mode);
-		}
 		const target = await this.host.resolveSessionTarget(sessionRef);
 		const root = this.host.sessionTargetRoot(sessionRef);
 		if (!target) return { written: false, pending: false };
@@ -242,21 +237,6 @@ export class CloudSyncBackupTransfer {
 		if (root) await ensureNoSymlinkEscape(root, target);
 		await writeFileAtomic(target, content);
 		return { written: true, pending: !root };
-	}
-
-	/** 备份导入的 DSH 会话恢复（无项目映射概念，root 恒存在或跳过）。 */
-	private async restoreDshBackupSession(sessionRef: CloudSyncSessionRef, entryBytes: Uint8Array, mode: CloudSyncImportMode): Promise<{ written: boolean; pending: boolean }> {
-		const target = await this.host.resolveSessionTarget(sessionRef);
-		const root = this.host.sessionTargetRoot(sessionRef);
-		if (!target || !root) return { written: false, pending: false };
-		const existing = await readDshSessionTextHash(target);
-		if (existing === sessionRef.contentHash) return { written: false, pending: false };
-		if (existing !== null && mode !== "overwrite") return { written: false, pending: false };
-		const content = await this.host.decryptObject(entryBytes);
-		await mkdir(dirname(target), { recursive: true });
-		await ensureNoSymlinkEscape(root, target);
-		await writeDshSessionContent(target, content);
-		return { written: true, pending: false };
 	}
 
 	private async restoreBackupResource(projectId: string, relativePath: string, content: string, mode: CloudSyncImportMode): Promise<boolean> {

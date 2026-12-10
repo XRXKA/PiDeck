@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 5aa36f1bb054765722ac7e2041b6b767b9c939132e2c88a7b12457a1e49873db（来自 src/main/web/WebI18n.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: ed44ad8a3ff5c1003046d2d11da389d525ecf14fff3a2d7a689e11572ccc5129（来自 src/main/web/WebI18n.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../shared/i18n/mainProcessCopy.zh-TW";
 import type { WebTranslationKey } from "./WebI18n";
@@ -64,11 +64,6 @@ export const webZhTW: Record<WebTranslationKey, string> = {
 	"webError.gitUnavailable": "Git 服務不可用",
 	"webError.internalError": "讀取提示詞模板失敗",
 	"webError.invalidRequest": "請求引數無效",
-	"webError.pluginActionFailed": "外掛操作失敗",
-	"webError.pluginActionRequired": "外掛操作需要 sessionId",
-	"webError.pluginInstallFailed": "外掛安裝失敗",
-	"webError.pluginInstallRequired": "安裝外掛需要 sessionId",
-	"webError.pluginUnavailable": "DSH 外掛不可用",
 	"webError.promptNotFound": "提示詞不存在",
 	"webError.promptTemplatesUnavailable": "提示詞模板不可用",
 	"webError.promptsUnavailable": "提示詞庫不可用",

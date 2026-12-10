@@ -12,11 +12,11 @@ import { createRemoteArchivedSessionDelete } from "../sessions/RemoteArchivedSes
 import { REMOTE_SESSION_ARCHIVE_CODES } from "../remote/RemoteSessionArchive";
 import { runForScatteredSubtreeFiles } from "../sessions/sessionSubtreeFiles";
 import { sendAgentsNotice } from "./agentsNotice";
-import type { DshBackendIpcDeps, SessionIpcDeps } from "./sessionIpc";
+import type { SessionIpcDeps } from "./sessionIpc";
 import { parseSessionId } from "./sessionIpcInputGuards";
 
 /** 本组 handler 真正用到的依赖：catalog / 运行时绑定判定 / 项目 / scanner / 归档链路 / 文案 / 日志。 */
-export type SessionCatalogArchiveIpcDeps = Pick<SessionIpcDeps, "sessionCatalog" | "sessionRuntimeCoordinator" | "projectStore" | "sessionScanner" | "mainCopy" | "appLogger" | "archiveRemoteSession" | "unarchiveRemoteSession" | "deleteArchivedRemoteSession"> & Pick<DshBackendIpcDeps, "archiveDshSession">;
+export type SessionCatalogArchiveIpcDeps = Pick<SessionIpcDeps, "sessionCatalog" | "sessionRuntimeCoordinator" | "projectStore" | "sessionScanner" | "mainCopy" | "appLogger" | "archiveRemoteSession" | "unarchiveRemoteSession" | "deleteArchivedRemoteSession">;
 
 /**
  * 本机归档索引里的一条**远端归档**→ 列表行（`ArchivedPiSession`）。
@@ -41,7 +41,7 @@ function remoteArchivedRow(entry: ArchivedRemoteSessionEntry): ArchivedPiSession
 }
 
 export function registerSessionCatalogArchiveIpc(deps: SessionCatalogArchiveIpcDeps): void {
-	const { sessionCatalog, sessionRuntimeCoordinator, projectStore, sessionScanner, mainCopy, appLogger, archiveRemoteSession, unarchiveRemoteSession, deleteArchivedRemoteSession, archiveDshSession } = deps;
+	const { sessionCatalog, sessionRuntimeCoordinator, projectStore, sessionScanner, mainCopy, appLogger, archiveRemoteSession, unarchiveRemoteSession, deleteArchivedRemoteSession } = deps;
 	/**
 	 * 远端归档会话永久删除（Phase 5）：main 持有一步式确认状态（sender 绑定/60s/一次性），
 	 * 请求只收 id，执行目标由本机归档索引给出。窗口销毁时撤销该 sender 的待确认请求。
@@ -68,26 +68,6 @@ export function registerSessionCatalogArchiveIpc(deps: SessionCatalogArchiveIpcD
 	ipcMain.handle(ipcChannels.sessionsCatalogArchive, async (event, rawSessionId: unknown) => {
 		const sessionId = parseSessionId(rawSessionId);
 		const entry = sessionCatalog.get(sessionId);
-		// DSH 会话归档（G14）：host 目录移入 .pideck-archive（目录移动 + manifest，不销毁数据）。
-		// 运行中的会话不能归档（同 pi：移动文件会破坏 host 对当前写入位置的引用）。
-		if (entry?.backend === "dsh" && entry.dshSessionId && archiveDshSession) {
-			if (sessionRuntimeCoordinator.getTarget(sessionId) || sessionRuntimeCoordinator.isActivating(sessionId)) {
-				throw new Error(mainCopy("session.stopBeforeDelete"));
-			}
-			const cwd = projectStore.get(entry.projectId)?.path ?? "";
-			if (!cwd) throw new Error(mainCopy("project.notFound"));
-			// 归档时刻把 catalog 标题写进 manifest：归档区列表与恢复后都靠它显示真实会话名
-			// （旧归档缺省时由 DshHost 从日志折叠兜底，见 listArchivedSessions/unarchiveSession）。
-			const archivedPath = await archiveDshSession(entry.dshSessionId, cwd, entry.title);
-			if (!archivedPath) throw new Error(mainCopy("session.invalidArchivePath"));
-			await sessionCatalog.removeWithDescendants(sessionId);
-			void appLogger.info("session", "DSH session archived", {
-				sessionId,
-				dshSessionId: entry.dshSessionId,
-				archivedPath,
-			});
-			return true;
-		}
 		// 远端会话归档（P4.5b）：远端文件 `mv` 进同目录旁的 `.pideck-archive/` + 本机归档索引 + 移出 catalog。
 		// 必须插在 localSessionFilePath() **之前**：那个入口对 ssh locator 抛稳定码，放后面就是死代码
 		// （f00977a33 的教训）。

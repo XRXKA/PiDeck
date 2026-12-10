@@ -3,7 +3,7 @@ import { desktopApi } from "../desktopApi";
 import type { SessionOutlineEntry } from "../../../shared/types/outline";
 
 /**
- * 用户检查点目录（导轨）的取数：pi 会话走索引派生，dsh/ACP 返回空目录后由调用方回退已加载大纲。
+ * 用户检查点目录（导轨）的取数：pi 会话走索引派生，ACP 返回空目录后由调用方回退已加载大纲。
  *
  * 触发：会话变化 + 已加载消息条数变化（新消息落盘后目录可能变长）。
  * 目录本身是索引投影（主进程有 LRU），重复拉取不读正文。

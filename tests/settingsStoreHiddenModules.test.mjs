@@ -44,15 +44,15 @@ it("旧 settings.json 缺 hiddenModules 时回落空数组（默认全部显示�
 
 it("load 清洗脏值：非数组回落空数组，数组内非法项被丢弃并去重", async () => {
 	const { SettingsStore, userData } = makeStore();
-	seed(userData, { hiddenModules: "dsh" });
+	seed(userData, { hiddenModules: "automation" });
 	let store = new SettingsStore();
 	await store.load();
 	assert.deepEqual(plain(store.get().hiddenModules), []);
 
-	seed(userData, { hiddenModules: ["dsh", "", 1, null, "dsh", " im "] });
+	seed(userData, { hiddenModules: ["automation", "", 1, null, "automation", " im "] });
 	store = new SettingsStore();
 	await store.load();
-	assert.deepEqual(plain(store.get().hiddenModules), ["dsh", "im"]);
+	assert.deepEqual(plain(store.get().hiddenModules), ["automation", "im"]);
 });
 
 it("update 清洗渲染层 patch 并落盘；未知 id 原样保留", async () => {

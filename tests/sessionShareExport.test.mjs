@@ -47,9 +47,9 @@ test("default share removes excluded fields from final HTML, not only the visibl
 	assert.ok(result.redactedFields > 0);
 });
 
-test("DSH uses the same share whitelist without retaining fullText/detail/view payload copies", () => {
+test("ACP shares use the same whitelist without retaining fullText/detail/view payload copies", () => {
 	const source = fixture();
-	source.backend = "dsh";
+	source.backend = "acp";
 	const html = build(source).html;
 	for (const marker of ["PRIVATE_THINKING_520", "PRIVATE_ARG_520", "PRIVATE_RESULT_520", "PRIVATE_DETAIL_520", image.data]) assert.ok(!html.includes(marker), marker);
 	assert.ok(html.includes("Public answer"));

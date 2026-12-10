@@ -9,7 +9,7 @@ import { createContext, useContext, type ReactNode } from "react";
  * （2026-10-20 真机 smoke 复现）。所以改走组件树：由 `p` 组件数出子级图片数，用 context
  * 传给子树里的每个 `MarkdownImage`。
  *
- * 布局规则照 dsh：单图按内容尺寸（上限 640×360），同段 ≥2 张缩成 64px 瓷砖。
+ * 布局规则：单图按内容尺寸（上限 640×360），同段 ≥2 张缩成 64px 瓷砖。
  */
 const MarkdownImageGroupContext = createContext(1);
 

@@ -1,10 +1,10 @@
 import type { ChatMessage, ImageContent } from "../../shared/types/session";
 import type { SessionShareInventory, SessionShareOptions } from "../../shared/types/sessionExport";
 import { createPathMasker, escapeRegExp, redactSecrets } from "../health/redact";
-import { renderDshSessionHtml } from "../dsh/dshSessionHtmlExport";
+import { renderSessionHtml } from "./sessionHtmlExport";
 
 export type SessionShareSource = {
-	backend: "pi" | "dsh";
+	backend: "pi";
 	title: string;
 	cwd?: string;
 	messages: readonly ChatMessage[];
@@ -93,7 +93,7 @@ export function buildSessionShareHtml(source: SessionShareSource, options: Sessi
 		if (output.role !== "tool" && !output.text.trim() && !output.thinking && !output.images?.length) continue;
 		messages.push(output);
 	}
-	const html = renderDshSessionHtml(messages, {
+	const html = renderSessionHtml(messages, {
 		title: clean(source.title),
 		...(!options.excludeWorkspace && source.cwd ? { cwd: clean(source.cwd) } : {}),
 		exportedAt: context.exportedAt,

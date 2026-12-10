@@ -19,18 +19,10 @@ export type SystemLogsIpcDeps = {
 	sessionRuntimeCoordinator: SessionRuntimeCoordinator;
 	/** Session command IPC error converter（RPC 目标校验失败时转成渲染层可读错误）。 */
 	sessionCommandIpcError?: (error: SessionCommandError) => Error;
-	/** DSH 后端判定（G17：RPC 日志按 backend 分流）。 */
-	isDshAgent?: (agentId: string) => boolean;
-	/** DSH RPC 日志开关（G17；未装配 = 无 DSH 后端）。 */
-	setDshRpcLogging?: (agentId: string, enabled: boolean) => void;
-	/** DSH RPC 日志状态查询（G17）。 */
-	isDshRpcLogging?: (agentId: string) => boolean;
-	/** DSH 实时日志观看登记（面板挂载/卸载成对调用；未装配 = 无 DSH 后端）。 */
-	setDshRpcLogWatching?: (agentId: string, watching: boolean) => void;
 };
 
 export function registerSystemLogsIpc(deps: SystemLogsIpcDeps): void {
-	const { appLogger, rpcLogger, agentManager, sessionRuntimeCoordinator, sessionCommandIpcError, isDshAgent, setDshRpcLogging, isDshRpcLogging, setDshRpcLogWatching } = deps;
+	const { appLogger, rpcLogger, agentManager, sessionRuntimeCoordinator, sessionCommandIpcError } = deps;
 
 	/**
 	 * IPC 边界校验：RPC 日志条目必须字段齐全，防止渲染层传伪造对象写盘。
@@ -109,33 +101,21 @@ export function registerSystemLogsIpc(deps: SystemLogsIpcDeps): void {
 		// target 校验失败时返回 false（而非 enabled）：此前静默返回 enabled 会让渲染层
 		// 弹「RPC 日志已打开」提醒框，实际主进程从未开启记录，导致弹窗永远无数据。
 		if (!agentId) return false;
-		// G17：DSH 会话的 RPC 日志走 DshAgentManager（领域调用记录），pi 走 AgentManager。
-		if (isDshAgent?.(agentId)) {
-			setDshRpcLogging?.(agentId, enabled);
-		} else {
-			agentManager.setRpcLogging(agentId, enabled);
-		}
+		// RPC 日志由 pi 的 AgentManager 记录（领域调用记录）。
+		agentManager.setRpcLogging(agentId, enabled);
 		return enabled;
 	});
 	ipcMain.handle(ipcChannels.rpcLoggingGet, async (_event, target: SessionRuntimeTarget) => {
 		const agentId = resolveRpcRuntimeAgent(target);
 		if (!agentId) return false;
-		if (isDshAgent?.(agentId)) {
-			return isDshRpcLogging?.(agentId) ?? false;
-		}
 		return agentManager.isRpcLogging(agentId);
 	});
 	// 实时日志面板挂载/卸载登记观看状态：没有观看者时主进程跳过广播（落盘与环形缓冲不受影响），
 	// 避免重度会话里无人认领的批次每 80ms 跨一次进程克隆。
-	// G17+DSH：观看登记同样按 backend 分流——DSH 经注入的 setDshRpcLogWatching 走
-	// RpcLogLiveBroadcaster，pi 走 AgentManager 自带的实时广播。
+	// 观看登记走 AgentManager 自带的实时广播。
 	ipcMain.handle(ipcChannels.rpcLogsSetWatching, async (_event, agentId?: unknown, watching?: unknown) => {
 		if (typeof agentId !== "string" || !agentId || typeof watching !== "boolean") return false;
-		if (isDshAgent?.(agentId)) {
-			setDshRpcLogWatching?.(agentId, watching);
-		} else {
-			agentManager.setRpcLogWatching(agentId, watching);
-		}
+		agentManager.setRpcLogWatching(agentId, watching);
 		return true;
 	});
 }

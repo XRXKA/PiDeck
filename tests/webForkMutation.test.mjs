@@ -5,7 +5,7 @@ import { createTsSandbox } from "./helpers/createTsSandbox.mjs";
 /**
  * Web 端 fork 化重试（重发/编辑迁移）策略层回归：
  * 与桌面 useSessionHistoryMutations.runForkMutation 同构——锚点解析优先级、
- * DSH seq 锚点、文本回退取尾部最近一条、尾部替换 vs 分支模式、重投文本选择。
+ * 文本回退取尾部最近一条、尾部替换 vs 分支模式、重投文本选择。
  * 背景：Web 端此前重发/编辑直接原地改写且旧会话不隐藏，导致重发后出现两个重复会话
  * （桌面端通过 fork + supersededBy 解决）；2027-04 Web 端对齐桌面语义。
  */
@@ -24,10 +24,6 @@ test("forkEntryIdFromMessage 解析 id 的 -history- 后缀（过滤纯数字时
 	assert.equal(forkEntryIdFromMessage(userMessage("abc-history-msg_7f3", "hi")), "msg_7f3");
 	// 后缀是数字（历史序号形态，非 entryId）不命中
 	assert.equal(forkEntryIdFromMessage(userMessage("abc-history-123", "hi")), undefined);
-});
-
-test("forkEntryIdFromMessage 解析 DSH 的 dsh:<seq> id → seq 锚点", () => {
-	assert.equal(forkEntryIdFromMessage(userMessage("dsh:12", "hi")), "seq:12");
 });
 
 test("resolveWebForkEntryId 文本回退从尾部取最近一条匹配（重复文本时锚定用户所指）", async () => {

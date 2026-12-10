@@ -9,7 +9,7 @@
  *
  * 无法在单测里真跑一遍发布流水线，这里守接线语义：
  *   - release.yml 必须有收尾作业显式设置 `--latest`（不依赖 action 默认值）；
- *   - 该作业必须排在全部资产上传之后（needs 含 build-release 与 pack-dsh-runtime）；
+ *   - 该作业必须排在全部资产上传之后（needs 含 build-release 与 merge-mac-update-manifest）；
  *   - 正式发布显式提升 latest，dev 通道完成草稿发布但不得抢 latest；
  *   - 必须断言 /releases/latest 已指向本 tag，否则门禁形同虚设。
  * 另外守 scripts/probe-update-check.mjs 引用的生产模块必须存在（v0.7.4 删掉
@@ -34,9 +34,9 @@ test("release.yml 有收尾作业把本次 tag 显式设为 latest", () => {
 	const block = jobBlock(source, "finalize-release");
 	assert.ok(block, "release.yml 缺少 finalize-release 作业：latest 指针会静默停在上一版");
 
-	// 顺序：必须等全部资产（build 矩阵 + DSH runtime 矩阵）上传完成。
+	// 顺序：必须等全部资产（build 矩阵 + mac 更新清单）上传完成。
 	const needs = block.match(/^ {4}needs:\s*(.+)$/m)?.[1] ?? "";
-	for (const dependency of ["build-release", "pack-dsh-runtime", "merge-mac-update-manifest"]) {
+	for (const dependency of ["build-release", "merge-mac-update-manifest"]) {
 		assert.match(needs, new RegExp(dependency), `finalize-release 必须 needs ${dependency}，否则可能在资产没传完时就把 latest 指过来`);
 	}
 

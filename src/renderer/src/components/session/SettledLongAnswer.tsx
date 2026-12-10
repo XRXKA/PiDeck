@@ -4,7 +4,7 @@ import { MarkdownStream } from "./MarkdownStream";
 import { settledCollapsePreview, shouldCollapseSettledText } from "./markdownStreamPolicy";
 
 /**
- * 超长 settled 正文的折叠渲染（2026-10 DSH 长回合事故引入，阈值见 markdownStreamPolicy）：
+ * 超长 settled 正文的折叠渲染（2026-10 长回合事故引入，阈值见 markdownStreamPolicy）：
  * 默认只渲染预览前缀，点「展开全文」才构建完整 markdown DOM（展开后仍受 SETTLE_FULL_MAX_CHARS
  * 轻量插件上限约束）。目的：把单条巨型回复（100-200KB，数千段落）的常驻 DOM 封顶，
  * 避免长回合 settle 后滚动/布局全程卡顿、内存拖慢整机。

@@ -35,15 +35,12 @@
  *   - 不污染会话：_prepareRetry 会从 agent state 移除 error 消息再重发
  *   - UI 事件：auto_retry_start/end 原生触发，PiDeck 气泡显示「重试中」无需额外处理
  *
- * 桌面端真正的重试门禁（2026-10 审计结论）：不是 pi 的名单，而是 dsh 的
- * `classifyPiAiError` + `DEFAULT_RETRYABLE_CODES`——它先按 400/413/422
- * 判 INVALID_REQUEST，再要求标签落在 RATE_LIMIT→`rate limit` 或 TRANSPORT→
- * `connection error` 两类上。所以：
+ * 重试门禁的两侧（2026-10 审计结论）：pi 自己的 `_isRetryableError` 名单
+ * （pi-ai / 旧版 pi CLI）先按 400/413/422 判 INVALID_REQUEST，再要求标签落在
+ * RATE_LIMIT→`rate limit` 或 TRANSPORT→`connection error` 两类上。所以：
  *
- *   - 过载/限流只能标 `(rate limit)`，标 `(overloaded)` 桌面端不重试；
+ *   - 过载/限流只能标 `(rate limit)`，标 `(overloaded)` 不重试；
  *   - 空响应的 400/413 必须降级成 `4xx`，否则优先级更高的 400 规则会盖掉标签。
- *
- * pi 名单（pi-ai / 旧版 pi CLI）与本文件两套规则同时满足，用户切回 pi 也能重试。
  *
  * 为什么不直接改状态码为 503：那会篡改事实、丢失「网关报的是 400」这一诊断
  * 信息。追加说明词既保留原文又诚实表达「这是连接层瞬态故障，正在重试」。
@@ -109,14 +106,14 @@ const NON_RETRYABLE_LOCALIZED_PATTERNS: RegExp[] = [
 const NON_RETRYABLE_HTTP_STATUS_PATTERN =
 	/(?:^|[^0-9])(?:400|401|402|403|404|405|406|409|410|412|413|415|422|431)\b/;
 
-/** 过载/限流类文案：命中后标注为 `rate limit`（dsh 判 RATE_LIMIT、pi 判 rate.?limit）。 */
+/** 过载/限流类文案：命中后标注为 `rate limit`（pi 判 rate.?limit）。 */
 const TRANSIENT_OVERLOAD_PATTERNS: RegExp[] = [
 	/访问量过大|流量过大|并发.*?过(?:大|高)|请求过快|频率过高/,
 	/负载(?:过高|过大|满载)|压力过大|排队中|拥挤/,
 	/服务繁忙|系统繁忙|业务繁忙|服务器繁忙|繁忙，请/,
-	// 中文限流（如「您的账户已达到速率限制，请您控制请求频率」）——dsh 不懂中文，必须补英文标注
+	// 中文限流（如「您的账户已达到速率限制，请您控制请求频率」）——pi 的名单只认英文，必须补英文标注
 	/速率限制|频率限制|请求频率|限流/,
-	// 英文过载/容量不足：pi 名单认得，dsh 的 classifyPiAiError 完全不认，必须改写
+	// 英文过载/容量不足：pi 名单认得，但标签口径必须统一成 rate limit
 	/overload(?:ed)?|server_is_overloaded/i,
 	/servers? (?:are|is) (?:currently )?(?:busy|overloaded)|currently experiencing high demand|model is at capacity/i,
 	// 「The model is currently at capacity due to high demand」——容量打满，过几分钟重试即可
@@ -134,7 +131,7 @@ const TRANSIENT_UPSTREAM_PATTERNS: RegExp[] = [
 	/没有可用的?健康.*?账号|无可用的?健康.*?账号/,
 	/正在(?:维护|重启|升级|恢复)|维护中|升级中|重启中/,
 	/请稍后重试|请稍后再试|稍后重试|稍后再试|请重试|请重新尝试/,
-	// 英文上游不可用/内部错误：pi 名单认得，dsh 不认（只能靠数字或 transport 词）
+	// 英文上游不可用/内部错误：pi 名单只认数字或 transport 词，这里补语义标签
 	/\b(?:service|upstream|server|provider)\b[^.]{0,40}?\bunavailable\b/i,
 	/\b(?:server|internal)[_\s-]?error\b/i,
 	/\bupstream\b[^.]{0,40}?\b(?:failed|error|unreachable)\b/i,
@@ -151,7 +148,7 @@ const TRANSIENT_TRANSPORT_PATTERNS: RegExp[] = [
 	/upstream\s+request\s+failed/i,
 	/no\s+available\s+channel/i,
 	/GOAWAY/i,
-	// 常见 socket 层错误：dsh 只认 ECONN* 前缀，pi 一个都不认，两者都必须补标注。
+	// 常见 socket 层错误：pi 的名单一个都不认，必须补标注。
 	/connection\s+reset(?:\s+by\s+peer)?/i,
 	/\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|EAI_AGAIN)\b/,
 ];
@@ -243,18 +240,17 @@ const NON_RETRYABLE_SERVER_STATUS_PATTERN = new RegExp(
 );
 
 /**
- * 桌面运行时（`@deepseek-ai/dsh-llm-pi-ai` 的 `classifyPiAiError` + `dsh-llm-retry`
- * 的默认 `retryableCodes`）一定会重试的锚点。
+ * pi 一定会重试的锚点（`_isRetryableError` 名单）。
  *
- * 关键点：真正跑会话的是 dsh，而它的分类器比 pi 的名单**窄得多**——只认
- * 429/4xx 数字、`rate.?limit`、任意 5xx 数字、`time(d) out`、`stream ended`、
- * 以及 `network|connection|socket|fetch|terminated|premature close`。
- * 所以像 `overloaded`、`service unavailable`、`internal error` 这类「pi 认得、
- * dsh 不认得」的文案**不能**放在这里跳过，否则扩展不改写、dsh 判成 PI_AI_ERROR，
- * 会话直接死掉（实测 `Error Code server_is_overloaded` 命中 23 次均未重试）。
+ * 关键点：pi 的名单只认 429/4xx 数字、`rate.?limit`、任意 5xx 数字、`time(d) out`、
+ * `stream ended`、以及 `network|connection|socket|fetch|terminated|premature close`。
+ * 所以像 `overloaded`、`service unavailable`、`internal error` 这类文案**不能**放在
+ * 这里跳过，否则扩展不改写、pi 判成不可重试，会话直接死掉
+ * （实测 `Error Code server_is_overloaded` 命中 23 次均未重试）。
  *
- * 若原文已含这些锚点（如 `429: {...中文...}`、`503: {...}`），dsh 本就会重试，
+ * 若原文已含这些锚点（如 `429: {...中文...}`、`503: {...}`），pi 本就会重试，
  * 扩展不应再插手——否则只是给错误气泡多加一段无意义后缀。
+ */
  */
 const ALREADY_RETRYABLE_SIGNALS: RegExp[] = [
 	/\b(?:429|500|502|503|504|524)\b/,
@@ -302,9 +298,9 @@ export function isTransientError(errorMessage: string): boolean {
 	);
 }
 
-/** 过载/限流瞬态错误的英文标注（dsh 判 RATE_LIMIT，pi 名单命中 `rate.?limit`）。 */
+/** 过载/限流瞬态错误的英文标注（pi 名单命中 `rate.?limit`）。 */
 const OVERLOAD_TAG = "rate limit";
-/** 上游/连接瞬态错误的英文标注（dsh 判 TRANSPORT，pi 名单命中 `connection.?error`）。 */
+/** 上游/连接瞬态错误的英文标注（pi 名单命中 `connection.?error`）。 */
 const CONNECTION_TAG = "connection error";
 
 /**
@@ -314,8 +310,7 @@ const CONNECTION_TAG = "connection error";
  * 会话历史可诊断；追加的英文词命中 pi 的 `RETRYABLE_PROVIDER_ERROR_PATTERN`。
  *
  * 标注按语义分派：过载/限流类用 `rate limit`，上游/连接/超时类用 `connection error`。
- * 两者都同时命中 pi 的重试名单与 dsh 的 `classifyPiAiError`（RATE_LIMIT / TRANSPORT），
- * 因此同一份改写对两种运行时都有效。
+ * 两者都命中 pi 的重试名单（RATE_LIMIT / TRANSPORT），因此同一份改写即可生效。
  * 这类本地化文案不会命中 pi 的溢出正则（后者全为英文），因此无需破锚前缀。
  *
  * @param errorMessage - 原始错误信息
@@ -384,12 +379,12 @@ export function needsOverflowUnanchor(errorMessage: string, api?: string): boole
 const REWRITE_TAG_PATTERN = /\((?:connection error|rate limit|overloaded)\)\s*$/i;
 
 /**
- * 空响应里会被 dsh 判成 INVALID_REQUEST 的 4xx 状态码。
+ * 空响应里会被判成 INVALID_REQUEST 的 4xx 状态码。
  *
- * `classifyPiAiError` 先看 `\b400\b`/`\b413\b` 再看 transport 词，所以
- * `400 status code (no body) (connection error)` 在桌面端仍会被判 INVALID_REQUEST
- * → 不重试（pi 路径则正常重试）。这里把状态码降级为 `4xx`，保留「请求在网关处
- * 没拿到 body」的语义，又能落回 transport 分支。
+ * pi 的名单先看 `\b400\b`/`\b413\b` 再看 transport 词，所以
+ * `400 status code (no body) (connection error)` 仍会被判 INVALID_REQUEST → 不重试。
+ * 这里把状态码降级为 `4xx`，保留「请求在网关处没拿到 body」的语义，又能落回
+ * transport 分支。
  *
  * 只限 isNoBodyError 分支，且只处理 400/413：401/403（鉴权/WAF）、404（路由错）
  * 重试必然复现，不受影响。
@@ -409,13 +404,13 @@ const NON_RETRYABLE_NO_BODY_4XX_PATTERN =
 /**
  * 幂等改写：已带标注的文案只补前缀、不重复追加（兼容旧版扩展改写过的会话）。
  *
- * 4xx 降级与破锚前缀同属「非 Anthropic 的空响应」分支：一旦降级，pi 与 dsh 都不再
- * 把 400/413 当溢出，语义一致地走重试；Anthropic 必须保留原状态码，否则会连 pi 的
+ * 4xx 降级与破锚前缀同属「非 Anthropic 的空响应」分支：一旦降级，pi 不再把
+ * 400/413 当溢出，语义一致地走重试；Anthropic 必须保留原状态码，否则会连 pi 的
  * 「超长 prompt → 压缩恢复」这条路一起切断。
  */
 export function makeRetryableErrorMessage(errorMessage: string, api?: string): string {
 	const isAnthropic = typeof api === "string" && ANTHROPIC_MESSAGE_APIS.has(api);
-	// 非 Anthropic：400/413 降级为 4xx，避开 pi 溢出误判与 dsh 的 400/413 优先规则。
+	// 非 Anthropic：400/413 降级为 4xx，避开 pi 的溢出误判与 400/413 优先规则。
 	// Anthropic 保留原码，让 pi 继续走「超长 prompt → 压缩恢复」。
 	const base = isAnthropic ? errorMessage : errorMessage.replace(NO_BODY_4XX_TOKEN_PATTERN, "4xx");
 	const tagged = REWRITE_TAG_PATTERN.test(base) ? base : `${base} (connection error)`;

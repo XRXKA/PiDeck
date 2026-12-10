@@ -273,7 +273,7 @@ export function useTimelineScrollOwnership(options: TimelineScrollOwnershipOptio
 		// 预热激活后 pi 运行时首次全量 flush 会把磁盘页投影（_viewer-history-X）换成运行时投影
 		//（<agentId>-history-X）：同一条消息改写 id，不是一次新发送。若按 changed 触发发送定位，
 		// 历史会话在输入框打字预热时会整页跳动到末条消息再回底。新旧两侧都有 entryId 且相等
-		// 才判等：乐观气泡无 entryId、无 entryId 的后端（DSH 等）保持原 changed 语义。
+		// 才判等：乐观气泡无 entryId、无 entryId 的后端都保持原 changed 语义。
 		const reprojectedSameMessage = sendMessageId !== undefined && Boolean(changed) && baseline.entryId !== undefined && sendMessage?.entryId !== undefined && baseline.entryId === sendMessage.entryId;
 		if (reprojectedSameMessage) {
 			// 只把既有定位/挂起状态迁到新 id，不触发 pin、不登记新挂起。
@@ -287,7 +287,7 @@ export function useTimelineScrollOwnership(options: TimelineScrollOwnershipOptio
 		const sendState = sessionId && sessionSendStateByIdAtom != null ? store.get(sessionSendStateByIdAtom)[sessionId] : undefined;
 		const sendingRequestId = sendState && (sendState.status === "activating" || sendState.status === "sending") ? sendState.requestId : undefined;
 		if (restorePhase !== "complete") {
-			// 恢复/激活期间的用户提交暂存，恢复完成后补定位（DSH 新会话首发就走这条窗口）。
+			// 恢复/激活期间的用户提交暂存，恢复完成后补定位（新会话首发就走这条窗口）。
 			// 仅在发送态 in-flight 时登记：读盘/投影填充历史也会改变末条 user id，
 			// 没有在途提交时不能误判为一次发送（否则会重播历史定位）。
 			if (sendMessageId) {

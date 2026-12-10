@@ -106,7 +106,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 			await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
 		}
 	});
-	ipcMain.handle(ipcChannels.configFetchUsage, async (_event, payload: { provider: string; backend?: "pi" | "dsh"; target?: unknown }) => {
+	ipcMain.handle(ipcChannels.configFetchUsage, async (_event, payload: { provider: string; backend?: "pi"; target?: unknown }) => {
 		// usage query stays v1-disabled for remote targets (arbitrary probe templates are not redacted yet).
 		rejectRemotePiConfigTarget(payload?.target);
 		// 1) 边界校验：provider 名必须是有限的非空字符串，避免把任意 IPC 载荷当路径/URL 用。
@@ -114,8 +114,8 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 		if (!provider || provider.length > 128) {
 			return { success: false, error: "Invalid provider name" };
 		}
-		// backend 白名单：pi（缺省）/ dsh（DSH 链路：$DSH_HOME 配置 + 凭据库）。
-		const backend = payload?.backend === "dsh" ? "dsh" : "pi";
+		// backend 目前只有 pi 一种链路。
+		const backend = "pi";
 		// 2) 主进程按 provider 名路由：门控（未开启）→ 端点解析 → 模板探测，key 不出主进程。
 		const result = await configManager.fetchProviderUsage(provider, backend);
 		void appLogger.info("config", "Provider usage fetched", {
@@ -134,7 +134,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 		if (!provider || provider.length > 128) {
 			return { success: false, error: "Invalid provider name" };
 		}
-		const backend = raw.backend === "dsh" ? "dsh" : "pi";
+		const backend = "pi";
 		return configManager.getUsageProbeSettings(provider, backend);
 	});
 	// 按 provider 合并保存：入口校验与落盘同一套规则，零错误才写（保留文件里其它 providers 与旧 probes）。
@@ -144,7 +144,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 		if (!provider || provider.length > 128) {
 			return { ok: false, error: "Invalid provider name" };
 		}
-		const backend = input.backend === "dsh" ? "dsh" : "pi";
+		const backend = "pi";
 		const result = await saveUsageProbeForProvider(configManager.getUsageProbeConfigDir(backend), provider, input.config as UsageProbeProviderConfig);
 		// 日志只记 provider 与结果；apiKey/accessToken 等字段一律不落日志。
 		void appLogger.info("config", "Usage probe config saved", {
@@ -157,7 +157,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 	// 批量状态表（徽章开关 / 启动预热选源）：只回开关/模板/间隔，不回传任何密钥。
 	ipcMain.handle(ipcChannels.configListUsageProbeStates, async (_event, payload: unknown) => {
 		const raw = payload && typeof payload === "object" ? (payload as { backend?: unknown; providers?: unknown }) : {};
-		const backend = raw.backend === "dsh" ? "dsh" : "pi";
+		const backend = "pi";
 		// 渲染层数据不可信：只接受字符串数组，并限制条目数（防超大 payload 触发 N 次解析）。
 		const providers = Array.isArray(raw.providers) ? raw.providers.filter((name): name is string => typeof name === "string").slice(0, 512) : [];
 		return configManager.listUsageProbeStates(backend, providers);
@@ -183,7 +183,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 		}
 		const result = await configManager.testUsageProbe({
 			provider,
-			backend: input.backend === "dsh" ? "dsh" : "pi",
+			backend: "pi",
 			...(template ? { template } : {}),
 			...(typeof input.apiKey === "string" ? { apiKey: input.apiKey } : {}),
 			...(typeof input.baseUrl === "string" ? { baseUrl: input.baseUrl } : {}),
@@ -205,7 +205,7 @@ export function registerSystemConfigProviderIpc(deps: SystemConfigProviderIpcDep
 		});
 		void appLogger.info("config", "Usage probe tested", {
 			provider,
-			backend: input.backend === "dsh" ? "dsh" : "pi",
+			backend: "pi",
 			template: template ?? "(auto)",
 			success: result.success,
 		});

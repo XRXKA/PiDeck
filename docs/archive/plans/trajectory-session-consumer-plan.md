@@ -1,6 +1,6 @@
 # 轨迹与会话数据消费优化计划（Trajectory & Session Consumer）
 
-> 状态：**S1/S2 已实施（S1：B1/B2/B3 红测转绿、索引事实读取器、facts 契约、DSH 覆盖范围、只读探针；S2：事件驱动刷新、单在途、作用域作废、引用稳定、hover 不重算）；S1–S4 已实施（S4：目录/标题 IPC + 导轨合并 + 未加载项受控补页），S5 为条件性后续项。** S0 能力已存在于当前工作区，提交状态以 git 为准。实施后按阶段更新 §9；全部完成或作废时收口本文件。
+> 状态：**S1/S2 已实施（S1：B1/B2/B3 红测转绿、索引事实读取器、facts 契约、只读探针；S2：事件驱动刷新、单在途、作用域作废、引用稳定、hover 不重算）；S1–S4 已实施（S4：目录/标题 IPC + 导轨合并 + 未加载项受控补页），S5 为条件性后续项。** S0 能力已存在于当前工作区，提交状态以 git 为准。实施后按阶段更新 §9；全部完成或作废时收口本文件。
 >
 > 本轮交付仅为计划文档，未开展实现或测试开发。计划中的实现范围是桌面消费侧：事实读取、刷新、渲染窗口、导轨；传输层与 Go 条目表仍归 [session-data-plane-plan.md](session-data-plane-plan.md)。不改 pi 会话写入语义、不扩展宿主控制通道、不增加依赖。
 >
@@ -13,7 +13,7 @@
 完成 S1–S4 必须同时满足：
 
 1. token 刷新不直接触发事实与 model-trace 历史拉取；隐藏轨迹面板后不继续轮询。
-2. pi 事实与聊天使用一致的活动分支、fork 来源和版本判断；DSH 只陈述 host 实际提供的范围。
+2. pi 事实与聊天使用一致的活动分支、fork 来源和版本判断。
 3. 文件未变化时重复读取事实不再读取正文；普通消息尾部追加且事实未变化时复用事实结果。版本检查允许 `stat`，不承诺“零文件系统调用”。
 4. 提示词重放、事件保留、IPC 载荷各有独立上界；超限可识别，不把缺失内容伪装成空提示词或完整历史。
 5. 账本和概览同时限制挂载数量；翻历史、同 ID 消息更新、工具完成、迟到事实均显示正确。
@@ -58,7 +58,6 @@
 | 轨迹模型 | `buildTrajectory` 依赖消息、过程事件、model-trace；当前 `now` 也会触发重建 | 先去掉时钟依赖，保留正确的全量折叠作为基线 |
 | 轮次挂载策略 | `turnRenderWindow.ts` 提供 3 轮与 3 轮 cohort；`turnMountBudget.ts` 提供默认 120 步预算 | 复用常量与纯策略，不把轨迹类型伪装成聊天的 `agent-run` |
 | 大纲 | `session-outline-atoms.ts` 按 `outlineRevision` 缓存用户消息投影；分屏按 session 订阅 | 保留流式 assistant 不刷新导轨的性质 |
-| DSH 事实 | 活会话来自 mux/重放，历史来自 host 有限尾页；`hasMore` 在 `DshAgentManager` 的页结果上 | 不改读 pi JSONL，不为补轨迹启动第二条宿主通道 |
 
 读取与修改边界继续服从 [maintenance-domains.md](../../maintenance-domains.md) 的“会话数据面 sidecar”与“会话消息编辑/删除/重发”小节。`context_edit` 不改原文、已发生的费用不回退；本计划不改任何写盘闸门。
 
@@ -73,7 +72,7 @@
 | 消息 flush | 50ms 间隔 | 上限约 20 次/秒；不能把它当作事实刷新频率 |
 | 数据面冷建表 / 重启后磁盘表命中 | 约 417–436ms / 14–20ms | 见数据面计划 §8.11，前者包含 boot 与解析，后者命中已有快照 |
 
-上一轮审核跑通 `sessionProcessEvents`、`sessionTrajectory`、`dshProcessEvents` 共 61 项测试；四个纯内存探针确认了：同 ID 前缀更新被错误识别为 append、前 240 条截断遗漏后续提示词、文件序重放混入旁支、字符预算不能当字节预算。实现时把相关反例转成永久行为测试，不把现有测试全绿当作新阶段完成。
+上一轮审核跑通 `sessionProcessEvents`、`sessionTrajectory` 共 61 项测试；四个纯内存探针确认了：同 ID 前缀更新被错误识别为 append、前 240 条截断遗漏后续提示词、文件序重放混入旁支、字符预算不能当字节预算。实现时把相关反例转成永久行为测试，不把现有测试全绿当作新阶段完成。
 
 ## 2. 数据语义与模块边界
 
@@ -81,7 +80,6 @@
 
 - **对话**继续来自本会话消息缓存及已加载历史；不为了轨迹加载全量消息。模型只能声称覆盖这些已加载对话。
 - **pi 事实**是当前活动父链上的持久化条目，另带会话头；包含系统提示词、模型/思考档位变化、压缩、自定义、usage、import。不把所有文件条目按文件序混成一个提示词状态。
-- **DSH 事实**是 host 提供的事件窗口及运行时连续补帧。窗口未覆盖开头时，首个可见提示词标为窗口快照，不能标为会话 initial。
 - 初始提示词/会话头作为会话级信息；普通事实以稳定 entry/seq 锚点归入已加载轮次。pi 读取侧可从索引给出所属用户检查点 `anchorEntryId`，渲染层用消息 `meta.entryId` 对齐。锚点尚未加载或无法确定的事实显示在受预算约束的“窗口外/无法定位”分组，不强塞到第一条已加载用户消息。
 - `context_edit` 的排除/替换用于对话与大纲展示；历史提示词快照仍描述当时发生的装载，不因后来编辑用户文本而改写。
 - 没有系统提示词事实就显示缺失；不回退到 `pi-system` 模板、UI 缓存推断或 model-trace 请求体。
@@ -101,7 +99,6 @@
 | `src/main/pi/SessionHistoryReader.ts` | 增加薄的事实读取入口与最小只读索引适配；继续拥有文件定位、索引与 fork 解析 |
 | `src/main/sessions/trajectoryFactsReader.ts`（新增） | 候选选择、有界读取、版本校验、同版本请求合并、事实 LRU；依赖窄接口，不反向 import 大类 |
 | `sessionProcessEvents.ts` / `promptSnapshotReplay.ts` | 纯解析、重放、保留策略；运行中的重放状态与裁剪后的展示结果分离 |
-| `src/main/dsh/dshProcessEvents.ts` / `DshAgentManager.ts` | host 事件归一、覆盖范围与重放生命周期；复用同一输出预算 |
 | `src/main/pi/AgentManager.ts` / `src/main/ipc/sessionIpc.ts` | 前者只转发，后者只校验 session、选择后端、适配结果 |
 | `src/shared/types/trajectory.ts` / `src/shared/trajectoryPrompt.ts` | 唯一的共享契约、文本状态与预算口径；不依赖运行时层 |
 | `useSessionTrajectorySource.ts` 与轨迹目录 | 刷新副作用在 hook，分组/窗口/抽稀在纯函数，视图只呈现与转发 |
@@ -144,7 +141,7 @@
 
 96,000 个汉字占 288,000 字节，256KiB 为 262,144 字节，因此字节约束可以独立触发；回归测试同时验证字节截断和字符截断均不会切断 emoji 的代理对。
 
-“初始 + 最近 3 次”只对已成功覆盖、重放到的事实成立；预算耗尽、缺祖先或 DSH 尾页不完整时必须显示 partial，不能把窗口内最近三份称为全会话最近三份。超过事件保留上限也不再承诺列出全部变更点。
+“初始 + 最近 3 次”只对已成功覆盖、重放到的事实成立；预算耗尽或缺祖先时必须显示 partial，不能把窗口内最近三份称为全会话最近三份。超过事件保留上限也不再承诺列出全部变更点。
 
 ### 3.3 缓存与失效
 
@@ -155,20 +152,13 @@
 - 对外 `version` 表示规范化事实内容与 coverage 的版本，普通消息追加但事实不变时保持不变；源文件版本只用于主进程校验。相同输出版本不替换渲染引用。
 - LRU/在途表归事实读取器一个 owner，具有 dispose/clear 路径；同时执行的事实物化任务最多 2 个，同版本先合并，超额返回可重试状态而非建立无界队列。失败不缓存成“完整空数组”，不以同路径旧分支结果冒充新结果。
 
-### 3.4 IPC 与 DSH 的明确变更
+### 3.4 IPC 的明确变更
 
 本阶段**有消费契约变化**：现有 `sessions:catalog-read-process-events` 返回由 `src/shared/types/trajectory.ts` 定义的事实结果，至少包含 `events`、内容 `version`、`coverage` 和结构化不可用原因。区分“完整但无事实”“保留/读取不完整”“读取失败/后端不支持”。不另开第二条同义 facts 通道，不改消息页契约或持久化格式。
 
 `coverage` 必须分别表达来源是否从会话开头覆盖、活动链是否完整、预算内读取是否完成、返回事件是否被裁剪，并给出有限枚举原因。单份 prompt 另标识装载能否完整还原及文本保留状态；事件被淘汰不等于提示词失真，提示词不可还原也不能伪装成“已知全文但展示截断”。工具目录超限同样标记，不把前 200 个名称声称为完整目录。
 
 同步点：`sessionIpc.ts`、`src/preload/index.ts`、`useSessionTrajectorySource.ts`、`src/renderer/src/previewApi.ts`、`src/renderer/src/browserApi.ts`、受影响的测试/类型转发；通道常量仍在 `shared/ipc.ts`。同时调整 `promptSnapshotSummary`、`buildTrajectory` 与检查器对必填 `prompt.text` 的假设，使 omitted/unavailable 不被当作空串。Web 当前无该事实来源，继续明确返回不支持，不趁机扩建 Web 轨迹 API。实现前按项目契约变更流程确认这组具体改动。
-
-DSH 必须一起完成：
-
-- `DshAgentManager` 将 `hasMore`/连续重放情况传给 collector；覆盖历史冷读、attach、restart/恢复、fork、backfill 与 mux 补帧入口，不能只改纯函数。
-- 在有限 host 页上工作，不为证明 initial 循环读取整段历史。未知起点使用窗口快照语义；未知前态不生成“相对会话初始”的虚假 diff。
-- 当前装载独立于经过淘汰/省略全文的事件数组，不能继续从 `prev` 的展示文本反推工作状态；幂等与 seq 去重保持有效。
-- 共享事件/输出预算；host 传输与页大小仍沿用既有能力，不声称本阶段已限制 host 原始响应的全部内存。
 
 ### 3.5 降级与验收
 
@@ -181,7 +171,7 @@ DSH 必须一起完成：
 - 240 条普通事件之后新增 7 次系统提示变化，预算内仍能看到最近提示及初始摘要；超过 240 次提示变化时不突破事件预算且明确截断。
 - 中文/emoji 的 4 份最大快照、巨型 custom 行、累积 sections 膨胀、损坏系统补丁均验证预算与完整性标记；缺失文本不能显示为“0 字符的完整提示”。
 - 用假文件系统/计数器验证：热命中正文读取 0；普通消息尾增量不回读旧事实；并发同版本只物化一次；超限行未分配全文 Buffer；普通刷新失败不触发全扫；仅约定的索引不可用能触发一次有界 fallback。
-- DSH 尾页不完整不出现 initial；回放去重、工具增删、压缩恢复与共享上限同时过测。
+- 回放去重、工具增删、压缩恢复与共享上限同时过测。
 
 ## 4. S2：事件驱动刷新与时钟治理
 
@@ -241,7 +231,7 @@ DSH 必须一起完成：
 - 标题按需读：一次最多一个目标行、≤1MiB，解析后取有效正文前 80 字并复用引用/chip 标题口径；**不是直接取原始 JSONL 前 80 字节**。超限只显示时间/序号占位，不加载附件或追读多行。
 - 标题缓存最多 128 项/64KiB，键含源版本与 entryId。版本变化拒绝旧标题结果；预算不足允许不缓存。
 - renderer 按 session atom 订阅，先显示已有加载段，异步合并索引段；使用 `outlineRevision`/源版本触发，不随 assistant token 刷新。最后一个订阅卸载时释放该 session 的索引投影与在途请求，不把全量大纲留在无限增长的 atom-family 闭包里。
-- DSH、ACP、生图或索引不可用时保留当前已加载消息大纲，不额外扫描后端历史。
+- ACP、生图或索引不可用时保留当前已加载消息大纲，不额外扫描后端历史。
 
 ### 交互与验收
 
@@ -273,7 +263,7 @@ S1–S4 允许切回轨迹时对当前已加载消息重新折叠一次；卸载
 
 | 阶段 | 现有测试入口 | 必须补的行为覆盖 |
 |---|---|---|
-| S1 | `tests/sessionProcessEvents.test.mjs`、`tests/dshProcessEvents.test.mjs`、`tests/promptLoadout.test.mjs`、`tests/sessionHistoryReader.test.mjs`、`tests/sessionHistoryReaderForkChain.test.mjs`、`tests/sessionStoreIndexParity.test.mjs` | 实施时先补 §8.3 的反例；随后补分支/祖先、预算/状态、并发/失效、TS/sidecar parity、启用时的旧入口 parity 与 IPC 结果 |
+| S1 | `tests/sessionProcessEvents.test.mjs`、`tests/promptLoadout.test.mjs`、`tests/sessionHistoryReader.test.mjs`、`tests/sessionHistoryReaderForkChain.test.mjs`、`tests/sessionStoreIndexParity.test.mjs` | 实施时先补 §8.3 的反例；随后补分支/祖先、预算/状态、并发/失效、TS/sidecar parity、启用时的旧入口 parity 与 IPC 结果 |
 | S2 | `tests/sessionTrajectory.test.mjs` | 补 hook 行为测试：事件驱动、5 秒兜底、单在途、隐藏清理、代次隔离、mutation 完成、相同版本不重建 |
 | S3 | `tests/sessionTrajectory.test.mjs`、`tests/turnRenderWindow.test.mjs` | 新增轨迹窗口/概览聚合纯函数测试与针对性 UI 用例，验证实际节点数与滚动定位 |
 | S4 | `tests/sessionOutlineAtoms.test.mjs`、`tests/outlineRevision.test.mjs`、`tests/outlineRailTicks.test.mjs`、`tests/outlineRailActive.test.mjs` | 新增目录/懒标题/合并身份/生命周期/不可用回退测试 |
@@ -292,7 +282,7 @@ S1 落地时增加 `scripts/probeTrajectoryRead.mjs`（当前尚不存在），�
 
 > **S4 落地记录（2026-10-20）**：导轨数据面（`readSessionOutline`/`readSessionOutlineTitle` + 两个 IPC 通道）已提交；渲染侧 `buildOutline` 补 `meta.entryId`，`mergeOutlineRailItems` 把索引目录与已加载大纲按 entryId 合并（未加载项 `#序号` 占位，目录为空时整体回退），点击占位刻度复用既有 `loadMoreMessages` 连续补页（≤7 次请求，目标 entryId 出现即 `jumpToMessage`）。测试：目录数据面 10 项 + 合并 2 项。
 >
-> **导轨标题来源修正（同日）**：先前未加载刻度靠 `#序号` 占位 + 原始 ISO 时间，看不懂。按 dsh `session-turn-outline` 的口径（预览在建流时即落地，"before and after its events load 是同一句话"）改为**索引内持久化 preview**：`displayEntry.Preview`（Go）/ `SessionDisplayEntry.preview`（TS）在建索引时从已解析的 `message.content` 取出，剥掉开头注入引用块（`quoted_context`/`referenced_session`/`skill`/`prompt_template`；未闭合则不产预览），压空白后截 120 码点；条目表 `tableFileVersion` 2→3 强制重建一次（31MB 实测 417–436ms，之后磁盘命中 14–20ms）。导轨目录随 `sessions:catalog-read-outline` 返回 `preview`，渲染层用与已加载标题同一套归一（`replaceExpandedRefBlocksWithLabels` + `summarizeMessage`），时间与已加载项同一格式化口。新增 parity 用例逐条比对 Go/TS 两侧 preview，Go 侧 4 组单测（取值、范围、码点截断、引用块剥离）。
+> **导轨标题来源修正（同日）**：先前未加载刻度靠 `#序号` 占位 + 原始 ISO 时间，看不懂。改为**索引内持久化 preview**（预览在建流时即落地，事件加载前后是同一句话）：`displayEntry.Preview`（Go）/ `SessionDisplayEntry.preview`（TS）在建索引时从已解析的 `message.content` 取出，剥掉开头注入引用块（`quoted_context`/`referenced_session`/`skill`/`prompt_template`；未闭合则不产预览），压空白后截 120 码点；条目表 `tableFileVersion` 2→3 强制重建一次（31MB 实测 417–436ms，之后磁盘命中 14–20ms）。导轨目录随 `sessions:catalog-read-outline` 返回 `preview`，渲染层用与已加载标题同一套归一（`replaceExpandedRefBlocksWithLabels` + `summarizeMessage`），时间与已加载项同一格式化口。新增 parity 用例逐条比对 Go/TS 两侧 preview，Go 侧 4 组单测（取值、范围、码点截断、引用块剥离）。
 >
 > **S3 落地记录（2026-10-20）**：账本改为渲染窗口（`buildTrajectoryWindow`：尾部 3 轮、逐轮 120 步上限、滚到顶部再放 3 轮并有 200ms 冷却、选中更早记录自动扩到其所在轮）；概览从「一条记录一个按钮」改为按 lane + 像素桶聚合（`bucketOverviewTicks`：每 lane ≤ min(250, ceil(width/4))，桶显示 ×N，选中项一定有刻度）。15k 记录样本：账本挂载 ≤ 3×120+120、概览刻度 ≤ 4×min(250,ceil(w/4))+1，见 `tests/trajectoryWindow.test.mjs`（6 项）。
 >
@@ -300,7 +290,7 @@ S1 落地时增加 `scripts/probeTrajectoryRead.mjs`（当前尚不存在），�
 >
 > **S1 落地记录（2026-10-20）**：`scripts/probeTrajectoryRead.mjs` 在真实会话上测得——0.4MB / 1 份 29.8KB 提示词：索引 3.1–3.5ms、冷读 1.9–2.2ms（正文 1 次）、热读 0.1–0.2ms（正文 0 次）、version 稳定；2.2MB / 856 条目旧会话：索引 15.6ms、冷读 1.9ms、正文 0 次（该会话无系统条目）。收益来自「不再扫文件」而非微优化；旧全文件扫描 38.8MB / 116.9ms 的路径现在只在未注入索引读取器时启用。
 >
-> 已知未覆盖：① 降级路径缺故障注入用例（`readSessionFacts` 缺失才回退旧扫描）；② DSH 运行时（已激活）会话仍默认 `fromStart: true`，宿主 attach 是否回放到会话开头由后续阶段核实；③ 已下线 `sessions:catalog-read-dsh-system-prompt` 与 `sessions:catalog-read-outline-title`（前者被提示词快照事实取代、后者被索引 preview 取代）：通道常量、handler、依赖注入、preload/preview/browser 入口、`DshAgentManager.readSystemPrompt`（含 `runtime.systemPrompt` 缓存字段）、`readSessionOutlineTitle` 成套删除，快照锚点同步 700 通道 / sessions 112。
+> 已知未覆盖：① 降级路径缺故障注入用例（`readSessionFacts` 缺失才回退旧扫描）；② 已下线 `sessions:catalog-read-outline-title`（被索引 preview 取代）：通道常量、handler、依赖注入、preload/preview/browser 入口、`readSessionOutlineTitle` 成套删除，快照锚点同步 700 通道 / sessions 112。
 
 各阶段是可独立验证/回滚的交付单元；S1 契约改动必须把主进程、preload 与 renderer 成套交付/回滚。sidecar 降级沿用已有开关，迁移期旧入口按 §3.5 受控启用与移除，不新增永久备用扫描系统。只提交本任务改动，提交与推送按当前用户授权和仓库协作规则执行。
 
@@ -312,7 +302,7 @@ S1 落地时增加 `scripts/probeTrajectoryRead.mjs`（当前尚不存在），�
 |---|---|
 | B1：旁支污染 | root 后分别追加旁支与活动分支 system 补丁，末条指向活动分支；活动装载只能包含 root 与本分支的 section/tool，旁支记录不得进入当前账本 |
 | B2：返回上限不应截断后续重放 | initial 后追加 240 条普通事件和 7 次提示词更新，输入仍在读取预算内；返回 ≤240 条，保留 initial 摘要及最新可还原提示 |
-| B3：字节约束独立生效 | pi/DSH 均输入 90,000 个汉字（270,000 字节，未超字符上限）；返回最大完整前缀 ≤262,144 字节，并标记 truncated |
+| B3：字节约束独立生效 | pi 输入 90,000 个汉字（270,000 字节，未超字符上限）；返回最大完整前缀 ≤262,144 字节，并标记 truncated |
 | B3：emoji 字节边界 | 87,381 个汉字后跟 emoji；前缀占 262,143 字节，剩余 1 字节不足容纳 emoji，必须整体省略，不能替换或拆码点 |
 | B3：emoji 字符边界 | 95,999 个 ASCII 字符后跟 emoji；UTF-8 未超限但代理对跨越 96,000 码元边界，必须整体省略 |
 | 正常对照 | 预算内中英文及 emoji 混合文本保持原值，不误报截断；同分支正常历史与既有语义一致 |
@@ -320,7 +310,7 @@ S1 落地时增加 `scripts/probeTrajectoryRead.mjs`（当前尚不存在），�
 
 先确认反例在旧实现中的失败原因，再修到绿；不通过 skip/todo、放宽断言或把失败改成预期成功来宣称实现完成。
 
-> **红测基线（2026-10-20，已建立）**：`tests/sessionProcessEvents.test.mjs` 与 `tests/dshProcessEvents.test.mjs` 新增 7 项（6 红 1 绿），实测失败原因与表格一致：B1 “旁支补丁污染了当前装载”；B2 “事件上限截断了后续提示词”；B3 pi/dsh 字节预算未生效（`truncated` 为 `undefined`，270,000 字节未被截断）；B3 emoji 码元边界在 `slice(0, 96000)` 下切出孤立高代理 `0xd83d`。正常对照项（预算内中英 + emoji 保持原值）当前为绿，S1 实现须保它不变。
+> **红测基线（2026-10-20，已建立）**：`tests/sessionProcessEvents.test.mjs` 新增 7 项（6 红 1 绿），实测失败原因与表格一致：B1 “旁支补丁污染了当前装载”；B2 “事件上限截断了后续提示词”；B3 pi 字节预算未生效（`truncated` 为 `undefined`，270,000 字节未被截断）；B3 emoji 码元边界在 `slice(0, 96000)` 下切出孤立高代理 `0xd83d`。正常对照项（预算内中英 + emoji 保持原值）当前为绿，S1 实现须保它不变。
 
 ## 9. 落地 checklist 与收口
 
@@ -329,18 +319,18 @@ S1 落地时增加 `scripts/probeTrajectoryRead.mjs`（当前尚不存在），�
 - [x] S1 最小索引适配 + 独立事实读取器；活动父链/fork 来源正确（`SessionHistoryReader.getSessionFactIndex/readSessionFactLines` + `sessions/trajectoryFactsReader.ts`）。
 - [x] S1 读前预算、提示词完整性、事件保留、Unicode 双上限与结果字节上限，红测转绿（2MiB 载荷上限在 `fitPayload`，先裁普通 detail 再缩保留量）。
 - [x] S1 双限制 LRU、同版本请求合并、祖先版本失效与普通追加复用（指纹含宿主 + 祖先版本，候选签名让尾追加复用事实）。
-- [x] S1 facts 契约及 main/preload/renderer/preview/browser 成套适配；DSH 重放入口传覆盖范围（历史尾页 `hasMore` → `fromStart:false` → 首个提示词 `snapshot`）。
+- [x] S1 facts 契约及 main/preload/renderer/preview/browser 成套适配。
 - [ ] S1 TS/sidecar parity 全绿 + 只读探针已完成；**受控降级仍缺故障注入用例**（当前仅在未注入 `readSessionFacts` 时回退旧扫描）。
 - [x] S2 事件驱动/5 秒兜底刷新、作用域隔离、清理与回合结束刷新（触发键 = 会话 + agentId + runtimeGeneration + 回合/压缩状态；model/thinking 变化未单独接入，由兜底覆盖）。
 - [ ] S2 now 完全脱离模型构建：已做到「hover/拖动不重算 + in-flight 时 1 秒低频时钟 + 相同事实版本不换引用」，domain 右端仍依赖 now（未做视觉验证前不擅自改时间轴）。
 - [x] S3 账本窗口 + 单轮预算 + 概览聚合：`trajectoryWindow.ts`（尾部 3 轮、单轮 ≤120、滚顶再放 3 轮、选中更早自动扩窗）+ 概览按 lane/像素聚合（每 lane ≤ min(250, ceil(w/4))，选中项补刻度）。**未做**：概览点击「切窗口到目标 3 轮」已由「选中自动扩窗」等价覆盖，但没有「回最新」按钮与按记录 ID 的滚动恢复（仍是 scrollTop 记忆）。
 - [x] S4 导轨标题来自索引 preview（不靠回读正文）：表版本 v3 + Go/TS 双侧镜像 + parity 用例。
 - [x] S4 活动用户目录 + 懒标题（数据面）：`SessionHistoryReader.readSessionOutline/readSessionOutlineTitle` + `sessions:catalog-read-outline{,-title}` 通道/handler/preload/preview/browser 成套；目录过滤 context_edit、`messageIndex` 用 activeMessageEntries 坐标、超预算保留首项+最近项、标题读一行截 80 字。测试 `tests/sessionOutlineDirectory.test.mjs`（5 项）。
-- [x] S4 导轨 UI：索引目录与已加载消息合并（`mergeOutlineRailItems`，未加载项以 #序号占位）、点击未加载项走既有连续补页（最多 7 次请求，到目标即跳转）、目录为空时退回已加载大纲（dsh/ACP）。**未做**：远目标单步确认对话框、加载范围高亮、按记录 ID 的滚动恢复。
+- [x] S4 导轨 UI：索引目录与已加载消息合并（`mergeOutlineRailItems`，未加载项以 #序号占位）、点击未加载项走既有连续补页（最多 7 次请求，到目标即跳转）、目录为空时退回已加载大纲（ACP）。**未做**：远目标单步确认对话框、加载范围高亮、按记录 ID 的滚动恢复。
 - [ ] S4 预算/分屏/生命周期/非 pi 降级/分页中断测试。
 - [ ] 收口：更新维护说明，按 §3.5 移除已无必要的迁移兜底；确无生产消费者的旧入口成套删除，不夹带无关清理。
 
-S0 基线仍需保持：系统提示词快照与变更点、pi assistant 真实 usage/duration、DSH 模型/工具/压缩事件、model-trace 回读、来源会话导航、聊天与轨迹共享历史翻页。阶段验收不得为了性能回退这些能力；超过明确预算的降级必须可见。
+S0 基线仍需保持：系统提示词快照与变更点、pi assistant 真实 usage/duration、model-trace 回读、来源会话导航、聊天与轨迹共享历史翻页。阶段验收不得为了性能回退这些能力；超过明确预算的降级必须可见。
 
 ## 10. 冒烟清单（S1–S4 真机验收，按顺序执行）
 
@@ -357,5 +347,4 @@ S0 基线仍需保持：系统提示词快照与变更点、pi assistant 真实 
 | 6 | 鼠标在概览条上移动 3 秒、拖动选区 | `buildCalls` 不因 hover 增长；拖动只更新选区 |
 | 7 | 右侧导轨：hover 顶部若干刻度、点一个「未加载」刻度 | 刻度数量覆盖全部用户检查点；点击后自动补页并跳转到该提问 |
 | 8 | 隐藏轨迹抽屉 → 等 10 秒 → 再打开 | 隐藏期间无 IPC 请求（主进程日志无线索）；重新打开只读一次事实，`version` 未变时不重建模型 |
-| 9 | DSH 会话（若可用）打开轨迹 | 历史会话若 host 页未覆盖开头，首个提示词标为「窗口快照」而不是「会话初始」，且面板有覆盖不足提示 |
 | 10 | 静态会话里切换抽屉 tab 回来 | 滚动位置回到同一记录附近（当前按 scrollTop 记忆，允许少量偏移） |

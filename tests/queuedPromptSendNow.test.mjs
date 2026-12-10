@@ -124,10 +124,10 @@ test("services and App expose the send-now path", () => {
 test("queue rows expose one send-now action instead of a duplicate steer toggle", () => {
 	const source = readFileSync("src/renderer/src/components/session/ComposerPanels.tsx", "utf8");
 	const row = source.slice(source.indexOf("function QueuedPromptRow"), source.indexOf("export function QueuedPromptPanel"));
-	// 一个按钮元素，两种后端共用：pi/dsh 忙时插进当前回合，ACP 忙时先停回合。
+	// 一个按钮元素，两种后端共用：pi 忙时插进当前回合，ACP 忙时先停回合。
 	assert.equal(row.match(/<Send /g)?.length, 1, "the send icon is declared once and shared by both backends");
 	assert.match(row, /\{sendNowButton\}\s*\{props\.steerSupported \? \(/, "send-now is the single immediate-send entry, ahead of the follow-up toggle");
-	// #544：「立即发送」与「加入当前回合」在 pi/dsh 下都落到 steer，同效的两个入口不再并列。
+	// #544：「立即发送」与「加入当前回合」在 pi 下都落到 steer，同效的两个入口不再并列。
 	assert.doesNotMatch(row, /onChangeBehavior\(props\.sessionId, props\.prompt\.id, "steer"\)/, "the duplicate steer button is gone");
 	assert.match(row, /onChangeBehavior\(props\.sessionId, props\.prompt\.id, "followUp"\)/, "the follow-up toggle stays");
 	assert.equal(row.match(/app\.queuedSteerUnavailable/g), null, "the dead steer-unavailable hint is gone");

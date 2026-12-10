@@ -30,7 +30,7 @@ export type ScatteredSubtreeFile = { sessionId: string; filePath: string };
  * - 父会话自身；
  * - 落在任一子树成员的 sibling 目录 `<stem>/` 里的文件——那个目录会跟着它的 owner 一起被搬走/删除，
  *   同一棵子树里“先处理 owner、再处理它下面的文件”会变成第二次 rename 失败（ENOENT）；
- * - 没有本机文件路径的条目（DSH/远端记录/草稿）；
+ * - 没有本机文件路径的条目（远端记录/草稿）；
  * - 同一个文件路径出现两次（归并条目可能指向同一文件）。
  */
 export function scatteredSubtreeFiles(input: { catalog: SessionSubtreeCatalogPort; sessionId: string; parentFilePath: string; environment: SessionEnvironment }): ScatteredSubtreeFile[] {

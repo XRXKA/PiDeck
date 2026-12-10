@@ -36,8 +36,8 @@ export interface SessionRuntimeBindingGateway {
 	sendPrompt(input: { sessionId: string; message: string; agentMessage?: string; images?: ImageContent[] }): Promise<void>;
 	abortRuntime(sessionId: string): Promise<void>;
 	/**
-	 * 按 runtime id 找活跃 AgentTab（全后端：pi/DSH/ACP 统一）。
-	 * 桥接原先只查 pi 的 AgentManager.list()，DSH 会话永远找不到句柄。
+	 * 按 runtime id 找活跃 AgentTab（全后端：pi/ACP 统一）。
+	 * 桥接原先只查 pi 的 AgentManager.list()，ACP 会话永远找不到句柄。
 	 */
 	findRuntimeAgent(agentId: string): AgentTab | undefined;
 	/** 会话当前 runtime 的消息（无 runtime 返回空数组）。按会话身份取，避免旧 runtime 的迟到结果串台。 */

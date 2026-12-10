@@ -11,8 +11,8 @@ import { PetPatrol } from "./PetPatrol";
 import { registerPetSpriteProtocol } from "./petSpriteProtocol";
 
 /**
- * 桌宠依赖的最小事件源：全后端（pi/dsh/acp）聚合的 tab 列表 + 状态快照 + 事件流 + 成功收口。
- * 由 CompositeAgentGateway 实现；只接单个后端会让 ACP/DSH 会话完全不驱动桌宠。
+ * 桌宠依赖的最小事件源：全后端（pi/acp）聚合的 tab 列表 + 状态快照 + 事件流 + 成功收口。
+ * 由 CompositeAgentGateway 实现；只接单个后端会让 ACP 会话完全不驱动桌宠。
  */
 export type PetAgentSource = {
 	list(): AgentTab[];

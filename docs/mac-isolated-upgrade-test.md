@@ -7,7 +7,7 @@
 ## 隔离边界
 
 - 测试包叫 `PiDeck Upgrade Lab.app`，Bundle ID 为 `cc.debugtools.pideck.upgrade-lab`，与正式版及 PiDeck Dev 分开。
-- 测试专用 bootstrap 是该包的入口，正式包不会加载它。加载 PiDeck 主进程之前，固定 Electron 的 home、appData、userData、sessionData、temp，以及 pi/DSH 配置目录。
+- 测试专用 bootstrap 是该包的入口，正式包不会加载它。加载 PiDeck 主进程之前，固定 Electron 的 home、appData、userData、sessionData、temp，以及 pi 配置目录。
 - bootstrap 仅在测试进程覆盖 Node `os.homedir()`，不修改 `HOME`。因此模型配置、技能安装和 electron-updater 缓存也落到测试目录。
 - 重启时重新执行 bootstrap，隔离不依赖启动命令继承环境变量。缺少测试根目录标记时拒绝启动。
 - bootstrap 禁止注册正式 deep link 或登录项。测试过程中使用空白配置和临时数据，不导入真实项目或会话。

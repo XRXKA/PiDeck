@@ -226,8 +226,6 @@ export function createRemoteConfigEditorApi(api: PiDesktopApi, hostId: string, e
 			import: unsupported,
 			discoverExternalAgents: unsupported,
 			resolveExternalAgentKey: unsupported,
-			previewProviderMigration: unsupported,
-			applyProviderMigration: unsupported,
 			getMcp: mcpSnapshot,
 			saveMcp: mcpSave,
 			// 探测在本机做，与远端不在同一个网络位置：不报“可达”误导用户，指向真正能回答的入口。

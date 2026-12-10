@@ -11,13 +11,12 @@ import test from "node:test";
  *   resources/extensions/pi-deck-security-gate.ts loadSnapshot），即「即时生效」；
  * - 因此没有「下一轮才生效」的延迟语义，UI 只需放开运行中禁用，无需 pending 指示。
  */
-test("契约: 底栏安全控制位经 SecurityControl 统一入口（pi 安全等级 / DSH 权限预设）", () => {
+test("契约: 底栏安全控制位经 SecurityControl 统一入口（pi 安全等级）", () => {
 	const area = readFileSync("src/renderer/src/components/session/ComposerArea.tsx", "utf8");
-	// C20：后端分支收敛到 SecurityControl，ComposerArea 不再直接 if/else 两个菜单；
+	// C20：后端分支收敛到 SecurityControl，ComposerArea 不再直接 if/else 各菜单；
 	// SecurityControl 内部按 backend 路由（SecurityLevelMenu 保持「仅启动中禁用」语义）。
 	assert.match(area, /<SecurityControl sessionId=\{props\.sessionId\} backend=\{composer\.backend\} disabled=\{composer\.isStarting\} \/>/);
 	assert.doesNotMatch(area, /<SecurityLevelMenu/);
-	assert.doesNotMatch(area, /<DshPermissionMenu/);
 	// 分支切换会动工作区文件，仍走全局 busy 禁用（独立 branchDisabled 通道）；
 	// 思考与模型已单独放开运行中
 	assert.match(area, /branchDisabled=\{composer\.isBusy \|\| composer\.isStarting\}/);
@@ -39,7 +38,7 @@ test("契约: ACP 后端不渲染安全控制位（权限由 agent CLI 的 reque
 	const acpBranch = control.match(/if\s*\(props\.backend === "acp"\)\s*\{[\s\S]*?\n\t\}/);
 	assert.ok(acpBranch, "SecurityControl 需对 backend=acp 显式分支");
 	assert.match(acpBranch[0], /return <AcpAdditionalDirectoriesControl/, "acp 分支要给附加根目录入口（#560）");
-	assert.doesNotMatch(acpBranch[0], /<SecurityLevelMenu|<DshPermissionMenu/, "acp 不得渲染权限档");
+	assert.doesNotMatch(acpBranch[0], /<SecurityLevelMenu/, "acp 不得渲染权限档");
 	const acpIndex = acpBranch.index ?? -1;
 	const fallbackIndex = control.indexOf("<SecurityLevelMenu");
 	assert.ok(acpIndex >= 0 && fallbackIndex >= 0 && acpIndex < fallbackIndex, "acp 分支必须排在 SecurityLevelMenu 兑底之前");

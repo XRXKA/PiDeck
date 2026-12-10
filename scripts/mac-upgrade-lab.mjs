@@ -90,7 +90,7 @@ async function prepare(paths) {
 		await symlink(path.join(repoRoot, "node_modules"), path.join(paths.source, "node_modules"));
 	}
 	await mkdir(paths.userData, { recursive: true });
-	const settings = { autoDownloadUpdates: false, autoUpdateExtensions: false, standbyRuntimeEnabled: false, telemetryEnabled: false, catalogAutoUpdate: false, dshHomeDir: path.join(paths.root, "home", ".dsh"), dshAutoImportExternalSessions: false, closeToTray: false };
+	const settings = { autoDownloadUpdates: false, autoUpdateExtensions: false, standbyRuntimeEnabled: false, catalogAutoUpdate: false, closeToTray: false };
 	try {
 		await access(path.join(paths.userData, "settings.json"));
 	} catch {

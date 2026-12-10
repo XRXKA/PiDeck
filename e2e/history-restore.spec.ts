@@ -51,7 +51,7 @@ test("history restore: close app and reopen recovers prior session", async () =>
 	writeFileSync(shimPath, process.platform === "win32" ? `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`);
 	if (process.platform !== "win32") chmodSync(shimPath, 0o755);
 	mkdirSync(join(userDataRoot, "profile"), { recursive: true });
-	writeFileSync(join(userDataRoot, "profile", "settings.json"), JSON.stringify({ customPiPath: shimPath, piEnvironmentChecked: true, language: "zh-CN", dshHomeDir: join(userDataRoot, "dsh-home") }));
+	writeFileSync(join(userDataRoot, "profile", "settings.json"), JSON.stringify({ customPiPath: shimPath, piEnvironmentChecked: true, language: "zh-CN" }));
 	mkdirSync(join(userDataRoot, ".pi", "agent"), { recursive: true });
 	writeFileSync(join(userDataRoot, ".pi", "agent", "trust.json"), JSON.stringify({ [userDataRoot]: true }));
 	if (process.platform === "win32") ensureWindowsProfileSkeleton(userDataRoot);

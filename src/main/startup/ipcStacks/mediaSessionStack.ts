@@ -15,7 +15,6 @@ import type { MainProcessTranslationKey } from "../../../shared/i18n/mainProcess
 import type { ProjectStore } from "../../projects/ProjectStore";
 import type { AgentManager } from "../../pi/AgentManager";
 import { isDefaultAgentTitle } from "../../pi/agentUtils";
-import type { DshAgentManager } from "../../dsh/DshAgentManager";
 import type { SessionCatalog } from "../../sessions/SessionCatalog";
 import type { RemoteHostConnectionService } from "../../remote/RemoteHostConnectionService";
 import { REMOTE_MODEL_CATALOG_CODES, createRemoteModelCatalog } from "../../remote/RemotePiModelCatalog";
@@ -51,7 +50,6 @@ import type { RemoteSessionDelete } from "../../remote/RemoteSessionDelete";
 export interface MediaSessionStackContext {
 	readonly agentManager: AgentManager;
 	readonly appLogger: AppLogger;
-	readonly dshAgentManager: DshAgentManager;
 	readonly mainCopy: (key: MainProcessTranslationKey, params?: Record<string, string | number>) => string;
 	readonly getMainWindow: () => BrowserWindow | null;
 	readonly projectStore: ProjectStore;
@@ -77,7 +75,7 @@ export interface MediaSessionStackResult {
 }
 
 export function registerMediaSessionStack(ctx: MediaSessionStackContext): MediaSessionStackResult {
-	const { agentManager, appLogger, dshAgentManager, mainCopy, projectStore, remoteCommandTransport, resolveSessionExportDir, resolveVideoGenStorageRoots, sessionCatalog, remoteFeatureEnabled, remoteHostServiceIfEnabled, remotePiConfig, runPinnedRemoteCommand } = ctx;
+	const { agentManager, appLogger, mainCopy, projectStore, remoteCommandTransport, resolveSessionExportDir, resolveVideoGenStorageRoots, sessionCatalog, remoteFeatureEnabled, remoteHostServiceIfEnabled, remotePiConfig, runPinnedRemoteCommand } = ctx;
 
 	/**
 	 * 远端会话根判定（远端读取与远端归档共用）：走**与扫描/登记同一份**实现。
@@ -350,7 +348,7 @@ export function registerMediaSessionStack(ctx: MediaSessionStackContext): MediaS
 	registerSessionShareExportIpc(
 		ipcMain,
 		new SessionShareExportService({
-			load: createSessionShareSourceLoader({ catalog: sessionCatalog, projects: projectStore, pi: createPiSessionShareReader(mainCopy), dsh: dshAgentManager }),
+			load: createSessionShareSourceLoader({ catalog: sessionCatalog, projects: projectStore, pi: createPiSessionShareReader(mainCopy) }),
 			resolveExportDir: resolveSessionExportDir,
 			home: () => app.getPath("home"),
 			copy: () => ({ footer: mainCopy("sessionShare.footer"), partialNotice: mainCopy("sessionShare.partialNotice"), warning: mainCopy("sessionShare.warning") }),

@@ -25,7 +25,6 @@ import { WebHeader, type WebHeaderStatus } from "./WebHeader";
 import { WebTimeline, uiMessageImages, uiMessageText, type WebTimelineJumpApi } from "./WebTimeline";
 import { forkPromptText, isLastUserMessageIn, resolveWebForkEntryId } from "./webForkMutation";
 import { WebComposer } from "./WebComposer";
-import { WebDshToolsPanel } from "./WebDshToolsPanel";
 import { WebBranchBar } from "./WebBranchBar";
 import { sessionFromPath, sessionPath } from "./webSessionRoute";
 import { WebWorkspaceDrawer } from "./WebWorkspaceDrawer";
@@ -35,12 +34,12 @@ import { Button } from "@/components/ui-shadcn/button";
 import { Input } from "@/components/ui-shadcn/input";
 import { webChatFetch } from "./webChatFetch";
 import { chatMessagesToUiMessages, createProject, createSession, deleteProject, fetchMessagePage, fetchModels, fetchState, getWebAuthHeaders, respondToUi, setRuntimeModel, setRuntimeThinking, updateSessionRecord, useAgentSession } from "./webApi";
-import { abortRuntime, cloneRuntime, compactRuntime, copySession, deleteSession, downloadSessionHtml, editRuntimeMessage, deleteRuntimeMessage, prepareResend, renameSession, restartRuntime, activateRuntime, forkRuntimeSession, getForkMessages } from "./webApi";
-import { fetchRuntimeContextUsage, setRuntimePermission, setSessionSecurityLevel } from "./webApi";
+import { abortRuntime, cloneRuntime, compactRuntime, copySession, deleteSession, downloadSessionHtml, deleteRuntimeMessage, renameSession, restartRuntime, activateRuntime, forkRuntimeSession, getForkMessages } from "./webApi";
+import { fetchRuntimeContextUsage, setSessionSecurityLevel } from "./webApi";
 import { dataUrlToFilePart } from "./webMessageParts";
 import { shouldFlushQueuedPrompt } from "./webQueueFlush";
 import { sessionUiMessagesToMarkdown } from "./webMarkdown";
-import { removeMessageOptimistic, replaceMessageTextOptimistic } from "./webMessageOptimistic";
+import { removeMessageOptimistic } from "./webMessageOptimistic";
 import { WebSessionStrips } from "./WebSessionStrips";
 
 /** 搜索命中落在未加载历史里时，最多向前补拉多少页（每页一个历史窗口，约 9 轮）。 */
@@ -124,15 +123,13 @@ export function WebChatApp() {
 	// 手机端默认把聊天作为主画面，项目树通过抽屉按需打开，避免列表占满首屏。
 	const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 	const [uiResponding, setUiResponding] = useState(false);
-	// S6.3：DSH 工具面板（goals/subagents/skills）开关
-	const [dshToolsOpen, setDshToolsOpen] = useState(false);
 	// P1：workspace 抽屉 / 重命名 / 删除确认
 	const [workspaceOpen, setWorkspaceOpen] = useState(false);
 	const [renameDraft, setRenameDraft] = useState<{ sessionId: string; title: string } | null>(null);
 	const [renameValue, setRenameValue] = useState("");
 	const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 	// P2：composer 预填充（重发取回文本）；nonce 避免同文本重复触发
-	const [prefill, setPrefill] = useState<{ text: string; nonce: number } | null>(null);
+	const [prefill] = useState<{ text: string; nonce: number } | null>(null);
 	// 消息编辑/删除乐观更新：进行中操作（气泡转状态指示）、删除退场动画目标、编辑成功闪环目标。
 	// runtime 编辑/删除要走「停 agent → 改文件 → pi 重载」全链路（数秒），先本地落地再静默对齐服务端。
 	const [pendingMessageAction, setPendingMessageAction] = useState<{ kind: "edit" | "delete" | "resend"; id: string } | null>(null);
@@ -474,7 +471,7 @@ export function WebChatApp() {
 		setFilePreview({ kind: "file", projectId: project.id, projectRoot: project.root, path, line });
 	}, []);
 
-	const overlayOpen = mobileSidebarOpen || searchOpen || assetsOpen || agentsOpen || dshToolsOpen || workspaceOpen || filePreview != null || renameDraft != null || deleteConfirmId != null;
+	const overlayOpen = mobileSidebarOpen || searchOpen || assetsOpen || agentsOpen || workspaceOpen || filePreview != null || renameDraft != null || deleteConfirmId != null;
 	useEffect(() => {
 		overlayOpenRef.current = overlayOpen;
 		if (overlayOpen) revealHeader();
@@ -640,7 +637,7 @@ export function WebChatApp() {
 					.sort()
 					.join(","),
 				(state.sessions ?? [])
-					.map((session) => session.id + ":" + session.title + ":" + session.status + ":" + (session.updatedAt ?? 0) + ":" + (session.model?.modelId ?? "") + ":" + (session.thinkingLevel ?? "") + ":" + (session.permissionPreset ?? ""))
+					.map((session) => session.id + ":" + session.title + ":" + session.status + ":" + (session.updatedAt ?? 0) + ":" + (session.model?.modelId ?? "") + ":" + (session.thinkingLevel ?? ""))
 					.sort()
 					.join(","),
 				(state.runtimes ?? [])
@@ -877,7 +874,7 @@ export function WebChatApp() {
 
 	// 草稿期后端切换：无会话 → 暂存随下次新建生效；有会话 → 仅「本页新建零消息草稿」可写
 	// catalog（历史/复制/克隆/fork 会话自带消息记录，切后端会让历史错位，一律拒绝）。
-	// 切后端同时清空模型/思考偏好（pi 与 dsh/生图的模型目录不同，跨后端偏好无效）。
+	// 切后端同时清空模型/思考偏好（pi 与生图的模型目录不同，跨后端偏好无效）。
 	const handleBackendChange = async (backend: AgentBackend, acpToolId?: string) => {
 		if (activeSession && (activeRuntime || backendSwitchLocked(activeSession.id))) return;
 		// ACP 必须落到具体 CLI：没带工具 id 的切换请求直接忽略（选择器总是带）。
@@ -943,7 +940,7 @@ export function WebChatApp() {
 	};
 
 	// 后端切换锁定：仅「本页新建且尚无任何消息」的草稿可切。已激活 runtime 的会话由调用方
-	// 叠加锁定；历史会话（pi/DSH/生图）与复制/克隆/fork 出的会话一律锁死。
+	// 叠加锁定；历史会话（pi/生图）与复制/克隆/fork 出的会话一律锁死。
 	const backendSwitchLocked = (sessionId: string) => !webDraftSessionsRef.current.has(sessionId) || (messagesBySessionRef.current[sessionId]?.length ?? 0) > 0 || (historyMetaRef.current[sessionId]?.total ?? 0) > 0;
 
 	const handleCreateSession = async (projectId: string) => {
@@ -1451,31 +1448,8 @@ export function WebChatApp() {
 		if (pendingMessageAction) return;
 		const message = findActiveMessage(messageId);
 		if (!message) return;
-		// pi 会话：fork 化（与桌面同语义，冷会话也可用——自动激活）；
-		// DSH：保留原地编辑命令（runtime 必须存活）。
-		if (activeSession?.backend !== "dsh") {
-			await runForkMutation("edit", message, newText);
-			return;
-		}
-		if (!activeTarget) return;
-		setCommandError(null);
-		setPendingMessageAction({ kind: "edit", id: messageId });
-		// 乐观替换文本 + 确认色环：不等服务端回包（runtime 编辑要走 pi 重载，耗时数秒，干等旧文本就是本入口要修的问题）。
-		applyLocalMessages(activeTarget.sessionId, (messages) => replaceMessageTextOptimistic(messages, messageId, newText));
-		setFlashMessageId(messageId);
-		if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-		flashTimerRef.current = setTimeout(() => setFlashMessageId(null), 1200);
-		try {
-			await editRuntimeMessage(activeTarget.sessionId, activeTarget, messageId, newText);
-			// 服务端终态与乐观一致，静默对齐（顺带刷新 entryId 锚点），无视觉跳动。
-			await reloadActiveHistory();
-		} catch (error) {
-			// 失败回滚到服务端真相
-			await reloadActiveHistory();
-			setCommandError(error instanceof Error ? error.message : String(error));
-		} finally {
-			setPendingMessageAction(null);
-		}
+		// fork 化（与桌面同语义，冷会话也可用——自动激活）。
+		await runForkMutation("edit", message, newText);
 	};
 
 	const handleDeleteMessage = async (messageId: string) => {
@@ -1503,32 +1477,8 @@ export function WebChatApp() {
 		if (pendingMessageAction) return;
 		const message = findActiveMessage(messageId);
 		if (!message) return;
-		// pi 会话：fork 化重发（与桌面同语义；旧会话隐藏、子会话自动重投，冷会话也可用）；
-		// DSH：保留 prepare-resend 填回 composer（DSH 无 fork 化命令）。
-		if (activeSession?.backend !== "dsh") {
-			await runForkMutation("resend", message);
-			return;
-		}
-		if (!activeTarget) return;
-		setCommandError(null);
-		try {
-			const prepared = await prepareResend(activeTarget.sessionId, activeTarget, messageId);
-			setPrefill({ text: prepared.text ?? "", nonce: Date.now() });
-		} catch (error) {
-			setCommandError(error instanceof Error ? error.message : String(error));
-		}
-	};
-
-	const handlePermissionChange = async (preset: string) => {
-		if (!activeTarget || !activeSessionId) return;
-		setCommandError(null);
-		try {
-			await setRuntimePermission(activeTarget, preset);
-			// 先乐观更新本地记录，事件流确认后由轮询收敛
-			setState((current) => ({ ...current, sessions: current.sessions.map((session) => (session.id === activeSessionId ? { ...session, permissionPreset: preset } : session)) }));
-		} catch (error) {
-			setCommandError(error instanceof Error ? error.message : String(error));
-		}
+		// fork 化重发（与桌面同语义；旧会话隐藏、子会话自动重投，冷会话也可用）。
+		await runForkMutation("resend", message);
 	};
 
 	// Pi 会话安全等级：服务端写 SecurityStore（策略快照），返回最新配置；
@@ -1644,17 +1594,14 @@ export function WebChatApp() {
 					acpTools={state.acpTools}
 					contextUsage={contextUsage}
 					// 额度用量归属：优先 runtime 直报的供应商（跟随当次实际模型），退回会话记录的模型供应商；
-					// 后端按会话后端走，DSH 会话才会用 dsh 链的用量探针。
 					// ACP 会话的 provider 是转发层名（"acp"），探针查不到供应商会静默不渲染（见 ProviderUsageBlock 降级）。
 					usageProvider={contextUsage?.provider ?? activeSession?.model?.provider}
-					usageBackend={activeSession?.backend === "dsh" ? "dsh" : "pi"}
-					permissionPreset={contextUsage?.permissionPreset ?? activeSession?.permissionPreset}
-					// Pi 会话安全等级（DSH/ACP 不渲染）：与桌面 SecurityLevelMenu 同一数据源
+					usageBackend="pi"
+					// Pi 会话安全等级（ACP 不渲染）：与桌面 SecurityLevelMenu 同一数据源
 					sessionId={activeSessionId || undefined}
-					security={activeSession && activeSession.backend !== "dsh" && activeSession.backend !== "acp" ? state.security : undefined}
-					onSecurityLevelChange={activeSession && activeSession.backend !== "dsh" && activeSession.backend !== "acp" ? (levelId) => void handleSecurityLevelChange(levelId) : undefined}
+					security={activeSession && activeSession.backend !== "acp" ? state.security : undefined}
+					onSecurityLevelChange={activeSession && activeSession.backend !== "acp" ? (levelId) => void handleSecurityLevelChange(levelId) : undefined}
 					actions={{
-						onPermissionChange: activeSession?.backend === "dsh" ? (preset) => void handlePermissionChange(preset) : undefined,
 						onOpenWorkspace: activeSession ? () => setWorkspaceOpen(true) : undefined,
 						onRename: activeSessionId ? () => void runSessionAction("rename", activeSessionId) : undefined,
 						onDuplicate: activeSessionId ? () => void runSessionAction("duplicate", activeSessionId) : undefined,
@@ -1666,7 +1613,6 @@ export function WebChatApp() {
 						onClone: activeTarget ? () => void runRuntimeAction("clone") : undefined,
 						onDelete: activeSessionId ? () => void runSessionAction("delete", activeSessionId) : undefined,
 					}}
-					onOpenDshTools={() => setDshToolsOpen(true)}
 					onOpenSearch={() => setSearchOpen(true)}
 					themePreference={themePreference}
 					resolvedTheme={resolvedTheme}
@@ -1690,8 +1636,8 @@ export function WebChatApp() {
 						</Button>
 					</div>
 				) : null}
-				{/* 编辑/重发/删除走 fork 化写入：pi 恒可，DSH 需要活跃 runtime（历史会话没有运行时命令），
-					ACP 一律不给——投影/归档由 agent CLI 主导，运行时没有 fork 命令，摆出入口只会报错。 */}
+				{/* 编辑/重发/删除走 fork 化写入：pi 恒可，ACP 一律不给——投影/归档由 agent CLI 主导，
+					运行时没有 fork 命令，摆出入口只会报错。 */}
 				<WebTimeline
 					messages={timelineMessages}
 					hasActiveSession={Boolean(activeSession)}
@@ -1710,7 +1656,7 @@ export function WebChatApp() {
 					onScrollTopChange={handleTimelineScroll}
 					onNearBottomChange={handleNearBottomChange}
 					jumpToLatestNonce={jumpToLatestNonce}
-					canManageMessages={activeSession?.backend === "acp" ? false : activeSession?.backend !== "dsh" || Boolean(activeTarget)}
+					canManageMessages={activeSession?.backend === "acp" ? false : true}
 					canDeleteMessage={activeSession?.backend === "acp" ? false : Boolean(activeTarget)}
 					pendingMessageAction={pendingMessageAction}
 					exitingMessageIds={exitingMessageIds}
@@ -1781,12 +1727,10 @@ export function WebChatApp() {
 					onResumeQueue={() => setQueuePausedBoth(false)}
 				/>
 			</main>
-			{/* S6.3：DSH 工具面板（仅 dsh 会话头部按钮触发） */}
 			{/* 第二批：会话内搜索（Ctrl+K）与技能/扩展面板 */}
 			<WebSearchDialog open={searchOpen} onOpenChange={setSearchOpen} sessionId={activeSessionId} messages={messages} onJump={jumpToSearchHit} />
 			<WebSkillsExtensionsDialog open={assetsOpen} onOpenChange={setAssetsOpen} />
 			<WebAgentsDialog open={agentsOpen} onOpenChange={setAgentsOpen} agents={agentDirectory.agents} phase={agentDirectory.phase} projects={state.projects} defaultProjectId={agentDefaultProjectId} onReload={agentDirectory.reload} useDisabled={Boolean(creatingProjectId)} onUse={handleUseAgent} />
-			{dshToolsOpen && activeSessionId && <WebDshToolsPanel sessionId={activeSessionId} onClose={() => setDshToolsOpen(false)} />}
 			{/* P3：工作区抽屉（Git 状态/diff + 文件浏览，projectId 来自活跃会话） */}
 			{workspaceOpen && activeSession && <WebWorkspaceDrawer projectId={activeSession.projectId} open={workspaceOpen} onClose={() => setWorkspaceOpen(false)} onOpenFile={openFilePreview} />}
 			{/* 第三批：文件/diff 全屏预览（消息文件链接 + 文件变更 strip chip） */}

@@ -188,7 +188,7 @@ export function buildSuggestionItems(prompt: string, cursor: number, commands: P
 			.sort((a, b) => b.score - a.score)
 			.slice(0, 8)
 			.map((item) => ({
-				// key 用会话 id：DSH 会话没有文件路径，用 filePath 会与其它会话撞 key
+				// key 用会话 id：部分会话没有文件路径，用 filePath 会与其它会话撞 key
 				key: item.session.id,
 				label: item.session.name ?? item.session.filePath,
 				description: item.session.preview,

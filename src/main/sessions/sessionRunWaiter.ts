@@ -3,13 +3,12 @@
  *
  * 为什么不能继续用 pi 的 agent_end：微信/飞书桥原先挂在 pi 本地事件上
  * （`AgentManager.addLocalEventListener` + `pickAgentEndError`），这不是通用契约——
- * DSH 不产生 agent_end（回合结束走 turn/end，控制态回落 idle），ACP 连流式事件都没有。
+ * ACP 连流式事件都没有。
  * 通道要支持换后端，终态判定就必须收口到「会话运行时事件」这一层。
  *
- * 终态契约照抄自动化运行协调器（AutomationRunCoordinator.handleTrackerEvent，那边已在
- * pi/DSH 双后端跑过）：
+ * 终态契约照抄自动化运行协调器（AutomationRunCoordinator.handleTrackerEvent）：
  *   - 终态只认 agents:state（AgentTab 全量快照）：
- *       running → 回合开始过（DSH 控制态只有 idle/running，turn/start 时必发快照）
+ *       running → 回合开始过
  *       idle + 回合开始过 → 完成
  *       error → 失败（payload.error）
  *       closed → 失败（进程在回合结束前退出）
@@ -19,8 +18,8 @@
  *     不代表回合结束，提前收口会让上游以为跑完了（自动化协调器有事故记录：会杀掉进程、
  *     会话文件来不及落盘）。
  *
- * DSH 的失败不带 error 快照：它在 turn/end 时往时间线追加一条 `role: "error"` 消息
- * （dshEventProjector）。因此 idle 收口时再看一眼本回合新增的消息——最后一条
+ * 回合可能以「时间线追加一条 `role: "error"` 消息」表示失败（ACP 投影即如此）。
+ * 因此 idle 收口时再看一眼本回合新增的消息——最后一条
  * assistant/error 消息如果是 error，这一轮就是失败（pi 没有这种消息，扫描对它恒为 no-op）。
  */
 
@@ -31,7 +30,7 @@ export type SessionRunOutcome = { kind: "ended"; failed: boolean; errorMessage?:
 
 export interface SessionRunWaitInput {
 	sessionId: string;
-	/** 本轮开始前时间线的条数：收口时只扫这个下标之后的新消息（DSH 失败检测）。 */
+	/** 本轮开始前时间线的条数：收口时只扫这个下标之后的新消息（失败检测）。 */
 	sinceIndex: number;
 	timeoutMs: number;
 }
@@ -73,8 +72,8 @@ export function waitForSessionRunEnd(deps: SessionRunWaiterDeps, input: SessionR
 		 * 收口时读一手时间线：本回合最后一条 assistant/error 消息决定成败
 		 * （最后一条不是 error 而是 assistant = 中途报错后重试成功）。
 		 *
-		 * 为什么先扫消息再回退 payload.error：两家的失败文本都落在 role="error" 消息里
-		 * （pi 的 addDetailedErrorMessage / addMessage(...,"error",...)；DSH 的 dshEventProjector），
+		 * 为什么先扫消息再回退 payload.error：两种后端的失败文本都落在 role="error" 消息里
+		 * （pi 的 addDetailedErrorMessage / addMessage(...,"error",...)；ACP 投影器同样如此），
 		 * 而 AgentTab.error 实际上没人在回合失败时写——不回消息文本的话用户只能看到一句「Runtime error」。
 		 *
 		 * statusFailed 是 error 快照带来的：那种情况已经确定失败，消息只负责让文本更具体；

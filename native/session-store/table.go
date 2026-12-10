@@ -59,7 +59,7 @@ type displayEntry struct {
 	//
 	// 为什么在建索引时拿走：整行本来就要 JSON 解析（message.content 已在内存），
 	// 事后再为了显示标题回读同一行是纯浪费；持久化进条目表后，未加载的历史
-	// 也能显示真实提问文本（对齐 dsh session-turn-outline 的 prompt 预览口径）。
+	// 也能显示真实提问文本（与界面的 prompt 预览口径一致）。
 	Preview *string `json:"preview,omitempty"`
 }
 

@@ -214,7 +214,7 @@ export function registerFeishuIpc(deps: FeishuIpcDeps): void {
 	// 更新 Bot 配置
 	ipcMain.handle(ipcChannels.feishuBotConfig, async (_event, botId: string, patch: Partial<FeishuBotConfig>) => {
 		// 渲染层数据一律不可信：后端枚举在边界拦掉，不让非法值流进配置层。
-		if (patch.backend !== undefined && patch.backend !== "pi" && patch.backend !== "dsh") {
+		if (patch.backend !== undefined && patch.backend !== "pi") {
 			void logger()?.warn("feishu", "Rejected feishu bot backend", { botId, backend: patch.backend });
 			return undefined;
 		}
@@ -372,9 +372,9 @@ export function registerFeishuIpc(deps: FeishuIpcDeps): void {
 		if (!target) {
 			return { success: false, message: feishuT(deps.getCurrentLocale(), "session.runtimeUnavailable") };
 		}
-		// 会话后端不止 pi：DSH/ACP 的 tab 不在 pi 的 AgentManager 里。这里必须走网关的
+		// 会话后端不止 pi：ACP 的 tab 不在 pi 的 AgentManager 里。这里必须走网关的
 		// 统一查找（桥接侧分发同样用它），否则「输入框飞书图标 → 选择 Bot」在
-		// dsh:session-* 会话上恒定报「当前会话运行时不可用」且不留日志。
+		// acp:* 会话上恒定报「当前会话运行时不可用」且不留日志。
 		const tab = deps.feishuSessionRuntimeBindings.findRuntimeAgent(target.agentId);
 		if (!tab) {
 			return { success: false, message: feishuT(deps.getCurrentLocale(), "session.runtimeUnavailable") };

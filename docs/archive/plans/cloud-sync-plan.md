@@ -1,7 +1,7 @@
 # PiDeck 云同步计划（Cloud Sync Plan）
 
-> 状态：**实现中**。M1-M4、M5/M6/M8（主体）、M2（WebDAV/S3/GitHub/Google Drive/OneDrive）、DSH 会话同步已在 `feat/cloud-sync` 分支落地并配套单测；
-> 剩余：自动同步 debounce 触发源、DSH settings/credentials、飞书数据、分块上传。
+> 状态：**实现中**。M1-M4、M5/M6/M8（主体）、M2（WebDAV/S3/GitHub/Google Drive/OneDrive）已在 `feat/cloud-sync` 分支落地并配套单测；
+> 剩余：自动同步 debounce 触发源、飞书数据、分块上传。
 > 参考实现：`F:\Netcatty`（Netcatty 的端到端加密云同步）。
 > 目标：把 Netcatty 的云同步能力按 PiDeck 的架构规则搬到本仓库，并加入“用户选择同步哪些会话”的产品能力。
 
@@ -16,7 +16,7 @@ PiDeck 的云同步采用与 Netcatty 相同的核心理念：
 3. **三路合并 + 缩水保护**：以“上次成功同步的 base”做合并，防止本地数据异常清空后反向覆盖云端。
 4. **自动同步 + 手动冲突处理**：设置页可连接多个 provider，支持自动同步、手动同步、冲突选择。
 5. **用户可批量或逐个选择同步内容/会话**：这是 PiDeck 新增的产品能力。Netcatty 本身没有“会话级选择”，因为它的同步对象是小型 Vault（主机/密钥/片段）。PiDeck 的会话 JSONL 很大，所以学 Netcatty 的 **EncryptedObjectStorage 多对象存储抽象**，把“小索引 + 大会话对象”分开存。全局会话和项目级 `.pi/sessions` 会话都支持用户选择；提供“一键全选/全不选”和“逐个勾选”两种方式；未选择的不同步，选定后按项目身份和相对路径恢复到目标机器正确位置。
-6. **密钥默认同步**：pi auth、DSH credentials、imagegen apiKey 等模型密钥一并进入加密 payload；是否同步由用户按分类开关控制，默认开启。因为不同步密钥的话，模型配置跨设备没有意义。
+6. **密钥默认同步**：pi auth、imagegen apiKey 等模型密钥一并进入加密 payload；是否同步由用户按分类开关控制，默认开启。因为不同步密钥的话，模型配置跨设备没有意义。
 
 ---
 
@@ -28,13 +28,10 @@ PiDeck 的云同步采用与 Netcatty 相同的核心理念：
 | pi 基础配置 | `~/.pi/agent/models.json`、`settings.json` | 是 | 是 | provider/baseUrl/models/agent 偏好 |
 | pi 认证 | `~/.pi/agent/auth.json` | **是（加密同步，可关闭）** | 是 | 模型密钥进入加密 payload，默认同步 |
 | pi trust | `~/.pi/agent/trust.json` | 否 | 是 | 目录信任跨设备不一定有效，默认不同步 |
-| DSH 配置 | `$DSH_HOME/settings.yaml` | 是 | 是 | provider/模型/默认模型等配置 |
-| DSH 凭证 | `$DSH_HOME/.credentials.yaml` | **是（加密同步，可关闭）** | 是 | 密钥进入加密 payload，默认同步 |
 | 项目列表 | `userData/projects.json` | 是 | 是 | 只同步项目元数据；路径需要重映射 |
 | 会话 Catalog | `userData/session-catalog.json` | 是 | 是 | 同步索引/元数据 |
 | 全局 pi 会话文件 | `~/.pi/agent/sessions/**/*.jsonl` | 否 | **由用户逐个选择** | 用户选中的会话才同步全文 |
 | 项目级会话文件 | `<project>/.pi/sessions/**/*.jsonl` | 否 | **由用户按项目/会话选择** | 项目已扫描/存在时可选；没有本地项目时先落到全局同步区或等待重映射 |
-| DSH 会话文件 | `$DSH_HOME/sessions/**` | 否 | **是（按会话勾选）** | ✅ 已实现（2026-08）：`$DSH_HOME/sessions/<workspaceDir>/<sessionId>/session.jsonl[.zstd]`，.zstd 解压为文本后走统一加密管线，恢复时按原格式写回（重新压缩）；**不单列「DSH 会话」标签**，按会话 cwd/所属项目归入对应项目节点（与侧栏一致，PI/DSH 都以项目组织），无匹配项目时按工作区目录生成合成节点；会话名取 host 投影缓存/日志折叠的真实标题 |
 | 用户 Prompt 模板 | `~/.pi/agent/prompts/` | 是 | 是 | 只同步用户创建内容，不内置模板 |
 | 用户 Skill | `~/.pi/agent/skills/`、`~/.agents/skills/` | 是 | 是 | 用户内容资产；可打包为文本 |
 | 扩展状态 | settings.json 中的 disabled/removed 字段 | 是 | 是 | 只同步状态，不同步扩展安装包本身 |
@@ -43,7 +40,7 @@ PiDeck 的云同步采用与 Netcatty 相同的核心理念：
 | 飞书配置/绑定 | `userData/pi-desktop/` | 否 | 是 | appSecret 进加密 payload，默认同步；绑定关系可按需开关 |
 | 安全策略 | settings.securityConfig | 是 | 是 | 可同步全局策略；sessionOverrides 谨慎 |
 | 日志/缓存/诊断 | `userData/logs/`、缓存等 | 否 | 否 | 本地调试数据 |
-| 遥测/用量统计 | usage jsonl / dsh-bill | 否 | 否 | 本地统计 |
+| 遥测/用量统计 | usage jsonl | 否 | 否 | 本地统计 |
 | 锁文件/运行时状态 | instance-locks、.pideck-host.lock | 否 | 否 | 不应跨设备 |
 
 ### 2.2 核心变化：以“项目”为组织维度的统一选择树
@@ -66,14 +63,9 @@ PiDeck 的云同步采用与 Netcatty 相同的核心理念：
     │   └── .pi/settings.json（packages、disabledExtensions 等）
     ├── 项目会话
     │   ├── <project>/.pi/sessions/**/*.jsonl
-    │   ├── 全局 sessions 中 cwd 可归属该项目的会话
-    │   └── DSH 会话：$DSH_HOME/sessions 中 cwd/记录归属该项目的会话（真实会话名）
+    │   └── 全局 sessions 中 cwd 可归属该项目的会话
     └── 会话 Catalog 中属于该项目的条目
 ```
-
-> DSH 会话与 PI 会话一样以项目组织（对齐侧栏）：cwd 命中项目路径 → 归入该项目；
-> catalog 记录有归属 → 按记录项目；都不匹配 → 按工作区目录生成合成节点。
-> 不设独立的「DSH 会话」标签节点。
 
 用户操作从“分别勾选项目、catalog、全局会话、项目会话”简化为“一棵树里选择”：
 
@@ -98,8 +90,6 @@ PiDeck 的云同步采用与 Netcatty 相同的核心理念：
 | 桌面设置 | 主题、快捷键、字体、Git、生图默认值、扩展状态等 | 开 |
 | pi 模型配置 | models.json / settings.json | 开 |
 | pi 密钥 | auth.json 中的 API Key | 开 |
-| DSH 模型配置 | settings.yaml 非敏感配置 | 开 |
-| DSH 密钥 | .credentials.yaml | 开 |
 | 项目列表 | projects.json 元数据 | 开 |
 | 会话 Catalog | session-catalog.json 索引 | 开 |
 | 全局会话全文 | `~/.pi/agent/sessions/**/*.jsonl` | 关，用户逐个选 |
@@ -156,8 +146,6 @@ type PiDeckSyncIndexV1 = {
     disabledExtensions?: DisabledExtensionEntry[];
     disableExtensionWhitelist?: boolean;
     defaultAgentBackend?: string;
-    dshApprovalAutoAllow?: boolean;
-    dshAutoImportSessions?: boolean;
     securityConfig?: SecurityConfig;
     // ... 后续按设置页实际字段补齐
   };
@@ -171,13 +159,6 @@ type PiDeckSyncIndexV1 = {
     }>;
     auth?: Record<string, { type?: string; key?: string }>;
     settings?: Record<string, unknown>;
-  };
-
-  // DSH 配置（模型与密钥都进加密 payload）
-  dsh?: {
-    settingsYaml?: string;
-    credentials?: Record<string, string>;
-    // 或解析后的结构化对象，实现时二选一
   };
 
   // 统一的项目同步单元：一个项目 = 元数据 + 资源 + 会话 + catalog 条目
@@ -297,7 +278,7 @@ pideck-sessions/<sessionId>.jsonl.enc
    - 同样支持“项目资源一键全选”和“细粒度选择”。
 
 5. 全局根节点单独控制：
-   - 全局配置（pi/DSH 模型配置与密钥）；
+   - 全局配置（pi 模型配置与密钥）；
    - 全局 prompt/skill/ext 声明；
    - 全局 `~/.pi/agent/sessions/**/*.jsonl`，同样支持一键全选 + 逐个勾选。
 
@@ -376,7 +357,6 @@ PiDeck 学过来后的调整：
 
 - 全局 pi 会话：`filePath` 转成 relativePath 后写入 catalog。
 - 项目级 `.pi/sessions` 会话：catalog 条目带 `projectId`/`relativePath`，由项目映射恢复；没有本地项目时先放待映射区。
-- DSH catalog 条目：第一版不做，或按 DSH 的相对路径单独设计。
 
 ### 5.5 项目资源同步（skill / prompt / 扩展配置）
 
@@ -525,23 +505,6 @@ interface PiDeckCloudObjectStorage {
 - **落点**：`main/cloudSync/exportImport.ts`（容器纯函数 + 流式读写）、`cloudSyncIpc.ts`（`cloud-sync:export` / `cloud-sync:import`，保存对话框在边界内）、preload `exportBackup/importBackup`、设置页「备份与恢复」Tab。
 - **测试**：`tests/cloudSyncExportImport.test.mjs`（容器格式/边界/流式往返/manifest 校验/导出/新机往返/三种导入模式/错误密码与损坏文件/待映射区）。
 
-### 6.6 DSH 会话同步（用户按会话勾选，按项目归组）
-
-> 状态：**已实现**（2026-08）。同步 `$DSH_HOME/sessions/<workspaceDir>/<sessionId>/session.jsonl[.zstd]`，会话粒度 = 目录粒度；DSH 配置（settings.yaml / .credentials.yaml）同步稍后，飞书数据暂不做。
-
-- **扫描**：`CloudSyncScanner` 新增 `dshHomeDir` 选项（DSH_HOME 与 DshHost 同一套解析：设置覆盖 > ~/.dsh > 应用私有目录）。**不单列「DSH 会话」标签**：每个会话一个候选（scope `"dsh"`，selectionId `session:dsh:__dsh__:<sessionId>` 保持兼容），按以下顺序归入项目节点（与侧栏一致，PI/DSH 都以项目组织）：
-  1. 会话 header 的 `cwd` 命中已注册项目路径（Windows 忽略大小写）→ 该项目；
-  2. `$DSH_HOME/sessions/<workspaceDir>` 目录名与 `workspaceDirFor(项目路径)` 精确一致（header 缺失兜底）→ 该项目；
-  3. catalog 记录（`dshSessionId` 匹配）的 `projectId` → 该项目（含本机未注册项目的合成「待映射」节点）；
-  4. 都不匹配 → 按工作区目录生成合成节点（`dsh-ws-*`，节点名取目录末段），恢复仍走 `$DSH_HOME`。
-  - **会话名**：host 投影缓存（`storages/session_projcache.json`）→ 日志折叠标题（`session/title` last-wins，缺省首条真人提示回退）→ catalog 记录标题（非占位）→ cwd 末段/工作区目录；不再用 sessionId 目录名占位。
-  - 缺失 sessions 目录视为 0 个会话而非失败（避免缩水保护误拦截）。
-- **内容格式**：`.zstd` 会话在**上传前解压为文本**，走既有 `encryptObject`（gzip + AES-256-GCM）管线；恢复时按原扩展名写回（`.zstd` 用 `zstdCompressSync` 重新压缩后二进制原子写）。对象 key 独立前缀 `pideck-dsh-sessions/<sessionId>.jsonl.enc`。
-- **路径**：`CloudSyncSessionRef.scope` 新增 `"dsh"`；`resolveSessionTarget/sessionTargetRoot` 解析到 `$DSH_HOME/sessions/<relativePath>`（无 DSH_HOME 则跳过）；hash 比较基于**解压文本**（`contentHash` 与上传/恢复一致）。会话引用携带 `projectId`（归组维度），但恢复不依赖它——始终落 `$DSH_HOME`。
-- **同步/导入导出共用**：云同步 push/pull、`.pideckbackup` 导出/导入均支持 DSH 会话（同一套 scope 分流）；合并后按会话的 `projectId` 挂回项目节点，不再有 `__dsh__` 合成项目。
-- **校验**：`isPiDeckSyncIndexV1` 会话引用校验新增 `dsh` 分支（objectKey 前缀 + 相对路径安全）。
-- **测试**：`tests/cloudSyncDshSessions.test.mjs`（按 cwd/catalog 归组、投影缓存/日志真实标题、无 `__dsh__` 节点、zstd 云同步端到端往返 + 幂等、备份导出/新机导入恢复）。
-
 ---
 
 ## 7. 冲突处理
@@ -661,7 +624,7 @@ interface PiDeckCloudObjectStorage {
 8. **M8 打磨** 🟡
    - ✅ 大小上限（会话 512MB / 资源 10MB / 内嵌 256KB / Gist 1MB）与 gzip 对象压缩（向后兼容旧对象）
    - ✅ 密钥同步分类开关：pi auth/models、ImageGen 配置默认进加密载荷，可在选择偏好里关闭
-   - ❌ 分块上传、DSH settings/credentials、飞书数据、CRDT 未做
+   - ❌ 分块上传、飞书数据、CRDT 未做
    - ✅ 文档与测试：cloudSync* 共 37 个针对性测试
 
 9. **M9 同步内容与选择重构（§12 定稿）** ❌
@@ -679,20 +642,17 @@ interface PiDeckCloudObjectStorage {
 1. **“绘画”确认（已确认）**
    本文按“会话”理解；同步粒度是逐个会话，不默认全量同步项目。
 
-2. **DSH 会话（已确认）**
-   第一版只做 pi 全局 + 项目级 `.pi/sessions`，不做 DSH 会话。
-
-3. **密钥默认策略（已实现，DSH 部分待办）**
+2. **密钥默认策略（已实现）**
    pi auth、models 与 imagegen apiKey 默认进入加密 payload 同步，并可在“同步内容选择”里关闭（`CloudSyncContentPreferences`：piCredentials/piModels/imageGen，默认 true）。
-   **未实现**：DSH credentials（`$DSH_HOME/.credentials.yaml`）与飞书 appSecret（feishu.json）。
+   **未实现**：飞书 appSecret（feishu.json）。
 
-4. **GitHub Gist 容量（已实现）**
+3. **GitHub Gist 容量（已实现）**
    Gist 适配器按方案限制：索引/配置声明/轻量数据/小会话走 Gist；单文件上限 1MB，超出时报错并提示改用 WebDAV/S3（`getCapabilities().maxObjectBytes`）。
 
-5. **是否要抄 CRDT v2（未引入）**
+3. **是否要抄 CRDT v2（未引入）**
    保持第一版方案：三路合并 + 手动冲突已落地（M6）；CRDT 未引入，后续稳定后再评估。
 
-6. **项目级会话在目标机器没有对应项目时（已实现）**
+4. **项目级会话在目标机器没有对应项目时（已实现）**
    恢复时落入 `userData/cloud-sync-pending/<projectId>/` 待映射区；扫描选择树为 catalog 归属但本机未注册的项目生成合成节点（missing=true），用户添加项目后可重新同步落位。
 
 ---

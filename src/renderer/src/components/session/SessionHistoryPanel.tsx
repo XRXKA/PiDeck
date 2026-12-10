@@ -148,7 +148,7 @@ export function SessionsPanel(props: {
 												{session.source && session.source !== "pi" && <SessionSourceBadge source={session.source} />}
 												{session.channel && <SessionChannelMark channel={session.channel} />}
 												{session.sideTask && <SideTaskMark />}
-												{/* 非 pi 后端（dsh/imagegen/acp）用后端徽标区分；此前只显 source 徽标，ACP/DSH 会话在此卡无任何标识 */}
+												{/* 非 pi 后端（imagegen/acp）用后端徽标区分；此前只显 source 徽标，ACP 会话在此卡无任何标识 */}
 												{session.backend && session.backend !== "pi" && <SessionBackendMark backend={session.backend} />}
 												<small>
 													{new Date(session.updatedAt).toLocaleString()} ·{" "}
@@ -164,7 +164,7 @@ export function SessionsPanel(props: {
 											{sessionActionLoading?.filePath === session.filePath && sessionActionLoading.action === "copy" && <span className="mini-loader animate-pideck-spin" />}
 											<span>{sessionActionLoading?.filePath === session.filePath && sessionActionLoading.action === "copy" ? t("menu.copying") : t("common.copy")}</span>
 										</Button>
-										<Button variant="ghost" className="session-rename-button" title={t("menu.exportHtml")} disabled={Boolean(sessionActionLoading) || (Boolean(session.backend) && session.backend !== "pi" && session.backend !== "dsh")} onClick={() => void props.onExport(session)}>
+										<Button variant="ghost" className="session-rename-button" title={t("menu.exportHtml")} disabled={Boolean(sessionActionLoading) || (Boolean(session.backend) && session.backend !== "pi")} onClick={() => void props.onExport(session)}>
 											<span>{t("common.export")}</span>
 										</Button>
 										<Button variant="ghost" className="session-rename-button" title={t("common.rename")} onClick={() => startRename(session)}>

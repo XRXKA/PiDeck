@@ -11,8 +11,8 @@
 | 验证 | 结果 |
 | --- | --- |
 | `npm run preflight`（四泳道） | typecheck 70.9s ✓、全量单测 629.6s ✓、format ✓、release 一致性 6.5s ✓；报告 `release-preflight/report-2026-11-23T10-44-17-867Z.json`（format 泳道随后对 10 个文件跑 `biome format --write` 转绿，重跑 `--only typecheck,format,release` 全绿） |
-| 发版核心 E2E（`docs/release-process.md` 的核心集） | 11/11 通过（1.5min）：`release-core`（pi mock CLI / ACP 真 stdio / DSH 真 host + 离线 runtime 导入）各首发+续发，另有 `smoke`、`session-bootstrap-tabs`、`git-panel`、`settings`、`drawer`、`file-tree-dom-budget` |
-| 构建产物 | `npm run build:fast` 用当前源码重建 `out/`；`dist-runtime/dsh-runtime-win32-x64.tgz`（147 MB）与 linux-x64（28 MB）在库 |
+| 发版核心 E2E（`docs/release-process.md` 的核心集） | 11/11 通过（1.5min）：`release-core`（pi mock CLI / ACP 真 stdio）各首发+续发，另有 `smoke`、`session-bootstrap-tabs`、`git-panel`、`settings`、`drawer`、`file-tree-dom-budget` |
+| 构建产物 | `npm run build:fast` 用当前源码重建 `out/` |
 | 发布一致性 | 版本/CHANGELOG/README 徽章与最新版行一致（0 提醒）；workflow tag 下拉 5 处已同步；README 亮点、docs-site/changelog 由 `sync-release-notes --apply` 生成 |
 | 最后入口的远程提交（bfzha `e20345fd4`） | 只改 `resources/feishu-sdk/`（tar.gz + manifest 的 sha256/字节数）：实体与清单哈希对得上，`tests/feishuSdkPackaging` + `tests/feishuSdkRuntime` 13/13 通过；不涉源码，不需重建 `out/` |
 | 发版前最后一轮远程提交（bfzha `56eebb88b` / `c24080e02`） | 远端扩展「更新/内置开关」作用域对齐 + 运行中过程组实时跟随：typecheck ✓、`tests/remoteBuiltInExtensions` + `remotePiManagement` + `remoteExtensionVersions` 15/15；两 spec 新增的 `process-fold-scroll`（9 条）与 `remote-extension-management`（1 条）连同发版核心集 **23/23 通过**（2.1min） |
@@ -24,7 +24,7 @@
 3. `tests/remoteHelperEntry.test.mjs` — `session.maintain` 只在 Linux 主机公布（依赖 `/proc/self/fd` 改名），Windows 上 hello 本来就不该报它；断言改成按平台取期望能力集。
 4. `tests/remoteProjectHostIdentity.test.mjs` — 云朵角标的 `doesNotMatch(/bg-sidebar/)` 被组件自身解释「旧做法垫过 `bg-sidebar` 圆盘」的注释误伤，收窄到真实 `className`。
 5. `tests/remoteProjectTextTransfer.test.mjs` — 「替换保留原文件模式」只在 POSIX 可验（Windows `stat` 无权限位，恒 `0o666`）。
-6. `tests/gitPanelRefreshStability.test.mjs`、`tests/remoteGitPanelCapabilityGate.test.mjs`、`tests/dshManualStopWiring.test.mjs`、`tests/autoInstallBundledSkills.test.mjs` — 源码形态/文件位置变化后的契约断言更新（总数改用 `countLoader`、错误文案改走 `const text = remoteGitErrorText(...)`、原因集合已拆到 `sessionMessagePage.ts`、路由表里的 `references/<那一份>` 是占位符而非路径）。
+6. `tests/gitPanelRefreshStability.test.mjs`、`tests/remoteGitPanelCapabilityGate.test.mjs`、`tests/autoInstallBundledSkills.test.mjs` — 源码形态/文件位置变化后的契约断言更新（总数改用 `countLoader`、错误文案改走 `const text = remoteGitErrorText(...)`、原因集合已拆到 `sessionMessagePage.ts`、路由表里的 `references/<那一份>` 是占位符而非路径）。
 
 ## 仍须人工完成（机器不能判）
 

@@ -9,7 +9,7 @@
 
 - `commandLine.appendSwitch` / `app.setPath` / 单实例判断必须在 `app.whenReady()` 前。
 - **userData 三分支**（`portableUserData.resolveAppUserDataDir`，有单测；不要按旧文档「dev 加 -dev 后缀」理解；完整路径与迁移细节见 `docs/maintenance-domains.md` §应用命名与历史数据目录迁移）：
-  - 未打包 `npm run dev`：按 git 分支隔离到 `PiDeck-dev[-branch]`，避免多 worktree 共用 catalog / 单实例锁 / DSH home。
+  - 未打包 `npm run dev`：按 git 分支隔离到 `PiDeck-dev[-branch]`，避免多 worktree 共用 catalog / 单实例锁。
   - 打包态（stable 与 dev 通道安装包）：**共用** `%APPDATA%/PiDeck`——用户在两个通道间切换不丢 settings / 会话 / 扩展配置，这是刻意决策。
   - 便携 exe：落 `PORTABLE_EXECUTABLE_DIR/data`，与安装版隔离。
 - 启动前还有一次性目录改名迁移（历史 `pi-desktop` → `PiDeck`，含 pi 会话 encoded 目录）；失败自动回退旧目录、下次重试。

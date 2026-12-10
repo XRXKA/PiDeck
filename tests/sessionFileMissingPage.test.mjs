@@ -19,7 +19,6 @@ function harness({ throwError, entry = { id: "deck-session", projectId: "builtin
 	registerSessionIpc({
 		sessionCatalog: { get: (id) => (id === "deck-session" ? entry : undefined) },
 		sessionRuntimeCoordinator: { getTarget: () => undefined },
-		dshBackend: {},
 		readImageSessionMessages: async () => [],
 		agentManager: {
 			readSessionDisplayTurnPage: async () => {

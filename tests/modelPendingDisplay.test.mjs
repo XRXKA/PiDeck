@@ -75,9 +75,9 @@ test("resolveComposerLiveModel: 引导页没有会话记录时只使用引导页
 	);
 });
 
-test("resolveComposerLiveModel: DSH 会话记录缺模型时用 host 会话当前选择（不是部署默认）", () => {
-	// 线上案例：会话 host 里实际是 magpie/group/free，catalog 没存 model。修前底栏回退
-	// 部署默认（magpie/group/auto-...），看起来像「改了一个会话，别的会话也跟着变」。
+test("resolveComposerLiveModel: 会话记录缺模型时用 runtime 当前选择（不是预选默认）", () => {
+	// 线上案例：会话 runtime 里实际是 magpie/group/free，catalog 没存 model。修前底栏回退
+	// 预选默认（magpie/group/auto-...），看起来像「改了一个会话，别的会话也跟着变」。
 	assertDisplay(
 		resolveComposerLiveModel({
 			runtime: { provider: "magpie", modelId: "group/free", modelName: "group/free" },
@@ -92,31 +92,30 @@ test("resolveComposerLiveModel: 会话记录优先于 host 会话当前选择", 
 		resolveComposerLiveModel({
 			record: { provider: "zuiapi", modelId: "deepseek-v4.1-flash", modelName: "DeepSeek V4.1 Flash" },
 			runtime: { provider: "magpie", modelId: "group/free", modelName: "group/free" },
-			fallback: { provider: "dsh-host", modelId: "agent-default" },
+			fallback: { provider: "router-deploy", modelId: "agent-default" },
 		}),
 		{ provider: "zuiapi", modelId: "deepseek-v4.1-flash", modelName: "DeepSeek V4.1 Flash" },
 	);
 });
 
-test("resolveComposerLiveModel: host 选择也没有时仍回退部署默认", () => {
+test("resolveComposerLiveModel: runtime 也没有时仍回退预选默认", () => {
 	assertDisplay(
 		resolveComposerLiveModel({
-			fallback: { provider: "dsh-host", modelId: "agent-default", modelName: "Agent Default" },
+			fallback: { provider: "router-deploy", modelId: "agent-default", modelName: "Agent Default" },
 		}),
-		{ provider: "dsh-host", modelId: "agent-default", modelName: "Agent Default" },
+		{ provider: "router-deploy", modelId: "agent-default", modelName: "Agent Default" },
 	);
 });
 
-test("契约: 记录缺 model 时用 runtime 兜底（pi/DSH），有记录时以记录为准", () => {
+test("契约: 记录缺 model 时用 runtime 兜底，有记录时以记录为准", () => {
 	const components = readFileSync("src/renderer/src/components/session/ComposerComponents.tsx", "utf8");
 	const state = readFileSync("src/renderer/src/hooks/useSessionPreferenceState.ts", "utf8");
 	// pi 的 runtime.state 是执行态，不能覆盖用户保存的选择；但新建会话/历史目录缺 model 时
 	// 必须拿它兜底，否则底栏永远显示裸「模型: -」（agent-flow e2e 的初始模型断言）。
 	assert.match(components, /const runtimeModel = props\.state\s*\?\s*\{ provider: props\.state\.provider/);
-	assert.match(components, /runtime:\s*isDsh\s*\|\|\s*!props\.record\?\.model\s*\?\s*runtimeModel\s*:\s*undefined/);
-	assert.match(state, /runtime:\s*isDshSession\s*&&\s*runtime\?\.state\s*\?/);
-	// 思考档位同源：记录缺档位时 DSH 用 host 投影档位，而不是部署默认档位。
-	assert.match(state, /record:\s*record\?\.thinkingLevel\s*\?\?\s*\(isDshSession\s*\?\s*runtime\?\.state\?\.thinkingLevel\s*:\s*undefined\)/);
+	assert.match(components, /runtime:\s*!props\.record\?\.model\s*\?\s*runtimeModel\s*:\s*undefined/);
+	// 思考档位同源：记录缺档位时取记录（缺省 undefined），runtime 只补模型不回写档位。
+	assert.match(state, /record:\s*record\?\.thinkingLevel/);
 });
 
 test("formatModelRef 带 provider", () => {
@@ -150,11 +149,7 @@ test("契约: 运行中优先直接切换模型，后端 busy 时才排到下一
 	assert.match(components, /app\.modelPendingTitle/);
 	assert.match(components, /resolveComposerLiveModel/);
 	assert.match(picker, /resolveComposerLiveModel/);
-	// 引导页展示决策必须走同一个纯函数：历史上 ComposerComponents 与 ComposerPickerHost
-	// 各写了一份「defaultModelConfigured 闸门」，与主进程四级来源不同序，导致
-	// 「配了默认模型就切不动」。这里锁住单一入口，防止再次分叉。
-	assert.match(components, /resolveGuideDisplayModel/);
-	assert.match(picker, /resolveGuideDisplayModel/);
+	// 引导页展示不得再出现分叉的「已配置默认模型就切不动」闸门。
 	assert.doesNotMatch(components, /defaultModelConfigured/);
 	assert.doesNotMatch(picker, /defaultModelConfigured/);
 	assert.match(picker, /isLiveRuntimeStatus\(runtime\?\.status\)/);
@@ -188,7 +183,6 @@ test("resolveGuideDisplayModel: 引导页点选优先于主进程预选默认", 
 	// 旧规则下这里会返回预选默认（openai/gpt-5），即用户报告的「切不动」。
 	assertDisplay(
 		resolveGuideDisplayModel({
-			isDsh: false,
 			welcomeModel: { provider: "anthropic", modelId: "claude-opus-4-6" },
 			defaultModel: { provider: "openai", modelId: "gpt-5", modelName: "GPT-5" },
 		}),
@@ -199,39 +193,12 @@ test("resolveGuideDisplayModel: 引导页点选优先于主进程预选默认", 
 test("resolveGuideDisplayModel: 无点选时用预选默认（显式默认/切换列表/上次使用的折叠结果）", () => {
 	assertDisplay(
 		resolveGuideDisplayModel({
-			isDsh: false,
 			defaultModel: { provider: "openai", modelId: "gpt-5", modelName: "GPT-5" },
 		}),
 		{ provider: "openai", modelId: "gpt-5", modelName: "GPT-5" },
 	);
 });
 
-test("resolveGuideDisplayModel: DSH 点选优先于部署默认（issue #253）", () => {
-	// 旧行为：dsh 分支直接返回 defaultModel，理由是「模型路由归 host settings」。
-	// 该理由已被证伪：host 提供 sessions.selectModel（DshAgentManager.setModel 在用），
-	// 运行中也能换模型；引导页点选因此同样有意义。需要隔离的只是「pi 偏好不得泄漏
-	// 到 DSH」，那由 WELCOME_DSH_MODEL_KEY 与 WELCOME_MODEL_KEY 分开存储保证——
-	// 调用方在 DSH 态传进来的已是 DSH 目录里的模型，不是 pi 的欢迎页偏好。
-	assertDisplay(
-		resolveGuideDisplayModel({
-			isDsh: true,
-			welcomeModel: { provider: "jiyuan", modelId: "deepseek-flash" },
-			defaultModel: { provider: "deepseek-official", modelId: "deepseek-flash" },
-		}),
-		{ provider: "jiyuan", modelId: "deepseek-flash" },
-	);
-});
-
-test("resolveGuideDisplayModel: DSH 无点选时回退部署默认", () => {
-	assertDisplay(
-		resolveGuideDisplayModel({
-			isDsh: true,
-			defaultModel: { provider: "dsh-host", modelId: "agent-default" },
-		}),
-		{ provider: "dsh-host", modelId: "agent-default" },
-	);
-});
-
 test("resolveGuideDisplayModel: 点选与预选都为空时返回 undefined（底栏退回「模型: -」）", () => {
-	assertDisplay(resolveGuideDisplayModel({ isDsh: false }), undefined);
+	assertDisplay(resolveGuideDisplayModel({}), undefined);
 });

@@ -78,7 +78,7 @@ test("前台子代理 started-only 运行期间可见、completed 后同条目�
 
 	// ── 终态：同一条目迁到完成 ──
 	// 忙碌时发送的 prompt 先落本地「待发送」队列；点行内「立即发送」立刻插入当前回合
-	// （pi/dsh 忙时就是 steer，#544 合并后不再有并列的「加入当前回合」），mock 收到后重放 completed 帧。
+	// （pi 忙时就是 steer，#544 合并后不再有并列的「加入当前回合」），mock 收到后重放 completed 帧。
 	await fillDraft(window, composer, "SUBAGENTS_FG_DONE");
 	await submitDraft(window, composer);
 	await window.getByRole("button", { name: "立即发送", exact: true }).click();

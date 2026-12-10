@@ -11,13 +11,12 @@ import { sendAgentsNotice } from "./agentsNotice";
 import { createSessionModelPreference } from "../../shared/modelDisplayName";
 import { normalizeAcpAdditionalDirectories } from "../../shared/acpAdditionalDirectories";
 import { modelThinkingLevelOf } from "../../shared/modelThinkingLevels";
-import { isDshAgentPresetLocked } from "../../shared/dshAgentPresetLock";
 import type { AvailableModel, CreateSessionDraftInput, CreateAnonymousSessionInput, UpdateSessionRecordInput, SessionCommandError, SessionModelPreference, ResolveLaunchDefaultsInput, ResolvedLaunchDefaults } from "../../shared/types";
 import { resolveLaunchDefaultOptions, isModelInModelsConfig } from "../sessions/launchDefaults";
 import { SessionCommandIpcError } from "../sessions/SessionCommandIpcError";
 import type { AppLogger } from "../logging/AppLogger";
 import { isRecord, logSessionCommandFailure, parseSessionId } from "./sessionIpcInputGuards";
-import type { SessionIpcDeps, DshBackendIpcDeps } from "./sessionIpc";
+import type { SessionIpcDeps } from "./sessionIpc";
 
 /** Normalize untrusted model input before it reaches the persisted catalog. */
 function normalizeSessionModelPreference(input: unknown): SessionModelPreference | undefined {
@@ -34,46 +33,24 @@ function sessionCommandIpcError(error: SessionCommandError, appLogger: Pick<AppL
 }
 
 export type SessionCatalogWriteIpcDeps = Pick<SessionIpcDeps, "projectStore" | "settingsStore" | "sessionScanner" | "sessionCatalog" | "sessionRuntimeCoordinator" | "agentManager" | "configManager" | "appLogger" | "mainCopy" | "createAnonymousSession"> & {
-	/** 本组用到的 DSH 后端读口（未装配 = 无 DSH 后端）。 */
-	dshBackend?: Pick<DshBackendIpcDeps, "canCreateDshSession" | "getDshRuntimeStatus">;
 	/** 模型存在性校验数据源（capability 快照 ∪ CLI 缓存，与模型选择器同源）。 */
 	selectableModels: () => AvailableModel[] | null | undefined;
 };
 
 export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps): void {
-	const { projectStore, settingsStore, sessionScanner, sessionCatalog, sessionRuntimeCoordinator, agentManager, configManager, appLogger, mainCopy, createAnonymousSession, selectableModels, dshBackend } = deps;
-	const { canCreateDshSession, getDshRuntimeStatus } = dshBackend ?? {};
+	const { projectStore, settingsStore, sessionScanner, sessionCatalog, sessionRuntimeCoordinator, agentManager, configManager, appLogger, mainCopy, createAnonymousSession, selectableModels } = deps;
 	const localSessionFilePath = (sessionId: string) => sessionCatalog.getLocalFilePath(sessionId);
 	ipcMain.handle(ipcChannels.sessionsCatalogCreateDraft, async (_event, input: CreateSessionDraftInput) => {
 		const project = projectStore.get(input.projectId);
 		if (!project) throw new Error(mainCopy("project.notFound"));
-		// DSH runtime 门控（AgentRuntimeProvider 阶段 1）：runtime 不可用时拒绝新建
-		// dsh 会话——渲染层已按安装态隐藏入口，这里是边界防御（设置残留 dsh /
-		// 渲染层旧版本）。既有 dsh 会话不受影响（打开/发送走运行时链路，不在此处）。
-		if (input.backend === "dsh" && canCreateDshSession?.() !== true) {
-			// outdated（版本不一致）单独给文案：不是「没装」，是装了但不配套，
-			// 用户需要的是重装而不是困惑于「明明装了却说未安装」。
-			if (getDshRuntimeStatus?.().state === "outdated") {
-				throw new Error(mainCopy("session.dshRuntimeOutdated"));
-			}
-			throw new Error(mainCopy("session.dshRuntimeNotInstalled"));
-		}
 		// Auto-fill model / thinkingLevel from pi config when the caller hasn't
 		// provided them, so the composer bar shows the effective default.
-		// DSH 后端不适用 pi 的模型配置（模型路由由 DSH host 自己的 settings 决定）：
-		// **显式传入的 model 仍然接受**（issue #253）——引导页在 DSH 态下的点选必须带到会话上，
-		// 否则 host 只能用部署默认（settings.yaml 的 agent-default-model），用户表现为
-		// 「切到 DSH 后模型换不了」。与侧栏「新建会话后切 DSH 再选模型」走 updateRecord 的
-		// 既有链路保持一致：只做形状归一化，不用 models.json 校验（DSH 的 provider 是
-		// host route 名，不在 models.json 里，校验会把合法选择全丢掉）。模型是否被 host
-		// 接受由激活时的 applyPreferences → DshAgentManager.setModel 裁决（host 拒绝时
-		// 降级到部署默认并告警，不让创建失败）。
-		// 缺省模型仍不从 pi 配置解析：DSH 没有可读的启动默认解析器（部署默认由 host 自己决定）。
-		// 思考档位值域与 DSH 兼容（off/high/max 等），新会话默认档位同样填充——否则 DSH
-		// 新会话的思考按钮只显示「思考」而非实际默认档位。
+		// ACP 后端不适用 pi 的模型配置（模型路由由外部 CLI 决定）：显式传入的 model 仍然
+		// 接受并只做形状归一化，不用 models.json 校验（ACP 的 provider 不在 models.json 里）。
+		// 缺省模型/思考档位不从 pi 配置解析：ACP 没有可读的启动默认解析器。
 		let model = normalizeSessionModelPreference(input.model);
 		let thinkingLevel = input.thinkingLevel;
-		const nonPiBackend = input.backend === "dsh" || input.backend === "acp";
+		const nonPiBackend = input.backend === "acp";
 		if ((!nonPiBackend && !model) || !thinkingLevel) {
 			try {
 				const [settingsResult, modelsResult] = await Promise.all([configManager.getSettingsConfig(), configManager.getModelsConfig()]);
@@ -120,7 +97,7 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 					// 每模型默认档位优先于全局默认，且必须按**最终生效的模型**查（显式传入的
 					// model / welcomeModel 可能不是解析器选出的默认模型）：pi 在新建与切换模型时
 					// 都按「显式选择 > 每模型默认 > 全局默认」解析再 clamp，这里同序才能保证
-					// 首轮请求用的档位与引导页底栏展示的一致。DSH 无 pi 模型身份，跳过。
+					// 首轮请求用的档位与引导页底栏展示的一致。非 pi 后端无 pi 模型身份，跳过。
 					const perModelThinkingLevel = !nonPiBackend && model && typeof model.provider === "string" && typeof model.modelId === "string" ? modelThinkingLevelOf(settingsResult.parsed, model.provider, model.modelId) : undefined;
 					thinkingLevel = perModelThinkingLevel ?? defaults.thinkingLevel;
 				}
@@ -136,7 +113,7 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 			// 第 12 步：会话按项目档案记录环境；旧项目回退全局设置。
 			environment: projectWsl !== undefined ? "wsl" : "native",
 			// 后端透传：仅接受白名单枚举，其余视为 pi（渲染层不可信输入校验在边界）。
-			backend: input.backend === "dsh" ? "dsh" : input.backend === "acp" ? "acp" : undefined,
+			backend: input.backend === "acp" ? "acp" : undefined,
 			// ACP 工具预选（AcpToolConfig.id）：backend=acp 草稿期选哪个 CLI。
 			acpToolId: input.backend === "acp" && typeof input.acpToolId === "string" ? input.acpToolId : undefined,
 			model,
@@ -156,8 +133,8 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 		return draft;
 	});
 	ipcMain.handle(ipcChannels.sessionsResolveLaunchDefaults, async (_event, input?: ResolveLaunchDefaultsInput): Promise<ResolvedLaunchDefaults> => {
-		// 渲染层输入不可信：backend 只认白名单枚举，其余按非 DSH（pi）解析。
-		const backend = input?.backend === "dsh" ? "dsh" : input?.backend === "acp" ? "acp" : undefined;
+		// 渲染层输入不可信：backend 只认白名单枚举，其余按 pi 解析。
+		const backend = input?.backend === "acp" ? "acp" : undefined;
 		try {
 			const [settingsResult, modelsResult] = await Promise.all([configManager.getSettingsConfig(), configManager.getModelsConfig()]);
 			return resolveLaunchDefaultOptions({
@@ -177,13 +154,6 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 		}
 	});
 	ipcMain.handle(ipcChannels.sessionsCreateAnonymous, async (_event, input: CreateAnonymousSessionInput) => {
-		// 与 createDraft 同一 DSH runtime 门控：匿名会话同样不能落在不可用后端上。
-		if (input.backend === "dsh" && canCreateDshSession?.() !== true) {
-			if (getDshRuntimeStatus?.().state === "outdated") {
-				throw new Error(mainCopy("session.dshRuntimeOutdated"));
-			}
-			throw new Error(mainCopy("session.dshRuntimeNotInstalled"));
-		}
 		const result = await createAnonymousSession(input);
 		void appLogger.info("session", "Anonymous session created", {
 			sessionId: result.session.id,
@@ -209,8 +179,8 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 		}
 		const entry = sessionCatalog.get(sessionId);
 		if (!entry) throw new Error(mainCopy("session.notFound"));
-		// 后端锁定（草稿期可改，激活后禁止）：pi 会话文件（JSONL）与 DSH 会话
-		// （host session log）格式不同，中途切换会导致消息同步渲染不可靠。
+		// 后端锁定（草稿期可改，激活后禁止）：各后端的会话身份/消息来源不同，
+		// 中途切换会导致消息同步渲染不可靠。
 		// 已 active 的会话拒绝 backend 变更（渲染层已隐藏入口，这里是边界防御）。
 		// 未 active 但在预热激活中的会话**不**拒绝：旧实现在这里用 getTarget 当闸门，而预热期间
 		// 绑定尚未建立（ACP 握手在 bind 之前），target 为空→闸门放行，旧激活随后才把旧后端进程
@@ -229,20 +199,9 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 		if (patch.backend !== undefined && patch.backend !== entry.backend && patch.backend !== "pi") {
 			agentManager.releaseStandbyAgent(entry.projectId);
 		}
-		// DSH agent 预设同样创建即固定：激活会话的 preset 由 host 会话 header 权威持有，
-		// 渲染层只读展示，拒绝任何运行时改写（未激活、还没有 host 会话的草稿才放行）。
-		// 判据与渲染层胶囊共用 shared/dshAgentPresetLock：两边同源才不会出现
-		// 「界面能点、主进程拒绝」的原始 IPC 报错。
-		if (
-			patch.agentPreset !== undefined &&
-			patch.agentPreset !== entry.agentPreset &&
-			isDshAgentPresetLocked({
-				backend: entry.backend,
-				status: entry.status,
-				dshSessionId: entry.dshSessionId,
-				hasRuntime: Boolean(sessionRuntimeCoordinator.getTarget(sessionId)),
-			})
-		) {
+		// agent 预设（ACP 的工具 id）创建即固定：激活后由运行时持有，渲染层只读展示，
+		// 拒绝任何运行时改写；只放行未激活、也没有 runtime 绑定的草稿。
+		if (patch.agentPreset !== undefined && patch.agentPreset !== entry.agentPreset && entry.backend === "acp" && (entry.status === "active" || Boolean(sessionRuntimeCoordinator.getTarget(sessionId)))) {
 			throw new Error(mainCopy("session.agentPresetLocked"));
 		}
 		const title = patch.title?.trim();
@@ -326,11 +285,6 @@ export function registerSessionCatalogWriteIpc(deps: SessionCatalogWriteIpcDeps)
 		// 仍按路径扫一遍游离 agent，避免只解绑 catalog 却留着进程。
 		await sessionRuntimeCoordinator.releaseRuntimeForDelete(sessionId);
 		try {
-			// DSH 没有 session.delete：host 目录会留在 $DSH_HOME。先记墓碑再删映射，
-			// 否则 refreshProjectTree 的自动同步会把同一条再导入。运行中也允许删。
-			if (entry.backend === "dsh" && entry.dshSessionId) {
-				await sessionCatalog.rememberDismissedDshSession(entry.dshSessionId);
-			}
 			if (sessionFilePath) {
 				const normalizedTarget = canonicalizeSessionPath(sessionFilePath, entry.environment);
 				const usingAgent = agentManager

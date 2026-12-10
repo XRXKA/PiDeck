@@ -145,7 +145,7 @@ export class PromptDispatch {
 	 * 标记会**原样进 prompt** 且只读工具集不生效——比“入口消失”更糟（用户以为模式生效了）。
 	 * 所以这里做一道与 UI 无关的兜底：`applied` 里没有该扩展 ⇒ 退回用户可见原文。
 	 *
-	 * 只对“已上报注入面”的会话生效（远端）；本机/DSH 的 `remoteExtensions` 是 undefined，行为不变。
+	 * 只对“已上报注入面”的会话生效（远端）；本机的 `remoteExtensions` 是 undefined，行为不变。
 	 */
 	/**
 	 * 解析实际发给 pi 的 prompt 文本（远端扩展降级 / 智能体隐藏通道 / 纯图片发送共用的唯一入口）。

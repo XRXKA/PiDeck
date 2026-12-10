@@ -11,9 +11,9 @@ name: Build Dev Packages
 #   softprops 先把 Release 建为草稿后，后续 job 的 electron-builder 会直接往该草稿上传产物
 #   （包括各架构 latest-mac.yml），与 softprops / merge-mac-update-manifest 竞争；发布只能有一个写者。
 # - softprops 上传 **prerelease** Release：prerelease 标记保证不抢占 GitHub
-#   /releases/latest（stable 的 macOS 手动更新与 DSH runtime latest 跟随都读它），
+#   /releases/latest（stable 的 macOS 手动更新读它），
 #   也不被任何镜像同步当作正式版；
-# - 不打 DSH runtime / runner-node sidecar：安装包内 runtime 已随 npm run build
+# - 只打安装包本体：没有任何 runtime / sidecar 资产
 #   打进 extraResources，独立 tgz 资产是 stable 发版链路（release.yml）的职责。
 # 注意：dev 包的更新交付与 stable 同口径（Windows 安装版 / macOS Developer ID 签名包 /
 #   Linux x64 AppImage 走应用内更新，其余设备走手动下载匹配安装包）。

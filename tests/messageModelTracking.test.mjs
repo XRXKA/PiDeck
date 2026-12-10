@@ -7,8 +7,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
  *
  * 三条来源必须同源写入 `ChatMessage.model = { provider, modelId }`：
  * - 历史：pi 会话文件每条 assistant 消息自带 provider/model（AgentMessageProjector）；
- * - 实时：message_end 的完整消息（AgentManager.upsertAssistantMessage）；
- * - DSH：request/context 上报的路由模型（dshEventProjector 的 state.model）。
+ * - 实时：message_end 的完整消息（AgentManager.upsertAssistantMessage）。
  *
  * 回归点：用户会频繁换模型，缺 provider 或 model 时不得写半截字段（渲染层会显示
  * 空字符串），delta 路径缺字段时不得清掉已写入的模型。
@@ -30,7 +29,6 @@ const { AgentMessageProjector } = loadTsCommonJs("src/main/pi/AgentMessageProjec
 	},
 });
 const { AgentManager } = loadTsCommonJs("src/main/pi/AgentManager.ts");
-const { projectDshEvent } = loadTsCommonJs("src/main/dsh/dshEventProjector.ts");
 const { sameChatMessageForRender } = loadTsCommonJs("src/renderer/src/components/app/AppUtils.ts");
 
 function createProjector() {
@@ -63,8 +61,6 @@ function createManager() {
 	return manager;
 }
 
-const dshEvent = (type, seq, data = {}) => ({ type, seq, time: 1_700_000_000_000 + seq, data });
-
 test("历史投影：assistant 消息带 provider/model 时写入 message.model", () => {
 	const messages = createProjector().convert("agent", [{ role: "assistant", content: [{ type: "text", text: "你好" }], timestamp: 1, provider: "siliconflow", model: "deepseek-v4.1-flash" }], ["entry-1"]);
 	assert.equal(messages.length, 1);
@@ -95,16 +91,6 @@ test("实时路径：缺 provider 或 model 时不写半截字段", () => {
 	const manager = createManager();
 	manager.upsertAssistantMessage("agent-1", { role: "assistant", content: [{ type: "text", text: "答案" }], stopReason: "stop", model: "claude-sonnet-4" });
 	assert.equal(manager.messages.get("agent-1")[0].model, undefined);
-});
-
-test("DSH 路径：request/context 上报路由模型后，assistant 终态消息带 model", () => {
-	const agent = "dsh:session-test";
-	let projection = projectDshEvent(undefined, dshEvent("request/context", 1, { provider: "deepseek", model: "deepseek-chat" }), agent);
-	projection = projectDshEvent(projection, dshEvent("assistant/message", 2, { message: { content: [{ type: "text", text: "答" }] } }), agent);
-
-	const assistant = projection.messages.find((message) => message.role === "assistant");
-	assert.ok(assistant, "assistant 终态必须落成消息");
-	assert.deepEqual({ ...assistant.model }, { provider: "deepseek", modelId: "deepseek-chat" });
 });
 
 test("渲染比较：model 变化判为不等（否则 reconcileRuns 复用旧引用，底部模型不刷新）", () => {

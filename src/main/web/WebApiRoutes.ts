@@ -48,18 +48,6 @@ export class WebApiRoutes {
 		if (usageMatch && request.method === "GET") return this.read.routeUsage(usageMatch, url, request, response);
 		const todoMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/todo$/);
 		if (todoMatch && request.method === "GET") return this.read.routeTodo(todoMatch, url, request, response);
-		const dshSubagentsMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/dsh\/subagents$/);
-		if (dshSubagentsMatch && request.method === "GET") return this.read.routeDshSubagents(dshSubagentsMatch, url, request, response);
-		const dshSubagentHistoryMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/dsh\/subagents\/([^/]+)\/history$/);
-		if (dshSubagentHistoryMatch && request.method === "GET") return this.read.routeDshSubagentHistory(dshSubagentHistoryMatch, url, request, response);
-		const dshSkillsMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/dsh\/skills$/);
-		if (dshSkillsMatch && request.method === "GET") return this.read.routeDshSkills(dshSkillsMatch, url, request, response);
-		const dshGoalMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/dsh\/goal$/);
-		if (dshGoalMatch && request.method === "GET") return this.read.routeDshGoal(dshGoalMatch, url, request, response);
-		if (url.pathname === "/api/dsh/plugins" && request.method === "GET") return this.read.routeDshPlugins(url, request, response);
-		if (url.pathname === "/api/dsh/plugins/install" && request.method === "POST") return this.session.routeDshPluginsInstall(url, request, response);
-		const dshPluginActionMatch = url.pathname.match(/^\/api\/dsh\/plugins\/([^/]+)\/(run|stop|uninstall)$/);
-		if (dshPluginActionMatch && request.method === "POST") return this.session.routeDshPluginAction(dshPluginActionMatch, url, request, response);
 		if (url.pathname === "/api/sessions/runtimes" && request.method === "GET") return this.read.routeSessionsRuntimes(url, request, response);
 		if (url.pathname === "/api/sessions" && request.method === "POST") return this.session.routeCreateSession(url, request, response);
 		if (url.pathname === "/api/sessions/anonymous" && request.method === "POST") return this.session.routeSessionsAnonymous(url, request, response);

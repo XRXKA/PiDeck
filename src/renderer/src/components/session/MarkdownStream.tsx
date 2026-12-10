@@ -110,7 +110,7 @@ const PlainStreamSplit = memo(function PlainStreamSplit(props: { text: string })
  * - img 走 MarkdownImage：本地路径解析（盘符/相对 cwd/file://）、懒加载、限高、
  *   点击放大、失败降级为「失败文案 + alt/原路径」，不在正文里裸渲染 <img>
  *
- * 流式冻结（学 dsh IncrementalMarkdownParser）：
+ * 流式冻结：
  * - 追加文本只重塑解析前沿，prefix 用 generation+offset 钉 key，只重解析尾部
  *   UNSTABLE_TAIL_BLOCKS 个内容块；settle 后整篇一次渲染自愈跨边界链接/脚注。
  * - 不替换 Streamdown，不引入 marked。
@@ -309,7 +309,7 @@ export const MarkdownStream = memo(function MarkdownStream(props: {
 			if (key !== "src") return fallback(url);
 			const resolved = resolveMarkdownImageSrc(url, { baseDir, toLocalUrl: localImageUrl }) ?? "";
 			// 流式时不解析本地图：路径正写到一半（`C:\Users\a` → `.png`）会打空请求，
-			// 还会先闪一下「加载失败」。settle 后一次性解析（dsh 同样在 streaming 期间
+			// 还会先闪一下「加载失败」。settle 后一次性解析（streaming 期间
 			// 跳过本地路径）。远程图不受影响。
 			return streaming && resolved.startsWith("pideck-file:") ? "" : resolved;
 		};

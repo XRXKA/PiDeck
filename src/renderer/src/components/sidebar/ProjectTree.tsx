@@ -41,7 +41,7 @@ import { useCachedProjectActivity } from "../../hooks/sidebar/useCachedProjectAc
 import { showNotice } from "../../utils/notice";
 
 /** 项目行只做容器：hover 浅灰，永不挂选中底。
- * 选中态只给叶子会话（对标 dsh-web：.sessionRow.selected = hover 灰，项目行无 selected）。 */
+ * 选中态只给叶子会话（.sessionRow.selected = hover 灰，项目行无 selected）。 */
 // 根项目行保留折叠层级，但收窄左右留白，给窄侧栏中的目录名多留出可用宽度。
 const treeRowClass = "group conversation relative flex min-h-8 w-full items-center gap-1.5 rounded-lg border border-transparent px-1 py-0 text-body text-foreground shadow-none transition-[background-color,border-color,box-shadow] duration-base hover:border-border-subtle hover:bg-bg-hover hover:text-foreground";
 

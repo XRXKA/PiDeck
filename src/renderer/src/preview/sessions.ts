@@ -13,45 +13,12 @@ export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageS
 			searchContent: async () => null,
 			// 预览模式无 sidecar：会话内查找不可用（UI 显示不可用态而不是「无匹配」）
 			searchInSession: async () => null,
-			// 预览模式无 DSH host：空预设目录满足接口契约
-			listDshAgentPresets: async () => [],
-			getDshDefaultModel: async () => undefined,
 			// 预览模式无主进程配置可解析：无启动默认（底栏不预选，不影响其它功能）
 			resolveLaunchDefaults: async () => ({}),
-			getDshSessionPath: async () => undefined,
-			searchDshSessions: async () => [],
-			createDshGoal: async () => undefined,
-			runDshGoalAction: async () => undefined,
-			cancelDshQueuedMessage: async () => undefined,
-			listDshSubagents: async () => [],
-			readDshSubagentHistory: async () => ({ messages: [], hasMore: false }),
 			listSessionSubagents: async () => [],
 			listSessionTodo: async () => undefined,
 			// 预览 iframe 没有 runtime 也没有本机目录：与真实通道同形状的恒失败报告。
 			listModels: async () => ({ models: [], ok: false, reason: "cli-failed" as const, version: null, detail: "", source: "none" as const, at: Date.now() }),
-			listDshSkills: async () => [],
-			listDshOrphans: async () => [],
-			listDshForeignSessions: async () => [],
-			importDshForeignSession: async () => {
-				throw new Error("preview mode: DSH session import is not available");
-			},
-			syncDshForeignSessions: async () => ({ imported: 0, skipped: 0 }),
-			listArchivedDshSessions: async () => [],
-			unarchiveDshSession: async () => true,
-			deleteArchivedDshSession: async () => true,
-			listDshDynamicPlugins: async () => [],
-			listDshStaticPlugins: async () => [],
-			uninstallDshUserPlugin: async () => ({ rowRemoved: false, reason: "preview mode" }),
-			// 预览模式无主进程 npm/市场链路：搜索与安装拒绝、已装列表为空，满足接口契约
-			searchDshPluginMarket: async () => ({ entries: [], warnings: ["preview mode"] }),
-			installDshUserPlugin: async () => {
-				throw new Error("preview mode: DSH plugin install is not available");
-			},
-			listDshUserPlugins: async () => [],
-			installDshPlugin: async () => undefined,
-			runDshPlugin: async () => undefined,
-			stopDshPlugin: async () => undefined,
-			uninstallDshPlugin: async () => undefined,
 			listCatalog: async (projectId, _options?: { scan?: boolean }): Promise<SessionRecord[]> =>
 				getSessions().map((session) => ({
 					id: `preview-record:${session.id}`,
@@ -213,45 +180,6 @@ export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageS
 				ok: true,
 				value: { cancelled: false, text: "", targetSessionId: `${target.sessionId}:fork` },
 			}),
-			listDshModels: async () => [],
-			discoverDshModels: async () => [],
-			listDshProviders: async () => [],
-			getDshStatus: async () => ({
-				started: false,
-				homeDir: "",
-				bootError: null,
-			}),
-			detectDshRunnerNode: async () => ({
-				source: "not-found",
-				executable: "",
-				resolvedPath: "",
-				version: "",
-				error: null,
-				compatible: false,
-				system: null,
-			}),
-			chooseDshRunnerNode: async () => null,
-			installDshRunnerNode: async () => ({ ok: false, error: "unavailable in preview" }),
-			// 预览环境无 DSH 后端：按未安装处理（UI 走安装引导，不裸报错）。
-			getDshRuntimeStatus: async () => ({ state: "notInstalled" as const }),
-			onDshRuntimeStatusChanged: () => () => {},
-			installDshRuntime: async () => ({ ok: false, error: "unavailable in preview" }),
-			importDshRuntimeFile: async () => ({ ok: false, error: "unavailable in preview" }),
-			importDshRuntimeDir: async () => ({ ok: false, error: "unavailable in preview" }),
-			uninstallDshRuntime: async () => ({ ok: false, error: "unavailable in preview" }),
-			onDshRuntimeInstallProgress: () => () => {},
-			describeDshSettings: async () => ({ writable: false, hasDocument: false, namespaces: [] }),
-			updateDshSettings: async () => undefined,
-			mutateDshSettings: async () => undefined,
-			describeDshCredentials: async () => ({}),
-			setDshCredential: async () => undefined,
-			unsetDshCredential: async () => undefined,
-			readDshCredential: async () => undefined,
-			openDshDocument: async () => undefined,
-			// 预览模式无 host：stop/start 直接返回成功满足接口契约（UI 不渲染错误）。
-			stopDshHost: async () => true,
-			startDshHost: async () => true,
-			restartDshHost: async () => true,
 			setFocusedSession: async () => undefined,
 			setVisibleSessions: async () => undefined,
 			getRuntimeState: async (target) => ({

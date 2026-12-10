@@ -1183,7 +1183,7 @@ export class AgentManager {
 	 * 第三方接管型 MCP 扩展提醒（计划 M3）：pi 0.99 内置 MCP 后，pi-mcp-adapter 等
 	 * 注册 /mcp 的扩展会整体顶掉内置 MCP——会话里配置的 mcp.json 不被读取，属「静默能力
 	 * 缺失」。双通道：① 首个 run 落时间线系统诊断；② sticky 全局 toast（带 MCP 页导航）。
-	 * 仅 pi >= 0.99 提醒（旧版内置 MCP 不存在，adapter 反而是必需品）；DSH 无 pi 扩展不涉及。
+	 * 仅 pi >= 0.99 提醒（旧版内置 MCP 不存在，adapter 反而是必需品）。
 	 */
 	private async notifyMcpThirdPartyTakeover(agentId: string, piVersion: string | null): Promise<void> {
 		if (!this.listThirdPartyMcpExtensions) return;
@@ -1447,7 +1447,7 @@ export class AgentManager {
 
 	/**
 	 * 丢弃指定项目未被认领的 standby 进程（回收，不是消费）：草稿会话切到非 pi 后端
-	 * （生图/生视频/DSH/ACP）时调用——该进程已经服务不了这个会话，继续挂着只能等
+	 * （生图/生视频/ACP）时调用——该进程已经服务不了这个会话，继续挂着只能等
 	 * 10min TTL 自然到期（用户反馈的「没用到的预加载进程占着内存」）。
 	 * 进行中的预热同样取消：它完成时绝不入池，只会被 stop（否则 TTL 到期前泄漏一个不可见进程）。
 	 * 只动项目匹配的条目/预热：池是单槽位，同项目另一个新草稿仍可能认领它。

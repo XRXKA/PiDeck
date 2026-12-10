@@ -7,7 +7,7 @@ import { useLazyListWindow } from "../hooks/useLazyListWindow";
 import type { FetchedModel } from "../../../shared/types/fetchedModel";
 
 /**
- * 从 /models 拉回后的多选器（Pi 配置页与 DSH 自定义模型共用）。
+ * 从 /models 拉回后的多选器（Pi 配置页与自定义模型共用）。
  * 已存在的模型灰掉不可再选；全选只作用于当前筛选结果。
  */
 export function FetchedModelCombobox(props: { models: FetchedModel[]; value: string[]; existingModelIds: string[]; onChange: (value: string[]) => void }) {

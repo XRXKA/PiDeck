@@ -178,8 +178,7 @@ const defaultSettings: AppSettings = {
 	// 默认开启：标题由当前 pi 模型异步生成，侧栏不再全是「新会话」；
 	// 会额外消耗一次模型调用和少量 token，设置说明已写明，用户可随时关闭。
 	autoSessionTitle: true,
-	// 忙碌时发送默认「插入当前回合」（对齐 pi 历史行为）；dsh 会话此前默认排队，
-	// 统一后由本设置项决定，用户可在常用设置→会话中改回。
+	// 忙碌时发送默认「插入当前回合」（对齐 pi 历史行为），用户可在常用设置→会话中改回。
 	busySendDelivery: "steer",
 	tpsDisplayMode: "streaming",
 	// 快捷消息：**遗留字段**。新版本清单存在 userData/quick-messages.json（QuickMessageStore），
@@ -211,7 +210,6 @@ Gitmoji 对应关系：
 	gitCommitMessageModel: "",
 	// 空串 = 自动解析（PATH 中的 git → 各平台已知安装位置）；用户可在 Git 设置页显式指定。
 	gitExecutablePath: "",
-	dshRunnerNodePath: "",
 	closeToTray: true,
 	// 默认单实例：托盘隐藏后再次点击快捷方式会唤起原窗口，而不是再开一个进程
 	singleInstance: true,
@@ -253,7 +251,6 @@ Gitmoji 对应关系：
 	wslEnabled: false,
 	wslDistro: "Ubuntu",
 	wslUser: "root",
-	telemetryEnabled: true,
 	webServiceEnabled: false,
 	webServiceHost: "0.0.0.0",
 	webServicePort: 8765,
@@ -332,7 +329,6 @@ Gitmoji 对应关系：
 	hiddenComposerFeatures: [],
 	// 供应商卡片自定义顺序：空数组 = 未自定义，按配置原序展示
 	providerOrder: [],
-	dshProviderOrder: [],
 	// ACP 总开关默认 false（opt-in，见 settings.acpEnabled 注释）；工具表默认空。
 	acpEnabled: false,
 	acpTools: [],
@@ -375,24 +371,9 @@ Gitmoji 对应关系：
 	// 更新源：只走 GitHub 官方 Release；旧配置里的历史值在读取时归一化为 "github"
 	updateSource: "github",
 
-	// ── Agent 后端：默认 pi（经典后端），用户可在设置中切换为 dsh ──
-	// defaultAgentBackendManual=false 时由 resolveAutoAgentBackend 按安装情况自动选择：
-	// 只装了 DSH runtime 而没有 pi → dsh，其余（只有 pi / 两者都有 / 都没有）→ pi。
+	// ── Agent 后端：默认 pi，用户可在设置中切换为 acp ──
 	defaultAgentBackend: "pi",
 	defaultAgentBackendManual: false,
-
-	// ── DSH 外部会话：默认启动时只读扫磁盘入侧栏（不 boot host）──
-	dshAutoImportSessions: true,
-
-	// ── DSH host 手动停止：默认 false（按需自动启动）；用户在配置页停止后持久化，
-	// 跨重启不再自动 fork（不想用 DSH 的用户不用反复停）──
-	dshManualStopped: false,
-
-	// ── DSH agent-team 实验预设：默认关（组合层完全不注入）；开启需重启 host 生效 ──
-	dshAgentTeamPreset: false,
-
-	// ── DSH runtime 迁移提示闩：默认 false（还没提示过）；展示后置位，跨重启不重弹 ──
-	dshRuntimeMigrationNoticeShown: false,
 
 	// ── Agent 启动诊断/加速：offline 默认关（保证 pi 启动时模型目录走网络刷新，
 	// 用户新增/更新的模型能实时出现在模型列表）；扩展/技能默认加载 ──
@@ -659,19 +640,9 @@ export class SettingsStore {
 			// git 可执行文件路径来自旧 JSON 时可能是脏值（非字符串）；回落空串（自动解析），
 			// 避免 spawn 拿到非字符串路径把整个 Git 面板打挂。
 			this.settings.gitExecutablePath = typeof parsed.gitExecutablePath === "string" ? parsed.gitExecutablePath.trim() : "";
-			this.settings.dshRunnerNodePath = typeof parsed.dshRunnerNodePath === "string" ? parsed.dshRunnerNodePath.trim() : "";
-			// DSH 手动停止标记来自旧 JSON 时可能是脏值（字符串等）；非布尔一律回落 false，
-			// 否则一个 "true" 字符串会让 host 永远起不来，且 UI 开关状态不可信。
-			if (typeof this.settings.dshManualStopped !== "boolean") {
-				this.settings.dshManualStopped = false;
-			}
-			// agent-team 实验预设开关同理：非布尔一律回落 false（默认关，脏值不得误开实验域）。
-			if (typeof this.settings.dshAgentTeamPreset !== "boolean") {
-				this.settings.dshAgentTeamPreset = false;
-			}
-			// 迁移提示闩同理：非布尔回落 false（旧 JSON 缺字段 = 还没提示过，首次启动照常提示一次）。
-			if (typeof this.settings.dshRuntimeMigrationNoticeShown !== "boolean") {
-				this.settings.dshRuntimeMigrationNoticeShown = false;
+			// 旧配置里可能残留已删除的后端标识：一律回落 pi，不抛错。
+			if (!["pi", "imagegen", "videogen", "acp"].includes(this.settings.defaultAgentBackend)) {
+				this.settings.defaultAgentBackend = "pi";
 			}
 			// 快捷键覆盖来自旧 settings.json 时可能是脏值（未知 id / 非法 accelerator）；
 			// 统一清洗，坏条目回落平台默认，避免主进程匹配读到无效键。
@@ -1035,7 +1006,7 @@ export class SettingsStore {
 		// 供应商卡片顺序来自渲染层拖拽/上移下移结果，入参不可信：只接受字符串数组，
 		// 去重、去空、按上限截断。内容无变化时从 patch 中剔除——拖拽落在原位置、
 		// 或上移下移撞到列表边界时都会产生「和当前顺序一致的数组」，没必要写盘与刷审计。
-		for (const orderKey of ["providerOrder", "dshProviderOrder"] as const) {
+		for (const orderKey of ["providerOrder"] as const) {
 			if (!(orderKey in safePatch)) continue;
 			const candidate = safePatch[orderKey];
 			const cleaned: string[] = [];
@@ -1124,19 +1095,6 @@ export class SettingsStore {
 		if ("idleAgentTimeoutMin" in safePatch) {
 			const n = Math.floor(Number(safePatch.idleAgentTimeoutMin));
 			safePatch.idleAgentTimeoutMin = Number.isFinite(n) ? Math.min(24 * 60, Math.max(1, n)) : 60;
-		}
-		// DSH 手动停止标记来自渲染层，入参不可信：只接受布尔值，非法值不落盘，
-		// 避免脏值把 host 永久锁死在「已停止」态。
-		if ("dshManualStopped" in safePatch && typeof safePatch.dshManualStopped !== "boolean") {
-			delete safePatch.dshManualStopped;
-		}
-		// agent-team 实验预设开关来自渲染层，入参不可信：只接受布尔，非法值不落盘。
-		if ("dshAgentTeamPreset" in safePatch && typeof safePatch.dshAgentTeamPreset !== "boolean") {
-			delete safePatch.dshAgentTeamPreset;
-		}
-		// 迁移提示闩同理：只接受布尔，非法值不落盘（脏 true 会永久静音提示，脏 false 会重弹）。
-		if ("dshRuntimeMigrationNoticeShown" in safePatch && typeof safePatch.dshRuntimeMigrationNoticeShown !== "boolean") {
-			delete safePatch.dshRuntimeMigrationNoticeShown;
 		}
 		// 输入预测开关：脏值先摘掉再做通用合并，否则字符串 "false" 会原样落进 settings。
 		if ("promptSuggestionEnabled" in safePatch && typeof safePatch.promptSuggestionEnabled !== "boolean") {

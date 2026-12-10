@@ -182,7 +182,7 @@ function QueuedPromptRow(props: {
 	const discardTitle = discardHint.disabled ? [t("app.retractDiscard"), t("app.queuedDiscardDisabledSending")].filter(Boolean).join("\n") : t("app.retractDiscard");
 	const followUpTitle = canChangeBehavior ? t("app.sendFollowUpHint") : t("app.queuedBehaviorLocked");
 	const askTitle = !canChangeBehavior ? t("app.queuedBehaviorLocked") : props.prompt.images?.length ? t("app.queuedAskUnsupported") : t("app.sendAskTitle");
-	// 立即发送：pi/dsh 忙时插进当前回合（不结束正在进行的回答）；ACP 协议只接受「新回合」，
+	// 立即发送：pi 忙时插进当前回合（不结束正在进行的回答）；ACP 协议只接受「新回合」，
 	// 忙时必须前置一步停止——把「停 + 发」合成一次点击，用户不用再先停再撤回进输入框。
 	const stopsTurn = props.agentBusy && !props.steerSupported;
 	const sendNowTitle = !canChangeBehavior ? t("app.queuedBehaviorLocked") : !props.runtimeLive ? t("app.queuedSendNowUnavailable") : stopsTurn ? t("app.queuedSendNowStopTurn") : props.agentBusy ? t("app.queuedSendNowInsertTurn") : t("app.queuedSendNow");
@@ -191,9 +191,9 @@ function QueuedPromptRow(props: {
 	/**
 	 * 立即发送（置顶 + 马上投递）：队列行唯一的即时投递入口。
 	 *
-	 * pi/dsh 忙时由 sendQueuedPromptNow 切成 steer 插进当前回合，不需要先停；
+	 * pi 忙时由 sendQueuedPromptNow 切成 steer 插进当前回合，不需要先停；
 	 * ACP 没有 steer 通道，把「停 + 发」合成一次点击。两种后端共用这一个按钮。
-	 * 原先并列的「加入当前回合」在 pi/dsh 下与它同效（都落到 steer），已并入这里。
+	 * 原先并列的「加入当前回合」在 pi 忙时与它同效（都落到 steer），已并入这里。
 	 */
 	const sendNowButton = (
 		<Button
@@ -268,7 +268,7 @@ function QueuedPromptRow(props: {
 }
 
 /**
- * composer 上方的排队消息卡（移植自 dsh-web QueueDock 的独立卡形态）。
+ * composer 上方的排队消息卡。
  * 与 todo / goal 同列同宽：1 条直接一行；多条默认折叠计数头，展开后 180px 内滚动。
  * 行内操作：插入当前回合 / 排队下一轮 / 并行发送，以及撤回进输入框 / 丢弃。
  * ACP 没有 steer 通道：行内在原「加入当前回合」的位置固定改成立即发送，行为切换不再展示。

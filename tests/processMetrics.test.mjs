@@ -3,8 +3,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { parsePsCpuTime, parsePsProcessTable, parseWindowsProcessTable } from "../src/main/process/processTableParsers.ts";
-import { buildDshHostMonitorRow, DSH_HOST_MONITOR_ROW_ID, isDshHostMonitorId } from "../src/main/process/dshHostMonitor.ts";
-import { DSH_HOST_MONITOR_ID } from "../src/shared/types/processMetrics.ts";
 import { formatBytes, formatMb } from "../src/shared/formatBytes.ts";
 
 import { systemIpcSource } from "./helpers/systemIpcSources.mjs";
@@ -62,25 +60,6 @@ test("formatBytes: human readable units", () => {
 	assert.equal(formatBytes(Number.NaN), "-");
 });
 
-test("buildDshHostMonitorRow uses a stable id and keeps full titles for hover", () => {
-	const empty = buildDshHostMonitorRow({ pid: 4242, sessions: [] });
-	assert.equal(empty.agentId, DSH_HOST_MONITOR_ROW_ID);
-	assert.equal(empty.kind, "dsh-host");
-	assert.equal(empty.pid, 4242);
-	assert.equal(empty.sessionTitle, undefined);
-	assert.equal(empty.sessionTitles, undefined);
-	const named = buildDshHostMonitorRow({
-		pid: 7,
-		sessions: [{ title: "打包体积" }, { title: "  " }, { title: "外部会话" }],
-	});
-	// 单元格只放首个标题，完整列表走 sessionTitles，避免长串拼接被表格截断
-	assert.equal(named.sessionTitle, "打包体积");
-	assert.deepEqual(named.sessionTitles, ["打包体积", "外部会话"]);
-	assert.equal(isDshHostMonitorId(DSH_HOST_MONITOR_ID), true);
-	assert.equal(isDshHostMonitorId("agent-1"), false);
-	assert.equal(DSH_HOST_MONITOR_ROW_ID, DSH_HOST_MONITOR_ID);
-});
-
 test("formatMb: fixed MB unit for process monitor", () => {
 	assert.equal(formatMb(0), "0.0 MB");
 	assert.equal(formatMb(1048576), "1.0 MB");
@@ -117,7 +96,7 @@ test("ProcessMonitor 批量采样：一条命令取全部 pid 的内存 + 累计
 
 test("ProcessMonitor assembles agent snapshot with total", () => {
 	const source = readFileSync("src/main/process/ProcessMonitor.ts", "utf8");
-	// 只监控 pi agent + DSH host：不再采集 Electron 自身进程（用户自行在系统任务管理器/活动监视器查看）
+	// 只监控 pi agent：不再采集 Electron 自身进程（用户自行在系统任务管理器/活动监视器查看）
 	assert.doesNotMatch(source, /app\.getAppMetrics\(\)/);
 	assert.doesNotMatch(source, /totalElectronBytes/);
 	assert.match(source, /totalAgentBytes/);
@@ -140,15 +119,6 @@ test("PiProcess exposes pid accessor", () => {
 	assert.match(source, /return this\.handle\?\.pid;/);
 });
 
-test("DshHostProcess and DshHost expose host pid for process monitor", () => {
-	const hostProcess = readFileSync("src/main/dsh/DshHostProcess.ts", "utf8");
-	const host = readFileSync("src/main/dsh/DshHost.ts", "utf8");
-	assert.match(hostProcess, /get pid\(\): number \| undefined/);
-	assert.match(hostProcess, /this\.child\?\.pid/);
-	assert.match(host, /getHostPid\(\): number \| undefined/);
-	assert.match(host, /return this\.hostProcess\?\.pid/);
-});
-
 // ===== IPC / preload / UI 接线 =====
 
 test("IPC channel + systemIpc handler + preload exposure", () => {
@@ -162,8 +132,6 @@ test("IPC channel + systemIpc handler + preload exposure", () => {
 	assert.match(systemIpc, /getSessionInfoForAgent\(\s*agent\.agentId,?\s*\)/);
 	assert.match(systemIpc, /\.\.\.agent, kind: "pi" as const, \.\.\.\(sessionInfo \?\? \{\}\)/);
 	assert.match(systemIpc, /getProcessSnapshot\(agents\)/);
-	assert.match(systemIpc, /getDshHostPid\?\.\(\)/);
-	assert.match(systemIpc, /buildDshHostMonitorRow/);
 	assert.doesNotMatch(systemIpc, /getProcessSnapshot\(deps\.agentManager\.listAgentPids\(\)\)/);
 	assert.match(preload, /getProcessMetrics: \(\) =>/);
 	assert.match(preload, /ipcRenderer\.invoke\(ipcChannels\.processMetrics\)/);
@@ -175,15 +143,13 @@ test("stop-agent: full session stop chain (coordinator + detach)", () => {
 	const preload = preloadSource;
 	const coordinator = readSessionRuntimeCoordinatorSources();
 	const index = mainIpcSource;
-	const tab = readFileSync("src/renderer/src/components/app/settings/ProcessMetricsTab.tsx", "utf8");
+	const tab = readFileSync("src/renderer/src/components/app/settings/ProcessMetricsTab.tsx", "utf8").replace(/\r\n/g, "\n");
 	// 通道 + handler：agentId 输入校验（渲染层数据不可信），走完整会话停止链路
 	assert.match(ipc, /stopAgent: "system:stop-agent"/);
 	assert.match(systemIpc, /ipcMain\.handle\(ipcChannels\.stopAgent/);
 	assert.match(systemIpc, /typeof agentId !== "string" \|\| !agentId/);
 	// 关键：不能只调 agentManager.stop（会跳过会话状态收尾 → 运行标记不熄灭）
 	assert.match(systemIpc, /deps\.stopAgentFromMonitor\(agentId\)/);
-	assert.match(systemIpc, /isDshHostMonitorId\(agentId\)/);
-	assert.match(systemIpc, /deps\.stopDshHostFromMonitor/);
 	assert.doesNotMatch(systemIpc, /deps\.agentManager\.stop\(agentId\)/);
 	// coordinator 按 agentId 反查会话 → 走 stopRuntime 完整收尾（无绑定时幂等直停）
 	assert.match(coordinator, /async stopAgentById\(/);
@@ -195,9 +161,6 @@ test("stop-agent: full session stop chain (coordinator + detach)", () => {
 	assert.match(index, /terminalManager\.closeAgent\(agentId\);/);
 	assert.match(index, /emitSessionRuntimeDetach\(result\.value\);/);
 	assert.match(index, /stopAgentFromMonitor,/);
-	assert.match(index, /async function stopDshHostFromMonitor\(/);
-	assert.match(index, /await dshHost\.dispose\(\)/);
-	assert.match(index, /stopDshHostFromMonitor,/);
 	// preload 暴露
 	assert.match(preload, /stopAgent: \(agentId: string\) =>/);
 	assert.match(preload, /ipcRenderer\.invoke\(ipcChannels\.stopAgent, agentId\)/);
@@ -206,7 +169,6 @@ test("stop-agent: full session stop chain (coordinator + detach)", () => {
 	assert.match(tab, /window\.piDesktop\.system\.stopAgent\(agent\.agentId\)/);
 	assert.match(tab, /setStoppingAgent\(agent\)/);
 	assert.match(tab, /<ConfirmDialog\n\s*title=\{t\("config\.process\.stop"\)\}/);
-	assert.match(tab, /config\.process\.stopHostConfirm/);
 	assert.match(tab, /monitorRowLabel\(stoppingAgent\)/);
 	assert.match(tab, /danger\n/);
 	assert.match(tab, /void stopAgent\(agent\);/);
@@ -225,12 +187,10 @@ test("stop-agent: full session stop chain (coordinator + detach)", () => {
 
 test("process monitor rows show the session associated with each agent", () => {
 	const tab = readFileSync("src/renderer/src/components/app/settings/ProcessMetricsTab.tsx", "utf8");
-	// 会话列：标题优先；DSH 多会话用摘要 + 悬停完整列表，不再把内部 id 当 tooltip
+	// 会话列：标题优先，无标题退回会话 id，不再把内部 id 当 tooltip
 	assert.match(tab, /sessionColumnLabel\(agent\)/);
 	assert.match(tab, /title=\{sessionColumnTooltip\(agent\)\}/);
 	assert.match(tab, /title=\{monitorRowLabel\(agent\)\}/);
-	assert.match(tab, /config\.process\.dshSessionSummary/);
-	assert.match(tab, /titles\.join\("\\n"\)/);
 	assert.match(tab, /max-w-56 truncate text-text-secondary/);
 	assert.doesNotMatch(tab, /title=\{agent\.agentId\}/);
 	assert.doesNotMatch(tab, /title=\{agent\.sessionId\}/);
@@ -244,7 +204,6 @@ test("process monitor rows show the session associated with each agent", () => {
 	const types = readFileSync("src/shared/types/processMetrics.ts", "utf8");
 	assert.match(types, /sessionId\?: string/);
 	assert.match(types, /sessionTitle\?: string/);
-	assert.match(types, /sessionTitles\?: string\[\]/);
 });
 
 test("ProcessMetricsTab wires table columns and refresh", () => {
@@ -290,10 +249,7 @@ test("process monitor i18n keys exist in zh-CN and en-US", () => {
 		"config.process.sampledAt",
 		"config.process.agentSection",
 		"config.process.section",
-		"config.process.dshHost",
-		"config.process.dshSessionSummary",
 		"config.process.empty",
-		"config.process.stopHostConfirm",
 		"config.process.loadFailed",
 		"config.process.column.memory",
 		"config.process.column.cpu",

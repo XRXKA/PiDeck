@@ -3,7 +3,7 @@
  * 每个 agent(会话 runtime)独占一个 ACP CLI 子进程(stdio NDJSON JSON-RPC):
  * spawn → initialize → session/new(或 session/load 恢复)→ 会话期收
  * session/update 通知投影消息、应答 session/request_permission 审批。
- * 结构对照 DshAgentManager,但大幅简化:无共享 host、无 mux 重连、无 follow 泵——进程即会话。
+ * 结构上刻意极简:无共享 host、无 mux 重连、无 follow 泵——进程即会话。
  *
  * 历史来源有两级:agent CLI 侧(主)与 deck 侧归档(AcpSessionArchive,userData/acp-sessions,
  * 副)。CLI 侧的 session/load 重放才是权威历史;归档只是为了「CLI 存档被清(换机器/清缓存)
@@ -113,7 +113,7 @@ type AcpManagerDeps = {
 	readAcpTimeoutSettings?: () => { promptStallTimeoutMs?: number; promptTurnTimeoutMs?: number };
 	/**
 	 * 回合失败自动重试口径读口（settings.acpTurnRetry*）：每次派发实时读，改设置后新回合生效。
-	 * 缺省不注入 = 代码默认（enabled/maxRetries=2/baseDelayMs=2000），与 pi/DSH 的自动重试对齐。
+	 * 缺省不注入 = 代码默认（enabled/maxRetries=2/baseDelayMs=2000），与 pi 的自动重试对齐。
 	 */
 	readAcpTurnRetrySettings?: () => AcpTurnRetrySettings | undefined;
 	/**
@@ -501,7 +501,7 @@ export class AcpAgentManager implements SessionAgentGateway {
 					if (!decision.retry) throw error;
 					retryAttempts = decision.attempt;
 					this.turnWatchdog.clearTurnTimers(runtime);
-					// 同一张卡原地推进（与 pi/DSH 同形），保持 running：退避期间不显示空闲，停止按钮仍有效。
+					// 同一张卡原地推进（与 pi 同形），保持 running：退避期间不显示空闲，停止按钮仍有效。
 					runtime.projection = upsertAcpRetryStatus(runtime.projection, {
 						agentId: runtime.tab.id,
 						status: "running",

@@ -8,10 +8,9 @@ import { t, type TranslationKey } from "../../../i18n";
  */
 export const FOLLOW_DEFAULT_BACKEND_VALUE = "follow-default";
 
-/** 后端展示文案复用设置页同两个 key，避免市场/设置出现第三套 pi/DSH 命名。 */
+/** 后端展示文案复用设置页的 key，避免市场/设置出现另一套后端命名。 */
 export const AGENT_BACKEND_LABEL_KEYS: Record<AgentProfileBackend, TranslationKey> = {
 	pi: "settings.defaultAgentBackendPi",
-	dsh: "settings.defaultAgentBackendDsh",
 };
 
 /** Select 的 value 是 string：只接受契约枚举，脏值不写进表单状态（不写 as 强转）。 */

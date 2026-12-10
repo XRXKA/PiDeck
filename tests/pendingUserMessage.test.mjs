@@ -7,12 +7,12 @@ import { createTsSandbox } from "./helpers/createTsSandbox.mjs";
 import { sessionAtomsSource } from "./helpers/sessionAtomsSources.mjs";
 
 /**
- * 「发送失败后消息被吞」回归（2026-10 用户反馈，DSH 会话）。
+ * 「发送失败后消息被吞」回归（2026-10 用户反馈，pi 会话）。
  *
  * 根因链：
  * 1. 渲染层发送时先插入乐观用户气泡（id = requestId，meta.pendingUserMessage）；
- * 2. DSH 的模型解析发生在回合 prepareRequest 阶段，早于 session.append("user/message")
- *    （node_modules/@deepseek-ai/dsh-agent-loop：step() 先 prepareRequest，再 append 用户消息）；
+ * 2. 模型解析发生在回合 prepareRequest 阶段，早于 session.append("user/message")
+ *    （step() 先 prepareRequest，再 append 用户消息）；
  * 3. 模型配置错误（pi-ai provider … has no configured model）让回合直接 turn/end(error)，
  *    用户消息从未写进会话日志；
  * 4. 运行时快照整段替换窗口 → 乐观气泡被替换掉，界面上只剩一条错误诊断。
@@ -51,39 +51,39 @@ test("宿主快照没有这条用户消息时（模型解析失败）：气泡�
 	const history = [user("u1", "旧问题"), assistant("a1", "旧回答")];
 	const previous = [...history, pending("req-1", "新问题")];
 	// 回合直接 error 收口：快照只有历史 + 错误诊断，没有 user/message
-	const snapshot = [...history, errorMessage("dsh:9", 'pi-ai provider "magpie" has no configured model')];
+	const snapshot = [...history, errorMessage("err:9", 'pi-ai provider "magpie" has no configured model')];
 	const merged = carryPendingUserMessages(previous, snapshot);
-	assert.deepEqual(ids(merged), ["u1", "a1", "req-1", "dsh:9"]);
+	assert.deepEqual(ids(merged), ["u1", "a1", "req-1", "err:9"]);
 	assert.equal(isPendingUserMessage(merged[2]), true);
 });
 
 test("宿主已经记录了这条用户消息（同文本）：气泡让位给正式消息，不重复", () => {
 	const history = [user("u1", "旧问题"), assistant("a1", "旧回答")];
 	const previous = [...history, pending("req-1", "新问题")];
-	const snapshot = [...history, user("dsh:10", "新问题"), assistant("dsh:11", "回答")];
-	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "a1", "dsh:10", "dsh:11"]);
+	const snapshot = [...history, user("err:10", "新问题"), assistant("err:11", "回答")];
+	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "a1", "err:10", "err:11"]);
 });
 
 test("文本比较忽略首尾/连续空白差异（宿主可能重排空行）", () => {
 	const previous = [user("u1", "旧"), pending("req-1", "第一行\n\n第二行")];
-	const snapshot = [user("u1", "旧"), user("dsh:10", "  第一行 第二行  ")];
-	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "dsh:10"]);
+	const snapshot = [user("u1", "旧"), user("err:10", "  第一行 第二行  ")];
+	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "err:10"]);
 });
 
 test("没有 pending 标记的普通用户消息不受影响（宿主投影永远不会被误判）", () => {
 	const previous = [user("u1", "旧问题")];
-	const snapshot = [user("u1", "旧问题"), errorMessage("dsh:2", "boom")];
-	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "dsh:2"]);
+	const snapshot = [user("u1", "旧问题"), errorMessage("err:2", "boom")];
+	assert.deepEqual(ids(carryPendingUserMessages(previous, snapshot)), ["u1", "err:2"]);
 });
 
 test("多次快照连续到达：气泡锚在同一位置，不随刷新漂移", () => {
 	const history = [user("u1", "旧"), assistant("a1", "旧答")];
 	const previous = [...history, pending("req-1", "新问题")];
-	let current = carryPendingUserMessages(previous, [...history, errorMessage("dsh:9", "boom")]);
-	assert.deepEqual(ids(current), ["u1", "a1", "req-1", "dsh:9"]);
+	let current = carryPendingUserMessages(previous, [...history, errorMessage("err:9", "boom")]);
+	assert.deepEqual(ids(current), ["u1", "a1", "req-1", "err:9"]);
 	// 下一条快照（宿主又追加了状态卡）仍要保留，且位置不变
-	current = carryPendingUserMessages(current, [...history, errorMessage("dsh:9", "boom"), errorMessage("dsh:12", "again")]);
-	assert.deepEqual(ids(current), ["u1", "a1", "req-1", "dsh:9", "dsh:12"]);
+	current = carryPendingUserMessages(current, [...history, errorMessage("err:9", "boom"), errorMessage("err:12", "again")]);
+	assert.deepEqual(ids(current), ["u1", "a1", "req-1", "err:9", "err:12"]);
 });
 
 test("投递被拒：按 requestId 撤掉乐观气泡（文字已回填草稿）", () => {

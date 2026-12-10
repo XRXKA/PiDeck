@@ -98,11 +98,11 @@ test("source filters preserve all sources until the user narrows a project", () 
 	assert.deepEqual([...readSidebarSourceFilters(storage).project], ["pi", "codex"]);
 });
 
-test("sidebar filter attributes DSH/ACP sessions by backend, not by their pi source", () => {
+test("sidebar filter attributes ACP/imagegen sessions by backend, not by their pi source", () => {
 	const { filterSidebarSessions } = loadControllerModule();
 	const sessions = [
 		{ id: "pi-1", source: "pi", backend: "pi" },
-		{ id: "dsh-1", source: "pi", backend: "dsh" },
+		{ id: "imagegen-1", source: "pi", backend: "imagegen" },
 		{ id: "acp-1", source: "pi", backend: "acp" },
 	];
 	assert.equal(
@@ -112,10 +112,10 @@ test("sidebar filter attributes DSH/ACP sessions by backend, not by their pi sou
 		"pi-1",
 	);
 	assert.equal(
-		filterSidebarSessions(sessions, new Set(["dsh"]))
+		filterSidebarSessions(sessions, new Set(["imagegen"]))
 			.map((s) => s.id)
 			.join(","),
-		"dsh-1",
+		"imagegen-1",
 	);
 	assert.equal(
 		filterSidebarSessions(sessions, new Set(["acp"]))
@@ -123,16 +123,16 @@ test("sidebar filter attributes DSH/ACP sessions by backend, not by their pi sou
 			.join(","),
 		"acp-1",
 	);
-	assert.equal(filterSidebarSessions(sessions, new Set(["pi", "dsh", "acp"])).length, 3);
+	assert.equal(filterSidebarSessions(sessions, new Set(["pi", "imagegen", "acp"])).length, 3);
 });
 
-test("legacy v1 filter storage migrates dsh/acp in for projects that included pi", () => {
+test("legacy v1 filter storage migrates acp in for projects that included pi", () => {
 	const { readSidebarSourceFilters } = loadControllerModule();
 	const saved = new Map();
 	const storage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
 	// v1 格式：{ [projectId]: string[] | null }
 	storage.setItem("pideck-session-source-filter", JSON.stringify({ project: ["pi", "codex"] }));
-	assert.deepEqual([...readSidebarSourceFilters(storage).project].sort(), ["acp", "codex", "dsh", "pi"]);
+	assert.deepEqual([...readSidebarSourceFilters(storage).project].sort(), ["acp", "codex", "pi"]);
 	storage.setItem("pideck-session-source-filter", JSON.stringify({ project: ["codex"] }));
 	assert.deepEqual([...readSidebarSourceFilters(storage).project], ["codex"]);
 });
@@ -376,9 +376,7 @@ test("Chat section keeps an independent collapse control after the parent projec
 	assert.match(chatSection, /aria-label=\{t\("sidebar\.moreActions"\)\}/);
 	assert.doesNotMatch(chatSection, /createAnonymous\(project\.id\)/);
 	assert.doesNotMatch(chatSection, /changeChatPath/);
-	// 新建 DSH 会话入口已收敛到会话内的后端选择器，Chat 标题栏不再提供独立机器人按钮
-	assert.doesNotMatch(chatSection, /createDraftDsh\(project\.id\)/);
-	assert.doesNotMatch(chatSection, /t\("app\.projectNewDshAgent"\)/);
+	// 标题栏只保留「新建会话」，后端由会话内的选择器决定
 	assert.match(chatSection, /!collapsed && \([\s\S]*?<SessionTree/);
 });
 

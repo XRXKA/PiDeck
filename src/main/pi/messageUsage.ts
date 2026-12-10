@@ -2,7 +2,7 @@
  * pi assistant 消息的 usage → `ChatMessage.meta.usage`。
  *
  * pi 的会话文件与 RPC `message_end` 都带 `usage`（input/output/cacheRead/cacheWrite/
- * reasoning/totalTokens/cost）。轨迹账本与时间线需要的是统一键名（与 DSH adapter
+ * reasoning/totalTokens/cost）。轨迹账本与时间线需要的是统一键名（与 pi adapter
  * 上报的 meta.usage 同形），否则同一功能在两个后端要写两套读取逻辑。
  *
  * 缺字段保持 undefined（= 上游未上报），不补 0：补 0 会让「缓存未命中」与

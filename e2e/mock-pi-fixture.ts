@@ -181,9 +181,6 @@ export const test = base.extend<
 			// %APPDATA%/pi-desktop-dev；但命令行显式传 --user-data-dir 时尊重该路径
 			// （见 main/index.ts「开发态与正式版隔离 userData」注释），
 			// 因此这里预置文件直接写到 --user-data-dir 指定的 profile 目录。
-			// dshHomeDir：DSH_HOME 优先读用户真实 ~/.dsh（DshHost 设计），隔离 userData
-			// 也挡不住它——本机若配过 DSH，foreign sync 会把真实会话的 cwd 注册成项目，
-			// 污染侧栏断言（2026-11 修）。这里指向临时目录下不存在的位置，让 DSH 走全新 home。
 			mkdirSync(join(userDataRoot, "profile"), { recursive: true });
 			writeFileSync(
 				join(userDataRoot, "profile", "settings.json"),
@@ -193,7 +190,6 @@ export const test = base.extend<
 					// 与 fixtures.ts 同一理由：缺省 system 会跟宿主语系变，中文文案断言在 en-US runner 必堵。
 					language: "zh-CN",
 					enableGitManagement: true,
-					dshHomeDir: join(userDataRoot, "dsh-home"),
 					...(seedSettings ?? {}),
 				}),
 			);

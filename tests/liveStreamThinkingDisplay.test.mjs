@@ -6,7 +6,7 @@ const { LiveStreamChannel } = loadTsCommonJs("src/main/pi/liveStreamChannel.ts")
 const { agentEventTags } = loadTsCommonJs("src/shared/ipc.ts");
 
 /**
- * 思考展示净化在「live 通道」的落点（对齐 DSH 0.2.1-rc.5 的 reasoningText）：
+ * 思考展示净化在「live 通道」的落点（对齐上游 reasoningText 字段）：
  * 供应商把思维签名拼在推理正文开头时，界面只能看到正文；且增量基准必须建立在
  * 净化后的文本上——否则签名未闭合期间发布的空展示会被当成「非 append」，等签名
  * 闭合那一帧起每 100ms 都发一次全量快照。

@@ -4,7 +4,7 @@ import { delimiter, join } from "node:path";
 import { app } from "electron";
 import type { PiInstallationSource } from "../../../shared/types";
 // 只依赖纯路径模块（零 Electron / 零副作用）：PiLocator 会在裸 Node 沙箱里被加载，
-// 引入便携 Node 安装器会把 DSH 运行时依赖一并拖进来，把检测链路弄重。
+// 引入便携 Node 安装器会把运行时依赖一并拖进来，把检测链路弄重。
 import { piRuntimeNodeBinDir, piRuntimePiBinDir } from "../piRuntimePaths";
 import { nvmNodeVersionDirs } from "../nvmNodeVersions";
 

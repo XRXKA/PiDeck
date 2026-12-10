@@ -105,7 +105,7 @@ test("损坏 JSON 报错；文档缺 probes 数组不再是错误（弹窗黄条
 		assert.equal(result.errors.length, 1);
 	});
 	// 新格式文档（providers 映射由弹窗维护）或任意「没有 probes 键」的文档：
-	// 缺 probes 是合法常态，读盘必须零错误——否则 DSH/pi 用量查询弹窗会显示
+	// 缺 probes 是合法常态，读盘必须零错误——否则用量查询弹窗会显示
 	// 「缺少 probes 数组」黄条（真实截图 bug）。
 	await withProbesFile(JSON.stringify({ foo: 1 }), async (dir) => {
 		const result = await loadUserUsageProbes(dir);
@@ -364,10 +364,10 @@ test("normalizeProviderConfig：Sub2API panelJwt 归一化（trim 保留、空�
 	assert.equal(normalizeProviderConfig({ template: "sub2api", panelJwt: "   " }).config.panelJwt, undefined);
 });
 
-test("providers-only 文件：弹窗读取零错误（DSH「缺少 probes 数组」黄条回归）", async () => {
+test("providers-only 文件：弹窗读取零错误（「缺少 probes 数组」黄条回归）", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "usage-probes-noerr-"));
 	try {
-		// 与真实截图同构：DSH 弹窗保存后落盘的文件只有 providers 映射、没有 probes 键。
+		// 与真实截图同构：弹窗保存后落盘的文件只有 providers 映射、没有 probes 键。
 		await writeFile(join(dir, "usage-probes.json"), JSON.stringify({ providers: { deepseek: { enabled: true, timeoutSecs: 10, intervalMinutes: 5 } } }), "utf8");
 		const loaded = await loadUsageProbeSettings(dir, "deepseek");
 		assert.equal(loaded.config.enabled, true);

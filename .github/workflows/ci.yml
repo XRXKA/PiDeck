@@ -117,7 +117,7 @@ jobs:
         # 6) settings：设置弹框打开 + 主题切换（ConfigModal 已拆成子组件）。
         # 7) drawer：右抽屉切面板 + 内容宽度稳定（无滚动条抖动）。
         # 8) file-tree-dom-budget：根目录行分批挂载（大目录不许一次性铺满 DOM）。
-        # 环境依赖型 spec（dsh-restart、remote*Acceptance）刻意不进：它们要真实 DSH/SSH 环境。
+        # 环境依赖型 spec（remote*Acceptance）刻意不进：它们要真实 SSH 环境。
         # Windows runner 自带桌面会话，不需要 xvfb。
         timeout-minutes: 15
         # 单行：windows-latest 的默认 shell 是 pwsh，bash 风格的反斜杠续行会被当成字面量

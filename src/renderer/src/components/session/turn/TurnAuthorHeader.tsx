@@ -3,14 +3,14 @@ import { useAtomValue } from "jotai";
 import { t } from "../../../i18n";
 import { acpToolsAtom } from "../../../atoms";
 import { Avatar, AvatarFallback } from "../../ui-shadcn/avatar";
-import { AcpToolLogo, DshLogo, PiLogo } from "../SessionSourceBadge";
+import { AcpToolLogo, PiLogo } from "../SessionSourceBadge";
 import { formatTime } from "../TimelineFormat";
 
 /**
  * AI 回复行头：圆形品牌头像 + 时间。
  *
  * 业务规则：
- * - 时间线必须同时展示 Pi 与 DSH logo。Pi 虽是默认后端，但回复气泡需要明确“是谁在说话”，
+ * - 时间线必须展示后端 logo（Pi / ACP）。Pi 虽是默认后端，但回复气泡需要明确“是谁在说话”，
  *   不能沿用侧栏 `SessionBackendMark`「Pi 不署名」的降噪策略。
  * - 可见层只留 logo，不再跟文字（头像已能区分后端）；名称走 aria-label / title，
  *   给读屏和悬停辨认，避免纯装饰图标无法区分。
@@ -23,17 +23,16 @@ import { formatTime } from "../TimelineFormat";
  */
 export function TurnAuthorHeader(props: { backend?: AgentBackend; acpToolId?: string; endedAt: number }) {
 	const backend: AgentBackend = props.backend ?? "pi";
-	const isDsh = backend === "dsh";
 	const isAcp = backend === "acp";
 	const acpTool = useAtomValue(acpToolsAtom).find((tool) => tool.id === props.acpToolId);
-	const name = isDsh ? t("sessionBackend.dsh") : isAcp ? (acpTool?.name ?? t("sessionBackend.acp")) : t("sessionBackend.pi");
+	const name = isAcp ? (acpTool?.name ?? t("sessionBackend.acp")) : t("sessionBackend.pi");
 
 	return (
 		<div className="mb-1 flex items-center gap-2" data-turn-author={backend} aria-label={name}>
 			<Avatar title={name} className="bg-muted text-foreground">
 				{/* 无 AvatarImage：品牌 logo 是矢量资源，失败态就是正常态。 */}
 				<AvatarFallback delayMs={0} className="bg-transparent text-current">
-					{isDsh ? <DshLogo className="size-4" /> : isAcp ? <AcpToolLogo tool={acpTool} className="size-4" /> : <PiLogo className="size-4" />}
+					{isAcp ? <AcpToolLogo tool={acpTool} className="size-4" /> : <PiLogo className="size-4" />}
 				</AvatarFallback>
 			</Avatar>
 			{/* 时间/耗时数字统一走界面字体（与输入框下方统计条一致），不跟代码/路径一起用等宽字体；

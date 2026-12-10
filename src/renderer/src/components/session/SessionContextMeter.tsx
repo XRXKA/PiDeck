@@ -5,7 +5,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { tpsDisplayModeAtom } from "../../atoms/tps-atoms";
 import { t } from "../../i18n";
 import type { AgentRuntimeState } from "../../../../shared/types";
-import type { UsageProbeBackend } from "../../../../shared/types/providerUsage";
 import { compactUiState, resolveCompactUsagePercent } from "../../../../shared/compactFeedback";
 import type { SessionRuntimeTarget } from "../../../../shared/types";
 import { openSettingsAtom } from "../../atoms/app-ui-atoms";
@@ -15,13 +14,13 @@ import { buildSessionStatusDetail } from "./SurfaceComponents";
 import { formatPercent } from "./TimelineFormat";
 
 /**
- * composer 发送按钮旁的上下文占用圆环（移植自 dsh-web ContextMeter）。
+ * composer 发送按钮旁的上下文占用圆环。
  *
  * 形态：14px 圆环（2px 描边，strokeDasharray 按占用比例填充，从 12 点方向起笔），
  * 28px 圆形点击区；点击弹出占用面板：
  * - 标题「上下文已用 45%」+ ~used/window 数字 + 4px 占用条；
  * - 占用构成：三段（系统 / 工具 / 对话）。系统与工具是会话文件重放出的提示词装载
- *   （pi）或 host 构成投影（DSH）的实测估算；对话优先取「总占用 − 系统 − 工具」
+ *   （pi）的实测估算；对话优先取「总占用 − 系统 − 工具」
  *   差值（同源上报的 prompt 就是三段之和，差值自动包含 thinking/图片等），无数据时
  *   退回消息文本估算（contextMessageTokens，主进程算好）。两段都没有时退化成单段
  *   总占用条（旧会话/无装载测量值）。
@@ -39,14 +38,14 @@ import { formatPercent } from "./TimelineFormat";
  * - 命中率/输入输出行按数据存在性渲染，缺字段不占位。
  */
 
-/** 圆环几何：14px viewBox、2px 描边（dsh 逐字节移植）。 */
+/** 圆环几何：14px viewBox、2px 描边。 */
 const RADIUS = 5.5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** 两段图例色：对话=蓝、系统+工具=紫（dsh ROWS 的 messages/tools 色系）。 */
+/** 两段图例色：对话=蓝、系统+工具=紫。 */
 const COLOR_CONVERSATION = "var(--color-context-conversation, #2563eb)";
 const COLOR_SYSTEM_TOOLS = "var(--color-context-system-tools, rgb(167, 139, 250))";
-/** host contextBreakdown 三段图例色（dsh-web ROWS 色系）：系统=蓝灰、工具=紫、对话=蓝。 */
+/** 三段图例色：系统=蓝灰、工具=紫、对话=蓝。 */
 const COLOR_SYSTEM = "var(--color-context-system, #94a3b8)";
 const COLOR_TOOLS = "var(--color-context-tools, rgb(167, 139, 250))";
 
@@ -55,7 +54,7 @@ const COLOR_TOOLS = "var(--color-context-tools, rgb(167, 139, 250))";
  *  避免首帧 offsetWidth=0 时按旧宽度错位。 */
 const PANEL_WIDTH = 320;
 
-/** token 数紧凑格式化（dsh StatsLine 同款）：<1K 原样，<1M 用 K，之后用 M；
+/** token 数紧凑格式化：<1K 原样，<1M 用 K，之后用 M；
  *  ≥100 取整，其余保留一位小数。 */
 export function formatTokens(n: number): string {
 	const scaled = (v: number): string => (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
@@ -96,10 +95,10 @@ function formatBalance(balance: { value: number; currency?: string }): string {
 	return amount;
 }
 
-/** 由 runtime 状态计算占用（dsh contextOccupancy 同款语义）：
+/** 由 runtime 状态计算占用：
  *  缺任一字段视为无 capacity（null）；percent 保留原始精度、不封顶 100
- *  （pi/dsh 可上报 >100%，如缓存超窗；pi CLI footer 同口径显示原始值）。
- *  当上报 percent ≤ 0 而 tokens 非 0（pi/dsh 取整成 0 或尚未随 tokens 刷新）时，
+ *  （可上报 >100%，如缓存超窗；pi CLI footer 同口径显示原始值）。
+ *  当上报 percent ≤ 0 而 tokens 非 0（取整成 0 或尚未随 tokens 刷新）时，
  *  按 tokens/window 重算，避免「占用 0% 但 ~408 / 1M」这类自相矛盾的展示。 */
 export function contextOccupancy(state: Pick<AgentRuntimeState, "contextPercent" | "contextTokens" | "contextWindow"> | undefined): { percent: number; usedTokens?: number; contextWindow?: number } | null {
 	const usedTokens = state?.contextTokens ?? undefined;
@@ -115,13 +114,13 @@ export function contextOccupancy(state: Pick<AgentRuntimeState, "contextPercent"
 }
 
 /** 占用构成：
- *  - breakdown：host contextBreakdown 投影（dsh），系统/工具/对话三段直接可用（0 也是有效值）；
+ *  - breakdown：host contextBreakdown 投影，系统/工具/对话三段直接可用（0 也是有效值）；
  *  - estimate：无投影时的反推两段（对话 = 消息估算，系统+工具 = total − 对话，pi 路径）。
  *  返回 null 表示无估算数据（渲染单段条）。 */
 export type ContextSegments = { kind: "breakdown"; system: number; tools: number; conversation: number } | { kind: "estimate"; conversation: number; systemTools: number };
 
 export function contextSegments(state: Pick<AgentRuntimeState, "contextTokens" | "contextMessageTokens" | "contextSystemTokens" | "contextToolsTokens"> | undefined): ContextSegments | null {
-	// DSH host contextBreakdown 投影优先：三段数值就是 token-meter 的构成估算（dsh-web 同源）
+	// host contextBreakdown 投影优先：三段数值就是 token-meter 的构成估算
 	if (state?.contextSystemTokens != null && state?.contextToolsTokens != null) {
 		return {
 			kind: "breakdown",
@@ -159,7 +158,6 @@ export function SessionContextMeter(props: {
 		| "endToEndTps"
 		| "sessionTps"
 		| "sessionEndToEndTps"
-		| "dshSessionStats"
 		| "cacheRead"
 		| "cacheWrite"
 		| "cacheTotal"
@@ -175,12 +173,6 @@ export function SessionContextMeter(props: {
 	 * provider 配置解析端点、不依赖 agent 运行，未激活/未启动会话也可查用量。
 	 */
 	fallbackProvider?: string;
-	/**
-	 * 用量查询链路：DSH 会话传 "dsh"（$DSH_HOME 配置 + DSH 凭据库），缺省 pi。
-	 * 圆球面板与 pi/DSH 各自的 usage-probes.json 同链查询——DSH 侧配的探针
-	 * 不会因误走 pi 链路而查不到（pi/DSH 配置目录与凭据互不相通）。
-	 */
-	backend?: UsageProbeBackend;
 }) {
 	const tpsMode = useAtomValue(tpsDisplayModeAtom);
 	const [open, setOpen] = useState(false);
@@ -245,7 +237,7 @@ export function SessionContextMeter(props: {
 		// 数据更新（占用/费用/压缩态变化）或尺寸变化时重新测量定位
 	}, [open, context?.percent, context?.usedTokens, context?.contextWindow, props.state?.cost, props.state?.cacheHitPercent, props.state?.cacheHitAveragePercent, props.state?.isCompacting, positionPanel]);
 
-	// 外点 / Escape 关闭（open 期间挂一个 document 监听，dsh Menu 同款模式）
+	// 外点 / Escape 关闭（open 期间挂一个 document 监听）
 	useEffect(() => {
 		if (!open) return;
 		const onPointerDown = (e: PointerEvent): void => {
@@ -298,7 +290,7 @@ export function SessionContextMeter(props: {
 	const modelCalls = props.state?.modelCalls ?? [];
 	const firstTokenSamples = modelCalls.map((call) => call.firstTokenMs).filter((value): value is number => typeof value === "number");
 	const avgFirstToken = firstTokenSamples.length > 0 ? Math.round(firstTokenSamples.reduce((sum, value) => sum + value, 0) / firstTokenSamples.length) : undefined;
-	// host contextBreakdown 三段占用条（dsh-web 同宽算法：各自占 breakdownTotal 份额 × percent）
+	// host contextBreakdown 三段占用条（各自占 breakdownTotal 份额 × percent）
 	const breakdownSegments =
 		segments?.kind === "breakdown"
 			? (() => {
@@ -377,10 +369,10 @@ export function SessionContextMeter(props: {
 						)}
 						<div className="mt-2.5 h-1 overflow-hidden rounded-full bg-muted">
 							{segments === null ? (
-								// 无估算数据：单段总占用条（dsh breakdown 缺失时的退化路径）
+								// 无估算数据：单段总占用条（breakdown 缺失时的退化路径）
 								<div className="h-full rounded-full bg-text-tertiary" style={{ width: `${percent}%` }} />
 							) : segments.kind === "breakdown" ? (
-								// host contextBreakdown 三段（dsh-web 同宽算法：各自占 breakdownTotal 份额 × percent）
+								// host contextBreakdown 三段（各自占 breakdownTotal 份额 × percent）
 								<div className="flex h-full overflow-hidden rounded-full">
 									{breakdownSegments?.map((part) => (
 										<div key={part.key} className="h-full" style={{ width: `${part.width}%`, backgroundColor: part.color }} />
@@ -409,7 +401,7 @@ export function SessionContextMeter(props: {
 						{available && segments !== null && (
 							<div className="mt-2 space-y-0.5">
 								{segments.kind === "breakdown" ? (
-									// host breakdown 三段图例（dsh-web ROWS 同序）：系统 / 工具 / 对话
+									// host breakdown 三段图例（同序）：系统 / 工具 / 对话
 									<>
 										<div className="flex items-center gap-1.5">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_SYSTEM }} />
@@ -477,10 +469,9 @@ export function SessionContextMeter(props: {
 						)}
 						{provider && showUsage && (
 							// 用量区块：与模型选择器展开区共享 ProviderUsageDetails（同数据源同视觉）；
-							// backend 按会话后端透传（DSH 会话走 dsh 链路，pi 会话走 pi 链路）；
 							// 失败态「配置用量查询」按钮跳设置模型页并定位供应商。
 							<div className="mt-2.5" data-testid="session-context-usage">
-								<ProviderUsageDetails provider={provider} backend={props.backend} onConfigureUsage={onConfigureUsage} />
+								<ProviderUsageDetails provider={provider} onConfigureUsage={onConfigureUsage} />
 							</div>
 						)}
 						{showCompact && (

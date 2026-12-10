@@ -222,7 +222,7 @@ export function WorkbenchShell({ identity, chrome, events, children, rootDialogs
 											},
 										]
 									: []),
-								// 检查点面板：仅当前会话为 pi 后端时展示（rewind 能力；dsh 暂不声明）。
+								// 检查点面板：仅当前会话为 pi 后端时展示（rewind 能力）。
 								...(rewindSupported
 									? [
 											{

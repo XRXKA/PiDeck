@@ -45,7 +45,7 @@ import { linuxPathToWslUnc, parseWslUncPath, type WslEnvironment } from "../wsl/
 import { resolveWslEnvironment } from "../wsl/WslEnvironment";
 import { getWslExe } from "../wsl/wslExe";
 import { getPiAiCatalogIndex, lookupPiAiCatalogProviderApi } from "../pi/piAiBuiltinCatalog";
-import { isSafeProviderName } from "./providerMigration";
+import { isSafeProviderName } from "./piProviderConfig";
 import { mergeSettingsFormPayload } from "./settingsFormPayload";
 
 /** 与本地 ConfigManager.validateModels 同一组上限（模型 id 超长往往是误填，且会撑爆网关/日志）。 */

@@ -10,7 +10,6 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { useAtomValue } from "jotai";
 import { ArrowDown, ArrowUp, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { Button } from "../../ui-shadcn/button";
 import { Input } from "../../ui-shadcn/input";
@@ -21,8 +20,6 @@ import { ConfirmDialog } from "../../app/AppParts";
 import { ModelPicker } from "../../session/ComposerComponents";
 import type { AvailableModel, ImChannelBackend, WeChatBindingModel, WeChatBindingView, WeChatBridgeStatus, WeChatIpcResult, WeChatLoginState, WeChatModelChainEntry, WeChatSettings, WeChatSettingsSnapshot } from "../../../../../shared/types";
 import { parseImChannelBackend } from "../../../../../shared/types";
-import { dshUiVisibilityFor } from "../../../../../shared/types/dshRuntime";
-import { dshRuntimeStatusAtom } from "../../../atoms/dsh-atoms";
 import { formatI18nDateTime, t, type TranslationKey } from "../../../i18n";
 import { desktopApi } from "../../../desktopApi";
 import { useFavoriteModels } from "../../../hooks/useFavoriteModels";
@@ -104,7 +101,7 @@ function currentSessionModelLabel(bindings: WeChatBindingView[]): string | undef
  * 纯数据拼接（工作区 id、品牌名、模型 id 都不翻译），所以不占 i18n key。
  */
 function describeBinding(binding: WeChatBindingView): string {
-	const parts = [binding.workspaceId, binding.backend === "dsh" ? "DSH" : "pi"];
+	const parts = [binding.workspaceId, binding.backend];
 	if (binding.currentModel) parts.push(`${binding.currentModel.provider}/${binding.currentModel.modelName ?? binding.currentModel.modelId}`);
 	return parts.join(" · ");
 }
@@ -126,8 +123,6 @@ export function WeChatSection() {
 
 	const api = (window as unknown as { piDesktop?: { wechat?: WeChatApiRaw } }).piDesktop?.wechat;
 	const qrDataUrl = useQrDataUrl(loginState.qrcodeContent ?? "");
-	// 钩子必须在任何提前 return 之前调用（本组件有 loading / api 不可用两条早退路径）。
-	const dshRuntimeState = useAtomValue(dshRuntimeStatusAtom).state;
 
 	const loadSnapshot = useCallback(async () => {
 		if (!api?.snapshot) {
@@ -332,7 +327,6 @@ export function WeChatSection() {
 	const currentSessionModel = currentSessionModelLabel(bindings);
 	// 渠道后端：只作用于新会话（老绑定自带后端）；未设置时与历史行为一致——pi。
 	const backend: ImChannelBackend = settings?.backend ?? "pi";
-	const dshAvailable = dshUiVisibilityFor(dshRuntimeState).canCreateDshSession;
 	const loginInProgress = loginState.phase !== "idle" && loginState.phase !== "confirmed";
 
 	return (
@@ -465,9 +459,6 @@ export function WeChatSection() {
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="pi">{t("settings.defaultAgentBackendPi")}</SelectItem>
-							<SelectItem value="dsh" disabled={!dshAvailable}>
-								{dshAvailable ? t("settings.defaultAgentBackendDsh") : t("settings.defaultAgentBackendDshUnavailable")}
-							</SelectItem>
 						</SelectContent>
 					</Select>
 					<span className="text-muted-foreground text-xs">{t("config.wechat.backendHint")}</span>
@@ -513,7 +504,7 @@ export function WeChatSection() {
 							</div>
 						))
 					)}
-					<span className="text-muted-foreground text-xs">{backend === "dsh" ? t("config.wechat.modelChainDshHint") : t("config.wechat.modelChainHint")}</span>
+					<span className="text-muted-foreground text-xs">{t("config.wechat.modelChainHint")}</span>
 				</div>
 			) : null}
 

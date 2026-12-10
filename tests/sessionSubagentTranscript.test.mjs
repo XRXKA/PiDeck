@@ -1,8 +1,5 @@
 /**
- * 子代理会话读取链路行为测试（2026-10「点进子代理会话一半没渲染」修复）：
- * - main：projectDshSubagentTranscriptPage —— DSH transcript 页投影
- *   事件按 seq 升序投影、oldestSeq 游标、hasMore 透传、空页/无 seq 兜底
- * - renderer：mergeOlderDshTranscriptPage —— 「加载更早」整页前置、按消息 id 去重、空页收口
+ * 子代理子会话首开数据页补页行为测试（2026-10「点进子代理会话一半没渲染」修复）：
  * - renderer：readSessionFirstScreenPage —— 子代理子会话首开数据页沿游标补页到预算；
  *   普通会话单页即返；unavailable 透传给时间线专态闸门；游标不前进防死循环
  */
@@ -10,20 +7,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-const main = loadTsCommonJs("src/main/dsh/dshSubagentTranscript.ts", {});
-
 const renderer = loadTsCommonJs("src/renderer/src/components/session/sessionSubagentTranscript.ts", {
 	stubs: {
 		"./composer/quoteChip": { replaceExpandedRefBlocksWithLabels: (text) => text },
 	},
 });
 
-function userEvent(seq, text) {
-	return { event: { type: "user/message", seq, data: { content: [{ type: "text", text }] } }, view: undefined };
-}
-
 function chatMessage(overrides) {
-	return { id: "m1", agentId: "dsh:child", role: "assistant", text: "hello", timestamp: 1700000000000, ...overrides };
+	return { id: "m1", agentId: "pi:child", role: "assistant", text: "hello", timestamp: 1700000000000, ...overrides };
 }
 
 /** 构造 count 轮（user + assistant 成对）的消息序列，id 从 startIndex 起编号。 */
@@ -50,63 +41,6 @@ function scriptedReader(pages) {
 	};
 	return { readPage, calls };
 }
-
-test("main: transcript page sorts events by seq and exposes the oldest seq cursor", () => {
-	const result = main.projectDshSubagentTranscriptPage([userEvent(3, "second"), userEvent(1, "first"), userEvent(2, "middle")], "dsh:child", true);
-	assert.equal(result.messages.length, 3);
-	// 沙箱模块返回的数组/对象来自另一个 vm realm，先拷回测试 realm 再 deepEqual
-	assert.deepEqual(
-		[...result.messages].map((message) => message.text),
-		["first", "middle", "second"],
-	);
-	assert.deepEqual(
-		[...result.messages].map((message) => message.id),
-		["dsh:1", "dsh:2", "dsh:3"],
-	);
-	assert.equal(result.oldestSeq, 1);
-	assert.equal(result.hasMore, true);
-});
-
-test("main: empty event list yields an empty page without a cursor", () => {
-	const result = main.projectDshSubagentTranscriptPage([], "dsh:child", false);
-	assert.deepEqual([...result.messages], []);
-	assert.equal(result.hasMore, false);
-	assert.equal(result.oldestSeq, undefined);
-});
-
-test("main: events without a numeric seq still project and omit the cursor", () => {
-	const result = main.projectDshSubagentTranscriptPage([{ event: { type: "user/message", data: { content: [{ type: "text", text: "legacy" }] } }, view: undefined }], "dsh:child", true);
-	assert.equal(result.messages.length, 1);
-	assert.equal(result.oldestSeq, undefined);
-});
-
-test("renderer: transcript row mapping keeps id/role and routes text through quoteChip", () => {
-	const row = renderer.dshTranscriptRowFromMessage(chatMessage({ id: "m9", role: "user", text: "raw" }));
-	assert.deepEqual({ ...row }, { id: "m9", role: "user", text: "raw" });
-});
-
-test("renderer: load-older merge prepends older rows and dedupes boundary messages by id", () => {
-	const existing = [renderer.dshTranscriptRowFromMessage(chatMessage({ id: "dsh:5", role: "user", text: "five" }))];
-	const merged = renderer.mergeOlderDshTranscriptPage(existing, {
-		messages: [chatMessage({ id: "dsh:4", role: "assistant", text: "four" }), chatMessage({ id: "dsh:5", role: "user", text: "five-dup" })],
-		hasMore: true,
-		oldestSeq: 3,
-	});
-	assert.deepEqual(
-		[...merged.rows].map((row) => row.id),
-		["dsh:4", "dsh:5"],
-	);
-	assert.equal(merged.rows[0].text, "four");
-	assert.equal(merged.rows[1].text, "five", "重复 id 的边界消息不得覆盖已有行");
-	assert.equal(merged.hasMore, true);
-	assert.equal(merged.oldestSeq, 3);
-});
-
-test("renderer: empty older page collapses hasMore so the load-older button stops", () => {
-	const merged = renderer.mergeOlderDshTranscriptPage([], { messages: [], hasMore: true, oldestSeq: 9 });
-	assert.deepEqual([...merged.rows], []);
-	assert.equal(merged.hasMore, false);
-});
 
 test("renderer: plain sessions read exactly one disk page", async () => {
 	const { readPage, calls } = scriptedReader([page({ messages: turns(9, 0), total: 18, nextBefore: null })]);
@@ -153,17 +87,17 @@ test("renderer: child sessions stop backfilling when the host reports the top", 
 });
 
 test("renderer: unavailable first page is returned untouched for the timeline gate", async () => {
-	const { readPage, calls } = scriptedReader([page({ unavailable: "dsh-host-stopped" })]);
+	const { readPage, calls } = scriptedReader([page({ unavailable: "file-missing" })]);
 	const result = await renderer.readSessionFirstScreenPage(readPage, "s1", "parent.jsonl");
 	assert.equal(calls.length, 1);
-	assert.equal(result.unavailable, "dsh-host-stopped");
+	assert.equal(result.unavailable, "file-missing");
 });
 
 test("renderer: a follow-up page turning unavailable wins over the merged prefix", async () => {
-	const { readPage, calls } = scriptedReader([page({ messages: turns(9, 9), total: 18, nextBefore: 9 }), page({ unavailable: "dsh-host-stopped" })]);
+	const { readPage, calls } = scriptedReader([page({ messages: turns(9, 9), total: 18, nextBefore: 9 }), page({ unavailable: "file-missing" })]);
 	const result = await renderer.readSessionFirstScreenPage(readPage, "s1", "parent.jsonl");
 	assert.equal(calls.length, 2);
-	assert.equal(result.unavailable, "dsh-host-stopped");
+	assert.equal(result.unavailable, "file-missing");
 	assert.equal(result.messages.length, 0);
 });
 

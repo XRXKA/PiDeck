@@ -1,7 +1,6 @@
 /**
  * pi 配置读写 IPC 域（自 systemIpc.ts 拆出：handler 体、通道、日志与文案逐字未改）。
- * 通道：config:get-models / config:get-raw / config:preview-provider-migration /
- * config:apply-provider-migration / config:get-auth / config:get-settings / config:get-trust /
+ * 通道：config:get-models / config:get-raw / config:get-auth / config:get-settings / config:get-trust /
  * config:get-dir / config:save-models / config:save-auth / config:save-settings / config:save-raw /
  * config:export / config:import / config:discover-external-agents / config:resolve-external-agent-key。
  */
@@ -10,13 +9,11 @@ import { ipcChannels } from "../../shared/ipc";
 import type { ModelsVerifyResult } from "../../shared/types";
 import { PI_CONFIG_FILE_NAMES, REMOTE_CONFIG_CODES, remotePiConfigCodeFromError, piConfigFileKeyFromName } from "../../shared/piConfig";
 import { readPiConfigWriteOptions } from "../config/piConfigTarget";
-import type { ProviderMigrationDirection } from "../../shared/types/providerMigration";
 import type { ConfigManager } from "../config/ConfigManager";
 import type { RemotePiConfigBackend } from "../config/RemotePiConfigBackend";
 import { createPiConfigRouter, type PiConfigRawReadRoute, type PiConfigReadRoute, type PiConfigWriteRoute } from "../config/PiConfigRouter";
 import { createWslPiConfigStoreFor } from "../config/WslPiConfigStore";
 import { mcpDocsUrl } from "../config/mcpConfig";
-import { applyProviderMigration, previewProviderMigration, type ProviderMigrationDeps } from "../config/providerMigrationService";
 import { discoverExternalAgentProviders, resolveExternalAgentKey } from "../config/externalAgentDiscovery";
 import { invalidateModelListCache, modelsFromPiConfig, resolveModelListReport } from "../pi/modelListCache";
 import { resolveSettingsWslIdentity } from "../wsl/WslProjectEnvironment";
@@ -30,8 +27,6 @@ export type SystemConfigIpcDeps = {
 	configManager: ConfigManager;
 	/** Phase 5 remote config scope (Batch A): absent when the remote experiment switch is off => ssh targets fail closed. */
 	remotePiConfig?: RemotePiConfigBackend;
-	/** 单供应商 pi↔DSH 互迁（不为此拉起 host）。 */
-	providerMigration?: ProviderMigrationDeps;
 	modelCapabilityCache: PiModelCapabilityCache;
 	piLocator: PiLocator;
 	appLogger: AppLogger;
@@ -43,7 +38,7 @@ export type SystemConfigIpcDeps = {
 };
 
 export function registerSystemConfigIpc(deps: SystemConfigIpcDeps): void {
-	const { settingsStore, configManager, remotePiConfig, providerMigration, modelCapabilityCache, piLocator, appLogger, getMainWindow, refreshPiModelCatalogs, remoteModelCatalog } = deps;
+	const { settingsStore, configManager, remotePiConfig, modelCapabilityCache, piLocator, appLogger, getMainWindow, refreshPiModelCatalogs, remoteModelCatalog } = deps;
 
 	/**
 	 * Phase 5 remote config routing (Batch A) + WS2 wsl target: local keeps ConfigManager; ssh goes only to the
@@ -163,36 +158,6 @@ export function registerSystemConfigIpc(deps: SystemConfigIpcDeps): void {
 		const file = piConfigFileKeyFromName(fileName);
 		if (!file) return { raw: "", diagnostic: undefined, unsupported: true };
 		return configRawReadDto(await piConfigRouter.readRaw(file, options));
-	});
-	// 预览/执行单供应商互迁：方向必须是枚举，供应商名在服务层再校验。
-	ipcMain.handle(ipcChannels.configPreviewProviderMigration, async (_event, direction: unknown) => {
-		if (direction !== "pi-to-dsh" && direction !== "dsh-to-pi") {
-			throw new Error("invalid migration direction");
-		}
-		if (!providerMigration) throw new Error("provider migration is not available");
-		return previewProviderMigration(providerMigration, direction as ProviderMigrationDirection);
-	});
-	ipcMain.handle(ipcChannels.configApplyProviderMigration, async (_event, direction: unknown, provider: unknown) => {
-		if (direction !== "pi-to-dsh" && direction !== "dsh-to-pi") {
-			throw new Error("invalid migration direction");
-		}
-		if (typeof provider !== "string") throw new Error("invalid provider name");
-		if (!providerMigration) throw new Error("provider migration is not available");
-		const result = await applyProviderMigration(providerMigration, direction as ProviderMigrationDirection, provider);
-		if (result.ok) {
-			void refreshPiModelCatalogs().catch(() => undefined);
-		}
-		void appLogger.info("config", "Provider migration applied", {
-			direction,
-			provider,
-			ok: result.ok,
-			copiedKey: result.copiedKey,
-			wroteViaHost: result.wroteViaHost,
-			// 失败时记录具体原因（OAuth 拒绝 / 对面没有 / catalog 缺失 / provider not found），
-			// 否则“点迁移报错”只能靠打断点查，日志里看不出是哪条失败分支。
-			...(result.error ? { error: result.error } : {}),
-		});
-		return result;
 	});
 	ipcMain.handle(ipcChannels.configGetAuth, () => configManager.getAuthConfig());
 	ipcMain.handle(ipcChannels.configReplaceRemoteAuth, async (_event, input: import("../../shared/types/remotePiManagement").RemoteAuthReplaceInput) => {

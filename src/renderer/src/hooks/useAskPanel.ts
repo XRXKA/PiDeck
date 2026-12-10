@@ -26,7 +26,7 @@ export function useAskPanel() {
 	const [sessionId, setSessionId] = useAtom(askPanelSessionIdAtom);
 	const [originSessionId, setOriginSessionId] = useAtom(askPanelOriginSessionIdAtom);
 	const [creating, setCreating] = useAtom(askPanelCreatingAtom);
-	// 读「有效」后端（经 DSH runtime 安装态钳制）：runtime 不可用时新建不会落在 dsh 上。
+	// 读「有效」后端（设置默认，含引导页手动选择）。
 	const defaultAgentBackend = useAtomValue(effectiveAgentBackendAtom);
 	const store = useStore();
 

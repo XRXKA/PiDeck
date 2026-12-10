@@ -1,5 +1,5 @@
 /**
- * 流式 Markdown 冻结切分（学 dsh IncrementalMarkdownParser）。
+ * 流式 Markdown 冻结切分。
  *
  * 业务规则：CommonMark 块级解析是行基的，追加文本只会重塑「解析前沿」
  * （末段段落可能变 setext 标题、列表延续、未闭合 fence 吞行）。

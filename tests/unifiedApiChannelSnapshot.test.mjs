@@ -24,7 +24,7 @@
  *   下线 GUI 扩展桥与插件开发支持 −5（sessionsBridgeEvent / sessionsBridgeResync /
  *   pluginDevStatus / pluginDevWriteGuide / pluginDevCopyDemo），`plugin-dev` 前缀随之消失（84 → 83）。
  * 2026-10-21 合并刷新：selectionToolResize（划词浮窗折叠 / 展开高度上报）入场，同时下线
- *   sessionsCatalogReadOutlineTitle 与 sessionsCatalogReadDshSystemPrompt（轨迹索引 preview 与事实读取取代），净 −2 → 700。
+ *   sessionsCatalogReadOutlineTitle 与另一条轨迹索引通道（轨迹索引 preview 与事实读取取代），净 −2。
  * 2026-10-23 刷新（+5）：favoritesList / favoritesAdd / favoritesRemove（收藏功能提交 f3075f08c 漏刷快照，
  *   favorites 前缀随入场 → 88）+ agentProfilesReorder / favoritesReorder（智能体与收藏列表拖拽排序，
  *   入参为完整 id 顺序，主进程剔除未知 id 后落盘）。
@@ -98,9 +98,9 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 // 2026-12-10：切断与原仓库的联系（fork 去镜像化，870→867）：下线 configWatchaAccess /
 // configWatchaOpenAlipay（打赏入口删除）与 configFetchMirrorHealth（镜像体检随镜像源一起退役）；
 // config 前缀仍存在，前缀数仍 96。
-const CHANNEL_TOTAL = 867;
-const PREFIX_COUNT = 96;
-const CHANNEL_DIGEST = "8bdf365791023534cfe6a196f7d3966348820346cf6d8bb2f31827c9e8038922";
+const CHANNEL_TOTAL = 813;
+const PREFIX_COUNT = 94;
+const CHANNEL_DIGEST = "8790c00c0e1f060e379327aa827bc17de8b7e3806fab7609cd9d8a9696a82208";
 // agentEventTags：Agent 内部事件标签（emit 的 sourceChannel），不是 IPC 通道，不进 preload。
 const EVENT_TAG_TOTAL = 8;
 const EVENT_TAG_DIGEST = "aab959e88353903d214ac0276ccbdc0c90a31240dabc6469b6174a902c76d44b";

@@ -138,7 +138,8 @@ test("弹窗保存后回读状态表（徽章的开关态/间隔来自状态表�
 	// 空白容忍，避免格式化改缩进误红。
 	const successBlock = dialog.match(/if \(result\.ok\) \{[\s\S]*?closeTimerRef\.current = window\.setTimeout\(/)?.[0] ?? "";
 	assert.match(successBlock, /invalidateAll\(\);/);
-	assert.match(successBlock, /void refreshProviderState\(props\.provider, props\.backend\);/);
+	// 用量探针只剩 pi 一条链路：回读状态表不再按 backend 分叉。
+	assert.match(successBlock, /void refreshProviderState\(props\.provider\);/);
 	// timer 必须可撤销（卸载/手动关闭），否则重复 onClose
 	assert.match(dialog, /closeTimerRef/);
 	assert.match(dialog, /window\.clearTimeout\(closeTimerRef\.current\)/);

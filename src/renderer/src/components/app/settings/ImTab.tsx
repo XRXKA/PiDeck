@@ -9,14 +9,11 @@ import { Collapsible, CollapsibleContent } from "../../ui-shadcn/collapsible";
  */
 
 import { useState, useEffect, useCallback } from "react";
-import { useAtomValue } from "jotai";
 import { Loader2, X } from "lucide-react";
 import { ConfirmDialog } from "../../app/AppParts";
 import { writeClipboard } from "../../../utils/clipboard";
 import type { FeishuBotConfig, FeishuBridgeStatus, FeishuChatBinding, FeishuTestResult, ImChannelBackend } from "../../../../../shared/types";
 import { parseImChannelBackend } from "../../../../../shared/types";
-import { dshUiVisibilityFor } from "../../../../../shared/types/dshRuntime";
-import { dshRuntimeStatusAtom } from "../../../atoms/dsh-atoms";
 import { formatI18nDateTime, t } from "../../../i18n";
 import { WeChatSection } from "./WeChatSection";
 import { Label } from "../../ui-shadcn/label";
@@ -134,9 +131,6 @@ function FeishuPane(_props: Props) {
 	const [deleteConfirmBotId, setDeleteConfirmBotId] = useState<string | null>(null);
 	const [guideOpen, setGuideOpen] = useState(false);
 	const [copiedScope, setCopiedScope] = useState(false);
-	// 后端可用性：DSH 未安装/待更新时只能选 pi（与「通用 → 默认 Agent 后端」同一套判定）。
-	const dshRuntimeState = useAtomValue(dshRuntimeStatusAtom).state;
-	const dshAvailable = dshUiVisibilityFor(dshRuntimeState).canCreateDshSession;
 	const [copiedEvents, setCopiedEvents] = useState(false);
 	const [copiedCallbacks, setCopiedCallbacks] = useState(false);
 	const [copiedCredential, setCopiedCredential] = useState<string | null>(null);
@@ -681,9 +675,6 @@ function FeishuPane(_props: Props) {
 												</SelectTrigger>
 												<SelectContent>
 													<SelectItem value="pi">{t("settings.defaultAgentBackendPi")}</SelectItem>
-													<SelectItem value="dsh" disabled={!dshAvailable}>
-														{dshAvailable ? t("settings.defaultAgentBackendDsh") : t("settings.defaultAgentBackendDshUnavailable")}
-													</SelectItem>
 												</SelectContent>
 											</Select>
 											<span className="text-muted-foreground text-xs">{t("config.im.backendHint")}</span>

@@ -65,8 +65,8 @@ export type AgentRunItem = {
 	/**
 	 * 本轮内被时间线隐藏、但必须参与「修改的文件」汇总的工具消息。
 	 *
-	 * 目前唯一来源：DSH PTC 模式（preset 走 run_code 单工具）的文件类子调用。它们由
-	 * dshEventProjector 投影成 meta.ptcNested=true 的隐藏消息——时间线只显示外层 run_code 卡，
+	 * 目前唯一来源：PTC 模式（preset 走 run_code 单工具）的文件类子调用。它们由
+	 * 事件投影成 meta.ptcNested=true 的隐藏消息——时间线只显示外层 run_code 卡，
 	 * 但如果直接丢弃，轮末 chip 行就完全拿不到本轮改了哪些文件（2027-02 实测 PTC 会话恒为空）。
 	 *
 	 * 因此这些消息**不进 items**（不渲染），而是存在这里专供 collectRunFileChanges 聚合。

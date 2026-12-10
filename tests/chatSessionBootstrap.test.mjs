@@ -50,20 +50,16 @@ function resolveTarget(input) {
 }
 
 test("新建会话后端：没选/与默认相同 → 默认；本次选了别的且可用 → 所选", () => {
-	const base = { defaultBackend: "pi", dshAvailable: true, acpEnabled: true, acpTools: [] };
+	const base = { defaultBackend: "pi", acpEnabled: true, acpTools: [{ id: "cb" }] };
 	assert.deepEqual(resolveTarget(base), { backend: "pi" });
 	assert.deepEqual(resolveTarget({ ...base, requested: "pi" }), { backend: "pi" });
-	assert.deepEqual(resolveTarget({ ...base, requested: "dsh" }), { backend: "dsh" });
-	assert.deepEqual(resolveTarget({ ...base, defaultBackend: "dsh", requested: "dsh" }), { backend: "dsh" });
-	assert.deepEqual(resolveTarget({ ...base, requested: "pi", defaultBackend: "dsh" }), { backend: "pi" });
-});
-
-test("新建会话后端：所选 DSH 不可用则回落默认", () => {
-	assert.deepEqual(resolveTarget({ defaultBackend: "pi", requested: "dsh", dshAvailable: false, acpEnabled: false, acpTools: [] }), { backend: "pi" });
+	assert.deepEqual(resolveTarget({ ...base, requested: "acp", requestedAcpToolId: "cb" }), { backend: "acp", acpToolId: "cb" });
+	assert.deepEqual(resolveTarget({ ...base, defaultBackend: "acp", requested: "acp" }), { backend: "acp" });
+	assert.deepEqual(resolveTarget({ ...base, requested: "pi", defaultBackend: "acp" }), { backend: "pi" });
 });
 
 test("新建会话后端：所选 ACP 沿用工具，工具失效退第一个可用；关闭/空表回落默认", () => {
-	const base = { defaultBackend: "pi", requested: "acp", requestedAcpToolId: "cb", dshAvailable: false, acpEnabled: true };
+	const base = { defaultBackend: "pi", requested: "acp", requestedAcpToolId: "cb", acpEnabled: true };
 	assert.deepEqual(resolveTarget({ ...base, acpTools: [{ id: "cb" }, { id: "gem" }] }), { backend: "acp", acpToolId: "cb" });
 	// 所选工具被删/禁用：退到第一个可用工具
 	assert.deepEqual(resolveTarget({ ...base, requestedAcpToolId: "gone", acpTools: [{ id: "cb" }, { id: "gem", enabled: false }] }), { backend: "acp", acpToolId: "cb" });
@@ -74,7 +70,7 @@ test("新建会话后端：所选 ACP 沿用工具，工具失效退第一个可
 });
 
 test("新建会话后端：生图/生视频等模式不参与后端解析", () => {
-	const base = { defaultBackend: "pi", dshAvailable: true, acpEnabled: true, acpTools: [{ id: "cb" }] };
+	const base = { defaultBackend: "pi", acpEnabled: true, acpTools: [{ id: "cb" }] };
 	assert.deepEqual(resolveTarget({ ...base, requested: "imagegen" }), { backend: "pi" });
 	assert.deepEqual(resolveTarget({ ...base, requested: "videogen" }), { backend: "pi" });
 });

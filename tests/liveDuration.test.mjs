@@ -38,7 +38,7 @@ test("getToolLiveStartTimestamp: 优先 meta.startedAt，消息 timestamp 被刷
 	assert.equal(getToolLiveStartTimestamp({ timestamp: refreshedTimestamp, meta: { startedAt: 1_000, status: "running" } }), 1_000);
 	// 连续多次 update 后 startedAt 仍保持首值
 	assert.equal(getToolLiveStartTimestamp({ timestamp: refreshedTimestamp + 50_000, meta: { startedAt: 1_000, status: "running" } }), 1_000);
-	// 无 startedAt（如 DSH 投影消息）：回退消息时间戳（DSH 的 timestamp 本身稳定）
+	// 无 startedAt（投影不带 startedAt 的消息）：回退消息时间戳（投影 timestamp 本身稳定）
 	assert.equal(getToolLiveStartTimestamp({ timestamp: 42_000, meta: { status: "running" } }), 42_000);
 	// meta 缺失同样回退
 	assert.equal(getToolLiveStartTimestamp({ timestamp: 7 }), 7);

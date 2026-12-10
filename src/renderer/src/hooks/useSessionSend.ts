@@ -20,19 +20,16 @@ import {
 	type SessionQuoteMap,
 	setSessionSendStateAtom,
 	upsertSessionAtom,
-	dshRuntimeStatusAtom,
 	openSettingsAtom,
 	removePendingUserMessages,
 } from "../atoms";
-import { applyDshGoalSendTransform, buildComposerPromptSubmission, deriveComposerAgentMode, expandPromptTemplates } from "../composerBehavior";
+import { buildComposerPromptSubmission, deriveComposerAgentMode, expandPromptTemplates } from "../composerBehavior";
 import { expandQuoteTokens, stripQuoteTokens } from "../components/session/composer/quoteChip";
 import { t, translateI18nDescriptor } from "../i18n";
-import { DSH_INSTALL_SETTINGS_TARGET, maybeHintMissingDshRunnerNode, showDshRuntimeBlockHint } from "../utils/dshRuntimeHint";
 import { toSessionRuntimeTarget } from "../utils/sessionCommands";
 import { sessionReloadingByIdAtom } from "../atoms/session-commands-atoms";
 import { logFromRenderer } from "../utils/rendererLog";
 import { shouldMarkRuntimeRunningAfterSend } from "../utils/sessionActivityClock";
-import { dshSendBlockReason } from "../../../shared/types/dshRuntime";
 import { classifySessionPromptResult, createSessionSendLock } from "./session/composerSendGuards";
 
 export { classifySessionPromptResult, createSessionSendLock };
@@ -75,10 +72,10 @@ export type UseSessionSendOptions = {
 	 */
 	ensureTemplates?: (message: string) => Promise<void>;
 	/**
-	 * 后端已接管的命令名（pi 扩展命令 / 技能、DSH host 命令）：这些 `/名称` 不能本地展开。
+	 * 后端已接管的命令名（pi 扩展命令 / 技能）：这些 `/名称` 不能本地展开。
 	 *
 	 * 为什么必须传：展开成 `<prompt_template>` 后消息不再以 `/` 开头，pi 的扩展命令与
-	 * DSH 的 slash 桥（`hostEntry.ts` 的 agent/pre-step 钩子）都不会再触发——
+	 * 技能都不会再触发——
 	 * 命令被静默降级成普通提示词文字。来源见 `collectReservedCommandNames`。
 	 */
 	getReservedCommandNames?: () => ReadonlySet<string>;
@@ -256,47 +253,17 @@ export function useSessionSend(options: UseSessionSendOptions) {
 			return;
 		}
 
-		// DSH 会话在 runtime 不可用（未安装/损坏）时拦截发送：DSH host fork 依赖
-		// @deepseek-ai/dsh-base 产物，runtime 缺失时主进程只会抛模块解析的裸报错。
-		// 发送前给「去安装」提示（含直达入口），避免乐观气泡 + 失败回滚的体验；
-		// checking 不算拦截——状态未定时不误拦正常发送。
 		const recordAtEntry = store.get(sessionRecordsAtom)[sourceSessionId];
 		const runtimeAtEntry = store.get(sessionRuntimeByIdAtom)[sourceSessionId];
-		if (recordAtEntry?.backend === "dsh" || runtimeAtEntry?.backend === "dsh") {
-			const dshStatusAtEntry = store.get(dshRuntimeStatusAtom);
-			if (dshSendBlockReason(dshStatusAtEntry.state)) {
-				const blockMessage =
-					dshStatusAtEntry.state === "broken"
-						? t("dsh.runtime.sendBroken", { reason: dshStatusAtEntry.reason ?? "" })
-						: dshStatusAtEntry.state === "outdated"
-							? t("dsh.runtime.sendOutdated", {
-									installed: dshStatusAtEntry.runtimeVersion ?? "",
-									declared: dshStatusAtEntry.declaredRuntimeVersion ?? "",
-								})
-							: t("dsh.runtime.sendNotInstalled");
-				setSendState({
-					sessionId: sourceSessionId,
-					state: { status: "error", error: blockMessage },
-				});
-				showDshRuntimeBlockHint(() => store.set(openSettingsAtom, DSH_INSTALL_SETTINGS_TARGET), dshStatusAtEntry.state, dshStatusAtEntry.reason, {
-					installed: dshStatusAtEntry.runtimeVersion,
-					declared: dshStatusAtEntry.declaredRuntimeVersion,
-				});
-				return;
-			}
-			maybeHintMissingDshRunnerNode(() => store.set(openSettingsAtom, { tab: "dev", section: "dsh-runner-node" }));
-		}
 
 		const resolveSendMode = (targetSessionId: string): ComposerAgentMode => {
 			const record = store.get(sessionRecordsAtom)[targetSessionId];
 			const liveRuntime = store.get(sessionRuntimeByIdAtom)[targetSessionId];
 			return deriveComposerAgentMode({
-				// 真实 backend 透传（不能折叠成 pi/dsh 二选一）：deriveComposerAgentMode 对
+				// 真实 backend 透传（不能折叠成 pi/acp 二选一）：deriveComposerAgentMode 对
 				// acp 有「恒普通模式」守卫，折叠会把残留的 pi 会话 plan/goal 选择带进发送。
 				backend: record?.backend ?? liveRuntime?.backend,
 				localMode: store.get(sessionComposerModeByIdAtom)[targetSessionId],
-				planModeActive: liveRuntime?.state?.planModeActive === true,
-				goalPhase: liveRuntime?.state?.goal?.phase,
 			});
 		};
 
@@ -397,7 +364,7 @@ export function useSessionSend(options: UseSessionSendOptions) {
 						text: message,
 						timestamp: Date.now(),
 						images: imageSnapshot,
-						// 待宿主确认：DSH 模型解析失败时用户消息从未写入会话日志，
+						// 待宿主确认：模型解析失败时用户消息从未写入会话日志，
 						// 快照里没有它——带标记才能在快照合并时接回（见 pendingUserMessage）。
 						meta: { pendingUserMessage: true, requestId },
 					},
@@ -536,24 +503,12 @@ export function useSessionSend(options: UseSessionSendOptions) {
 			submissionPublished = true;
 			publishOptimisticSubmission(sessionId, runtimeAgentId);
 		}
-		const record = store.get(sessionRecordsAtom)[sessionId];
 		const liveRuntime = store.get(sessionRuntimeByIdAtom)[sessionId];
-		const isDshSend = record?.backend === "dsh" || liveRuntime?.backend === "dsh";
 		const sendMode: ComposerAgentMode = deriveComposerAgentMode({
-			backend: isDshSend ? "dsh" : "pi",
+			backend: liveRuntime?.backend,
 			localMode: store.get(sessionComposerModeByIdAtom)[sessionId],
-			planModeActive: liveRuntime?.state?.planModeActive === true,
-			goalPhase: liveRuntime?.state?.goal?.phase,
 		});
-		// DSH 拒绝 agentMessage：首次目标改写成 /goal；已有目标则原文推进。
-		const visibleMessage = isDshSend
-			? applyDshGoalSendTransform({
-					message: expandedMessage,
-					mode: sendMode,
-					goal: liveRuntime?.state?.goal,
-				})
-			: expandedMessage;
-		const submission = buildComposerPromptSubmission(visibleMessage, isDshSend ? "normal" : sendMode);
+		const submission = buildComposerPromptSubmission(expandedMessage, sendMode);
 
 		try {
 			const result = await options.sendPrompt({
@@ -597,10 +552,9 @@ export function useSessionSend(options: UseSessionSendOptions) {
 
 			const record = store.get(sessionRecordsAtom)[sessionId];
 			if (record && result.accepted) {
-				// DSH 的 sessionPath 是 host zstd，不能当 pi JSONL 写进 filePath。
 				upsertSession({
 					...record,
-					...(record.backend === "dsh" || !result.sessionPath ? {} : { filePath: result.sessionPath }),
+					...(!result.sessionPath ? {} : { filePath: result.sessionPath }),
 					status: "active",
 					updatedAt: Date.now(),
 				});

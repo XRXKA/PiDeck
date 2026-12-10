@@ -93,7 +93,7 @@ export function useAppSidebarActions(deps: AppSidebarActionsDeps): SidebarAction
 	const { addProject, ensureProjectCatalogLoaded, reorderProjects, setProjectPinned, removeSidebarProject, removeSidebarProjects, deleteDraftSession, changeChatPath } = projectActions;
 	const { refreshProjectTree, refreshAllProjects } = sync;
 	const { copySidebarSession, exportSidebarSession } = sessionActions;
-	const { archiveSidebarSession, unarchiveSidebarSession, unarchiveDshSidebarSession, listArchivedSidebarSessions, deleteArchivedSidebarSession, listArchivedDshSidebarSessions, deleteArchivedDshSidebarSession, requestDeleteSidebarSession } = archiveActions;
+	const { archiveSidebarSession, unarchiveSidebarSession, listArchivedSidebarSessions, deleteArchivedSidebarSession, requestDeleteSidebarSession } = archiveActions;
 	const { runSessionControl, getRuntimeTargetForAgent, exportAgentHtml, cloneAgentSession, requestCloseAgent } = runControl;
 	const { toggleProjectWorktree, createWorktree, requestRemoveWorktree } = worktreeActions;
 
@@ -198,9 +198,8 @@ export function useAppSidebarActions(deps: AppSidebarActionsDeps): SidebarAction
 			export: exportSidebarSession,
 			copy: copySidebarSession,
 			copyPath: async (session) => {
-				// DSH 会话没有 pi 会话文件：走主进程按 dshSessionId + cwd 推导 host 持久化路径（F5）。
 				// 失败/不可推导时提示而不是把空值写进剪贴板（原实现会把 undefined 写成 "undefined" 字符串）。
-				const path = session.backend === "dsh" ? await api.sessions.getDshSessionPath(session.id) : session.filePath;
+				const path = session.filePath;
 				if (!path) {
 					showToast(t("menu.copySessionFilePathUnavailable"), 3000);
 					return;
@@ -231,13 +230,6 @@ export function useAppSidebarActions(deps: AppSidebarActionsDeps): SidebarAction
 			listArchived: () => listArchivedSidebarSessions(),
 			deleteArchived: async (archivedPath) => {
 				await deleteArchivedSidebarSession(archivedPath);
-			},
-			unarchiveDsh: async (dshSessionId, projectId) => {
-				await unarchiveDshSidebarSession(dshSessionId, projectId);
-			},
-			listArchivedDsh: () => listArchivedDshSidebarSessions(),
-			deleteArchivedDsh: async (dshSessionId) => {
-				await deleteArchivedDshSidebarSession(dshSessionId);
 			},
 			// 远端归档行的永久删除：两步 IPC（main 一次性确认），只传本机 catalog 会话 id。
 			requestDeleteArchivedRemote: (sessionId) => api.sessions.deleteArchivedRemoteRecord(sessionId),

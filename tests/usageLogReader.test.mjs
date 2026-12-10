@@ -215,22 +215,35 @@ test("custom parseLine is used instead of the pi-tracker array parser", async ()
 		const path = join(dir, "records.jsonl");
 		const row = JSON.stringify({
 			time: 1710000000000,
-			sessionId: "dsh-1",
+			sessionId: "s-custom",
 			provider: "deepseek",
 			model: "flash",
 			inputTokens: 10,
 			outputTokens: 5,
-			cacheReadTokens: 0,
-			cacheWriteTokens: 0,
 			usd: 0.001,
-			priced: true,
 		});
 		await writeFile(path, row + "\n");
-		const { parseDshBillLogLine } = await import("../src/main/usageStats/dshBillLogParser.ts");
-		const custom = new UsageLogReader({ parseLine: parseDshBillLogLine });
+		// 自定义格式：对象行（非 pi-tracker 数组行），由注入的 parseLine 负责归一化
+		const parseCustomLine = (line) => {
+			const parsed = JSON.parse(line);
+			return {
+				ts: parsed.time,
+				sid: parsed.sessionId,
+				cwd: "",
+				model: `${parsed.provider}/${parsed.model}`,
+				input: parsed.inputTokens,
+				output: parsed.outputTokens,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: parsed.inputTokens + parsed.outputTokens,
+				cost: parsed.usd,
+				costKnown: true,
+			};
+		};
+		const custom = new UsageLogReader({ parseLine: parseCustomLine });
 		const result = await custom.readIncremental(path, null);
 		assert.equal(result.newRecords.length, 1);
-		assert.equal(result.newRecords[0].sid, "dsh-1");
+		assert.equal(result.newRecords[0].sid, "s-custom");
 		assert.equal(result.newRecords[0].model, "deepseek/flash");
 		assert.equal(result.skippedLines, 0);
 	} finally {

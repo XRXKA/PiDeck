@@ -15,7 +15,7 @@ import { preloadSource } from "./helpers/preloadSources.mjs";
  * 仓库惯例是 readFileSync 断言，见 abortStreamRegression/busySendDelivery）。
  *
  * 契约语义（每条对应一类真实事故）：
- * - dsh/runtime 已起/无项目三种模式必须置空快照且不发 IPC（预览只服务草稿）；
+ * - acp/runtime 已起/无项目三种模式必须置空快照且不发 IPC（预览只服务草稿）；
  * - fetch 前先置空：切项目的瞬间不能让上一个项目的预览残留一帧（串项目建议）；
  * - 响应必须过 current 守卫且 null 不落地：迟到的旧响应/失败响应不得覆盖新状态；
  * - 失败必须吞掉：预览是纯增强，绝不把渲染层 effect 变成未处理拒绝；
@@ -25,7 +25,7 @@ const CONTROLLER_PATH = "src/renderer/src/hooks/useSessionComposerController.ts"
 
 test("standby preview effect: gated modes reset the snapshot without fetching", () => {
 	const source = readFileSync(CONTROLLER_PATH, "utf8");
-	assert.match(source, /if \(isDshBackend \|\| isAcpBackend \|\| runtime\?\.agentId \|\| !effectiveProjectId\) \{\s*setStandbyPreviewCommandSnapshot\(\{ projectId: effectiveProjectId, commands: \[\] \}\);\s*return;\s*\}/, "dsh/acp/runtime-started/no-project must clear the snapshot and never hit the IPC");
+	assert.match(source, /if \(isAcpBackend \|\| runtime\?\.agentId \|\| !effectiveProjectId\) \{\s*setStandbyPreviewCommandSnapshot\(\{ projectId: effectiveProjectId, commands: \[\] \}\);\s*return;\s*\}/, "acp/runtime-started/no-project must clear the snapshot and never hit the IPC");
 });
 
 test("standby preview effect: snapshot resets before the fetch so a project switch never shows stale commands", () => {
@@ -42,13 +42,13 @@ test("standby preview effect: late or empty responses never land", () => {
 
 test("standby preview effect: re-runs when the runtime starts so the RPC command table takes over", () => {
 	const source = readFileSync(CONTROLLER_PATH, "utf8");
-	assert.match(source, /\}, \[effectiveProjectId, isAcpBackend, isDshBackend, runtime\?\.agentId\]\);/, "deps must include runtime?.agentId and the acp backend flag");
+	assert.match(source, /\}, \[effectiveProjectId, isAcpBackend, runtime\?\.agentId\]\);/, "deps must include runtime?.agentId and the acp backend flag");
 });
 
 test("composer wiring: preview is projected per project and feeds the priority selector in order", () => {
 	const source = readFileSync(CONTROLLER_PATH, "utf8");
 	assert.match(source, /standbyPreviewCommandsForProject\(standbyPreviewCommandSnapshot, effectiveProjectId\)/);
-	assert.match(source, /selectComposerSuggestionCommands\(isDshBackend, Boolean\(runtime\?\.agentId\), commands, draftResourceCommands, standbyPreviewCommands\)/);
+	assert.match(source, /selectComposerSuggestionCommands\(Boolean\(runtime\?\.agentId\), commands, draftResourceCommands, standbyPreviewCommands\)/);
 });
 
 test("sessions:draft-commands IPC boundary: input validated before delegation, no business logic in the handler", () => {

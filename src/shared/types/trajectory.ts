@@ -5,12 +5,10 @@
 export type SessionProcessEventKind = "session" | "sessionInfo" | "modelChange" | "thinkingChange" | "compaction" | "custom" | "import" | "retry" | "usage" | "systemPrompt";
 
 /**
- * 轨迹账本的系统提示词快照（两后端同形）：
+ * 轨迹账本的系统提示词快照：
  * - pi：会话文件里 `message.role === "system"` 的条目是可累积的表面
  *   （content + sections 补丁 + toolsAdded/toolsRemoved），按文件顺序重放即装载变化；
  *   压缩条目的 `systemMessage` 是压缩边界的全量快照。
- * - dsh：`system/message`（V4 表面）与 `request/header`（旧版请求头）携带
- *   harness 在请求时组装好的真实提示词；`request/header` 另有工具目录。
  * 只保留「装载真的变了」的快照，避免每次请求都刷一条空记录。
  */
 export type SessionPromptSnapshot = {
@@ -43,7 +41,7 @@ export type SessionProcessEvent = {
 	thinkingLevel?: string;
 	customType?: string;
 	tokensBefore?: number;
-	/** 事件序号（DSH SessionEvent.seq）；账本按 seq 而不是墙钟排，对齐 dsh-web layout.ts。 */
+	/** 事件序号；账本按 seq 而不是墙钟排。 */
 	seq?: number;
 	/** llm/retry：第几次重试（1-based）。 */
 	retry?: number;
@@ -58,11 +56,11 @@ export type SessionProcessEvent = {
 /**
  * 事实读取的覆盖范围（账本据此区分「真的没有」与「没读到」）。
  *
- * 为什么四个维度分开：来源没覆盖开头（DSH 尾页、fork 祖先缺失）与预算读不完
+ * 为什么四个维度分开：来源没覆盖开头（历史窗口截断、fork 祖先缺失）与预算读不完
  * （提示词链太长）是完全不同的缺失，渲染层要给不同提示，不能都画成「无提示词」。
  */
 export type SessionFactsCoverage = {
-	/** 来源是否覆盖会话开头（DSH host 页从会话开头才有初始提示词）。 */
+	/** 来源是否覆盖会话开头。 */
 	fromStart: boolean;
 	/** 活动链是否完整（pi fork 祖先缺失/未授权时前缀不可见）。 */
 	chainComplete: boolean;

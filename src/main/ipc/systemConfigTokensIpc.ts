@@ -24,7 +24,7 @@ export type SystemConfigTokensIpcDeps = {
 	tokendanceAuth?: TokendanceAuthStore;
 	/** 内置 TokenDance 充值会话（创建 + 状态查询，Key 不出主进程）；未装配 = 充值入口不可用。 */
 	tokendancePayment?: TokendancePaymentStore;
-	/** TokenDance 一键安装（写入 pi models.json + DSH llm-pi-ai）；未装配 = 配置入口不可用。 */
+	/** TokenDance 一键安装（写入 pi models.json）；未装配 = 配置入口不可用。 */
 	tokendanceInstall?: (apiKey?: string) => Promise<TokendanceInstallResult>;
 };
 
@@ -115,11 +115,11 @@ export function registerSystemConfigTokensIpc(deps: SystemConfigTokensIpcDeps): 
 	ipcMain.handle(ipcChannels.configInstallTokendance, async (_event, payload: unknown) => {
 		// 边界校验：apiKey 为可选字符串（渲染层入参不可信）；Key 不写日志。
 		if (!tokendanceInstall) {
-			return { ok: false, modelCount: 0, piSaved: false, dshSaved: false, error: "TokenDance install unavailable" };
+			return { ok: false, modelCount: 0, piSaved: false, error: "TokenDance install unavailable" };
 		}
 		const apiKey = payload && typeof payload === "object" ? (payload as { apiKey?: unknown }).apiKey : undefined;
 		if (typeof apiKey !== "undefined" && typeof apiKey !== "string") {
-			return { ok: false, modelCount: 0, piSaved: false, dshSaved: false, error: "Invalid install input" };
+			return { ok: false, modelCount: 0, piSaved: false, error: "Invalid install input" };
 		}
 		try {
 			const result = await tokendanceInstall(typeof apiKey === "string" && apiKey.trim() ? apiKey.trim() : undefined);
@@ -127,10 +127,6 @@ export function registerSystemConfigTokensIpc(deps: SystemConfigTokensIpcDeps): 
 				ok: result.ok,
 				modelCount: result.modelCount,
 				piSaved: result.piSaved,
-				dshSaved: result.dshSaved,
-				dshWroteViaHost: result.dshWroteViaHost,
-				// 失败原因仅诊断用（DSH schema 拒绝等），不含任何 Key 内容
-				dshError: result.dshError,
 			});
 			if (result.ok) {
 				// 写盘后立即失效 model capability 快照：watcher（250ms debounce）会接管刷新
@@ -143,7 +139,7 @@ export function registerSystemConfigTokensIpc(deps: SystemConfigTokensIpcDeps): 
 			void appLogger.warn("config", "TokenDance install failed", {
 				error: error instanceof Error ? error.message : String(error),
 			});
-			return { ok: false, modelCount: 0, piSaved: false, dshSaved: false, error: "TokenDance install failed" };
+			return { ok: false, modelCount: 0, piSaved: false, error: "TokenDance install failed" };
 		}
 	});
 	ipcMain.handle(ipcChannels.configTokendanceTopUpCreate, async (_event, payload: unknown) => {

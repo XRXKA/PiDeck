@@ -285,7 +285,7 @@ function createHarness({ account = { ilinkBotId: "bot@im.bot", ilinkUserId: "wxi
 			await bridge.stop();
 		},
 		emitAgentEvent,
-		// DSH 式的运行时事件流（不经 agent_end 翻译）：直接发 agents:state / agents:runtime-state。
+		// 运行时事件流（不经 agent_end 翻译）：直接发 agents:state / agents:runtime-state。
 		emitRuntimeEvent,
 		// 当前登记的等待器数量：收口必须退订，否则下一轮的终态会唤醒旧等待器。
 		activeWaiters: () => runtimeListeners.size,
@@ -891,20 +891,19 @@ test("微信会话登记时带渠道标志并保持可自动命名", async () =>
 	await harness.bridge.stop();
 });
 
-// ===== 渠道后端（pi / dsh）=====
-// 设置 → 外部连接 → 微信 → 「会话后端」既决定新建会话的后端，也是**换后端**的开关：
-// 判定到绑定后端与设置不一致时必须换绑新会话（否则切了后端也一直在旧引擎里跑）。
-// 后端差异（宿主指令、模型链、失败信号）都在下面钉死，免得以后加 ACP 时又重踩一遍。
+// ===== 渠道后端（pi）=====
+// 设置 → 外部连接 → 微信 → 「会话后端」决定新建会话的后端；绑定记住会话自己的后端，
+// 后续轮次沿用、不受设置改动影响。
 
 test("渠道后端随设置落到新建会话，绑定记住会话自己的后端", async () => {
 	const harness = createHarness({ batches: [{ msgs: [userMessage({ text: "你好" })] }] });
-	harness.config.state.backend = "dsh";
+	harness.config.state.backend = "pi";
 	await harness.start();
 
 	await waitFor(() => harness.sessionCreations.length === 1, "the session creation");
-	assert.equal(harness.sessionCreations[0].backend, "dsh", "新建会话必须带上渠道后端（否则永远是 pi）");
+	assert.equal(harness.sessionCreations[0].backend, "pi", "新建会话必须带上渠道后端");
 	await waitFor(() => harness.prompts.length === 1, "the prompt");
-	assert.equal(harness.config.state.bindings.get("wxid_me")?.backend, "dsh", "绑定要记住这个会话的后端（后续轮次沿用，不受设置改动影响）");
+	assert.equal(harness.config.state.bindings.get("wxid_me")?.backend, "pi", "绑定要记住这个会话的后端（后续轮次沿用，不受设置改动影响）");
 
 	harness.messages.set("a1", [{ role: "assistant", text: "在" }]);
 	endRun(harness);
@@ -912,33 +911,8 @@ test("渠道后端随设置落到新建会话，绑定记住会话自己的后�
 	await harness.bridge.stop();
 });
 
-test("DSH 会话：通道约束并进正文（DSH 不收宿主指令），且不套用 pi 的模型链", async () => {
-	// DSH 显式拒收 agentMessage（session.sendDshUnsupportedPayload），模型链又是 pi 目录词汇：
-	// 对 dsh 只能把约束并进正文，并且只认显式 /model 选择。
-	const harness = createHarness({ batches: [{ msgs: [userMessage({ text: "写个函数" })] }] });
-	harness.config.state.backend = "dsh";
-	harness.config.state.modelChain = [{ provider: "p1", modelId: "fast" }];
-	await harness.start();
-
-	await waitFor(() => harness.prompts.length === 1, "the prompt");
-	const prompt = harness.prompts[0];
-	assert.equal(prompt.agentMessage, undefined, "DSH 收不了宿主指令：绝不能带 agentMessage（会被直接拒收）");
-	assert.ok(prompt.message.includes("写个函数"), "用户正文不能丢");
-	assert.ok(prompt.message.includes("纯文本"), "通道约束要并进正文，否则模型会按 Markdown 输出");
-	assert.deepEqual(harness.modelSwitches, [], "pi 的模型链对 dsh 无意义（目录不同、失败回退语义也没有）");
-
-	harness.messages.set("a1", [{ role: "assistant", text: "好了" }]);
-	harness.emitRuntimeEvent("agents:state", { id: "a1", status: "running" });
-	harness.emitRuntimeEvent("agents:state", { id: "a1", status: "idle" });
-	await waitFor(() => harness.client.calls.sent.length === 1, "the reply");
-	assert.equal(harness.client.calls.sent[0].text, "好了", "DSH 回合同样要能正常回信");
-	await harness.bridge.stop();
-});
-
-test("DSH 回合失败：按时间线里的错误消息报失败，不把半截回答当结果", async () => {
-	// DSH 的失败不置 error 状态（控制态只有 idle/running），失败是 turn/end 时追加的错误消息。
+test("回合失败：按时间线里的错误消息报失败，不把半截回答当结果", async () => {
 	const harness = createHarness({ batches: [{ msgs: [userMessage({ text: "跑一下" })] }] });
-	harness.config.state.backend = "dsh";
 	await harness.start();
 
 	await waitFor(() => harness.prompts.length === 1, "the prompt");
@@ -957,8 +931,8 @@ test("DSH 回合失败：按时间线里的错误消息报失败，不把半截�
 });
 
 test("收口后没有正文时把后端错误原文回给用户，而不是「任务已完成但没有文本」", async () => {
-	// 欠费/鉴权失败常表现为「跑完了但没有正文」；DSH 更是在 turn/end 才追加 role=error
-	// 消息（晚于 idle 快照）。只回一句「没有可回复的文本」会让用户以为跑成功了。
+	// 欠费/鉴权失败常表现为「跑完了但没有正文」，错误消息可能在 turn/end 才追加
+	// （晚于 idle 快照）。只回一句「没有可回复的文本」会让用户以为跑成功了。
 	const harness = createHarness({ batches: [{ msgs: [userMessage({ text: "跑一下" })] }] });
 	await harness.start();
 
@@ -1013,67 +987,5 @@ test("连错误原文都没有时不发半句话，而是指路到日志", async
 	await waitFor(() => harness.client.calls.sent.length === 1, "the failure notice");
 	assert.ok(harness.client.calls.sent[0].text.includes("日志"), "要指路到日志，而不是留一个空的原因");
 	assert.equal(harness.prompts.length, 0, "模型切不过去时不该提交 prompt");
-	await harness.bridge.stop();
-});
-
-test("DSH 运行时不可用：给出可执行的提示，而不是笼统的建会话失败", async () => {
-	const harness = createHarness({ batches: [{ msgs: [userMessage({ text: "你好" })] }] });
-	harness.config.state.backend = "dsh";
-	// 主进程侧建会话前的门禁：DSH 没安装/待更新时抛 code=dshUnavailable。
-	const failure = new Error("DSH runtime is not available");
-	failure.code = "dshUnavailable";
-	harness.runtimeBindings.ensureSession = async () => {
-		throw failure;
-	};
-	await harness.start();
-
-	await waitFor(() => harness.client.calls.sent.length === 1, "the notice");
-	assert.ok(harness.client.calls.sent[0].text.includes("DSH"), "要说明是后端不可用（而不是「建会话失败」这种查不动的文案）");
-	assert.equal(harness.prompts.length, 0, "后端不可用时不该提交任何 prompt");
-	await harness.bridge.stop();
-});
-
-test("切换渠道后端：老绑定换绑到新会话（不续旧引擎的会话）", async () => {
-	// 用户在设置里把后端从 dsh 改成 pi 之后，同一个聊天窗必须真的换到新引擎上：
-	// 复用旧 sessionId 会让设置形同虚设（消息仍在旧引擎里跑，用户还会以为丢了历史）。
-	const harness = createHarness({
-		batches: [{ msgs: [userMessage({ text: "你好" })] }],
-		bindings: [{ chatId: "wxid_me", userId: "wxid_me", sessionId: "s1", sessionPath: "/tmp/s1.jsonl", workspaceId: "p1", createdAt: 1, agentId: "a1", backend: "dsh" }],
-	});
-	harness.config.state.backend = "pi";
-	await harness.start();
-
-	await waitFor(() => harness.sessionCreations.length === 1, "the session creation");
-	assert.equal(harness.sessionCreations[0].backend, "pi", "换绑要按设置里的后端建新会话");
-	assert.equal(harness.sessionCreations[0].existingSessionId, undefined, "换后端不能续旧引擎的会话（跨引擎没有可续的历史）");
-	assert.equal(harness.sessionCreations[0].sessionPath, undefined, "也不能带上旧引擎的会话文件");
-
-	await waitFor(() => harness.client.calls.sent.length === 1, "the switch notice");
-	assert.ok(harness.client.calls.sent[0].text.includes("pi"), "换绑要主动说明后端已切换，否则下一条回复像是莫名失忆");
-
-	await waitFor(() => harness.prompts.length === 1, "the prompt");
-	assert.ok(harness.prompts[0].agentMessage, "换绑到 pi 之后按 pi 的语义提交（宿主指令可用），不能再按 dsh 降级");
-
-	harness.messages.set("a1", [{ role: "assistant", text: "在" }]);
-	endRun(harness);
-	await waitFor(() => harness.client.calls.sent.length === 2, "the reply");
-	assert.equal(harness.client.calls.sent[1].text, "在", "换绑后的回信走新会话");
-	await harness.bridge.stop();
-});
-
-test("切换渠道后端（pi → dsh）：跨引擎的模型 pin 不跟着换绑", async () => {
-	const harness = createHarness({
-		batches: [{ msgs: [userMessage({ text: "你好" })] }],
-		bindings: [{ chatId: "wxid_me", userId: "wxid_me", sessionId: "s1", sessionPath: "/tmp/s1.jsonl", workspaceId: "p1", createdAt: 1, agentId: "a1", backend: "pi", modelId: "gpt-5", modelProvider: "openai" }],
-	});
-	harness.config.state.backend = "dsh";
-	await harness.start();
-
-	await waitFor(() => harness.prompts.length === 1, "the prompt");
-	assert.equal(harness.sessionCreations[0].backend, "dsh", "换绑要用设置里的 dsh");
-	assert.equal(harness.prompts[0].agentMessage, undefined, "换绑后是 dsh 语义：不能带宿主指令（会被拒收）");
-	assert.equal(harness.config.state.bindings.get("wxid_me")?.modelId, undefined, "旧引擎的模型 id 在 dsh 目录里不存在，必须丢掉");
-	assert.deepEqual(harness.modelSwitches, [], "换绑不该拿旧模型去新引擎里试选");
-	harness.finishPendingRun();
 	await harness.bridge.stop();
 });

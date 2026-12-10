@@ -75,10 +75,6 @@ function loadConfigManager() {
 					},
 				};
 			}
-			// dshUsageEndpoint 读 profile 快照；trust 测试只信 trust.json，DSH 用量分支不触达
-			if (id === "../dsh/dshProfileSettings") {
-				return { readDshSettingsSnapshot: () => undefined };
-			}
 			if (id === "./userUsageProbes") {
 				return {
 					loadUserUsageProbes: async () => [],
@@ -117,35 +113,6 @@ function loadConfigManager() {
 					USAGE_PROBE_CANDIDATES: [],
 					usageProbeUrls: () => [],
 				};
-			}
-			if (id === "../../shared/dshCredentialRef") {
-				return { credentialRefFor: () => "STUB_API_KEY" };
-			}
-			if (id === "../dsh/pideckDshHome") {
-				return { pideckUsageProbesDir: (value) => value };
-			}
-			// ConfigManager 依赖 ../../shared/dshProviderNames 的 normalizeDshDeepseekProvider；.ts 经 node 类型剥离可 require。
-			if (id === "../../shared/dshProviderNames") {
-				return require("../src/shared/dshProviderNames.ts");
-			}
-			// ConfigManager 依赖 ./dshUsageEndpoint；其依赖（dshCredentialRef/dshProviderNames/providerMigration）均已被上面 stub。
-			if (id === "./dshUsageEndpoint") {
-				const src = readFileSync("src/main/config/dshUsageEndpoint.ts", "utf8");
-				const out = ts.transpileModule(src, {
-					compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-				}).outputText;
-				const m = { exports: {} };
-				vm.runInNewContext(
-					out,
-					{
-						...sandbox,
-						module: m,
-						exports: m.exports,
-						require: sandbox.require,
-					},
-					{ filename: "dshUsageEndpoint.ts" },
-				);
-				return m.exports;
 			}
 			// providerUsageCustom（余额面板解析）在 trust 测试里不被调用，空实现即可。
 			// 它的 providerUsagePath/providerUsageBooster 是无扩展名相对导入，落到下面的兜底 require

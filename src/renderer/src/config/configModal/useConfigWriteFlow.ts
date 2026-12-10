@@ -1,7 +1,5 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { ConfigTab } from "../configTypes";
-import type { DshConfigTabHandle } from "../DshConfigTab";
-import type { TokendanceInstallOutcome } from "../TokenDancePanel";
 import { t } from "../../i18n";
 
 type ConfigWriteFlowDeps = {
@@ -11,8 +9,6 @@ type ConfigWriteFlowDeps = {
 	showToast: (message: string) => void;
 	clearDirty: (tabKey: string) => void;
 	reloadConfig: (target: ConfigTab, options?: { force?: boolean }) => Promise<void>;
-	/** DSH 配置页句柄：TokenDance 落盘后要刷新 DSH 侧配置。 */
-	dshConfigRef: RefObject<DshConfigTabHandle | null>;
 };
 
 /**
@@ -20,7 +16,7 @@ type ConfigWriteFlowDeps = {
  * 各 Tab 的保存 hook 都经 saveAndReload 上报同一套状态，避免每页各写一份 try/catch。
  */
 export function useConfigWriteFlow(deps: ConfigWriteFlowDeps) {
-	const { setSaving, setError, onSaved, showToast, clearDirty, reloadConfig, dshConfigRef } = deps;
+	const { setSaving, setError, onSaved, showToast, clearDirty, reloadConfig } = deps;
 
 	/** 统一保存流程：写盘 → 校验 → toast；成功时清除对应 tab 的未保存标记，返回是否成功。 */
 	const saveAndReload = async (saveFn: () => Promise<{ valid: boolean; error?: string }>, successMessage?: string, dirtyKey?: string): Promise<boolean> => {
@@ -44,18 +40,12 @@ export function useConfigWriteFlow(deps: ConfigWriteFlowDeps) {
 		}
 	};
 
-	/** TokenDance 一键安装成功：刷新 Pi 模型数据 + DSH 配置页（主进程已直写两侧配置文件）。 */
-	const handleTokendanceInstalled = useCallback(
-		(outcome: TokendanceInstallOutcome) => {
-			// 主进程已直接落盘 models.json：以磁盘为准整页重载（force 清空草稿保留集——
-			// 安装是明确的落盘动作，与保存/导入同语义）；DSH 侧若写入成功同步刷新配置页。
-			void reloadConfig("models", { force: true }).catch(() => undefined);
-			if (outcome.dshSaved) {
-				void dshConfigRef.current?.reload().catch(() => undefined);
-			}
-		},
-		[reloadConfig, dshConfigRef],
-	);
+	/** TokenDance 一键安装成功：主进程已直写 models.json，这里只做整页重载。 */
+	const handleTokendanceInstalled = useCallback(() => {
+		// 主进程已直接落盘 models.json：以磁盘为准整页重载（force 清空草稿保留集——
+		// 安装是明确的落盘动作，与保存/导入同语义）。
+		void reloadConfig("models", { force: true }).catch(() => undefined);
+	}, [reloadConfig]);
 
 	return { saveAndReload, handleTokendanceInstalled };
 }

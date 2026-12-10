@@ -119,18 +119,16 @@ export type SessionCatalogEntry = {
 	model?: SessionModelPreference;
 	thinkingLevel?: string;
 	piSessionId?: string;
-	/** DSH 会话身份（DSH host 的 sessionId）；backend=dsh 时由 DshAgentManager 创建/attach 维护。 */
-	dshSessionId?: string;
 	/** ACP 会话身份（agent 侧 sessionId）；backend=acp 时由 AcpAgentManager attach 回写，重启后 session/load 恢复。 */
 	acpSessionId?: string;
-	/** DSH 权限预设（read-only/workspace-write/danger-full-access）：草稿期预选，激活时应用。 */
+	/** 权限预设（read-only/workspace-write/danger-full-access）：草稿期预选，激活时应用。 */
 	permissionPreset?: string;
-	/** DSH agent 预设（会话「模式」）：草稿期预选；激活新建时随 sessions.create 应用，attach 时从 host 回写。 */
+	/** agent 预设（会话「模式」）：草稿期预选；激活新建时随 sessions.create 应用，attach 时从运行时回写。 */
 	agentPreset?: string;
 	/** ACP 工具预选（AcpToolConfig.id）：backend=acp 草稿期选哪个 CLI；激活时由 AcpAgentManager 消费。 */
 	acpToolId?: string;
 	additionalDirectories?: string[]; // ACP 附加根目录（#560）：session/new 与 session/load 都按它下发
-	/** 会话级代理覆盖（缺省 = 跟随全局）。DSH 会话的设置在 host 启动时被聚合应用。 */
+	/** 会话级代理覆盖（缺省 = 跟随全局）。 */
 	proxy?: SessionProxyOverride;
 	/**
 	 * 手动导入钉住的项目归属（外置目录导入）：置位后自动扫描不得把该会话改回原目录对应的项目。
@@ -152,8 +150,6 @@ export type SessionCatalogFile = {
 	 */
 	revision?: number;
 	sessions: SessionCatalogEntry[];
-	/** 用户主动删除过的 DSH host 会话。host 目录可能还在，自动同步不得再导入。 */
-	dismissedDshSessionIds?: string[];
 	/**
 	 * 用户主动从列表移除过的**远端**（ssh locator）会话：远端文件一律保留（PiDeck 不删远端数据），
 	 * 这份墓碑让下次远端扫描不再把它列为「可导入」——否则用户会觉得「删了又回来」。
@@ -380,9 +376,8 @@ function refusedHostRebind(patches: readonly HostRebindRecordPatch[], outcomes: 
 
 export function canAttachRuntimeMetadata(entry: SessionCatalogEntry | undefined, tab: Partial<AgentTab>): boolean {
 	if (!entry || !tab.sessionPath) return false;
-	// DSH 的 sessionPath 是 host zstd 日志，不是 pi JSONL。走文件配对会把 zstd
-	// 写进 filePath，渲染层当成有历史去读，空会话输入时整页抽成「正在加载历史」。
-	if (entry.backend === "dsh" || tab.backend === "dsh") return false;
+	// ACP/生图后端的 sessionPath 不是 pi JSONL：走文件配对会让渲染层当成有历史去读。
+	if (entry.backend === "acp" || tab.backend === "acp") return false;
 	if (entry.status === "draft" && !entry.filePath) return true;
 	if (!entry.filePath) return false;
 	const environment = tab.sessionEnvironment ?? entry.environment;
@@ -422,8 +417,6 @@ export class SessionCatalog implements HostRebindStorePort {
 	private mergedIdAliases = new Map<string, string>();
 	/** Runtime-only records share the catalog lookup contract without durable storage. */
 	private transientEntries = new Map<string, SessionCatalogEntry>();
-	/** 侧栏删除过的 DSH host 会话：刷新/自动导入跳过；手动导入会清掉墓碑。 */
-	private dismissedDshSessionIds = new Set<string>();
 	/** 侧栏「移除记录」过的远端会话（键见 remoteDismissalKey）：远端扫描不得再列为「可导入」。 */
 	private dismissedRemoteSessionIds = new Set<string>();
 	/** 远端会话的本机归档索引（键 = 本机 sessionId）：远端归档的列表与恢复都只靠它。 */
@@ -511,7 +504,6 @@ export class SessionCatalog implements HostRebindStorePort {
 		let locatorNormalizationNeeded = false;
 		if (read.kind === "ok") {
 			this.entries = read.entries;
-			this.dismissedDshSessionIds = read.dismissedDshSessionIds;
 			this.dismissedRemoteSessionIds = read.dismissedRemoteSessionIds;
 			this.archivedRemoteSessions = read.archivedRemoteSessions;
 			this.revision = read.revision;
@@ -520,14 +512,12 @@ export class SessionCatalog implements HostRebindStorePort {
 		} else if (read.kind === "empty") {
 			// 首次运行：两个文件都不存在，不是损坏。
 			this.entries = [];
-			this.dismissedDshSessionIds = new Set();
 			this.dismissedRemoteSessionIds = new Set();
 			this.archivedRemoteSessions = new Map();
 		} else {
 			// unsupported / unreadable：启动仍可用，但绝不把读不出来的快照当成"空 catalog"写回去。
 			this.needsRepair = true;
 			this.entries = [];
-			this.dismissedDshSessionIds = new Set();
 			this.dismissedRemoteSessionIds = new Set();
 			this.archivedRemoteSessions = new Map();
 			if (read.kind === "unsupported") {
@@ -591,37 +581,9 @@ export class SessionCatalog implements HostRebindStorePort {
 		this.mergedIdAliases = buildSessionIdAliasMap(this.entries);
 	}
 
-	/** 按 DSH host 会话 id 反查 catalog 记录（会话标题同步用；只读查询，不排队写）。
-	 *  transient 草稿尚未 attach host 会话（无 dshSessionId），只需查持久 entries。 */
-	findByDshSessionId(dshSessionId: string): SessionCatalogEntry | undefined {
-		this.assertLoaded();
-		const entry = this.entries.find((candidate) => candidate.dshSessionId === dshSessionId);
-		return entry ? cloneEntry(entry) : undefined;
-	}
-
-	/** 侧栏删除过的 DSH host 会话。自动同步跳过；手动导入会清掉。 */
-	listDismissedDshSessionIds(): Set<string> {
-		this.assertLoaded();
-		return new Set(this.dismissedDshSessionIds);
-	}
-
-	/** 删除 DSH 映射时记下墓碑，避免 host 目录还在时刷新又把会话导回来。 */
-	async rememberDismissedDshSession(dshSessionId: string): Promise<void> {
-		this.assertLoaded();
-		const id = dshSessionId.trim();
-		if (!id) return;
-		await this.enqueueMutation((entries) => {
-			if (this.dismissedDshSessionIds.has(id)) {
-				return { value: undefined, changed: false };
-			}
-			this.dismissedDshSessionIds.add(id);
-			return { value: undefined, changed: true };
-		});
-	}
-
 	/**
 	 * 这条远端会话是否已被用户「移除记录」（墓碑命中）。远端扫描据此把它从「可导入」列表里排除。
-	 * 只读查询，不排队写（与 listDismissedDshSessionIds 同口径）。
+	 * 只读查询，不排队写。
 	 */
 	isRemoteSessionDismissed(hostId: string, remoteSessionId: string): boolean {
 		this.assertLoaded();
@@ -767,7 +729,7 @@ export class SessionCatalog implements HostRebindStorePort {
 
 	/**
 	 * Host-rebind read port（设计 §4.4）：逐条返回记录的当前 locator（规范 JSON）；记录不存在、
-	 * 或该记录本来就没有位置（无文件草稿 / dsh / imagegen / 运行期 transient）时按契约返回缺省 locator。
+	 * 或该记录本来就没有位置（无文件草稿 / acp / imagegen / 运行期 transient）时按契约返回缺省 locator。
 	 *
 	 * 权威是**磁盘**（INV-5a / §1.7 第 8 条）：内存快照可能落后于另一个实例已提交的写入，拿它声明
 	 * before/after 会让写端口“看不见”别人改过的记录并把它整份覆盖（CE-4）。这里刻意不碰内存：读端口
@@ -1017,7 +979,6 @@ export class SessionCatalog implements HostRebindStorePort {
 		this.assertLoaded();
 		const entry = await createCatalogDraft(
 			{
-				dismissedDshSessionIds: () => this.dismissedDshSessionIds,
 				identityContext: this.identityContext,
 				enqueueMutation: <T>(mutate: CatalogMutation<T>) => this.enqueueMutation(mutate),
 			},
@@ -1032,7 +993,7 @@ export class SessionCatalog implements HostRebindStorePort {
 			model?: SessionModelPreference | null;
 			thinkingLevel?: string | null;
 			permissionPreset?: string | null;
-			/** DSH agent 预设（会话「模式」）：草稿期预选；null = 清除预选。 */
+			/** agent 预设（会话「模式」）：草稿期预选；null = 清除预选。 */
 			agentPreset?: string | null;
 			/** ACP 工具预选（AcpToolConfig.id）：草稿期切换；null = 清除预选。 */
 			acpToolId?: string | null;
@@ -1062,8 +1023,8 @@ export class SessionCatalog implements HostRebindStorePort {
 			if (patch.agentPreset !== undefined) transient.agentPreset = patch.agentPreset ?? undefined;
 			if (patch.acpToolId !== undefined) transient.acpToolId = patch.acpToolId ?? undefined;
 			if (patch.backend !== undefined) transient.backend = patch.backend;
-			// 切到生图/DSH 后端时需甩开 Pi 文件定位；路径变更时同步规范 locator。
-			if (patch.filePath !== undefined || patch.backend === "dsh" || patch.backend === "imagegen") {
+			// 切到生图后端的记录没有文件定位；路径变更时同步规范 locator。
+			if (patch.filePath !== undefined || patch.backend === "imagegen") {
 				setLocalSessionFilePath(transient, patch.filePath ?? undefined);
 			}
 			if (patch.piSessionId !== undefined) transient.piSessionId = patch.piSessionId ?? undefined;
@@ -1088,7 +1049,7 @@ export class SessionCatalog implements HostRebindStorePort {
 			if (patch.additionalDirectories !== undefined) nextEntry.additionalDirectories = patch.additionalDirectories.length > 0 ? [...patch.additionalDirectories] : undefined;
 			if (patch.acpSessionId !== undefined) nextEntry.acpSessionId = patch.acpSessionId ?? undefined;
 			if (patch.backend !== undefined) nextEntry.backend = patch.backend;
-			if (patch.filePath !== undefined || patch.backend === "dsh" || patch.backend === "imagegen") {
+			if (patch.filePath !== undefined || patch.backend === "imagegen") {
 				setLocalSessionFilePath(nextEntry, patch.filePath ?? undefined);
 			}
 			if (patch.piSessionId !== undefined) nextEntry.piSessionId = patch.piSessionId ?? undefined;
@@ -1131,7 +1092,7 @@ export class SessionCatalog implements HostRebindStorePort {
 	 *
 	 * 与 applyAutomaticTitle 的差异：CLI 每回合末会持续精修标题（codex 首个标题常是 prompt 原文），
 	 * 锁一次会丢掉后续更好的名字，所以同源可重复领取；唯一硬边界是 manual（用户确认名）——
-	 * 用户改名的会话绝不被 CLI 拉回（对齐 pi/DSH 侧「自动结果不得覆盖用户改名」语义）。
+	 * 用户改名的会话绝不被 CLI 拉回（自动结果不得覆盖用户改名）。
 	 * 标记形态脏名（上下文代理确认行）任何来源都不写。
 	 * 存量注意：旧版本曾把 CLI 标题当 manual 写入，这类条目无法与真用户改名区分，
 	 * 保守按 manual 处理（CLI 后续标题被拒），直到用户再次手动改名。
@@ -1193,18 +1154,17 @@ export class SessionCatalog implements HostRebindStorePort {
 	 * 优先于 `filePath`：远端路径不得被本机分支解释）：
 	 * - `remoteLocator`（远端会话，P4.2 收口）：只写 ssh 身份（见 `attachRemoteLocatorEntry`）；
 	 * - `entry.locator` 已是 ssh 且走本机 filePath 分支：拒绝（本机路径分支不得解释远端条目）；
-	 * - DSH / 通用 pi：原行为逐字不变。
+	 * - 通用 pi：原行为逐字不变。
 	 */
 	async attachRuntime(input: {
 		sessionId: string;
 		filePath?: string;
 		piSessionId?: string;
-		dshSessionId?: string;
 		/** ACP 会话身份：backend=acp 激活后回写，重启恢复用。 */
 		acpSessionId?: string;
-		/** DSH agent 预设（会话「模式」）：attach/新建后 host 回写（host 会话 header 是权威）。 */
+		/** agent 预设（会话「模式」）：attach/新建后运行时回写（会话 header 是权威）。 */
 		agentPreset?: string;
-		/** 真正开聊后再把 DSH 草稿抬成 active；预热只绑 host id，不抬。 */
+		/** 真正开聊后再把 ACP 草稿抬成 active；预热只绑会话 id，不抬。 */
 		promoteToActive?: boolean;
 		/** 归档恢复等手动找回才清删除墓碑；激活/fork 回写不得把用户删过的 id 解禁。 */
 		restoreDismissed?: boolean;
@@ -1234,7 +1194,6 @@ export class SessionCatalog implements HostRebindStorePort {
 			const before = {
 				filePath: entry.filePath,
 				piSessionId: entry.piSessionId,
-				dshSessionId: entry.dshSessionId,
 				acpSessionId: entry.acpSessionId,
 				agentPreset: entry.agentPreset,
 				status: entry.status,
@@ -1247,36 +1206,19 @@ export class SessionCatalog implements HostRebindStorePort {
 			// pi 可能上报相对 cwd 的 sessionFile：写入 catalog 前归一化为绝对路径，
 			// 否则与扫描器绝对路径 originKey 不一致，同一文件会出现两条记录。
 			const filePath = input.filePath && this.resolveFilePath ? this.resolveFilePath(entry.projectId, input.filePath, entry.environment) : input.filePath;
-			// DSH 的 sessionPath 是 host zstd，不是 pi JSONL；写进 filePath 会让渲染层
-			// 把空会话当成有磁盘历史（起始页 / 骨架来回抽）。ACP 同理：历史在 agent 侧，
+			// ACP/生图后端的 sessionPath 不是 pi JSONL；写进 filePath 会让渲染层
+			// 把空会话当成有磁盘历史（起始页 / 骨架来回抽）。历史在 agent 侧，
 			// PiDeck 无本地会话文件。
-			if (filePath && entry.backend !== "dsh" && entry.backend !== "acp" && entry.backend !== "imagegen" && !entry.noSession) {
+			if (filePath && entry.backend !== "acp" && entry.backend !== "imagegen" && !entry.noSession) {
 				setLocalSessionFilePath(entry, filePath);
 			}
 			if (input.piSessionId) entry.piSessionId = input.piSessionId;
 			if (input.acpSessionId) entry.acpSessionId = input.acpSessionId;
-			let restoredDismissed = false;
-			if (input.dshSessionId) {
-				entry.dshSessionId = input.dshSessionId;
-				// 只有明确找回才清墓碑。激活回写同一 host id 时如果清掉，
-				// 用户删映射后迟到的 attach 会让下次自动同步再导回来。
-				if (input.restoreDismissed && this.dismissedDshSessionIds.has(input.dshSessionId)) {
-					// 墓碑集合随 writeSnapshot 落盘：delete 已发生在回调内，必须计入
-					// changed，否则 changed:false 时内存已删但快照不落盘，重启后墓碑复活。
-					restoredDismissed = true;
-					this.dismissedDshSessionIds.delete(input.dshSessionId);
-				}
-			}
 			// attach/新建时 host 回写的实际 preset（草稿预选可能被 host 修正为部署默认）
 			if (input.agentPreset !== undefined) entry.agentPreset = input.agentPreset;
-			// DSH 预热/激活也会 attach host id，但此时还没有用户消息。
-			// 不能把草稿抬成 active：渲染层会把「active + dshSessionId」当成有历史，
-			// 输入一半整页换成「正在加载历史」骨架。导入路径 createDraft({dshSessionId})
-			// 已经是 active；真正开聊后由 prompt dispatch 再 promoteToActive。
-			if (input.promoteToActive && input.dshSessionId && !entry.filePath && entry.status === "draft") {
-				entry.status = "active";
-			}
-			// ACP 同语义：无本地文件，真正开聊（prompt dispatch）后才抬 active。
+			// ACP 无本地文件，真正开聊（prompt dispatch）后才抬 active。
+			// 不能提前抬成 active：渲染层会把「active」当成有历史，输入一半整页换成
+			// 「正在加载历史」骨架。
 			if (input.promoteToActive && input.acpSessionId && entry.status === "draft") {
 				entry.status = "active";
 			}
@@ -1320,11 +1262,9 @@ export class SessionCatalog implements HostRebindStorePort {
 			}
 			// 快照对比逐字段判定真实变化；路径按 canonical 形态比较，隔离分隔符/大小写差异。
 			const touched =
-				restoredDismissed ||
 				mergedDuplicate ||
 				canonicalizeSessionPath(before.filePath ?? "", entry.environment) !== canonicalizeSessionPath(entry.filePath ?? "", entry.environment) ||
 				before.piSessionId !== entry.piSessionId ||
-				before.dshSessionId !== entry.dshSessionId ||
 				before.acpSessionId !== entry.acpSessionId ||
 				before.agentPreset !== entry.agentPreset ||
 				before.status !== entry.status ||
@@ -1461,8 +1401,8 @@ export class SessionCatalog implements HostRebindStorePort {
 	}
 
 	/**
-	 * 删除侧栏项目时清掉该项目下全部 catalog 映射（含 DSH 导入）。
-	 * host 会话文件仍在 $DSH_HOME，但不再自动挂回侧栏；用户手动导入才会再出现。
+	 * 删除侧栏项目时清掉该项目下全部 catalog 映射。
+	 * 会话文件仍在磁盘上，但不再自动挂回侧栏；用户手动导入才会再出现。
 	 */
 	async removeByProjectId(projectId: string): Promise<number> {
 		this.assertLoaded();
@@ -1673,7 +1613,7 @@ export class SessionCatalog implements HostRebindStorePort {
 	 *
 	 * 为什么需要：写事务在锁文件存在期间完成（StoreFileLock 先 `open(...,"wx")` 发布空文件，
 	 * owner 才在下一次 write 落盘），进程若在窗口内终止就留下读不出 owner 的残留锁。
-	 * 退出清理表里的任务（pi/dsh/acp 停止、自动化收尾）会回写 catalog，而 before-quit 只等
+	 * 退出清理表里的任务（pi/acp 运行停止、自动化收尾）会回写 catalog，而 before-quit 只等
 	 * runAll 返回——没人等 writeQueue，最后一次写就被进程终止截断。
 	 *
 	 * 封盘位在此置位：flush 之后到的写事务不再落盘（按内存副本算返回值），否则排在我们后面的
@@ -1694,7 +1634,7 @@ export class SessionCatalog implements HostRebindStorePort {
 		}
 		// 写事务（INV-5a）：持锁 → **重读磁盘**（顺带把内存对齐到它）→ 把 mutate 施加在最新内容上 →
 		// 有改动才写 revision+1。mutate 的入参仍是“副本”，所以各调用点的闭包无需改变；
-		// 它们对 dismissedDshSessionIds 的改动落在刚刚从磁盘同步回来的集合上（readFreshSnapshot）。
+		// 它们对墓碑集合的改动落在刚刚从磁盘同步回来的集合上（readFreshSnapshot）。
 		const operation = this.writeQueue
 			.catch(() => undefined)
 			.then(async () => {
@@ -1744,7 +1684,6 @@ export class SessionCatalog implements HostRebindStorePort {
 		if (read.kind === "unreadable") throw new Error(SESSION_CATALOG_NEEDS_REPAIR);
 		if (read.kind === "empty") {
 			this.entries = [];
-			this.dismissedDshSessionIds = new Set();
 			this.dismissedRemoteSessionIds = new Set();
 			this.archivedRemoteSessions = new Map();
 			this.revision = 0;
@@ -1752,7 +1691,6 @@ export class SessionCatalog implements HostRebindStorePort {
 			return { state: this.entries, revision: 0 };
 		}
 		this.entries = preserveUnchangedRecords(this.entries, read.entries);
-		this.dismissedDshSessionIds = read.dismissedDshSessionIds;
 		this.dismissedRemoteSessionIds = read.dismissedRemoteSessionIds;
 		this.archivedRemoteSessions = read.archivedRemoteSessions;
 		this.revision = read.revision;
@@ -1768,7 +1706,6 @@ export class SessionCatalog implements HostRebindStorePort {
 	/** 落盘要写的非会话状态（墓碑 / 归档索引 / 备份轮换位）；只在写事务内部取一次快照。 */
 	private snapshotState(): CatalogSnapshotState {
 		return {
-			dismissedDshSessionIds: this.dismissedDshSessionIds,
 			dismissedRemoteSessionIds: this.dismissedRemoteSessionIds,
 			archivedRemoteSessions: this.archivedRemoteSessions,
 			skipNextBackup: this.skipNextBackup,

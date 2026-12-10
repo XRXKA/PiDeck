@@ -19,7 +19,7 @@ for (const [key, value] of Object.entries(paths)) {
 }
 os.homedir = () => home;
 syncBuiltinESMExports();
-Object.assign(process.env, { USERPROFILE: home, HOME: home, APPDATA: appData, LOCALAPPDATA: path.join(home, "AppData", "Local"), TEMP: paths.temp, TMP: paths.temp, PI_CODING_AGENT_DIR: path.join(home, ".pi", "agent"), DSH_HOME: path.join(home, ".dsh"), PIDECK_E2E: "1", PIDECK_E2E_WINDOW_MODE: "quiet" });
+Object.assign(process.env, { USERPROFILE: home, HOME: home, APPDATA: appData, LOCALAPPDATA: path.join(home, "AppData", "Local"), TEMP: paths.temp, TMP: paths.temp, PI_CODING_AGENT_DIR: path.join(home, ".pi", "agent"), PIDECK_E2E: "1", PIDECK_E2E_WINDOW_MODE: "quiet" });
 for (const name of ["PIDECK_E2E_USER_DATA_DIR", "PIDECK_E2E_REGISTER_PROTOCOL", "PORTABLE_EXECUTABLE_DIR", "PORTABLE_EXECUTABLE_FILE", "PIDEK_UPDATE_FEED_URL"]) delete process.env[name];
 app.setAsDefaultProtocolClient = () => false;
 app.removeAsDefaultProtocolClient = () => false;

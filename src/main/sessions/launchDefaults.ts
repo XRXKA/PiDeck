@@ -7,8 +7,7 @@ import { modelThinkingLevelOf, parseModelThinkingLevels } from "../../shared/mod
  * 「底栏/选择器预选的默认值」与「首次发送时真实套用的默认值」永远一致。
  *
  * 规则（引导页点选优先——本条规则取代更早的「显式默认 > 偏好」排序，见下）：
- * - 模型仅对非 DSH 后端解析——pi 模型配置不适用于 DSH（模型路由由 DSH host
- *   自己的 settings 决定）。解析优先级：
+ * - 模型只按 pi 的模型配置解析。解析优先级：
  *     1. 引导页点选模型（渲染层传入的 welcomeModel：用户在「新建 agent 页」刚做的
  *        显式选择。用户规则：本会话就用我选的，点选不得被静态配置静默覆盖）；
  *     2. settings.defaultProvider + defaultModel（用户显式配置的默认模型，有效才算）；
@@ -35,7 +34,7 @@ import { modelThinkingLevelOf, parseModelThinkingLevels } from "../../shared/mod
  *   与切换模型（_getThinkingLevelForModelSwitch）都按 显式选择 > 每模型默认 > 全局默认
  *   解析后再 clamp 到该模型可用档位；这里必须同序，否则底栏预选与实际套用再次分叉
  *   （用户规则：思考级别只跟档位默认走，欢迎页偏好级别不参与）。
- *   DSH 后端的模型身份不在 pi 侧（无 modelThinkingLevels 可查），只取全局默认。
+ *   ACP 后端的模型身份不在 pi 侧（无 modelThinkingLevels 可查），只取全局默认。
  *
  * 输入是磁盘 JSON（pi settings / models.json / desktop settings），字段类型不可信：
  * 用 unknown 收窄，任何字段缺失/类型异常都不抛错，而是逐级降级为 undefined。
@@ -53,22 +52,20 @@ export function resolveLaunchDefaultOptions(input: {
 	welcomeModel?: unknown;
 }): ResolvedLaunchDefaults {
 	const defaults: ResolvedLaunchDefaults = {};
-	if (input.backend !== "dsh") {
-		// 显式默认只解析一次：defaultModelConfigured 仅作「是否存在有效显式默认」的诊断标记
-		// 返回（供文案/排查用）；渲染层展示不再拿它当闸门——展示与创建统一按点选优先。
-		const explicit = strictModelPair(input.settings, input.models, input.catalogModels);
-		if (explicit) defaults.defaultModelConfigured = true;
-		// 仅在解析成功时落键：空结果必须是真 {}，调用方才能用 presence 判断是否预选
-		// 优先级：引导页点选 > 显式默认 > enabledModels（pi 模型切换列表）> 上次使用 > 空。
-		const model = welcomeModelOfModelsConfig(input.welcomeModel, input.models, input.catalogModels) ?? explicit ?? enabledModelsOfModelsConfig(input.settings, input.models, input.catalogModels) ?? lastUsedModelOfModelsConfig(input.lastUsedModel, input.models, input.catalogModels);
-		if (model) defaults.model = model;
-		// 每模型默认档位表整表回传：引导页改选模型后仍能按「当前展示的模型」查到同一档位。
-		const modelThinkingLevels = parseModelThinkingLevels(input.settings);
-		if (modelThinkingLevels) defaults.modelThinkingLevels = modelThinkingLevels;
-	}
+	// 显式默认只解析一次：defaultModelConfigured 仅作「是否存在有效显式默认」的诊断标记
+	// 返回（供文案/排查用）；渲染层展示不再拿它当闸门——展示与创建统一按点选优先。
+	const explicit = strictModelPair(input.settings, input.models, input.catalogModels);
+	if (explicit) defaults.defaultModelConfigured = true;
+	// 仅在解析成功时落键：空结果必须是真 {}，调用方才能用 presence 判断是否预选
+	// 优先级：引导页点选 > 显式默认 > enabledModels（pi 模型切换列表）> 上次使用 > 空。
+	const model = welcomeModelOfModelsConfig(input.welcomeModel, input.models, input.catalogModels) ?? explicit ?? enabledModelsOfModelsConfig(input.settings, input.models, input.catalogModels) ?? lastUsedModelOfModelsConfig(input.lastUsedModel, input.models, input.catalogModels);
+	if (model) defaults.model = model;
+	// 每模型默认档位表整表回传：引导页改选模型后仍能按「当前展示的模型」查到同一档位。
+	const modelThinkingLevels = parseModelThinkingLevels(input.settings);
+	if (modelThinkingLevels) defaults.modelThinkingLevels = modelThinkingLevels;
 	// 每模型默认优先于全局默认：显式选择（input.thinkingLevel）在调用方，已在此之前判定；
 	// 这里只补「没传显式档位」时的缺省，与 createDraft 的最终模型保持一致。
-	const thinkingLevel = (input.backend !== "dsh" && defaults.model ? modelThinkingLevelOf(input.settings, defaults.model.provider, defaults.model.modelId) : undefined) ?? optionalString(input.settings, "defaultThinkingLevel");
+	const thinkingLevel = (defaults.model ? modelThinkingLevelOf(input.settings, defaults.model.provider, defaults.model.modelId) : undefined) ?? optionalString(input.settings, "defaultThinkingLevel");
 	if (thinkingLevel) defaults.thinkingLevel = thinkingLevel;
 	return defaults;
 }
@@ -81,12 +78,11 @@ export function resolveLaunchDefaultOptions(input: {
  * 无论怎么设，桥里始终是 off（Discussions #478）。渠道会话同样是会话，默认值必须与桌面端
  * 同源，否则「桌面上是 max、飞书里是 off」这类分叉只会越修越多。
  *
- * 只对 pi 生效：DSH 的模型路由在 host 侧、ACP 的模型由各自 CLI 决定，写 pi 的模型身份会
+ * 只对 pi 生效：ACP 的模型由各自 CLI 决定，写 pi 的模型身份会
  * 让选择器展示一个引擎并不认的模型。微信仍每轮强制 off（WeChatBridge.applyRunThinking，
  * 纯文本渠道看不到推理过程、推理 token 白花），这里给的只是会话初始档位。
  */
 export function resolveImSessionLaunchDefaults(input: { backend?: ImChannelBackend; settings: unknown; models: unknown; catalogModels?: unknown; lastUsedModel?: unknown }): { model?: ResolvedLaunchDefaults["model"]; thinkingLevel?: string } {
-	if (input.backend === "dsh") return {};
 	const defaults = resolveLaunchDefaultOptions({
 		backend: "pi",
 		settings: input.settings,

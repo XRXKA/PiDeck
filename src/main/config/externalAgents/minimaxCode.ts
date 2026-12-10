@@ -1,7 +1,7 @@
 /**
  * MiniMax Code 配置发现：~/.minimax/config.yaml
  * 结构 {provider: {<id>: {name, npm, options: {apiKey, baseURL}, models: {<modelId>: {...}}, model_order: [...]}}}
- * 顶层 defaultModel 形如 "<providerId>/<modelId>"。YAML 用项目已有依赖 js-yaml 解析（同 dsh 各 profile 模块）。
+ * 顶层 defaultModel 形如 "<providerId>/<modelId>"。YAML 用项目已有依赖 js-yaml 解析。
  */
 import { join } from "node:path";
 import { load as loadYaml } from "js-yaml";

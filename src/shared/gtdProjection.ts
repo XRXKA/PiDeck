@@ -8,7 +8,7 @@ import type { GtdBucket, GtdSessionState } from "./types/gtd";
  * 桶本身从不落盘。顺序即优先级，改动这里等于改产品语义，必须同步 docs/gtd-inbox-plan.md。
  */
 export type GtdProjectionInput = {
-	/** 运行态（pi/dsh/acp 同一枚举）。 */
+	/** 运行态（同一枚举）。 */
 	status: AgentStatus;
 	/** 有未答复的 Ask 提问或工具审批：人必须介入。 */
 	pendingInteraction?: boolean;

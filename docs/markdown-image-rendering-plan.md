@@ -3,7 +3,6 @@
 状态：阶段 1（渲染层）、阶段 2（`pideck-file://` 只读协议）已落地（2026-10-19）；阶段 3（工具结果图）探针已完成、结论可行，当日决定先记账暂不实施。
 立项 2026-10-19，结论依据见文末「决策记录」，落地清单见「落地记录」。
 起点：`docs/maintenance-domains.md` →「对话内图片渲染（Markdown img / 本地路径 / 协议取舍）」小节的现状盘点。
-参照实现：dsh（本机 `F:\deepseek-harness`，只作设计参照，不引入任何依赖）。
 目标：让「agent 把图贴给我看」在 **dev 与打包版行为一致**、**失败可诊断**、**历史不再白块**；不改会话 JSONL 结构。
 
 ## 1. 现状与证据
@@ -19,12 +18,12 @@
 
 已具备、可直接复用的部分：`pideck-img://` 协议与内容寻址 blob store（`src/main/imagegen/ImageGenImageProtocol.ts`、`ImageBlobStore.ts`）、`shared/imageContentSrc.ts` 的 `imageContentSrc()` / `localImageUrl` 同类入口、`--shell` 级别的图片压缩与上限校验。
 
-## 2. 参照 dsh：结论是「两条通道」，不是二选一
+## 2. 参照结论：「两条通道」，不是二选一
 
-| dsh 做法 | 判定 | PiDeck 落法 |
+| 参照做法 | 判定 | PiDeck 落法 |
 | --- | --- | --- |
 | **入库通道**：图从产生时就写 attachment store，会话只存 `ImageAttachmentRef{ attachmentId(sha256), mediaType, bytes, width, height }`；渲染时 `session.readAttachment()` 拿字节 → `blob:` URL，按会话绑定缓存并 revoke | ✅ 抄设计 | PiDeck 生图链路已是同一套（`ImageContent{ref}` + `pideck-img://`）；缺口是让「工具产出图」也走这里，而不是再造第二套 store |
-| **借看通道**：Markdown 路径图不复制，走只读文件接口 `api/file?path=<绝对路径>`（桌面 `dsh-app://app/api/file`），host 侧校验 + 字节上限 + `no-store` + `nosniff` + CSP sandbox | ✅ 抄机制，**加严** | 新增 `pideck-file://` 只读协议：绝对路径 + **根白名单** + 扩展名白名单 + ≤32 MiB + `nosniff`。dsh 靠 fs sandbox 兜底，PiDeck 没有那一层，白名单必须自己写 |
+| **借看通道**：Markdown 路径图不复制，走只读文件接口 `api/file?path=<绝对路径>`，host 侧校验 + 字节上限 + `no-store` + `nosniff` + CSP sandbox | ✅ 抄机制，**加严** | 新增 `pideck-file://` 只读协议：绝对路径 + **根白名单** + 扩展名白名单 + ≤32 MiB + `nosniff`。参照实现靠 fs sandbox 兜底，PiDeck 没有那一层，白名单必须自己写 |
 | 失败降级：无 resolver 不渲染 `<img>`，只显示 alt；加载失败替换成「加载失败 · alt(或原路径)」 | ✅ 照抄 | `MarkdownImage` 组件的 failed 态，文案走 i18n |
 | `recoverLocalImages`：整段唯一节点、未转义、扩展名为图片、路径含空格时，把被解析器拆坏的 `![alt](/abs/a b.png)` 还原成 image 节点 | ✅ 照抄 | 新增 remark 插件 `remarkRecoverLocalImages`（放 `src/renderer/src/utils/markdownPlugins.ts`） |
 | 相对路径按会话 cwd 解析（`resolveWorkspacePath`），绝对路径才直读 | ✅ 照抄 | 纯函数 `resolveMarkdownImageSrc(url, ctx)` 里做，ctx 注入会话 cwd + 工作区根 |
@@ -34,8 +33,6 @@
 | 会话授权 → 字节 → blob URL → 手动 revoke（`historical-images.ts`） | ❌ 不抄 | 自定义协议由 Chromium 管缓存，少一层生命周期 |
 | `data:` 进图片 vocabulary | ❌ 不抄 | 保持 `data:` 被拦，避免 base64 回流消息（生图侧已有 OOM 教训） |
 | Markdown delegate / slot 注入体系 | ❌ 不抄 | 只需要一个 `resolve(url)` 函数 |
-
-dsh 参照文件（需要复核时直接读）：`packages/client/ui-primitives/src/markdown/{render.tsx,local-image-syntax.ts}`、`packages/client/ui-primitives/src/{ImagePreview,ImageLightbox}.tsx`、`packages/client/ui-attachment/src/MessageImage.tsx`、`packages/api/session-controller/src/media-references.ts`、`packages/util/workspace-path/src/index.ts`、`packages/attachment/attachment/src/types.ts`、`packages/fs/tool-fs/src/read-image.ts`、`packages/client/ui-tool/src/client/tool/models/image-card-model.ts`、`packages/client/ui-primitives/tests/markdown-path-images.client.spec.tsx`。
 
 ## 3. 目标能力（parity 表）
 
@@ -159,7 +156,7 @@ dsh 参照文件（需要复核时直接读）：`packages/client/ui-primitives/
 
 ## 决策记录
 
-- 2026-10-19：确认「两条通道」而非单一方案；放弃「事后把路径图复制进内容寻址 store」的设想（等价于给会话打补丁，dsh 证明正解是**产生时入库**）。
+- 2026-10-19：确认「两条通道」而非单一方案；放弃「事后把路径图复制进内容寻址 store」的设想（等价于给会话打补丁，正解是**产生时入库**）。
 - 2026-10-19：确认不做消息内 ref 改造，协议直读优先，缓存按抱怨再加。
 
 ## 落地记录
@@ -182,7 +179,7 @@ dsh 参照文件（需要复核时直接读）：`packages/client/ui-primitives/
 与计划的偏差（有意）：
 
 - 阶段 1 不再产出 `file://`，`fileUrlFromAbsolutePath` 直接删掉而不是留作阶段 2 的过渡——两个阶段同批交付，留过渡函数等于留死代码。
-- Markdown 图未用 `<button>` 包裹（dsh 的做法）：没有 `inLink` 上下文时按钮可能与 `<a>` 嵌套产生非法 DOM，改为 `img` + `role="button"` + Enter/Space 打开预览。
+- Markdown 图未用 `<button>` 包裹：没有 `inLink` 上下文时按钮可能与 `<a>` 嵌套产生非法 DOM，改为 `img` + `role="button"` + Enter/Space 打开预览。
 - `ImageLightbox` 用 `createPortal(…, document.body)`：`image-preview-modal` 是 `absolute; inset: 0`，挂在时间线里只会覆盖会话栏。
 
 验证到哪一步：
@@ -200,7 +197,7 @@ dsh 参照文件（需要复核时直接读）：`packages/client/ui-primitives/
 
 再次验证：真机四条正例（盘符 / `file://` / 相对 / 带空格）全部出图，`%TEMP%` 根目录的反例按预期 403 降级为「失败文案 + 原路径」。
 
-吸收 dsh 的可用性细节（同批追加）：`ImageLightbox` 补上 `role="dialog"`/`aria-modal`、打开时焦点进关闭钮、**关闭后还原焦点**、Tab 圈在浮层内、Esc 捕获阶段 `stopPropagation`、backdrop 用 `mousedown` 判定（拖选松手不误关）；加载失败补「重试」按钮（清失败态 → img 重新挂载，文件修好后不用刷新会话）。
+同批追加的可用性细节：`ImageLightbox` 补上 `role="dialog"`/`aria-modal`、打开时焦点进关闭钮、**关闭后还原焦点**、Tab 圈在浮层内、Esc 捕获阶段 `stopPropagation`、backdrop 用 `mousedown` 判定（拖选松手不误关）；加载失败补「重试」按钮（清失败态 → img 重新挂载，文件修好后不用刷新会话）。
 
 评审修复批次（2026-10-20，自审发现）：①保存/复制曾对本地图 100% 失败——`pideck-file://` 是 `corsEnabled:false` 的自定义 scheme，渲染层 `fetch` 直接 `TypeError: Failed to fetch`；改为 IPC `local-image:read-bytes`（`main/media/localImageRead.ts`，与协议共用同一份白名单判定），e2e 探针断言真拿到 `image/png` 且字节数 > 0。②下载名映射两份实现且不一致（svg/avif/bmp 被存成 `.png`），合并到 `shared/imageFilename.ts`。③白名单根每请求都做同步 `realpathSync.native`，改为 `localImageRoots.ts` 的 5s TTL + 并发合并缓存（规范化不能省：Windows 8.3 短名）。④图片被链接包裹时点图会跟着链接跳走，改为 `preventDefault + stopPropagation`。⑤e2e 不再依赖中文 aria-label，改用 `data-testid`。
 
@@ -210,4 +207,4 @@ dsh 参照文件（需要复核时直接读）：`packages/client/ui-primitives/
 
 下载/复制能力补回（2026-10-20）：改造前正文图片由 streamdown 内置组件渲染，右下角 hover 就有下载按钮；换成自研 `MarkdownImage` 后这个能力被静默丢掉（用户反馈）。现在 `MarkdownImageActions` 提供两条入口——预览浮层工具条（复制/保存）与大图 hover 角标；取字节走 `fetch(src)`，因此 **CSP `connect-src` 必须放行 `pideck-file:`**（漏了会出现「点保存没反应」）。
 
-布局规则照 dsh 抄（2026-10-19）：markdown 单图 = `block` + `max-width: min(100%, 640px)` + `max-height: 360px`（contain，竖排）；**同段 ≥2 张** → 96px 方块瓷砖（cover）+ 点击开原图 + 失败给刷新图标重试（对应 dsh `MessageImage` 的 tile/error 形态）。数量靠 **React context** 传递：`p` 组件数出直接子级图片数（`imageCountInChildren`），经 `MarkdownImageGroupProvider` 下发给子树里的每个 `MarkdownImage`。**首版是用 mdast `data.hProperties` 打属性，真机全按单图渲染**——streamdown 内部跑 `rehype-sanitize` 的 `defaultSchema`，实测 `{src, alt, data-md-image-count}` 过一遍只剩 `{alt}`，属性通道根本到不了组件（2026-10-20 修正）。
+布局规则（2026-10-19）：markdown 单图 = `block` + `max-width: min(100%, 640px)` + `max-height: 360px`（contain，竖排）；**同段 ≥2 张** → 96px 方块瓷砖（cover）+ 点击开原图 + 失败给刷新图标重试（tile/error 形态）。数量靠 **React context** 传递：`p` 组件数出直接子级图片数（`imageCountInChildren`），经 `MarkdownImageGroupProvider` 下发给子树里的每个 `MarkdownImage`。**首版是用 mdast `data.hProperties` 打属性，真机全按单图渲染**——streamdown 内部跑 `rehype-sanitize` 的 `defaultSchema`，实测 `{src, alt, data-md-image-count}` 过一遍只剩 `{alt}`，属性通道根本到不了组件（2026-10-20 修正）。

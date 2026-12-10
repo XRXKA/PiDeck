@@ -1,9 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import type { PiConfigTarget } from "../../../../shared/piConfig";
-import type { dshUiVisibilityFor } from "../../../../shared/types/dshRuntime";
 import type { SecuritySectionHandle } from "../../components/config/SecuritySection";
 import type { ConfigTab } from "../configTypes";
-import type { DshConfigTabHandle } from "../DshConfigTab";
 import type { McpTabHandle } from "../McpTab";
 import { t } from "../../i18n";
 import { orderDirtyKeysForSave } from "../configDirtyMarks";
@@ -13,10 +11,7 @@ type ConfigSaveOrchestrationDeps = {
 	configTarget: PiConfigTarget;
 	/** WSL/SSH 的环境选项。 */
 	configTargetOption: { target: PiConfigTarget } | undefined;
-	/** DSH runtime 可视门控：runtime 不可用时整 Tab 是安装引导，没有可保存草稿。 */
-	dshUi: ReturnType<typeof dshUiVisibilityFor>;
 	saving: boolean;
-	backendPane: "dsh" | "pi";
 	section: ConfigSection;
 	tab: ConfigTab;
 	addingProvider: boolean;
@@ -40,7 +35,6 @@ type ConfigSaveOrchestrationDeps = {
 	saveGlobalSkillEditor: () => Promise<boolean>;
 	handleSaveEditPrompt: () => Promise<boolean>;
 	securitySectionRef: RefObject<SecuritySectionHandle | null>;
-	dshConfigRef: RefObject<DshConfigTabHandle | null>;
 	mcpTabRef: RefObject<McpTabHandle | null>;
 	resourceMcpTabRef: RefObject<McpTabHandle | null>;
 	setCloseConfirmOpen: Dispatch<SetStateAction<boolean>>;
@@ -55,9 +49,7 @@ export function useConfigSaveOrchestration(deps: ConfigSaveOrchestrationDeps) {
 	const {
 		configTarget,
 		configTargetOption,
-		dshUi,
 		saving,
-		backendPane,
 		section,
 		tab,
 		addingProvider,
@@ -80,7 +72,6 @@ export function useConfigSaveOrchestration(deps: ConfigSaveOrchestrationDeps) {
 		saveGlobalSkillEditor,
 		handleSaveEditPrompt,
 		securitySectionRef,
-		dshConfigRef,
 		mcpTabRef,
 		resourceMcpTabRef,
 		setCloseConfirmOpen,
@@ -117,16 +108,6 @@ export function useConfigSaveOrchestration(deps: ConfigSaveOrchestrationDeps) {
 	/** 按 tab 编码分发到对应保存 handler；返回是否保存成功（false = 保存失败，由错误提示区展示原因）。 */
 	const saveByKey = async (tabKey: string): Promise<boolean> => {
 		switch (tabKey) {
-			case "dsh": {
-				// runtime 不可用时整页是安装引导，没有任何可保存草稿：直接视为保存通过，
-				// 否则统一保存按钮会因为拿不到 DshConfigTab 句柄而一直报「保存失败」。
-				if (!dshUi.showDshConfigForms) return true;
-				// DSH 页保存成功后显式清未保存标记：子分区草稿已清空并上报 false，
-				// 但卸载/收起的分区可能残留脏来源，这里兜底保证黄点消失。
-				const ok = (await dshConfigRef.current?.save()) ?? false;
-				if (ok) clearDirty("dsh");
-				return ok;
-			}
 			case "config:models":
 				// 新增/编辑页把字段保存在页内 state，先提交完整草稿；
 				// 提交回调会回写 modelsData 并回到列表，不能在同一次调用里读取尚未刷新的父级 state。
@@ -188,8 +169,8 @@ export function useConfigSaveOrchestration(deps: ConfigSaveOrchestrationDeps) {
 		}
 	};
 
-	/** 当前后端分页下的 tab 编码（DSH 页固定 "dsh"，Pi 页按 section:tab）。 */
-	const currentTabKey = backendPane === "dsh" ? "dsh" : sectionTabValue(section, tab);
+	/** 当前 tab 编码（按 section:tab）。 */
+	const currentTabKey = sectionTabValue(section, tab);
 
 	/**
 	 * 顶部统一保存按钮：模型页的新增/编辑供应商是一个页内子页面，
@@ -213,14 +194,14 @@ export function useConfigSaveOrchestration(deps: ConfigSaveOrchestrationDeps) {
 	};
 
 	/**
-	 * 关闭确认框选择保存并关闭：汇总**全部**脏来源逐个保存（不是只存当前 tab），
-	 * dsh:<nav> 归并到 dsh 一个保存入口；任一保存失败则留下重试（错误已展示在内容区）。
+	 * 关闭确认框选择保存并关闭：汇总**全部**脏来源逐个保存（不是只存当前 tab）；
+	 * 任一保存失败则留下重试（错误已展示在内容区）。
 	 * 顺序由 orderDirtyKeysForSave 保证 settings 最后（它的重载会连带刷新 models/auth/raw）。
 	 */
 	const handleSaveAndClose = async () => {
 		const roots = new Set<string>();
 		for (const key of dirtyTabs) {
-			roots.add(key.startsWith("dsh:") ? "dsh" : key);
+			roots.add(key);
 		}
 		for (const key of orderDirtyKeysForSave(roots)) {
 			if (![...dirtyTabsRef.current].some((dirty) => dirty === key || dirty.startsWith(`${key}:`))) continue;

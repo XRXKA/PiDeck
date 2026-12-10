@@ -9,7 +9,7 @@
  * - TTFT / 总耗时由适配层自己计时（回合派发 → 首个正文/思考 chunk；回合派发 → 结算），
  *   不依赖 agent 上报，任何流式 CLI 都有值。
  *
- * 口径与 pi/DSH 对齐：
+ * 口径与 pi 对齐：
  * - 缓存命中率 = cacheRead ÷ (input + cacheRead + cacheWrite)；
  * - tps = output ÷ 首个正文 chunk 到结算的时长；endToEndTps = output ÷ 回合总时长；
  * - 会话均值为「累计值之比」而不是逐回合算术平均（与 pi 的 sessionTps 同义）。

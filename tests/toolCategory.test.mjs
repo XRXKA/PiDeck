@@ -3,7 +3,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-// 过程组活动类别归类（学 DSH process-activity 表）。
+// 过程组活动类别归类（过程活动表）。
 // 契约：精确名优先、`*_inspect` 后缀优先于前缀、带命名空间的未知名归 tools（不猜语义）、大小写归一小写。
 
 const { toolActivityCategory, activityCountsFromToolNames, rankActivityCounts, topActivityKinds, activityCategoryLabelKey } = loadTsCommonJs(join(process.cwd(), "src/renderer/src/components/session/timeline/toolCategory.ts"));
@@ -35,7 +35,7 @@ test("web_search must not fall into the generic search category", () => {
 });
 
 test("inspect suffix wins over subagent prefix and terminal prefix", () => {
-	// DSH 规则：`_inspect` 后缀先于 `subagent_` / `terminal_` 前缀命中
+	// 规则：`_inspect` 后缀先于 `subagent_` / `terminal_` 前缀命中
 	assert.equal(toolActivityCategory("subagent_inspect"), "search");
 	assert.equal(toolActivityCategory("terminal_inspect"), "search");
 	assert.equal(toolActivityCategory("subagent_codex"), "subagents");

@@ -173,7 +173,7 @@
 | `src/renderer/src/services/projectServiceRuntime.ts:50`、`projectServiceFacts.ts:59` | 事实采集按位置（local/ssh 两套来源） | 合理，位置本身就是事实 |
 | `src/renderer/src/utils/fileSearchCapability.ts:23` | 内容检索能力按位置取（helper 声明 vs 本机索引） | 能力判定，非通道 |
 | `src/renderer/src/components/workspace/ProjectGitDrawer.tsx:22`、`DrawerSurface.tsx:138`、`components/session/RemoteProjectPanel.tsx:55` | 组件级选择远端/本机面板 | 产品形态，已由 T8 登记 |
-| `src/renderer/src/hooks/useSessionComposerController.ts:447,2493,2497`、`App.tsx:1667` | 远端项目强制 `backend: "pi"` | 产品语义（远端无 dsh/acp），不是漏收口 |
+| `src/renderer/src/hooks/useSessionComposerController.ts:447,2493,2497`、`App.tsx:1667` | 远端项目强制 `backend: "pi"` | 产品语义（远端无 acp），不是漏收口 |
 
 ## 附：本轮要求核查、但未发现问题的安全边界
 

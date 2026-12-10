@@ -57,7 +57,6 @@ function harness(options = {}) {
 			cloneSession: async () => ({ targetSessionId: "session-2" }),
 		},
 		replaceAgentSession: async (_agentId, replace) => replace(),
-		isDshAgent: () => false,
 		logger,
 		notifyForkCatalogRefreshed: (sessionId) => notified.push(sessionId),
 	};

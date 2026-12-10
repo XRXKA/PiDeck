@@ -50,11 +50,9 @@ test("run controls and reload quick button are pi-only", () => {
 	const commands = read("src/renderer/src/utils/sessionCommands.ts");
 	const control = read("src/renderer/src/components/session/SessionActionsControl.tsx");
 	assert.match(commands, /resolveSessionReloadMode/);
-	// DSH/ACP 没有会话级 reload：解析结果只有 resources / none，不再有 dshHost 分支。
-	assert.doesNotMatch(commands, /dshHost/);
-	assert.doesNotMatch(commands, /reloadDshHost/);
+	// ACP/生图没有会话级 reload：解析结果只有 resources / none。
 	assert.match(control, /runControl\?\.reloadMode\s*\?\?\s*"none"\)\s*===\s*"resources"/);
-	// 「⋯」对所有后端保留（否则 DSH/ACP 丢掉会话操作入口），运行/重载快捷钮只给 pi。
+	// 「⋯」对所有后端保留（否则 ACP 丢掉会话操作入口），运行/重载快捷钮只给 pi。
 	assert.match(control, /SessionMenuItems/);
 });
 

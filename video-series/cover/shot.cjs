@@ -1,8 +1,8 @@
-// 封面出图：node shot.cjs [--file cover.html|pi-or-dsh.html] [--ratio both|16x9|3x4] [--scale 1|2]
+// 封面出图：node shot.cjs [--file cover.html] [--ratio both|16x9|3x4] [--scale 1|2]
 //                  [--ep "..."] [--title 前半] [--accent 金色部分] [--lead "..."] [--chips "a, b, c"]
 // 原理：走页面里的 window.__buildPng（DOM → SVG foreignObject → canvas），
 // 所以出图与浏览器里点「导出 PNG」完全同一条路径，不依赖额外渲染器。
-// --ep/--title/--accent/--lead/--chips 只对 cover.html 有意义（pi-or-dsh.html 用面板字段名）。
+// --ep/--title/--accent/--lead/--chips 控制标题/强调色/卖点/信息条。
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");

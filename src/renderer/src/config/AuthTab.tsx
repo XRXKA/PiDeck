@@ -9,7 +9,6 @@ import { ConfigSelect, openDocsInSystemBrowser, SecretInput } from "./ConfigShar
 import { Input } from "../components/ui-shadcn/input";
 import { Checkbox } from "../components/ui-shadcn/checkbox";
 import { Label } from "../components/ui-shadcn/label";
-import { ProviderMigrationButton } from "./ProviderMigrationButton";
 import { ProviderUsageInline } from "../components/app/ProviderUsageInline";
 import { UsageQueryEntryButton } from "../components/app/UsageQueryEntryButton";
 import { applyProviderOrder } from "../utils/providerOrder";
@@ -427,7 +426,6 @@ export function AuthTab(props: {
 										</span>
 									)}
 									<div className="flex items-center gap-1">
-										{!remote && <ProviderMigrationButton direction="pi-to-dsh" provider={name} />}
 										{/* 用量查询配置（内置支持的供应商零配置自动生效，不渲染） */}
 										{!remote && <UsageQueryEntryButton provider={name} onOpen={() => props.onOpenUsageProbeDialog(name)} />}
 										<Button

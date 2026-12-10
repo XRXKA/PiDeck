@@ -69,7 +69,7 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" -d '{}' \
 
 **换模型会把思考档重置成新模型的默认值**：先 `model` 再 `thinking`，反过来等于没设。
 
-**`permission` 在 pi 后端一定失败**：源码只给 DSH 后端注册了这个能力，pi 会话发过去返回 `SESSION_COMMAND_FAILED`。改 pi 会话权限走记录层 `update` 或界面。
+**`permission` 在 pi 后端一定失败**：pi 会话发过去返回 `SESSION_COMMAND_FAILED`。改 pi 会话权限走记录层 `update` 或界面。
 
 **鉴权规则**：写操作（POST）只认请求头。`?token=` 只对 GET 与 SSE 开放（浏览器 EventSource 不能自定义头）；写操作开这个口子会把令牌漏进代理日志与浏览器历史。
 

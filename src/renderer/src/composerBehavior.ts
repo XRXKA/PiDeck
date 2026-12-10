@@ -53,13 +53,11 @@ export function appendSlashCommandToDraft(draft: string, command: string): strin
 /**
  * 技能调用的斜杠 token（纯函数，供技能选择器与 controller 共用，单一来源）。
  * pi 的技能是内建 `/skill:名称` 命令（pi settings 的 enableSkillCommands 开关）：
- * 裸写 `/名称` pi 会当未知命令拒绝——这正是「斜线命令把技能过滤掉」的根因；
- * DSH 宿主由 dsh-tool-skill 把裸 `/名称` 注册成技能命令，保持原样即可。
+ * 裸写 `/名称` pi 会当未知命令拒绝——这正是「斜线命令把技能过滤掉」的根因。
  * 返回不含斜杠的命令名，由 appendSlashCommandToDraft 统一拼 `/<token> `。
  */
-export function toSkillInvocationToken(backend: AgentBackend, name: string): string {
-	// imagegen 无 LLM 不发技能，这里仅兜底按 pi 形态（不会实际被调用）；仅 dsh 用裸名
-	return backend === "dsh" ? name : `skill:${name}`;
+export function toSkillInvocationToken(name: string): string {
+	return `skill:${name}`;
 }
 
 /**
@@ -200,9 +198,8 @@ export function translateBuiltinPromptDescription(template: PromptTemplateInfo):
  */
 export function expandPromptTemplates(message: string, templates: PromptTemplateInfo[], options?: { reservedNames?: ReadonlySet<string> }): { message: string; description?: string; emptyTemplateName?: string } {
 	if (!templates.length || !message.includes("/")) return { message };
-	// 后台已经拥有这个名字（pi 扩展命令 / 技能、DSH host 命令）：不能由本地展开抢走。
-	// DSH 的 slash 桥只认「消息以 / 开头」才会 `ctx.commands.execute`，一旦我们把它换成
-	// `<prompt_template>` 块，host 命令就永远不会执行；pi 侧同理（扩展命令在 prompt 前处理）。
+	// 后台已经拥有这个名字（pi 扩展命令 / 技能）：不能由本地展开抢走。
+	// pi 的扩展命令在 prompt 前处理，一旦我们把它换成 `<prompt_template>` 块，命令就永远不会执行。
 	const reserved = options?.reservedNames;
 
 	// 按 name 长度降序排序，确保正则交替时最长匹配优先
@@ -281,16 +278,11 @@ export function expandPromptTemplates(message: string, templates: PromptTemplate
 	};
 }
 
-/** DSH 当前目标投影（只取派生模式/首轮 /goal 需要的字段）。 */
-export type DshGoalModeSnapshot = {
-	phase?: "active" | "paused" | "blocked" | "complete";
-};
-
 /**
- * 桌面端派生 composer 模式。DSH：plan 由 host 持有；goal 由本地选择或进行中/阻塞的目标驱动。
- * 切回普通会把本地 mode 写成 normal，因此 paused 目标不会把选择器锁在目标模式。
+ * 桌面端派生 composer 模式：只按后端与本地选择派生。
+ * 切回普通会把本地 mode 写成 normal，因此目标模式不会把选择器锁死。
  */
-export function deriveComposerAgentMode(input: { backend?: AgentBackend; localMode?: ComposerAgentMode; planModeActive?: boolean; goalPhase?: DshGoalModeSnapshot["phase"] }): ComposerAgentMode {
+export function deriveComposerAgentMode(input: { backend?: AgentBackend; localMode?: ComposerAgentMode }): ComposerAgentMode {
 	const localMode = input.localMode;
 	// imagegen 是独立后端：会话为生图后端时恒为生图模式（无 LLM mode 概念）
 	if (input.backend === "imagegen") return "imagegen";
@@ -301,27 +293,7 @@ export function deriveComposerAgentMode(input: { backend?: AgentBackend; localMo
 	// ACP 无隐藏 agentMessage 通道（plan/goal 的实现载体），恒普通模式；
 	// 不回退 localMode 是防止残留的 pi 会话模式选择误带入发送。
 	if (input.backend === "acp") return "normal";
-	if (input.backend !== "dsh") return localMode ?? "normal";
-	if (input.planModeActive) return "plan";
-	// 用户刚切回普通时 localMode 为 "normal"：即使 pause IPC 尚未落地，也不要把选择器弹回目标。
-	if (localMode === "normal") return "normal";
-	if (localMode === "goal") return "goal";
-	// 刷新后 atom 为空：进行中/阻塞的目标把选择器恢复为 goal。
-	if (input.goalPhase === "active" || input.goalPhase === "blocked") return "goal";
-	return "normal";
-}
-
-/**
- * DSH 没有 pi 的隐藏 agentMessage。首次进入目标且还没有 goal 时，把用户原文改写成 host `/goal`。
- * 已有未完成目标时保持原文，由 resume IPC + 普通 prompt 推进。
- */
-export function applyDshGoalSendTransform(input: { message: string; mode: ComposerAgentMode; goal?: DshGoalModeSnapshot }): string {
-	if (input.mode !== "goal") return input.message;
-	const trimmed = input.message.trim();
-	if (!trimmed || trimmed.startsWith("/")) return input.message;
-	const phase = input.goal?.phase;
-	if (phase && phase !== "complete") return input.message;
-	return `/goal ${trimmed}`;
+	return localMode ?? "normal";
 }
 
 /** 解析 pi-deck-goal-mode widget 行：`phase · rounds/max` + 目标 + 可选阻塞原因。 */

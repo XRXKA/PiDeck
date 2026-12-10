@@ -176,13 +176,14 @@ export function buildAgentRuntimeState(runtime: AcpAgentRuntime): AgentRuntimeSt
 		modelName: runtime.tool.name,
 		provider: "acp",
 		modelId: runtime.tool.id,
-		todos: runtime.projection.todos,
 		// usage_update（opencode/kimi 等非标准但广泛流传的会话用量通知）→ 上下文仪表数据源。
 		...(usage?.used !== undefined ? { contextTokens: usage.used } : {}),
 		...(usage?.size !== undefined ? { contextWindow: usage.size } : {}),
 		...(usage?.used !== undefined && usage?.size !== undefined ? { contextPercent: Math.max(0, Math.min(100, Math.round((usage.used / usage.size) * 1000) / 10)) } : {}),
 		...(usage?.costAmount !== undefined ? { cost: usage.costAmount } : {}),
 		...(usage?.modelCalls !== undefined ? { modelCalls: usage.modelCalls } : {}),
+		// plan/todo 更新落这一格：渲染层待办条按它出内容（空数组 = 宿主明确没有待办）。
+		...(runtime.projection.todos !== undefined ? { todos: runtime.projection.todos } : {}),
 		...(totals
 			? {
 					inputTokens: totals.inputTokens,

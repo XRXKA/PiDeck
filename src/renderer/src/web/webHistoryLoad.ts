@@ -20,7 +20,7 @@ export type WebHistoryPhase = "loading" | "error";
  * 一次历史刷新结果是否可以覆盖本地缓存。
  *
  * - nextCount > 0：有内容，直接应用。
- * - 非 ACP：pi/DSH 的历史有本地权威源（JSONL / host 事件流），空结果就是真的空。
+ * - 非 ACP：pi 的历史有本地权威源（JSONL），空结果就是真的空。
  * - ACP + runtime 未就绪（无 runtime / starting）：服务端只有空投影，保留已有内容，
  *   并让首屏继续停在 loading——激活完成后会重拉。
  * - ACP + 已有内容：空结果只能是瞬态（ACP 不支持删除历史），保留缓存。

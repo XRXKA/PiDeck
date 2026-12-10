@@ -55,7 +55,7 @@ test("workspace title more-actions keeps safe worktree removal in the menu", () 
 });
 
 test("worktree rows never take a selected surface; only session leaves do", () => {
-	// 对标 dsh-web：父工作区/分支是容器，选中灰底只给 SessionTree 叶子。
+	// 父工作区/分支是容器，选中灰底只给 SessionTree 叶子。
 	assert.doesNotMatch(worktreeTree, /bg-accent\/60/);
 	assert.doesNotMatch(worktreeTree, /isActive &&/);
 	assert.doesNotMatch(worktreeTree, /currentProjectId/);

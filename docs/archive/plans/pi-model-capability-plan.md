@@ -25,7 +25,7 @@
 
 **目标**：应用启动后后台一次性读取当前用户安装 Pi 的全部可用模型及其精确 thinking levels；欢迎页、草稿会话和运行态 picker 都只读缓存，从而只展示 Pi 实际允许的档位。
 
-**非目标**：本轮不升级 `@earendil-works/pi-ai`，不覆盖用户已经写入的 `models.json` / `auth.json` / `settings.json` 字段，不把 cache 落盘，也不改变 DSH 的 `reasoningEfforts` 链路。配置页仅在用户新增、失焦或保存时为**空字段**写入有来源的模型能力模板。
+**非目标**：本轮不升级 `@earendil-works/pi-ai`，不覆盖用户已经写入的 `models.json` / `auth.json` / `settings.json` 字段，不把 cache 落盘。配置页仅在用户新增、失焦或保存时为**空字段**写入有来源的模型能力模板。
 
 ### 0.2 权威数据源与边界
 
@@ -34,7 +34,6 @@
 | 全局可用模型、容量、输入模态、reasoning/map | 用户安装的 `pi --mode rpc --no-session` 的 `get_available_models` | 欢迎页模型列表和只读能力展示 |
 | 每个模型实际可选 levels | 同一临时 Pi 进程的 `set_model → get_available_thinking_levels` | 欢迎页/草稿 thinking picker 精确过滤（运行态也统一读此 snapshot） |
 | 运行中 session 的 levels（仅兜底） | 该 session 自己的 Pi runtime `get_available_thinking_levels` | idle + cache-miss 时后台补充，不是展示主源 |
-| DSH thinking efforts | DSH host catalog | DSH picker；不得接入 Pi probe |
 | `pi --list-models` / 本地 `models.json` | 兼容数据源 | 旧 Pi、probe 失败或 hydration 尚未成功时的 fallback |
 
 临时 probe 分两档（2026-09 收敛，详见文末「扩展加载分档」）：
@@ -106,10 +105,9 @@ type AvailableModel = {
 
 1. 表单保存 `models.json` 或 `auth.json`；
 2. raw 配置保存涉及 `models.json` / `auth.json`，或 config import；
-3. Pi ↔ DSH provider migration；
-4. Pi 自更新、custom Pi path/WSL 配置改变、版本缓存失效；
-5. watcher 发现 Pi 配置目录下 `models.json` / `auth.json` 外部变化；
-6. 手动刷新模型列表（模型选择器右上角刷新按钮，**唯一**走慢速档 `loadExtensions` 的入口）和启动 Agent 前的兜底刷新。
+3. Pi 自更新、custom Pi path/WSL 配置改变、版本缓存失效；
+4. watcher 发现 Pi 配置目录下 `models.json` / `auth.json` 外部变化；
+5. 手动刷新模型列表（模型选择器右上角刷新按钮，**唯一**走慢速档 `loadExtensions` 的入口）和启动 Agent 前的兜底刷新。
 
 watcher 使用目录级、按文件名过滤、短 debounce 的策略；创建与 `dispose()` 必须在同一模块，`app` quit 时统一释放。写入路径触发显式 invalidation，不依赖 watcher 时序。首次 hydration 未完成或失败时，UI 继续用现有 fallback，不阻塞主窗口。
 
@@ -120,14 +118,13 @@ watcher 使用目录级、按文件名过滤、短 debounce 的策略；创建�
 - Pi `>=0.81.0` 支持精确 levels RPC；结果可用时它始终压过 PiDeck 静态列表和本地 catalog 推导。
 - 旧 Pi、unknown command、错误结构、process start 失败：保留原 `pi --list-models → models.json` 兼容链路，thinking picker 使用现有 fallback，但 UI/数据状态不得把它标为“已确认”。
 - 模型或 auth 配置在 hydration 中途更新：旧 generation 的任何结果均丢弃；新 generation 完成前不复用旧的精确 levels。
-- DSH 不启动 Pi probe，也不读取 `thinkingLevels`；它继续从 `reasoningEfforts` 生成选项。
 
 ### 0.7 实施顺序与验收
 
 1. 先实现纯解析/转换函数及 `PiModelCapabilityCache`，提供可注入的 Pi process factory，写完单元测试再接 Electron。
 2. 在 `main/index.ts` 装配启动、config invalidation、quit cleanup；`systemIpc` 的 list/report 优先读取 capability snapshot。
 3. 扩展共享类型、preload/renderer 数据流；欢迎页按 `thinkingLevels` 过滤，运行态改为 session-scoped cache。
-4. 覆盖 startup hydration 命令序列、398/任意多模型、单模型失败、旧 Pi、配置变更竞态、外部 watcher、运行态隔离、DSH 不受影响，并跑 typecheck 与针对性测试。
+4. 覆盖 startup hydration 命令序列、398/任意多模型、单模型失败、旧 Pi、配置变更竞态、外部 watcher、运行态隔离，并跑 typecheck 与针对性测试。
 
 ## 1. Pi 的权威规则
 
@@ -360,13 +357,11 @@ PiDeck 内置 `resources/extensions/pi-deck-vision.ts`，正常 RPC 启动时会
 - 配置页手动新增模型默认勾选图片输入，未知网关的默认值过于乐观；
 - 视觉桥是否已配置、是否会接管当前图片，没有直接显示在当前模型/附件状态上。
 
-DSH 的图片链路与 Pi 不同：`DshAgentManager` 会把图片转成 host 的 `PromptContentPart.image`，校验 PNG/JPEG/WebP/GIF 后发送，host/adapter 再按其模型目录能力处理；不能把 DSH 的 `input` 语义直接当成 Pi 的 RPC 能力查询替代。
-
 ## 7. 实施后的范围
 
 用户已明确：**既有用户配置不能被覆盖，但新增模型应尽可能自适应。**
 
-因此本轮建立两条配套链路：配置阶段识别模型本体、按来源补空字段；使用阶段由 Pi 的只读能力 cache 和 runtime RPC 过滤真实 thinking levels。能力模板写入仅发生在用户编辑/保存模型配置时，不能反向改变会话偏好或 DSH 配置。
+因此本轮建立两条配套链路：配置阶段识别模型本体、按来源补空字段；使用阶段由 Pi 的只读能力 cache 和 runtime RPC 过滤真实 thinking levels。能力模板写入仅发生在用户编辑/保存模型配置时，不能反向改变会话偏好。
 
 ### Phase A：构建期提取官方 catalog 的只读能力数据
 
@@ -413,7 +408,6 @@ Pi 上游从 **0.81.0** 开始提供 `get_available_thinking_levels`，但它只
 | 欢迎页，Pi capability cache 就绪 | Pi 的完整 model snapshot | 启动/配置变更时已由 Pi 精确过滤 |
 | 欢迎页，旧 Pi 或 cache hydration 失败 | `/list-models` 给出的字段或“未知” | 兼容 fallback，不标成精确能力 |
 | 正在运行的 Pi Agent | runtime state / model list | 当前 runtime RPC，权威 |
-| DSH | DSH host catalog | `reasoningEfforts`，继续独立处理 |
 
 ### Phase D：以能力卡片降低模型配置门槛
 
@@ -440,7 +434,6 @@ Pi 上游从 **0.81.0** 开始提供 `get_available_thinking_levels`，但它只
 - Pi 版本、models/auth 配置的表单/raw/import 更新、provider migration 或外部文件 watcher 变更后 capability cache 失效；
 - 旧 Pi 不支持 RPC 时显示“能力未知/兼容降级”，而非标成准确 7 档；
 - 运行态仍优先使用现有 runtime RPC；
-- DSH 继续使用 `reasoningEfforts`，不走 Pi probe；
 - `input` 缺省 → Pi 视为 text-only；`input:image` → 原图直传；视觉桥配置完整/缺失/失败三条路径。
 
 ## 当前建议
@@ -459,7 +452,6 @@ Pi 上游从 **0.81.0** 开始提供 `get_available_thinking_levels`，但它只
 | 运行态 Agent 思考强度 | 同一份 `PiModelCapabilityCache` snapshot（统一展示源）；runtime RPC `get_available_thinking_levels` 仅作 idle + cache-miss 的后台兜底 | session-scoped，旧 runtime 迟到结果丢弃；运行中不为此发 RPC，绝不阻塞菜单 |
 | 配置页自适应模板（新增/失焦/保存补空） | 构建期 `pi-ai` catalog artifact（`getPiAiCatalogIndex`） | `projects:get-model-spec` 只从 artifact 匹配；不读 cache、不读外部 Pi 目录 |
 | 配置页自适应模板（重置/拉取） | endpoint `/models` 实报字段 > catalog artifact 模板 | `mergeAdaptiveModelTemplate`：endpoint 实报优先，catalog 补空 |
-| DSH | DSH host catalog `reasoningEfforts` | 独立，不接 Pi probe |
 
 ### 关键改动
 
@@ -487,7 +479,7 @@ Pi 上游从 **0.81.0** 开始提供 `get_available_thinking_levels`，但它只
 模型选择与思考强度统一为一个数据源：**`PiModelCapabilityCache` snapshot**。
 
 1. **模型列表唯一来源 = cache**：欢迎页、草稿、运行态打开模型 picker 都只读 `projects:listModelsReport`（snapshot → 兼容 fallback）。运行中 Agent 不参与列表拉取，它只负责两件事：`set_model` 应用、busy 分支（`pickModelWhileBusy`）里的运行快照校验。
-2. **思考强度唯一来源 = 同一 cache 的 per-model `thinkingLevels`**：打开任意 picker 直接读；runtime RPC 仅在 idle + cache-miss 时后台兑底；DSH 独立走 `reasoningEfforts`。
+2. **思考强度唯一来源 = 同一 cache 的 per-model `thinkingLevels`**：打开任意 picker 直接读；runtime RPC 仅在 idle + cache-miss 时后台兑底。
 3. **设置保存即失效重建**：`configSaveModels` / `configSaveAuth` / custom Pi path 变更均触发 `refreshPiModelCatalogs()`（invalidate + 新 generation hydration），目录 watcher 兑底外部文件变更，选择器打开时 `ensure()` 等同一 generation 的在途结果 → 新增模型保存后即可在选择器看到。
 4. **cache 不 gate 使用**：Pi Agent 每次 spawn 自行读 `models.json`（`--offline` 仅跳过启动期网络刷新）。cache 未刷新只影响展示；新模型只要在 `models.json`，新启动 Agent 的 `set_model` 直接成功，已运行 Agent 走既有 `needsRestart` 引导重启后生效。
 
@@ -498,7 +490,6 @@ Pi 上游从 **0.81.0** 开始提供 `get_available_thinking_levels`，但它只
 | 欢迎页/草稿，cache 就绪 | Pi 的完整 model snapshot | cache 的 per-model `thinkingLevels`（hydration 已算好） |
 | 欢迎页/草稿，旧 Pi 或 hydration 失败 | `/list-models` 字段或“未知” | 兼容 fallback，不标成精确能力 |
 | 运行中的 Pi Agent | runtime state / record | 同一 cache snapshot；idle + cache-miss 时后台 runtime RPC 兑底，不阻塞 |
-| DSH | DSH host catalog | `reasoningEfforts`，独立处理 |
 
 ## 扩展加载分档（2026-09 收敛：默认快速档，刷新按钮是扩展模型的唯一入口）
 

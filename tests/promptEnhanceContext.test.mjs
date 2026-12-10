@@ -6,21 +6,21 @@ const { collectPromptEnhanceContext } = loadTsCommonJs("src/renderer/src/utils/p
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const message = (role, text, extra = {}) => ({ id: "message", agentId: "agent", role, text, timestamp: 1, ...extra });
 
-test("只发送用户/助手正文，pi/DSH 统一消息不带思考、工具、图片与元数据", () => {
+test("只发送用户/助手正文，pi 统一消息不带思考、工具、图片与元数据", () => {
 	assert.deepEqual(
 		plain(
 			collectPromptEnhanceContext([
 				message("system", "system private"),
 				message("tool", "file private"),
 				message("user", "pi 用户", { images: [{ type: "image", mimeType: "image/png", data: "private" }] }),
-				message("assistant", "DSH 回复", { thinking: "private", meta: { backend: "dsh", private: "private" } }),
+				message("assistant", "回复", { thinking: "private", meta: { backend: "pi", private: "private" } }),
 				message("assistant", "  ", { thinking: "private" }),
 				message("error", "error private"),
 			]),
 		),
 		[
 			{ role: "user", text: "pi 用户" },
-			{ role: "assistant", text: "DSH 回复" },
+			{ role: "assistant", text: "回复" },
 		],
 	);
 });

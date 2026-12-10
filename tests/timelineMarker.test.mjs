@@ -27,7 +27,7 @@ test("thinking and diagnostic cards use the same marker shell (ask/compaction ca
 	for (const kind of ["thinking", "diagnostic"]) {
 		assert.match(events, new RegExp(`kind=\\"${kind}\\"`));
 	}
-	// 压缩摘要卡片按产品决策下线（与 dsh 后端行为对齐）：压缩进行态由 RespondingIndicator
+	// 压缩摘要卡片按产品决策下线：压缩进行态由 RespondingIndicator
 	// 「正在压缩」承担，compaction system 消息在 SessionMessageTimeline 里直接不渲染。
 	// 此断言固化下线事实，防止卡片悄悄回来而没有走同一次评审。
 	assert.doesNotMatch(events, /kind=\\"compaction\\"/);

@@ -33,7 +33,6 @@ export interface AppProjectActionsDeps {
 	revealProjectInSidebar: (projectId: string) => void;
 	setWslProjectPicker: (value: { hostId?: string }) => void;
 	settings: Pick<AppSettings, "wslEnabled">;
-	syncDshForeignSessionsIfEnabled: () => Promise<void>;
 	refreshProjects: () => Promise<unknown>;
 	refreshProjectSessions: (projectId: string, silent?: boolean) => Promise<unknown>;
 	removeSessionState: (sessionId: string) => void;
@@ -72,7 +71,6 @@ export function useAppProjectActions(deps: AppProjectActionsDeps): AppProjectAct
 		revealProjectInSidebar,
 		setWslProjectPicker,
 		settings,
-		syncDshForeignSessionsIfEnabled,
 		refreshProjects,
 		refreshProjectSessions,
 		removeSessionState,
@@ -154,8 +152,6 @@ export function useAppProjectActions(deps: AppProjectActionsDeps): AppProjectAct
 		}
 		const project = await api.projects.add();
 		if (!project) return;
-		// 先同步 DSH：新目录注册后，原先按 cwd 找不到项目的外部会话才能挂进来。
-		await syncDshForeignSessionsIfEnabled();
 		await refreshProjects();
 		setActiveProjectId(project.id);
 		announceProjectAdded(project);

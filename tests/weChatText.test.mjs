@@ -137,7 +137,7 @@ test("the backend failure text is picked up when a run produced no reply", () =>
 	// 「跑完了但没有正文」在欠费/鉴权失败时就是常态：错误原文必须能回给用户，
 	// 而不是只剩一句「任务已完成」。
 	assert.equal(pickLatestFailureText([{ role: "error", text: "余额不足，请充值" }]), "余额不足，请充值");
-	// 供应商报错也可能落在 stopReason=error 的 assistant 骨架上（DSH/pi 都有这种形态）。
+	// 供应商报错也可能落在 stopReason=error 的 assistant 骨架上。
 	assert.equal(pickLatestFailureText([{ role: "assistant", text: "401 invalid api key", stopReason: "error" }]), "401 invalid api key");
 	// 取最近一条：先报 500、后报额度，用户要看的是最后一次失败的原因。
 	assert.equal(

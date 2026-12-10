@@ -227,13 +227,9 @@ function inspectLinks(files, currentArch = process.arch) {
 /**
  * 资源清单：以 package.json 的 build.extraResources 为唯一来源，避免脚本与配置漂移。
  *
- * 「源在本地存在」不等于「该进包」：`dist-runtime/dsh-runtime` 由 `npm run runtime:pack`
- * 生成，发版另有 sidecar 通道（release 资产里的 dsh-runtime-*.tgz），本机跑过一次打包就会
- * 留下这个目录，此时拿旧包来验必然假红。生成前缀在下面显式登记，缺席只记提示。
+ * extraResources 里每一条都指向仓库内的真资源或 node_modules 包，缺席一律算包缺陷。
  * 不查 git：容器镜像常没有 git，WSL 里对宿主仓库又会 dubious ownership，判定不该依赖它。
  */
-const GENERATED_RESOURCE_SOURCES = ["dist-runtime/"];
-
 function expectedResourceNames() {
 	const build = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).build ?? {};
 	const entries = [];
@@ -243,7 +239,7 @@ function expectedResourceNames() {
 		else if (entry?.to) entries.push({ to: entry.to, from: entry.to });
 	}
 	return {
-		names: entries.map((entry) => ({ ...entry, required: entry.from.startsWith("node_modules/") || !GENERATED_RESOURCE_SOURCES.some((prefix) => entry.from.startsWith(prefix)) })).filter((entry) => fs.existsSync(path.join(REPO_ROOT, entry.from))),
+		names: entries.map((entry) => ({ ...entry, required: true })).filter((entry) => fs.existsSync(path.join(REPO_ROOT, entry.from))),
 		expectsNodePtyUnpack: (build.asarUnpack ?? []).some((pattern) => pattern.includes("node-pty")),
 		executableName: build.linux?.executableName ?? "pideck",
 	};
@@ -508,4 +504,4 @@ if (require.main === module) {
 	);
 }
 
-module.exports = { GENERATED_RESOURCE_SOURCES, classifyLddLine, expectedResourceNames, inspectLinks, inspectResources, locateExecutable, resolveArtifact, unpack };
+module.exports = { classifyLddLine, expectedResourceNames, inspectLinks, inspectResources, locateExecutable, resolveArtifact, unpack };

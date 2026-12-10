@@ -5,7 +5,7 @@
  * POST /api/sessions/:id/security-level 由服务端校验并写策略快照；变更后服务端
  * 通过 /api/events 推送新快照，桌面端通过 security:config-changed 刷新，两端一致。
  *
- * 与 DSH 权限预设是两套机制：本组件只在 pi 会话（非 dsh/acp）由 WebHeader 渲染。
+ * 本组件只在 pi 会话（非 acp）由 WebHeader 渲染。
  */
 import { Check, RotateCcw } from "lucide-react";
 import type { WebSecurityState } from "../../../shared/types";

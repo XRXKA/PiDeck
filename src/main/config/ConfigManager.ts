@@ -10,7 +10,7 @@ import { mainProcessT, type MainProcessTranslationKey } from "../../shared/i18n/
 import type { FetchedModel } from "../../shared/types/fetchedModel";
 import type { ProviderUsageResult, UsageProbeBackend, UsageProbeRecognition, UsageProbeSettingsResult, UsageProbeStatesResult, UsageProbeTestInput } from "../../shared/types/providerUsage";
 import { parseProviderModelsResponse } from "./parseProviderModels";
-import { isSafeProviderName } from "./providerMigration";
+import { isSafeProviderName } from "./piProviderConfig";
 import { stripBom, writePiConfigFile } from "./piConfigFileStore";
 import { mergeSettingsFormPayload } from "./settingsFormPayload";
 import { ensureTokendanceAttribution } from "./tokendanceAttribution";
@@ -22,10 +22,10 @@ import type { WslEnvironment } from "../wsl/WslPaths";
 import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { ProviderUsageQueries } from "./providerUsageQueries";
 
-import type { ConfigCopy, ConfigValidationResult, DshUsageLookup, PiAuthFile, PiModelsFile, PiProviderConfig, PiModelItem, PiSettings, TestRequest } from "./configModelTypes";
+import type { ConfigCopy, ConfigValidationResult, PiAuthFile, PiModelsFile, PiProviderConfig, PiModelItem, PiSettings, TestRequest } from "./configModelTypes";
 
 // 结构类型与公共契约搬到 configModelTypes.ts；此处保留原路径转发，既有 import 方无需改动。
-export type { ConfigValidationResult, DshUsageLookup, PiAuthFile, PiAuthItem, PiModelItem, PiModelsFile, PiProviderConfig, PiSettings } from "./configModelTypes";
+export type { ConfigValidationResult, PiAuthFile, PiAuthItem, PiModelItem, PiModelsFile, PiProviderConfig, PiSettings } from "./configModelTypes";
 
 // Provider 用量/连接探测面对的是第三方网关，首包可能慢于普通模型；放宽超时避免误判。
 const PROVIDER_TEST_TIMEOUT_MS = 45_000;
@@ -116,13 +116,6 @@ export class ConfigManager {
 	constructor(
 		configDir?: string,
 		private readonly translate: ConfigCopy = (key, params) => mainProcessT("zh-CN", key, params),
-		/**
-		 * DSH 用量链路注入（backend="dsh" 时使用）：
-		 * - 配置落盘在 $DSH_HOME/usage-probes.json（与 pi 侧 ~/.pi/agent/usage-probes.json 同构）；
-		 * - 凭据从 $DSH_HOME/.credentials.yaml 按 credential ref 读取（与 DshHost 同一解析规则）。
-		 * 不注入时 DSH backend 请求按「无凭据」回落（提示未配置 key），不影响 pi 链路。
-		 */
-		private readonly dshUsage?: DshUsageLookup,
 	) {
 		this.configDir = configDir ?? resolvePiAgentDir();
 	}
@@ -912,7 +905,6 @@ export class ConfigManager {
 		return new ProviderUsageQueries({
 			getConfigDir: () => this.configDir,
 			translate: this.translate,
-			dshUsage: this.dshUsage,
 			getModelsConfig: () => this.getModelsConfig(),
 			getAuthConfig: () => this.getAuthConfig(),
 			normalizeApiType: (apiType) => this.normalizeApiType(apiType),

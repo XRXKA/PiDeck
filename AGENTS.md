@@ -9,7 +9,7 @@ PiDeck 的开发规则入口。每次会话注入，只放**铁律 + 路由**；
 PiDeck 是 Electron 桌面应用：在多个项目目录间管理和运行 AI Agent——多项目工作区、会话时间线、历史恢复、文件抽屉、Git 面板、终端、内置浏览器、提示词/技能/扩展商店、宿主插件、打包发布。
 
 - 栈：Electron + React 19 + TypeScript + Vite（版本以 `package.json` 为准）。
-- 会话后端 `AgentBackend = pi | dsh | acp | imagegen | videogen`：pi 走 stdio JSON-RPC，DSH 是内置 host，ACP 是外部 CLI 的 stdio JSON-RPC，生图/生视频是 PiDeck 自有链路。后端矩阵见 `docs/architecture.md`。
+- 会话后端 `AgentBackend = pi | acp | imagegen | videogen`：pi 走 stdio JSON-RPC，ACP 是外部 CLI 的 stdio JSON-RPC，生图/生视频是 PiDeck 自有链路。后端矩阵见 `docs/architecture.md`。
 - **pi 负责 Agent 行为、工具调用、会话读写、模型调用；PiDeck 负责窗口、进程生命周期、会话浏览、Git/终端/设置。** 两边只经既有通道通信，每条通道的用途与禁止项见 `docs/host-boundaries.md`。
 
 ## 命令

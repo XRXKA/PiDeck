@@ -3,7 +3,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-// 过程组切分（对齐 DSH standard：大折叠栏内「中间回复 / 过程组」按原始时序交替）。
+// 过程组切分（对齐宿主投影口径：大折叠栏内「中间回复 / 过程组」按原始时序交替）。
 // 契约：空文本中间回复不作边界；重试/错误是一级行且截断组；工具类别变化不拆组。
 
 const { groupTurnProcess, lastProcessGroup, lastProcessGroupIndex, lastToolCategory } = loadTsCommonJs(join(process.cwd(), "src/renderer/src/components/session/timeline/groupTurnProcess.ts"));

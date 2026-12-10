@@ -37,7 +37,7 @@ const editorTabBody = extractFunction(tabsBar, "EditorWorkbenchTab", "GroupCapsu
 
 test("Tab 右键菜单携带与 ⋯ 菜单同源的会话操作组", () => {
 	// 2026-10-02 需求：右键菜单与右上角 ⋯ 更多菜单结合。装配层用同一工厂
-	// （contextSessionActions(sessionId)）喂两处，闸门（草稿/DSH/无文件路径）一致。
+	// （contextSessionActions(sessionId)）喂两处，闸门（草稿/无文件路径）一致。
 	assert.match(tabsBar, /contextSessionActions\?: \(sessionId: string\) => SessionTabActions \| undefined;/);
 	// Tab 级菜单渲染工厂结果（后台 Tab 同样可操作；renderTab 在 SessionTabsBar 函数体内）。
 	assert.match(tabsBar, /sessionActions=\{props\.contextSessionActions\?\.\(sessionId\)\}/);

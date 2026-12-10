@@ -366,24 +366,24 @@ test("host plugin broker navigates to the session's own project under workspace 
 });
 
 test("host plugin reads and navigation cover sessions without a JSONL history", async () => {
-	// 回归：DSH/ACP 会话没有 filePath，旧实现要求「有可读历史」才允许跳转，点一下必报 session-not-authorized。
+	// 回归：ACP/生图会话没有 filePath，旧实现要求「有可读历史」才允许跳转，点一下必报 session-not-authorized。
 	const piEntry = { id: "pi", projectId: "project-a", filePath: "/p/a.jsonl", environment: "native", title: "Pi", createdAt: 1, updatedAt: 3 };
-	const dshEntry = { id: "dsh", projectId: "project-a", backend: "dsh", title: "DSH", createdAt: 1, updatedAt: 2 };
+	const imageEntry = { id: "imagegen", projectId: "project-a", backend: "imagegen", title: "Image", createdAt: 1, updatedAt: 2 };
 	const acpEntry = { id: "acp", projectId: "project-a", backend: "acp", title: "ACP", createdAt: 1, updatedAt: 1 };
-	const list = [piEntry, dshEntry, acpEntry];
+	const list = [piEntry, imageEntry, acpEntry];
 	const sessions = new HostPluginSessions({ listEntries: () => list, get: (id) => list.find((item) => item.id === id) }, (projectId) => ({ name: projectId, directory: `D:/repos/${projectId}` }));
 	const context = { projectId: "project-a", locale: "en-US", theme: "dark" };
 	assert.deepEqual(
 		Array.from(sessions.list(context).sessions, (item) => [item.id, item.backend, item.readable]),
 		[
 			["pi", undefined, true],
-			["dsh", "dsh", false],
+			["imagegen", "imagegen", false],
 			["acp", "acp", false],
 		],
 	);
-	assert.deepEqual(plain(sessions.resolveNavigation(context, "dsh")), { projectId: "project-a", sessionId: "dsh" });
-	assert.equal(sessions.get(context, "dsh").directory, "D:/repos/project-a");
-	await assert.rejects(sessions.entries(context, "dsh"), /history-unavailable/);
+	assert.deepEqual(plain(sessions.resolveNavigation(context, "imagegen")), { projectId: "project-a", sessionId: "imagegen" });
+	assert.equal(sessions.get(context, "imagegen").directory, "D:/repos/project-a");
+	await assert.rejects(sessions.entries(context, "imagegen"), /history-unavailable/);
 	// project 范围仍然不跨项目
 	list.push({ ...piEntry, id: "foreign", projectId: "project-b" });
 	assert.equal(sessions.resolveNavigation(context, "foreign"), undefined);
@@ -393,7 +393,7 @@ test("host plugin reads and navigation cover sessions without a JSONL history", 
 test("host plugin workspace scope comes from the manifest and widens reads plus navigation", () => {
 	const entries = [
 		{ id: "a1", projectId: "project-a", title: "A one", createdAt: 1, updatedAt: 2 },
-		{ id: "b1", projectId: "project-b", backend: "dsh", title: "B one", createdAt: 1, updatedAt: 3 },
+		{ id: "b1", projectId: "project-b", backend: "imagegen", title: "B one", createdAt: 1, updatedAt: 3 },
 	];
 	const sessions = new HostPluginSessions({ listEntries: () => entries, get: (id) => entries.find((item) => item.id === id) }, (projectId) => ({ name: projectId, directory: `D:/repos/${projectId}` }));
 	const workspaceContext = sessions.describe({ projectId: "project-a", locale: "en-US", theme: "dark", scope: "workspace" }, ["sessions.read", "sessions.read.workspace"]);
@@ -447,7 +447,7 @@ test("host plugin sessions read saved active-branch history without a pi runtime
 		{ id: "last", type: "message", parentId: "first", timestamp: "2026-01-01T00:00:03Z", message: { role: "assistant", content: "chosen branch" } },
 	];
 	const catalogEntry = { id: "history", projectId: "project-a", filePath: path, environment: "native", title: "History", createdAt: 1, updatedAt: 2 };
-	const sessions = new HostPluginSessions({ listEntries: () => [catalogEntry, { ...catalogEntry, id: "foreign", projectId: "project-b" }, { ...catalogEntry, id: "dsh", backend: "dsh" }], get: (id) => (id === "history" ? catalogEntry : undefined) });
+	const sessions = new HostPluginSessions({ listEntries: () => [catalogEntry, { ...catalogEntry, id: "foreign", projectId: "project-b" }, { ...catalogEntry, id: "imagegen", backend: "imagegen", filePath: undefined, createdAt: 1, updatedAt: 1 }], get: (id) => (id === "history" ? catalogEntry : undefined) });
 	const context = { projectId: "project-a", locale: "en-US", theme: "dark" };
 	try {
 		await writeFile(path, entries.map(JSON.stringify).join("\n") + "\n");
@@ -455,8 +455,8 @@ test("host plugin sessions read saved active-branch history without a pi runtime
 		assert.deepEqual(
 			Array.from(sessions.list(context).sessions, (item) => [item.id, item.readable]),
 			[
-				["dsh", false],
 				["history", true],
+				["imagegen", false],
 			],
 		);
 		const page = await sessions.entries(context, "history");

@@ -2,7 +2,7 @@
 
 [中文文档](README.md) · [English](README.en.md) · [LinuxDO 友链](https://linux.do)
 
-**An open-source desktop workbench ("pi desktop") for managing multiple [Pi](https://pi.dev) and [DSH](https://github.com/deepseek-ai/deepseek-harness) coding-agent sessions.**
+**An open-source desktop workbench ("pi desktop") for managing multiple [Pi](https://pi.dev) coding-agent sessions.**
 
 > PiDeck = **pi desktop**: the pi coding agent, in a desktop app. If you searched GitHub for "pi desktop", "pi GUI", or "pi client" — this is it.
 
@@ -20,11 +20,11 @@
 
 ## What is PiDeck
 
-**PiDeck** is an open-source desktop workbench for pi and DSH that manages pi Agent sessions across local project folders, with import support for local Codex and Claude sessions so you can browse and restore them in one place. Built with Electron + TypeScript, it provides multi-project workspace management, AI session history, Git integration, built-in terminal, visual config management, and plugin extensions — so local AI coding assistants stay consistent, traceable, and configurable across projects.
+**PiDeck** is an open-source desktop workbench for pi that manages pi Agent sessions across local project folders, with import support for local Codex and Claude sessions so you can browse and restore them in one place. Built with Electron + TypeScript, it provides multi-project workspace management, AI session history, Git integration, built-in terminal, visual config management, and plugin extensions — so local AI coding assistants stay consistent, traceable, and configurable across projects.
 
 **Who it's for:** Developers who want to manage multiple local-project AI coding assistant sessions from a desktop app, review session history and Git status in one place, and configure pi through visual editors instead of raw JSON files.
 
-`PiDeck` is **not** a fork of pi. It is a lightweight Electron shell that orchestrates multiple `pi --mode rpc` processes, providing a native desktop UI for projects, sessions, conversations, configuration, and tool orchestration — all powered by pi's native agent capabilities, with session files read and written natively by pi. Beyond pi, PiDeck also deeply integrates the **DSH (DeepSeek Harness)** backend (see [DSH Backend](#-dsh-backend)) and acts as a general **ACP (Agent Client Protocol) client** for third-party coding-agent CLIs (see [ACP Backend](#-acp-backend)).
+`PiDeck` is **not** a fork of pi. It is a lightweight Electron shell that orchestrates multiple `pi --mode rpc` processes, providing a native desktop UI for projects, sessions, conversations, configuration, and tool orchestration — all powered by pi's native agent capabilities, with session files read and written natively by pi. PiDeck also acts as a general **ACP (Agent Client Protocol) client** for third-party coding-agent CLIs (see [ACP Backend](#-acp-backend)).
 
 ---
 
@@ -43,7 +43,6 @@
     - [Models & Configuration](#models--configuration)
     - [Extensions & Ecosystem](#extensions--ecosystem)
     - [Desktop & System Integration](#desktop--system-integration)
-  - [🐳 DSH Backend](#-dsh-backend)
   - [🔗 ACP Backend](#-acp-backend)
   - [🏗️ How It Works](#-how-it-works)
   - [📦 Download](#-download)
@@ -62,7 +61,7 @@
 ## ✨ Highlights
 
 - 🖥️ **Multi-project, multi-session in parallel** — manage every agent session across your local projects from one window, fully isolated per project.
-- 🔌 **Four session backends** — pi, DSH (DeepSeek Harness), ACP (a general client with 15 built-in external CLI presets), and Image / Video Generation side by side, freely switchable within the same project.
+- 🔌 **Three session backends** — pi, ACP (a general client with 15 built-in external CLI presets), and Image / Video Generation side by side, freely switchable within the same project.
 - 🧠 **Context-aware composer** — `@` file references, `/` slash commands, and `!` shell execution, all in one input box.
 - 🗂️ **Sessions as assets** — browse and restore history, import Codex / Claude sessions, one-click HTML export.
 - 🛠️ **Visual configuration** — edit pi's `models.json` / `auth.json` / `settings.json` without hand-writing JSON, with one-click connection tests.
@@ -82,7 +81,6 @@
 - 🚀 **Open the current HTML preview in the built-in browser (#636)**
 - 🚀 **Choose how many sidebar sessions to show (#645)**
 - ✨ **ACP settings retain drafts across tab changes and saves**
-- ✨ **Linux DSH private runners enter Node mode**
 - ✨ **Moving or renaming a local file no longer replaces an existing destination (#657)**
 - ✨ **File copies reject conflicting batch names before copying (#653)**
 
@@ -105,7 +103,7 @@
 
 | Feature | Description |
 |---|---|
-| **Three Agent Backends (pi / DSH / ACP)** | Create pi, DSH or ACP sessions under the same project and switch between them freely — see [DSH Backend](#-dsh-backend) and [ACP Backend](#-acp-backend) below. |
+| **Two Agent Backends (pi / ACP)** | Create pi or ACP sessions under the same project and switch between them freely — see [ACP Backend](#-acp-backend) below. |
 | **Image Generation Mode** | A standalone image-generation backend (OpenAI-compatible `/images/generations`; OpenAI / Volcengine / SiliconFlow, etc.), switchable inside a session. |
 | **Plan Mode** | Switch to Plan Mode from the composer toolbar — the agent generates a plan, executes step by step with confirmation, and returns to the menu on cancel. |
 | **Ask Parallel Queries** | Spin up standalone background query sessions that run in parallel, optionally carrying the main-session context, with one-click quoting back into the main composer. |
@@ -158,29 +156,14 @@
 | **Notifications** | Global notifications as card toasts; a dedicated Ask system-notification toggle keeps background queries silent, and "notify only when unfocused" stays quiet while the window is in front. |
 | **Application Updates** | App-update checks always run in the background and `autoDownloadUpdates` defaults to enabled; after download, the user confirms **Restart and install** in Settings. Windows installers / Developer ID-signed macOS builds / Linux x64 AppImage use the bundled updater; unsigned macOS builds, Linux arm64, and deb/tar.gz installs recommend a matching installer for one-click download instead of sending users to pick one from the Release list; Pi CLI checks run independently. |
 | **Feishu Bot** | Bind a session to a Feishu bot to sync messages and status into a Feishu group. |
-| **LAN Web Service** | Start a local web service from Settings and open the web edition from any device on the LAN, with pi / DSH / ACP session browsing and the DSH tool panel. |
+| **LAN Web Service** | Start a local web service from Settings and open the web edition from any device on the LAN, with pi / ACP session browsing and the tool panel. |
 | **Process Monitor / Log Management** | Built-in process monitoring and cache/log management in Settings — no more digging through directories. |
-
----
-
-## 🐳 DSH Backend
-
-Beyond pi, PiDeck deeply integrates **DSH (DeepSeek Harness, DeepSeek's official Agent Harness)**: pi and DSH sessions coexist under the same project and can be browsed side by side, with pi / DSH badges on session rows and headers.
-
-- **Zero-port deep fusion** — the DSH host runs embedded in a utilityProcess: no `dsh web`, no listening ports, no background HTTP; lazy startup never slows app launch.
-- **Full session capabilities** — paginated history, fork (branch from an anchor with the fork-point text backfilled into the composer), `/compact` context compression; sessions restore automatically after an app restart.
-- **Approval & question bridge** — DSH approval requests and questions are answered through the desktop Ask dialog, matching the pi session experience.
-- **DSH configuration page** — the DSH tab in Settings: schema-driven visual editors for settings/credentials, host-level model catalog, host status & restart.
-- **Skill catalog & command completion** — the session tool panel lists invokable DSH skills (call them with `/name`), and the composer `/` menu enumerates host-registered commands in real time (including user/plugin ones).
-- **Usage queries & export** — the same provider usage display as the pi side, with credentials read from DSH's official credential store; history sessions export to self-contained HTML.
-
-**To enable:** finish configuration in the DSH tab of Settings, then choose the DSH backend when creating a session.
 
 ---
 
 ## 🔗 ACP Backend
 
-On top of the built-in pi and DSH backends, PiDeck is also a general **ACP (Agent Client Protocol) client**: it plugs third-party coding-agent CLIs into the same session UI, so switching agents is just switching an option.
+On top of the built-in pi backend, PiDeck is also a general **ACP (Agent Client Protocol) client**: it plugs third-party coding-agent CLIs into the same session UI, so switching agents is just switching an option.
 
 - **15 built-in presets** — Gemini CLI, Claude Agent, Codex CLI, Kimi CLI, Qwen Code, OpenCode, Cursor Agent, CodeBuddy, MiniMax Code, MiMo Code, Copilot CLI, Kilo Code, Cline, and Qoder CLI (international / China edition); you can also register any command, arguments and environment variables yourself.
 - **One-click detection & install** — presets carry npm install metadata, so Settings can detect install state and install / uninstall in one click; install commands come only from the preset table enum, never from arbitrary strings.
@@ -202,7 +185,6 @@ PiDeck
 ├─ Electron Main Process
 │  ├─ Manages project records
 │  ├─ Spawns one pi --mode rpc process per agent session
-│  ├─ Embeds the DSH host (utilityProcess — no ports, no background HTTP)
 │  ├─ Drives external ACP CLIs (stdio NDJSON JSON-RPC, one child process per session)
 │  ├─ Manages agent-scoped local pty terminals
 │  ├─ Bridges file / session / git operations
@@ -226,7 +208,7 @@ PiDeck
    └─ Native pi sessions / tools / models / context
 ```
 
-Core design principle: **one agent session = one pi RPC process**, keeping sessions isolated and letting pi own its native behavior; PiDeck and pi communicate only over stdio JSON-RPC. The DSH backend runs embedded in a utilityProcess and likewise introduces no extra network ports; the ACP backend talks to user-registered external CLIs over stdio NDJSON JSON-RPC, with PiDeck doing only protocol adaptation and session projection.
+Core design principle: **one agent session = one pi RPC process**, keeping sessions isolated and letting pi own its native behavior; PiDeck and pi communicate only over stdio JSON-RPC. The ACP backend talks to user-registered external CLIs over stdio NDJSON JSON-RPC, with PiDeck doing only protocol adaptation and session projection.
 
 ---
 
@@ -300,7 +282,7 @@ Requirements: Node.js 20+, npm.
 
 **Q: What is the relationship between PiDeck and pi? Does PiDeck modify my session files?**
 
-A: PiDeck is a desktop shell for pi (not a fork): agent behavior, tool calls, session I/O, and model calls are all handled natively by pi, while PiDeck takes care of the "framework" layer — window management, process lifecycle, session browsing, the Git panel, terminal, and settings — communicating over stdio JSON-RPC only. pi / DSH sessions are still read and written natively by their own backends, and PiDeck never changes the original session format. Imported Codex / Claude sessions become PiDeck history copies and leave the original files untouched.
+A: PiDeck is a desktop shell for pi (not a fork): agent behavior, tool calls, session I/O, and model calls are all handled natively by pi, while PiDeck takes care of the "framework" layer — window management, process lifecycle, session browsing, the Git panel, terminal, and settings — communicating over stdio JSON-RPC only. pi sessions are still read and written natively by pi, and PiDeck never changes the original session format. Imported Codex / Claude sessions become PiDeck history copies and leave the original files untouched.
 
 **Q: PiDeck says it cannot find pi on startup?**
 
@@ -308,15 +290,11 @@ A: PiDeck relies on the `pi` command being available in your system `PATH`. Run 
 
 **Q: Which models are supported? Where do I configure them?**
 
-A: Model capabilities are entirely determined by pi's configuration. PiDeck ships visual editors for `models.json` / `auth.json` / `settings.json` with connection tests; the DSH backend uses DeepSeek models, and Image Generation mode uses separately configured image providers (OpenAI / Volcengine / SiliconFlow, etc.).
-
-**Q: What is DSH? How do I enable it?**
-
-A: DSH (DeepSeek Harness) is DeepSeek's official Agent Harness, deeply integrated by PiDeck — see the [DSH Backend](#-dsh-backend) section for the capability list. Finish configuration in the DSH tab of Settings, then choose the DSH backend when creating a session.
+A: Model capabilities are entirely determined by pi's configuration. PiDeck ships visual editors for `models.json` / `auth.json` / `settings.json` with connection tests; Image Generation mode uses separately configured image providers (OpenAI / Volcengine / SiliconFlow, etc.).
 
 **Q: Is PiDeck limited to pi? I mostly use Claude Code / Codex / Gemini.**
 
-A: No. Besides pi and DSH, PiDeck is a general ACP client: in Settings → ACP Tools you can add one of 15 presets in a click (Claude Agent, Codex CLI, Gemini CLI, Kimi, Qwen Code, OpenCode, Cursor Agent, CodeBuddy, and more) or register any CLI with its own command and arguments, then choose the ACP backend and that tool when creating a session. The session timeline, approval dialogs and history archive stay unified in PiDeck, while agent behavior remains native to that CLI — see the [ACP Backend](#-acp-backend) section above.
+A: No. Besides pi, PiDeck is a general ACP client: in Settings → ACP Tools you can add one of 15 presets in a click (Claude Agent, Codex CLI, Gemini CLI, Kimi, Qwen Code, OpenCode, Cursor Agent, CodeBuddy, and more) or register any CLI with its own command and arguments, then choose the ACP backend and that tool when creating a session. The session timeline, approval dialogs and history archive stay unified in PiDeck, while agent behavior remains native to that CLI — see the [ACP Backend](#-acp-backend) section above.
 
 **Q: Does it collect my data?**
 
@@ -395,15 +373,9 @@ All kinds of contributions are welcome: bug reports, feature ideas, documentatio
 - Please search for existing issues before filing a new one;
 - Code PRs should follow the repo's architecture conventions and commit guidelines — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### 🙌 Contributors
+### 💖 Special thanks
 
-Thank you to everyone who has contributed code, filed issues, or helped spread the word! See the full list (with each contributor's features and issue / PR numbers) in [CONTRIBUTORS.en.md](CONTRIBUTORS.en.md).
-
-> 💖 **Special thanks**: 罪, 橙子 and 微时 for providing the model services used for PiDeck development 🎉
-
-<a href="https://github.com/XRXKA/PiDeck/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=XRXKA/PiDeck&max=100" alt="PiDeck contributors" />
-</a>
+罪, 橙子 and 微时 for providing the model services used for PiDeck development 🎉
 
 ---
 

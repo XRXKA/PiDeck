@@ -185,7 +185,7 @@ test("ACP acknowledges at turn end: a long turn is neither unknown nor a stuck q
 	h.fireTimers(30_000);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(h.queue.queuedPromptsRef.current.A[0].status, "sending", "已上屏的 ACP 消息在回合结算前不得被判成投递未知");
-	assert.equal(h.notices.length, 0, "投递未知的提示只属于真的没拿到确认的 pi/dsh 投递");
+	assert.equal(h.notices.length, 0, "投递未知的提示只属于真的没拿到确认的 pi 投递");
 	assert.equal(h.timers.size, 0, "ACP 没有入队即回的投递确认，不得装 30s 窗口");
 	response.resolve();
 	await sending;

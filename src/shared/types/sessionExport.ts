@@ -1,4 +1,4 @@
-/** 安全分享只处理 PiDeck 的本地 pi / DSH 投影视图，不表示官方完整导出已脱敏。 */
+/** 安全分享只处理 PiDeck 的本地会话投影视图，不表示官方完整导出已脱敏。 */
 export type SessionShareOptions = {
 	excludeThinking: boolean;
 	excludeToolArguments: boolean;
@@ -34,7 +34,7 @@ export type SessionShareInventory = {
 
 export type SessionSharePreview = {
 	previewId: string;
-	backend: "pi" | "dsh";
+	backend: "pi";
 	html: string;
 	inventory: SessionShareInventory;
 	redactedFields: number;

@@ -10,7 +10,7 @@ export type { FetchedModel };
  *
  * 过滤：只保留勾选且尚未配置的 id。
  * 容量：listing 已返回的 contextWindow/maxTokens 原样带上；
- * listing 没有的字段由调用方再用 pi-ai 目录补（见 ModelsTab / DshModelsEditor），
+ * listing 没有的字段由调用方再用 pi-ai 目录补（见 ModelsTab），
  * 仍没有就空着，不写猜的默认值。
  */
 export function buildModelsFromFetchedSelection(fetchedModels: FetchedModel[], selectedModelIds: string[], existingModels: ModelItem[]): ModelItem[] {

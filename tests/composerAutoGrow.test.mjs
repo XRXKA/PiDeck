@@ -78,7 +78,7 @@ test("terminal preserves pixel size so window resize does not scale the dock", (
 	assert.match(terminalDock, /groupResizeBehavior="preserve-pixel-size"/);
 });
 
-test("typed text grows the editor up to a dsh-like cap then scrolls", () => {
+test("typed text grows the editor up to a pi-like cap then scrolls", () => {
 	assert.match(rendererUtils, /COMPOSER_TEXT_MAX_HEIGHT = 336/);
 	assert.match(composerArea, /--composer-text-max-height/);
 	assert.match(composerArea, /COMPOSER_TEXT_MAX_HEIGHT/);

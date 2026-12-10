@@ -195,7 +195,7 @@
 
 | 阶段 | 提交 | 实际落地与偏差 |
 |---|---|---|
-| P1 配置 | `90dedf04` | Azure 预设改 `azure`；保存只归一历史别名、其余 `api` 原样保留；缺省/空白删键；下拉补齐 pi 1.0.4 聊天协议，DSH 单独用三协议选项；无通用 `/models` 的四种协议给出「手填模型 ID」提示 |
+| P1 配置 | `90dedf04` | Azure 预设改 `azure`；保存只归一历史别名、其余 `api` 原样保留；缺省/空白删键；下拉补齐 pi 1.0.4 聊天协议；无通用 `/models` 的四种协议给出「手填模型 ID」提示 |
 | P2 目录 | `4fe72c54` | 取消白名单，透传官方全字段（含 `type`）；紧凑序列化（0.67MB → 0.86MB）；`schemaVersion` 1→2，v1 旧覆盖层被拒并回落内置；索引同 provider+id 时 chat 优先；能力补全只取 chat |
 | P4a 读取 | `7b16d801` | 新增 `sessionContextProjection`（含与 pi `buildContextEntries` 的差异校验）；索引抓取 `context_edit`；分页下发 `contextEdits`；UI 出「已移出上下文 / 上下文已改写」徐章 |
 | P4b 写入 | `9a2cb8d8` | 编辑/删除改追加原生 `context_edit`（原文不改写）；重发保留墓碑截断；修复「追加消息接在最后一条 message 而非当前 leaf」导致编辑静默失效的真 bug |
@@ -243,5 +243,5 @@
 2. **上游已覆盖、本轮无需再做**：`4fffb039` 的右侧「分支」面板，`branchTreeView.ts` 已处理 `branch_summary`。
 3. **繁中词典**：上游引入 zh-TW 后，本轮新增的 9 个键必须由生成器补齐（生成物禁止手改，`tests/zhTwCopy.test.mjs` 断键集）：`npm i --no-save --no-package-lock opencc-js@1.4.2 && node scripts/genZhTwCopy.mjs`。
 4. **依赖**：上游新增 `@xterm/addon-unicode11`、`@xterm/addon-webgl` 等；`npm install` 后 node_modules 与 lock 一致（pi-ai 1.0.4、electron 43.4.0），早前那 3 项「基线也红」的目录测试随之转绿。本机 npm 会拦 install-scripts，electron 二进制需按锁版本手动补：`node node_modules/electron/install.js`（走 `~/.cache/electron` 缓存，离线可完成）。
-5. **验证**：typecheck 的 12 条错误与基线（`039a0db6`）逐条一致；全量测试 8408 通过 / 52 失败，失败用例集合与基线逐条一致（0 回归）。这 12 条与 52 条都是上游既有问题——其中 `npm run typecheck` 正是 CI 门禁，即上游 dev 当时本身是红的；归属为 `SessionHistoryReader`（上游分支树部分）、`dshProfileSettings`（缺 `lib: ES2023`）、`MiniOverlayWindow`（zh-TW 未并入联合类型）、`AcpAgentManager`（`lastTouched` 属性不存在）。
+5. **验证**：typecheck 的 12 条错误与基线（`039a0db6`）逐条一致；全量测试 8408 通过 / 52 失败，失败用例集合与基线逐条一致（0 回归）。这 12 条与 52 条都是上游既有问题——其中 `npm run typecheck` 正是 CI 门禁，即上游 dev 当时本身是红的；归属为 `SessionHistoryReader`（上游分支树部分）、`MiniOverlayWindow`（zh-TW 未并入联合类型）、`AcpAgentManager`（`lastTouched` 属性不存在）。
 6. **推送**：因另一 agent 的合并在同一工作区进行中，本地 `dev` ref 未移动（移动会让对方那个基于旧 tip 的合并提交把上游 3 个提交当作已合并、实际回退掉），改用 `git push origin HEAD:refs/heads/dev` 直接推送快进结果。

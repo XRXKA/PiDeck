@@ -108,7 +108,7 @@ tests/remoteHostCrossStoreContract.test.mjs：every typed or decoded hostId has 
 ### 1.7 今天**不成立**的清单（本计划的缺口来源）
 
 1. **projects.json 没有磁盘 CAS**：ProjectStore.save() 只在自己的内存 revision 上 +1 后写盘（ProjectStore.ts:616-633），不重读磁盘比对；跨进程锁不存在。
-2. **session-catalog.json 连 revision 都没有**：schema 只有 version / sessions / dismissedDshSessionIds（SessionCatalog.ts:84-96；全文件无 revision 字段），写路径同样是进程内队列。
+2. **session-catalog.json 连 revision 都没有**：schema 只有 version / sessions（SessionCatalog.ts:84-96；全文件无 revision 字段），写路径同样是进程内队列。
 3. **引用写入在生产里是可达且无互锁的**（第四/五批新增，也是与既有设计文档基线最大的差异）：项目登记 projectStore.addRemote（src/main/index.ts:2426，经 remoteProjectIpc 的 enroll 端口）与会话登记 RemoteSessionScanner.register（RemoteSessionScanner.ts:464，经 index.ts:2439 注入的 catalog）。既有设计文档基线 d01464f0 写的是「session catalog 没有写入者」——**今天有生产写入者了**。
 4. **生产没有 retire / disable / updateDraft 的调用者**（grep 只命中端口契约与测试）。⇒ INV-1 的悬空引用风险目前是**潜伏**的：一旦 retire / rebind 装配上线，第 2 节的交错立刻变成可达。这条必须写清楚，避免被读成「现在没问题所以设计没问题」。
 5. **跨 store 删除是顺序调用 + 吞掉第二段错误**：projectsIpc.ts:108-112、index.ts:3766-3768、index.ts:4339（projectStore.remove 之后 sessionCatalog.removeByProjectId(...).catch(() => 0)）。第一段成功、第二段失败 ⇒ catalog 永久残留已删项目的引用，且没有补偿。

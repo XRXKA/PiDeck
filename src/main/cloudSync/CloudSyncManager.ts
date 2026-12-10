@@ -89,8 +89,6 @@ const DEFAULT_CONTENT_PREFERENCES = (): CloudSyncSelectionPreferences["content"]
 	desktopSettings: true,
 	piModels: true,
 	piCredentials: true,
-	dshSettings: true,
-	dshCredentials: true,
 	projects: true,
 	catalog: true,
 	prompts: true,
@@ -146,8 +144,6 @@ function isSafeSelectionId(value: string): boolean {
 export interface CloudSyncManagerOptions {
 	userDataDir: string;
 	homeDir: string;
-	/** $DSH_HOME（可选）：提供时扫描/恢复 DSH 会话（$DSH_HOME/sessions）。 */
-	dshHomeDir?: string;
 	deviceName: string;
 	appVersion: string;
 	listProjects: () => Project[];
@@ -233,7 +229,6 @@ export class CloudSyncManager {
 		this.stateFile = join(options.userDataDir, "cloud-sync-state.json");
 		this.scanner = new CloudSyncScanner({
 			homeDir: options.homeDir,
-			...(options.dshHomeDir ? { dshHomeDir: options.dshHomeDir } : {}),
 			listProjects: options.listProjects,
 			listSessionRecords: options.listSessionRecords,
 		});

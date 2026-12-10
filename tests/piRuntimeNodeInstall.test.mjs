@@ -10,7 +10,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 import { systemIpcSource } from "./helpers/systemIpcSources.mjs";
 import { preloadSource } from "./helpers/preloadSources.mjs";
 import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
-// runtimeNodeInstall 依赖 DshRuntimeManager（sha256OfFile / IO 类型），后者 import electron
+// runtimeNodeInstall 依赖 fs/archiveIo（sha256OfFile / IO 类型），后者 import electron
 // 仅用于常量与类型；测试里给最小替身即可加载。
 const { installPiRuntimeNode, detectPiRuntimeNode, piRuntimeNodeExePath, piRuntimeNodeBinDir, piRuntimeRootDir, probeNodeVersion, copyDirEntryVerbatim, repairPortableNodeLinks } = loadTsCommonJs("src/main/pi/runtimeNodeInstall.ts", {
 	stubs: { electron: { app: {} } },
@@ -59,7 +59,7 @@ test("契约：版本、哈希表、镜像回退链与 URL 拼接", () => {
 	const urls = piRuntimeNodeDownloadUrls("win32", "x64");
 	assert.equal(urls.length, 4);
 	assert.equal(urls[0], "https://npmmirror.com/mirrors/node/v24.13.0/node-v24.13.0-win-x64.zip");
-	// 自有 Release 资产：与 DSH runner node 共用同一份官方完整 zip（sha256 与官方一致）
+	// 自有 Release 资产：与官方完整 zip 同一份（sha256 与官方一致）
 	assert.equal(urls[1], "https://github.com/XRXKA/PiDeck/releases/latest/download/node-v24.13.0-win-x64.zip");
 	assert.equal(urls[2], "https://mirrors.huaweicloud.com/nodejs/v24.13.0/node-v24.13.0-win-x64.zip");
 	assert.equal(urls[3], officialPiRuntimeNodeUrl("win32", "x64"));
@@ -432,9 +432,9 @@ test("IPC / preload 三处同步注册 pi 环境引导通道", () => {
 	assert.match(body, /useMirror === true/);
 });
 
-test("安装器复用 DSH runtime IO，index.ts 装配真实下载/解压实现", () => {
+test("安装器复用 fs/archiveIo，index.ts 装配真实下载/解压实现", () => {
 	const installer = readFileSync("src/main/pi/runtimeNodeInstall.ts", "utf8");
-	assert.match(installer, /from "\.\.\/dsh\/runtime\/DshRuntimeManager"/);
+	assert.match(installer, /from "\.\.\/fs\/archiveIo"/);
 	const index = mainIpcSource;
 	assert.match(index, /piRuntimeNodeInstaller:\s*\{/);
 	assert.match(index, /createNetDownloader/);

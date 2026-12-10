@@ -14,14 +14,8 @@ export function useConfigDirtyMarks() {
 	const dirtyTabsRef = useRef(dirtyTabs);
 	dirtyTabsRef.current = dirtyTabs;
 	const hasDirty = dirtyTabs.size > 0;
-	// DSH/Pi 顶层分页与 DSH 左侧导航的黄点来源：dsh:<nav> 归 DSH，其余归 Pi
-	const dshDirtyNavIds = useMemo(() => {
-		const ids = new Set<string>();
-		for (const key of dirtyTabs) if (key.startsWith("dsh:")) ids.add(key);
-		return ids;
-	}, [dirtyTabs]);
-	const hasDshDirty = dshDirtyNavIds.size > 0;
-	const hasPiDirty = [...dirtyTabs].some((key) => key !== "dsh" && !key.startsWith("dsh:"));
+	/** 配置管理页是否存在未保存草稿（供应商卡片新建/编辑也算）。 */
+	const hasPiDirty = hasDirty;
 	/** 关闭确认摘要：列出全部脏 tab（不再只点第一条），供 AlertDialog 逐条展示。 */
 	const configUnsavedSummary = useMemo(() => summarizeConfigUnsavedChanges(dirtyTabs), [dirtyTabs]);
 	const configUnsavedMessage = useMemo(() => formatConfigUnsavedMessage(configUnsavedSummary, t), [configUnsavedSummary]);
@@ -40,20 +34,5 @@ export function useConfigDirtyMarks() {
 		setDirtyTabs(dirtyTabsRef.current);
 	}, []);
 
-	/** DSH 页脏状态：保留聚合 "dsh" 给保存按钮，同时记下 dsh:<nav> 供侧栏黄点/关闭文案。 */
-	const handleDshDirtyChange = useCallback((dirty: boolean, keys: string[] = []) => {
-		setDirtyTabs((prev) => {
-			const next = new Set([...prev].filter((key) => key !== "dsh" && !key.startsWith("dsh:")));
-			if (dirty) {
-				next.add("dsh");
-				for (const key of keys) {
-					if (key.startsWith("dsh:")) next.add(key);
-				}
-			}
-			dirtyTabsRef.current = next;
-			return next;
-		});
-	}, []);
-
-	return { dirtyTabs, setDirtyTabs, dirtyTabsRef, hasDirty, dshDirtyNavIds, hasDshDirty, hasPiDirty, configUnsavedSummary, configUnsavedMessage, markDirty, clearDirty, handleDshDirtyChange };
+	return { dirtyTabs, setDirtyTabs, dirtyTabsRef, hasDirty, hasPiDirty, configUnsavedSummary, configUnsavedMessage, markDirty, clearDirty };
 }

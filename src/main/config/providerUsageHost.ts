@@ -15,7 +15,7 @@
  * 与「纯搬迁」相互矛盾。
  */
 import type { ConfigFileReadResult } from "../../shared/types";
-import type { ConfigCopy, DshUsageLookup, PiAuthFile, PiModelsFile } from "./configModelTypes";
+import type { ConfigCopy, PiAuthFile, PiModelsFile } from "./configModelTypes";
 
 /**
  * Sub2API 面板登录态的续期上下文（仅 sub2api 模板的余额段使用）。
@@ -34,7 +34,6 @@ export type ProviderUsageHostPort = {
 	/** 当前 pi 配置目录（WSL 切换后变化，必须现取）。 */
 	getConfigDir: () => string;
 	translate: ConfigCopy;
-	dshUsage?: DshUsageLookup;
 	getModelsConfig: () => Promise<ConfigFileReadResult<PiModelsFile>>;
 	getAuthConfig: () => Promise<ConfigFileReadResult<PiAuthFile>>;
 	normalizeApiType: (apiType?: string) => string;
@@ -54,10 +53,6 @@ export abstract class ProviderUsageCollaborator {
 
 	protected get translate(): ConfigCopy {
 		return this.host.translate;
-	}
-
-	protected get dshUsage(): DshUsageLookup | undefined {
-		return this.host.dshUsage;
 	}
 
 	protected getModelsConfig(): Promise<ConfigFileReadResult<PiModelsFile>> {

@@ -8,12 +8,11 @@
 
 ## 后端矩阵（PiDeck 不只跑 pi）
 
-`AgentBackend = "pi" | "dsh" | "acp" | "imagegen" | "videogen"`（`src/shared/types/agent.ts`）。
+`AgentBackend = "pi" | "acp" | "imagegen" | "videogen"`（`src/shared/types/agent.ts`）。
 
 | 后端 | 通信方式 | 归属 |
 |---|---|---|
 | `pi` | stdio JSON-RPC（`AgentManager` ↔ pi 子进程） | 会话/工具/模型/会话文件全部由 pi 负责 |
-| `dsh` | 内置 DSH host（`src/main/dsh/`，进程内 handler + 可选 runner node sidecar） | DSH runtime 随包分发，版本由 `sync:dsh-version` 对齐 |
 | `acp` | stdio NDJSON JSON-RPC 到外部 CLI（`src/main/acp/AcpConnection.ts`） | 只做协议适配与会话投影，不实现 Agent 行为 |
 | `imagegen` / `videogen` | PiDeck 自有生成链路 + 供应商 API | 产物落 `userData/imagegen`，见 `docs/maintenance-domains.md` §生图 |
 
@@ -41,7 +40,7 @@
   直接当本机路径 stat 会把远端主机上存在的文件报成「路径不存在或已失效」。本机系统动作（默认应用 / 文件管理器 /
   Ctrl+“左键打开”）在远端没有对应物，右键菜单只保留复制类项；目录链接的落点是文件抽屉里的远端目录树
   （`utils/remoteFolderReveal.ts` 携带 `projectId + nonce`，由该项目的 `useRemoteFileTree` 消费）。
-- 新增后端不是加一个 `if`：先实现 `SessionRuntimeCoordinator` 的窄接口（capabilities 声明能做什么），再在 `CompositeAgentGateway` 注册；不支持的能力（如 DSH/ACP 的 `reloadResources`）必须显式缺席，让 UI 自然不渲染入口。
+- 新增后端不是加一个 `if`：先实现 `SessionRuntimeCoordinator` 的窄接口（capabilities 声明能做什么），再在 `CompositeAgentGateway` 注册；不支持的能力（如 ACP 的 `reloadResources`）必须显式缺席，让 UI 自然不渲染入口。
 
 ## 目录与依赖方向
 
@@ -49,7 +48,7 @@
 src/
 ├── main/              # Electron 主进程（唯一可访问 Node/主进程能力）
 │   ├── pi/            # pi RPC 进程、认证、模型请求快照、standby 池、enhance 侧车
-│   ├── dsh/ acp/      # 非 pi 后端适配
+│   ├── acp/           # 非 pi 后端适配
 │   ├── sessions/      # 会话扫描、导入、SessionRuntimeCoordinator
 │   ├── git/           # GitService；子进程收口 git/gitRun.ts
 │   ├── prompts/ skills/ extensions/ settings/ plugins/   # 各领域 Manager
@@ -79,7 +78,7 @@ src/
 
 **别把 Agent 事件名加进 `ipcChannels`**：`src/shared/ipc.ts` 有两张语义不同的表。
 `agentEventTags`（`agents:state` / `agents:message` / `agents:text-stream` 等 8 个）是
-`AgentManager` / `AcpAgentManager` / `DshAgentManager` 调 `emit()` 的第一个参数，只由
+`AgentManager` / `AcpAgentManager` 调 `emit()` 的第一个参数，只由
 `emitSessionRuntimeEvent()` 聚合成单通道 `sessionsRuntimeEvent` 出去，**preload 里不存在**。
 混进 `ipcChannels` 会让「三处同步」失去机械可判定性（要么误报，要么开白名单）。
 `npm run check:ipc-wiring` 校验这两条边界（CI 已接入）：通道必须主进程 + preload 齐备，事件标签只准在主进程。
@@ -104,7 +103,7 @@ src/
 
 - **新增文件**目标 ≤400 行；单文件超 600 行必须先写拆分计划再合入。
 - **存量巨文件不得净增长**：改动前 `wc -l` 记基线，改动后不得更高；新逻辑放新模块（hook / 协作者 / `main/<domain>/`）。
-- `main/index.ts`、`App.tsx` 只准更薄；`sessionIpc.ts`、`systemIpc.ts`、`ConfigModal.tsx`、`DshAgentManager.ts` 同理。
+- `main/index.ts`、`App.tsx` 只准更薄；`sessionIpc.ts`、`systemIpc.ts`、`ConfigModal.tsx` 同理。
 - 例外：i18n 词典与生成物（`rendererCopy.*`、`*.zh-TW.ts`、manifest）不受行数约束。
 - 机械执行点：`npm run check:file-size`（CI `Check structural invariants`）。基线在 `scripts/fileSizeBaseline.json`；拆完一波跑 `node scripts/check-file-size.mjs --update` 把额度收紧到新值，回涨立刻红。
 - 拆分方法、波次排期与当前行数基线：`docs/mega-file-split-plan.md`（前三份 `main-index/app-tsx/agent-manager-split-plan.md` 已转历史勘界图）。

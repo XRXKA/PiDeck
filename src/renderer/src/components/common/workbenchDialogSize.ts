@@ -1,5 +1,5 @@
 /**
- * 工作台型弹窗（设置 / Pi·DSH 配置 / 资源管理）的共享尺寸常量（Wave 2 §5.3 工作台型模板）。
+ * 工作台型弹窗（设置 / 资源管理）的共享尺寸常量（Wave 2 §5.3 工作台型模板）。
  *
  * 此前 SettingsModal 与 ConfigModal 各自维护一份完全相同的尺寸串（80vw×80vh、
  * sm 断点封顶 1300px），ProjectResourcesModal 又手写第三份变体——三处漂移过

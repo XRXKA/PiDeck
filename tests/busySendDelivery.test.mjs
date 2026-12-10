@@ -60,14 +60,14 @@ describe("resolveBusySendDelivery", () => {
 	});
 	test("其他后端不受影响：缺省 backend 按设置照常解析", () => {
 		assert.equal(resolveBusySendDelivery(true, "steer", "pi"), "steer");
-		assert.equal(resolveBusySendDelivery(true, "followUp", "dsh"), "followUp");
+		assert.equal(resolveBusySendDelivery(true, "followUp", "imagegen"), "followUp");
 		assert.equal(resolveBusySendDelivery(true, "steer"), "steer");
 	});
 });
 
 /**
- * 回归保护：忙碌时默认投递行为由设置项统一决定，pi/dsh 不再在 UI 层按后端分叉。
- * （历史行为：pi 忙碌默认 steer、dsh 默认 followUp；现统一走 busySendDelivery 设置，
+ * 回归保护：忙碌时默认投递行为由设置项统一决定，不在 UI 层按后端分叉。
+ * （历史行为：不同后端忙碌默认值不同；现统一走 busySendDelivery 设置，
  * 各后端差异下沉到主进程 wire 映射。）
  */
 describe("busy send delivery decision points", () => {
@@ -78,7 +78,7 @@ describe("busy send delivery decision points", () => {
 
 	test("composer 发送入口消费 resolveBusySendDelivery，不再按后端分叉", () => {
 		assert.ok(composer.includes("resolveBusySendDelivery(isBusy"));
-		assert.doesNotMatch(composer, /isDshBackend\s*\?\s*"followUp"\s*:\s*"steer"/);
+		assert.doesNotMatch(composer, /is\w+Backend\s*\?\s*"followUp"\s*:\s*"steer"/, "投递行为不得按后端分叉");
 		// 死代码已删除：delivery.steer / delivery.followUp 菜单从未被任何组件接线
 		assert.doesNotMatch(composer, /steer:\s*\(\)\s*=>\s*\{[^}]*promoteAndSend\("steer"\)/);
 		assert.doesNotMatch(composer, /followUp:\s*\(\)\s*=>\s*\{/);
@@ -88,7 +88,7 @@ describe("busy send delivery decision points", () => {
 		// 非队列入口的投递语义解析随 submitPromptSnapshot 迁入 useSessionPromptDispatch。
 		assert.ok(promptDispatchSource.includes("resolveBusySendDelivery("));
 		assert.ok(appSource.includes("behavior: snapshot.behavior ?? store.get(busySendDeliveryAtom)"));
-		assert.doesNotMatch(appSource, /backend === "dsh"\s*\?\s*"followUp"\s*:\s*"steer"/);
+		assert.doesNotMatch(appSource, /behavior\s*=\s*backend\s*===\s*"[a-z]+"\s*\?\s*"followUp"\s*:\s*"steer"/);
 		// atom 与 settings 同步，设置保存后无需重挂载会话
 		assert.match(appSource, /setBusySendDelivery\(settings\.busySendDelivery\)/);
 	});

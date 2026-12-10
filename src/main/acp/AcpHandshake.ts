@@ -152,7 +152,7 @@ export async function performAcpHandshake(runtime: AcpAgentRuntime, resumeSessio
 	}
 	if (!setup?.sessionId || typeof setup.sessionId !== "string") throw new Error("ACP session/new returned no sessionId");
 	runtime.acpSessionId = setup.sessionId;
-	// tab.sessionId 镜像 agent 侧会话 id(与 DSH 的 tab.sessionId=host id 同契约):
+	// tab.sessionId 镜像 agent 侧会话 id:
 	// SessionRuntimeCoordinator 的 buildAttachPatch / prompt dispatch / restart 都以
 	// 它为键把 acpSessionId 落 catalog。缺失则 acpSessionId 永不持久化,重开历史
 	// 会话只能 session/new 新建,历史全部丢失。

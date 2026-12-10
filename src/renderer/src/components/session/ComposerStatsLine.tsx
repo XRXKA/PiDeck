@@ -1,7 +1,6 @@
 import { Fragment, memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../i18n";
 import type { AgentBackend, AgentRuntimeState, TpsDisplayMode } from "../../../../shared/types";
-import type { UsageProbeBackend } from "../../../../shared/types/providerUsage";
 import { useAtomValue } from "jotai";
 import { tpsDisplayModeAtom } from "../../atoms/tps-atoms";
 import { buildTpsDisplay } from "../../utils/tpsDisplay";
@@ -12,60 +11,22 @@ import { useProviderUsageEntry } from "../../hooks/useProviderUsage";
 import { USAGE_TONE_TEXT_CLASS, usageBadgeSegments } from "../../utils/providerUsageDisplay";
 
 /**
- * 输入卡正下方的会话指标条（dsh-web StatsLine / conversation.composer.dock）。
+ * 输入卡正下方的会话指标条（conversation.composer.dock）。
  *
- * DSH：整段日志的回合/步骤、LLM/工具墙钟、平均首字、生成速度 + 累计 token。
- * pi：没有 sessionStats 投影，改用「上次回复」性能组（TTFT / 总耗时 / tps）+ 累计 token。
+ * 用「上次回复」性能组（TTFT / 总耗时 / tps）+ 累计 token，另按会话平均速度补一段。
  * 无任何可展示数字时整条卸载（含底距），有数字才占 12px 行高 + pt/pb。
  */
 /** 单个可悬停指标：text 为展示文本，hint 为悬停说明（计算口径），缺省不渲染 title。 */
 export type ComposerStatPart = { text: string; hint?: string };
 
-export function buildComposerStatsSegments(
-	state: Pick<AgentRuntimeState, "dshSessionStats" | "inputTokens" | "outputTokens" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps"> | undefined,
-	turnCount = 0,
-	tpsMode: TpsDisplayMode = "streaming",
-): ComposerStatPart[][] {
+export function buildComposerStatsSegments(state: Pick<AgentRuntimeState, "inputTokens" | "outputTokens" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps"> | undefined, turnCount = 0, tpsMode: TpsDisplayMode = "streaming"): ComposerStatPart[][] {
 	if (!state) return [];
 	const groups: ComposerStatPart[][] = [];
-	const sessionStats = state.dshSessionStats;
-	// 门控用 turns（完成对话轮）而非 steps：纯工具执行轮没有投影出的 assistant 消息，
-	// steps 会为 0，但模型已执行、官方 sessionStats 也会计入（对齐 dsh-web 的显示时机）。
-	if (sessionStats && sessionStats.turns > 0) {
-		// 步数只在 >0 时拼接（官方投影 steps≥1 恒有值；兜底 fallback 的纯工具轮
-		// steps=0，此时只显示轮数，避免「1 轮 · 0 步」）。
-		groups.push([
-			{
-				text:
-					sessionStats.steps > 0
-						? t("composerStats.counts", {
-								turns: sessionStats.turns,
-								steps: sessionStats.steps,
-							})
-						: t("composerStats.turns", { turns: sessionStats.turns }),
-				hint: t("ctx.detail.turnsStepsHint"),
-			},
-		]);
-		const durations: ComposerStatPart[] = [];
-		if (sessionStats.llmMs > 0) {
-			durations.push({ text: t("composerStats.llm", { duration: formatDuration(sessionStats.llmMs) }), hint: t("ctx.detail.llmDurationHint") });
-		}
-		if (sessionStats.toolMs > 0) {
-			durations.push({ text: t("composerStats.toolCall", { duration: formatDuration(sessionStats.toolMs) }), hint: t("ctx.detail.toolDurationHint") });
-		}
-		if (durations.length > 0) groups.push(durations);
-		const speeds: ComposerStatPart[] = [];
-		if (sessionStats.ttftAvgMs != null) {
-			speeds.push({ text: t("composerStats.ttftAverage", { duration: formatDuration(sessionStats.ttftAvgMs) }), hint: t("ctx.detail.ttftAverageHint") });
-		}
-		const throughput = buildTpsDisplay(tpsMode, sessionStats.tokensPerSecond, sessionStats.endToEndTokensPerSecond, "session");
-		speeds.push({ text: throughput.text, hint: throughput.hint });
-		if (speeds.length > 0) groups.push(speeds);
-	} else {
-		// pi 没有 DSH 的 sessionStats：轮次由 SessionView 用 countUserTurns 传入
+	{
+		// 轮次由 SessionView 用 countUserTurns 传入
 		// （发言权周期，与内部分页/缓存协议同口径），保证历史/实时一致。
 		if (turnCount > 0) groups.push([{ text: t("composerStats.turns", { turns: turnCount }), hint: t("composerStats.turnsHint") }]);
-		// pi 无整段 sessionStats：用最近一条回复的性能组填同一条带，语义在文案里标清。
+		// 用最近一条回复的性能组填同一条带，语义在文案里标清。
 		const lastReply: ComposerStatPart[] = [];
 		if (state.ttftMs != null) {
 			lastReply.push({ text: t("composerStats.ttft", { duration: formatDuration(state.ttftMs) }), hint: t("ctx.detail.ttftHint") });
@@ -103,24 +64,24 @@ export function buildComposerStatsSegments(
 }
 
 /** 字符串版（兼容既有调用/测试）：每组用「 · 」拼接成单段文本。 */
-export function buildComposerStatsGroups(state: Pick<AgentRuntimeState, "dshSessionStats" | "inputTokens" | "outputTokens" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps"> | undefined, turnCount = 0, tpsMode: TpsDisplayMode = "streaming"): string[] {
+export function buildComposerStatsGroups(state: Pick<AgentRuntimeState, "inputTokens" | "outputTokens" | "cacheHitPercent" | "ttftMs" | "totalMs" | "tps" | "endToEndTps" | "sessionTps" | "sessionEndToEndTps"> | undefined, turnCount = 0, tpsMode: TpsDisplayMode = "streaming"): string[] {
 	return buildComposerStatsSegments(state, turnCount, tpsMode).map((parts) => parts.map((part) => part.text).join(" · "));
 }
 
 /**
- * 统计行用量徽章的 provider 解析。真实 pi 会话只有 runtime 快照带 provider；
- * bootstrapDefaults 只在无 record 的引导页解析，dshDefaultModel 只在 DSH 后端有值，
- * 因此必须先取 state.provider，否则徽章在真实会话里永远不出现。
+ * 统计行用量徽章的 provider 解析。真实会话只有 runtime 快照带 provider；
+ * bootstrapDefaults 只在无 record 的引导页解析，因此必须先取 state.provider，
+ * 否则徽章在真实会话里永远不出现。
  * ACP 的用量来自 agent 侧 usage_update，与供应商配额无关，不查。
  */
-export function resolveComposerUsageProvider(backend: AgentBackend | undefined, state: Pick<AgentRuntimeState, "provider"> | undefined, dshProvider?: string, bootstrapProvider?: string): string | undefined {
+export function resolveComposerUsageProvider(backend: AgentBackend | undefined, state: Pick<AgentRuntimeState, "provider"> | undefined, bootstrapProvider?: string): string | undefined {
 	if (backend === "acp") return undefined;
-	return state?.provider?.trim() || dshProvider?.trim() || bootstrapProvider?.trim() || undefined;
+	return state?.provider?.trim() || bootstrapProvider?.trim() || undefined;
 }
 
-export const ComposerStatsLine = memo(function ComposerStatsLine(props: { state?: AgentRuntimeState; turnCount?: number; contextMeter?: ReactNode; provider?: string; usageBackend?: UsageProbeBackend }) {
+export const ComposerStatsLine = memo(function ComposerStatsLine(props: { state?: AgentRuntimeState; turnCount?: number; contextMeter?: ReactNode; provider?: string }) {
 	const tpsMode = useAtomValue(tpsDisplayModeAtom);
-	const usageEntry = useProviderUsageEntry(props.provider, props.usageBackend);
+	const usageEntry = useProviderUsageEntry(props.provider);
 	const segments = buildComposerStatsSegments(props.state, props.turnCount, tpsMode);
 	const usageSegments = usageEntry.result?.success ? usageBadgeSegments(usageEntry.result, t) : null;
 	const rootRef = useRef<HTMLDivElement | null>(null);
