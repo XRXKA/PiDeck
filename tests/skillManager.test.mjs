@@ -23,7 +23,10 @@ function loadSkillManagerModule({ trash = async () => {} } = {}) {
 			"../fs/trash": { trashPath: trash },
 			// 打开目录统一入口（issue #396）：本测试不触达打开路径，noop stub。
 			"../fs/openPath": { openSystemPath: async () => "" },
-			"./pideckSkillsPath": { pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills") },
+			"./pideckSkillsPath": {
+				pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills"),
+				piGlobalSkillsDir: (home) => join(home, ".pi", "agent", "skills"),
+			},
 		},
 	});
 	return load("src/main/skills/SkillManager.ts");

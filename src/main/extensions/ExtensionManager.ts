@@ -7,6 +7,7 @@ import { trashPath } from "../fs/trash";
 import { getAppLogger } from "../logging/sharedLogger";
 import type { AppSettings, DisabledExtensionEntry, PiCliUpdateResult, PiExtensionListResult, PiExtensionSummary, PiUpdateCheckResult } from "../../shared/types";
 import type { PiLocator } from "../pi/PiLocator";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { toWslLinuxPath, toWindowsHostPath, type WslEnvironment } from "../wsl/WslPaths";
 import type { MainProcessTranslationKey } from "../../shared/i18n/mainProcessCopy";
 import { BUILT_IN_EXTENSIONS, INTERNAL_BUILT_IN_EXTENSIONS, isBuiltInExtensionName, type BuiltInExtensionPathRoots } from "./builtInExtensions";
@@ -144,7 +145,7 @@ export class ExtensionManager {
 	 * 只允许删除 extensions 目录下的单层 basename，防止路径穿越。
 	 */
 	private async removeLocalExtension(source: string): Promise<void> {
-		const extensionsDir = join(this.homeDir, ".pi", "agent", "extensions");
+		const extensionsDir = join(resolvePiAgentDir(this.homeDir), "extensions");
 		const trimmed = source.trim();
 		const name = basename(trimmed);
 		// source 必须等于 basename（如 orca-agent-status.ts），拒绝 ../ 或绝对路径穿越。
@@ -163,7 +164,7 @@ export class ExtensionManager {
 	 */
 	private async clearDisabledEntry(source: string, scope: PiExtensionSummary["scope"] = "user"): Promise<void> {
 		try {
-			const settingsPath = join(this.homeDir, ".pi", "agent", "settings.json");
+			const settingsPath = join(resolvePiAgentDir(this.homeDir), "settings.json");
 			const raw = await readFile(settingsPath, "utf8");
 			const settings = JSON.parse(raw) as { disabledExtensions?: string[] };
 			const disabled = settings.disabledExtensions ?? [];
@@ -191,7 +192,7 @@ export class ExtensionManager {
 	 * force: 文件本就不存在时静默成功（幂等，适合启动残留清理）。
 	 */
 	async removeBuiltInFile(source: string): Promise<void> {
-		const extensionsDir = join(this.homeDir, ".pi", "agent", "extensions");
+		const extensionsDir = join(resolvePiAgentDir(this.homeDir), "extensions");
 		const trimmed = source.trim();
 		const name = basename(trimmed);
 		if (!name || name !== trimmed || !isBuiltInExtensionName(name)) {

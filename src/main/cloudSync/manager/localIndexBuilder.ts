@@ -15,6 +15,7 @@ import { CLOUD_SYNC_SCANNER_LIMITS } from "../CloudSyncScanner.ts";
 import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
 import { buildCatalogSyncEntry, buildCloudSyncProject, buildGlobalCloudSyncProject, buildPiDeckSyncIndex, buildSyntheticCloudSyncProject, createSessionRef, createTextFileBundle, extractExtensionSources, GLOBAL_SYNC_PROJECT_ID, toPortableRelativePath, type CloudSyncProjectOptions } from "../payload.ts";
 import { ensureNoSymlinkEscape, hashDshSessionText, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
+import { resolvePiAgentDir } from "../../pi/piAgentDir.ts";
 
 /** 索引构建域的窄接口：全是宿主已有单一事实的只读入口（不引入新状态）。 */
 export interface CloudSyncLocalIndexHost {
@@ -117,7 +118,7 @@ export class CloudSyncLocalIndexBuilder {
 	/** M8：按分类开关收集 pi 模型配置与认证（密钥进加密载荷，默认开）。 */
 	private async buildPiSyncContent(content: CloudSyncSelectionPreferences["content"]): Promise<PiDeckSyncIndexV1["pi"] | undefined> {
 		const pi: PiDeckSyncIndexV1["pi"] = {};
-		const agentDir = join(this.options.homeDir, ".pi", "agent");
+		const agentDir = resolvePiAgentDir(this.options.homeDir);
 		if (content.piCredentials) {
 			const auth = await this.readJsonFile(join(agentDir, "auth.json"));
 			if (auth) pi.auth = auth as NonNullable<PiDeckSyncIndexV1["pi"]>["auth"];
@@ -150,7 +151,7 @@ export class CloudSyncLocalIndexBuilder {
 	/** M8：按分类开关恢复 pi auth/models 与 ImageGen 配置（本地优先，缺失取远端）。 */
 	async restoreSensitiveContent(merged: PiDeckSyncIndexV1, remote: PiDeckSyncIndexV1): Promise<void> {
 		const content = this.host.selectionContent();
-		const agentDir = join(this.options.homeDir, ".pi", "agent");
+		const agentDir = resolvePiAgentDir(this.options.homeDir);
 		if (content.piCredentials) {
 			const auth = merged.pi?.auth ?? remote.pi?.auth;
 			if (auth) await this.writeJsonSafe(join(agentDir, "auth.json"), auth);
@@ -226,7 +227,7 @@ export class CloudSyncLocalIndexBuilder {
 		if (!record.filePath) return undefined;
 		try {
 			if (projectId === GLOBAL_SYNC_PROJECT_ID) {
-				return toPortableRelativePath(join(this.options.homeDir, ".pi", "agent", "sessions"), record.filePath);
+				return toPortableRelativePath(join(resolvePiAgentDir(this.options.homeDir), "sessions"), record.filePath);
 			}
 			const project = this.options.listProjects().find((candidate) => candidate.id === projectId);
 			if (!project) return undefined;

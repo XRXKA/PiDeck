@@ -46,6 +46,7 @@ import type { PiDeckCloudObjectStorage } from "./objectStorage.ts";
 import { createCloudSyncObjectStorage } from "./adapters/index.ts";
 import { normalizeGithubGistConfig, normalizeGoogleDriveConfig, normalizeLocalFolderConfig, normalizeOneDriveConfig, normalizeS3Config, normalizeWebDAVConfig } from "./providerConfig.ts";
 import { createMountRegistry } from "./cloudSyncMounts.ts";
+import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
 import { OAUTH_BUILTIN_CREDENTIALS, type OAuthBuiltinCredentials } from "./oauthCredentials.ts";
 import { filterSyncableDesktopSettings, GLOBAL_SYNC_PROJECT_ID } from "./payload.ts";
 import { hasLocalSyncFileChanges, mergeSyncIndexes, type CloudSyncMergeResult } from "./merge.ts";
@@ -1058,7 +1059,7 @@ export class CloudSyncManager {
 				await this.downloadResourceBundle(project.projectId, bundle, provider);
 			}
 			if (resources.piSettings) {
-				const scopeRoot = project.projectId === GLOBAL_SYNC_PROJECT_ID ? join(this.options.homeDir, ".pi", "agent") : this.options.listProjects().find((candidate) => candidate.id === project.projectId)?.path;
+				const scopeRoot = project.projectId === GLOBAL_SYNC_PROJECT_ID ? resolvePiAgentDir(this.options.homeDir) : this.options.listProjects().find((candidate) => candidate.id === project.projectId)?.path;
 				if (scopeRoot) {
 					const target = project.projectId === GLOBAL_SYNC_PROJECT_ID ? join(scopeRoot, "settings.json") : join(scopeRoot, ".pi", "settings.json");
 					await mkdir(dirname(target), { recursive: true });

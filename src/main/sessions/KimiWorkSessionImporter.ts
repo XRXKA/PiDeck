@@ -22,6 +22,7 @@ import {
 	type KimiWorkConversationRow,
 } from "./kimiWorkSource";
 import { ensureProjectSessionDir, readKimiWireObjects, type KimiRecord } from "./kimiSessionSource";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { createBufferedLineSink, renameWithRetry } from "./sessionSourceHead";
 
@@ -44,7 +45,7 @@ export function locateKimiWorkSqlWasm(file: string): string {
  * - 数据目录可被用户自定义（daimon-storage.json），探测链见 kimiWorkSource。
  */
 export class KimiWorkSessionImporter {
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 
 	constructor(
 		private readonly translate: SessionImportCopy = defaultSessionImportCopy,

@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { createHash } from "node:crypto";
 import { copyFile, lstat, mkdir, readFile, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 
 /** 链接目录属于用户布置的资源入口，不能因最终文件同名同内容而取得删除权。 */
 async function ordinaryDirectories(paths: readonly string[]): Promise<boolean> {
@@ -31,9 +32,10 @@ async function regularFile(path: string): Promise<Buffer | undefined> {
  * 无法识别的旧版本、已下线文件及用户修改保留原位；文件名不能证明文件归属。
  */
 export async function migrateLegacyExtensionCopies(homeDir: string, bundledDir: string, names: readonly string[]): Promise<{ moved: number; preserved: number }> {
-	const extensionsDir = join(homeDir, ".pi", "agent", "extensions");
-	const backupDir = join(homeDir, ".pi", "agent", "pideck-legacy-extension-backups");
-	const parents = [join(homeDir, ".pi"), join(homeDir, ".pi", "agent"), extensionsDir];
+	const agentDir = resolvePiAgentDir(homeDir);
+	const extensionsDir = join(agentDir, "extensions");
+	const backupDir = join(agentDir, "pideck-legacy-extension-backups");
+	const parents = [join(homeDir, ".pi"), agentDir, extensionsDir];
 	if (!(await ordinaryDirectories(parents))) return { moved: 0, preserved: 0 };
 	let moved = 0;
 	let preserved = 0;

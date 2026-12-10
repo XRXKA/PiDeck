@@ -21,6 +21,7 @@ import { PiAuthService } from "../pi/auth/PiAuthService";
 import { resolvePiAuthHostLaunch } from "../pi/auth/piAuthHostLaunch";
 import type { EnhancePromptService } from "../pi/enhance/EnhancePromptService";
 import { PiLocator } from "../pi/PiLocator";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { ProjectStore } from "../projects/ProjectStore";
 import type { UserDataNameMigration } from "../projects/userDataNameMigration";
 import { createRemoteReferenceWriteGuard } from "../remote/RemoteReferenceWriteGuard";
@@ -224,7 +225,7 @@ export function startCoreServices(ctx: CoreServicesContext): CoreServices {
 	// + dsh-bill 的 <DSH_HOME>/dsh-bill/records.jsonl（采集由插件负责，此处只读）。
 	// DSH_HOME 与 DshHost 同一套解析（设置覆盖 > ~/.dsh > 应用私有目录）。
 	const usageStatsService = new UsageStatsService({
-		agentDir: join(app.getPath("home"), ".pi", "agent"),
+		agentDir: resolvePiAgentDir(app.getPath("home")),
 		getDshHomeDir: () => resolveDshHomeDir(settingsStore.get().dshHomeDir ?? "", app.getPath("userData")),
 		logger: {
 			info: (message) => void appLogger?.info("usage-stats", message),

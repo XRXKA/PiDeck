@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AppSettings, Project, SessionRecord } from "../../shared/types.ts";
 import type { CloudSyncFileBundle, CloudSyncExtensionSource, CloudSyncProject, CloudSyncProjectResources, CloudSyncSessionRef, PiDeckSyncIndexV1 } from "../../shared/types/cloudSync.ts";
+import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
 
 export const GLOBAL_SYNC_PROJECT_ID = "__global__";
 export const GLOBAL_SYNC_PROJECT_NAME = "Global";
@@ -125,7 +126,7 @@ export function resolvePortablePath(root: string, relativePath: string): string 
 }
 
 export function resolveGlobalSessionPath(homeDir: string, relativePath: string): string {
-	return resolvePortablePath(join(homeDir, ".pi", "agent", "sessions"), relativePath);
+	return resolvePortablePath(join(resolvePiAgentDir(homeDir), "sessions"), relativePath);
 }
 
 export function resolveProjectSessionPath(projectPath: string, relativePath: string, sessionDirectory = ".pi/sessions"): string {

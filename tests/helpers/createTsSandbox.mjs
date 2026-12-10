@@ -59,6 +59,10 @@ function resolveLocalFrom(fromFile, specifier) {
  * @returns {(filePath: string) => any}
  */
 export function createTsSandbox(options = {}) {
+	// 沙箱把 homedir 伪造到 fixture 后，生产代码仍会按 PI_CODING_AGENT_DIR 解析 pi 的
+	// agent 目录（「homedir 就是本机默认 profile」成立），于是用例读到开发机的真实 profile。
+	// 每个测试文件是独立进程，在这里统一清掉即与环境无关；要测覆盖行为自己再设一次。
+	delete process.env.PI_CODING_AGENT_DIR;
 	const cache = new Map();
 	const stubs = options.stubs ?? {};
 	const resolveDependency = options.resolve;

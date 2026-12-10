@@ -10,6 +10,7 @@ import type { PiRuntimeLauncher, PiRuntimeLaunchPlan, PiSpawnHandle, RemoteSshPi
 import { PiLocator } from "./PiLocator";
 import { createSpawnFailureError } from "./piSpawnFailure";
 import { parkBlockedExtensionsInDir, unparkBlockedExtensions, type ParkedExtension } from "./piExtensionFilter";
+import { resolvePiAgentDir } from "./piAgentDir";
 import type { AppSettings } from "../../shared/types";
 import type { SessionProxyMode } from "../../shared/types/session";
 import { toWindowsHostPath, toWslLinuxPath } from "../wsl/WslPaths";
@@ -287,8 +288,7 @@ export class PiProcess extends EventEmitter {
 	 */
 	private parkIncompatibleExtensions(includeProjectResources: boolean): string[] {
 		if (this.settings?.piRpcNoExtensions) return [];
-		const home = this.options.agentHomeDir?.trim() || homedir();
-		const dirs = [join(home, ".pi", "agent", "extensions")];
+		const dirs = [join(resolvePiAgentDir(this.options.agentHomeDir?.trim() || homedir()), "extensions")];
 		if (includeProjectResources) dirs.push(join(this.cwd, ".pi", "extensions"));
 		const parked: ParkedExtension[] = [];
 		for (const dir of dirs) {

@@ -4,6 +4,7 @@ import { open, rm, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { KimiImportReport, KimiImportResult, KimiImportStatus, KimiSessionSummary } from "../../shared/types";
 import { convertKimiSession, convertKimiSessionTo, indexKimiMessages, KIMI_IMPORT_VERSION } from "./kimiSessionConvert";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { ensureProjectSessionDir, getKimiTargetPath, kimiWirePath, normalizePath, readKimiImportMeta, readKimiSessionHead, readKimiSessionIndex, readKimiWireObjects, type KimiIndexEntry, type ParsedKimiSession } from "./kimiSessionSource";
 import { createBufferedLineSink, mapWithConcurrency, renameWithRetry, SESSION_SCAN_CONCURRENCY } from "./sessionSourceHead";
@@ -19,7 +20,7 @@ import { createBufferedLineSink, mapWithConcurrency, renameWithRetry, SESSION_SC
  */
 export class KimiSessionImporter {
 	private readonly kimiRoot = join(app.getPath("home"), ".kimi-code");
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 

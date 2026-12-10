@@ -67,6 +67,10 @@ function compile() {
 		if (specifier === "./tokendanceAttribution") {
 			return loadTsCommonJs("src/main/config/tokendanceAttribution.ts");
 		}
+		// 默认配置目录解析：vm 沙箱没有 process，不能加载真实模块，这里只固定回落路径。
+		if (specifier === "../pi/piAgentDir") {
+			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };
+		}
 		// 内置 provider 的默认 api 兜底：validateModels 用它区分「内置继承」与「自定义漏填」。
 		if (specifier === "../pi/piAiBuiltinCatalog") {
 			const builtin = new Map([["openai", new Map([["gpt-4o", { api: "openai-completions" }]])]]);
@@ -111,6 +115,9 @@ function recompileWithFetchProbe(onFetch) {
 				},
 				session: {},
 			};
+		}
+		if (specifier === "../pi/piAgentDir") {
+			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };
 		}
 		if (specifier === "./parseProviderModels") return loadTsCommonJs("src/main/config/parseProviderModels.ts");
 		if (specifier === "./baseUrlPath") return loadTsCommonJs("src/main/config/baseUrlPath.ts");

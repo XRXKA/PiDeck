@@ -15,6 +15,7 @@ import { isRoleMessageRole } from "../pi/sessionEntryIds";
 import { replaceExpandedRefBlocksWithLabels } from "../../shared/expandedRefBlocks";
 import { extractReferenceMessageText } from "../../shared/sessionReferenceContext";
 import { toWindowsHostPath, toWslLinuxPath, type WslEnvironment } from "../wsl/WslPaths";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { getAppLogger } from "../logging/sharedLogger";
 import {
 	cleanSessionTitleCandidate,
@@ -87,7 +88,7 @@ function hasLegacySessionNameLine(text: string): boolean {
 }
 
 export class SessionScanner {
-	private readonly root = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly root = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 	private readonly codexRoot = join(app.getPath("home"), ".codex", "sessions");
 	/** WSL 配置由主进程统一解析；内部保留 home 字段以维持扫描代码的单一 Linux 路径语义。 */
 	private wslConfig: { distro: string; user: string; home: string } | null = null;
@@ -643,7 +644,7 @@ export class SessionScanner {
 		const projectSettingsPath = join(this.toHostReadablePath(hostProjectPath), ".pi", "settings.json");
 		const projectRaw = await this.readSessionDirSettingLocal(projectSettingsPath);
 
-		const globalRaw = this.wslConfig ? await this.readSessionDirSettingWsl(`${this.wslConfig.home}/.pi/agent/settings.json`) : await this.readSessionDirSettingLocal(join(app.getPath("home"), ".pi", "agent", "settings.json"));
+		const globalRaw = this.wslConfig ? await this.readSessionDirSettingWsl(`${this.wslConfig.home}/.pi/agent/settings.json`) : await this.readSessionDirSettingLocal(join(resolvePiAgentDir(app.getPath("home")), "settings.json"));
 
 		const raw = projectRaw ?? globalRaw;
 		if (!raw) return undefined;

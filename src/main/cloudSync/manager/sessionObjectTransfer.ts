@@ -18,6 +18,7 @@ import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
 import { dshSessionObjectKey, GLOBAL_SYNC_PROJECT_ID, resolveGlobalSessionPath, resolveProjectSessionPath, sessionObjectKey } from "../payload.ts";
 import { decryptObject as decryptObjectEnvelope, encryptObject as encryptObjectEnvelope, ensureNoSymlinkEscape, hashFile, readDshSessionText, readDshSessionTextHash, readTextBounded, writeDshSessionContent, writeFileAtomic } from "./objectIo.ts";
 import type { PiDeckCloudObjectStorage } from "../objectStorage.ts";
+import { resolvePiAgentDir } from "../../pi/piAgentDir.ts";
 
 /** 传输域的窄接口：密码/设备标识/挂载映射都是宿主已有单一事实，不在此新增状态。 */
 export interface CloudSyncSessionObjectTransferHost {
@@ -130,7 +131,7 @@ export class CloudSyncSessionObjectTransfer {
 
 	/** M9：资源落位根目录 —— 全局 → agentRoot；本地项目 → 项目路径；否则查挂载映射；无 → null。 */
 	private resolveResourceScopeRoot(projectId: string): string | undefined {
-		if (projectId === GLOBAL_SYNC_PROJECT_ID) return join(this.options.homeDir, ".pi", "agent");
+		if (projectId === GLOBAL_SYNC_PROJECT_ID) return resolvePiAgentDir(this.options.homeDir);
 		const project = this.options.listProjects().find((candidate) => candidate.id === projectId);
 		const projectPath = project ? localProjectPath(project) : undefined;
 		if (projectPath) return projectPath;
@@ -156,7 +157,7 @@ export class CloudSyncSessionObjectTransfer {
 
 	sessionTargetRoot(sessionRef: import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef): string | null {
 		if (sessionRef.scope === "global") {
-			return join(this.options.homeDir, ".pi", "agent", "sessions");
+			return join(resolvePiAgentDir(this.options.homeDir), "sessions");
 		}
 		if (sessionRef.scope === "dsh") {
 			return this.options.dshHomeDir ? join(this.options.dshHomeDir, "sessions") : null;

@@ -6,12 +6,12 @@ import { createProjectFileReadBoundary, resolveProjectFileReadPath, resolveProje
 /** 模板扫描只读文件头部该字节数：frontmatter 与首行描述都在头部，扫描不得全量读入超大 .md。 */
 const TEMPLATE_META_MAX_BYTES = 64 * 1024;
 const TEMPLATE_CONTENT_MAX_BYTES = 2 * 1024 * 1024;
-import { homedir } from "node:os";
 import { trashPath } from "../fs/trash";
 import { openSystemPath } from "../fs/openPath";
 import type { AppSettings, CreatePiPromptTemplateInput, PiPromptTemplateListResult, PiPromptTemplateSummary } from "../../shared/types";
 import { parseWslUncPath, toWindowsHostPath, type WslEnvironment } from "../wsl/WslPaths";
 import { projectResourceEnabled } from "../config/piResourceRules";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import type { MainProcessTranslationKey } from "../../shared/i18n/mainProcessCopy";
 
 type PromptCopy = (key: MainProcessTranslationKey, params?: Record<string, string | number>) => string;
@@ -45,7 +45,7 @@ export class PromptManager {
 		home?: string,
 		private readonly translate: PromptCopy = () => "Prompt operation failed.",
 	) {
-		this.promptsDir = join(home ?? homedir(), ".pi", "agent", "prompts");
+		this.promptsDir = join(resolvePiAgentDir(home), "prompts");
 	}
 
 	/** 注入 PiDeck 设置读写：旧禁用列表的兼容通道（原生服务未装配时使用；迁移后为空）。 */
@@ -179,7 +179,8 @@ export class PromptManager {
 		// 提示词根整体换了一套目录：不清缓存的话，切换 WSL 用户后 1.5s 内仍返回旧环境的列表。
 		this.invalidateListCache();
 		this.wslEnvironment = environment;
-		this.promptsDir = join(environment?.windowsHome ?? homedir(), ".pi", "agent", "prompts");
+		const agentDir = environment ? join(environment.windowsHome, ".pi", "agent") : resolvePiAgentDir();
+		this.promptsDir = join(agentDir, "prompts");
 	}
 
 	private async globalBoundary(): Promise<ProjectFileReadBoundary> {

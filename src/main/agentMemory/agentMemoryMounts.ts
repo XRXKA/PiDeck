@@ -12,6 +12,7 @@
 import { join } from "node:path";
 
 import type { AcpMcpServer } from "../acp/acpProtocol";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 
 /** mcp.json 里的名字；pi 会把它转成工具命名空间，改名等于换一套工具名。 */
 export const AGENT_MEMORY_SERVER_NAME = "pideck-agent-memory";
@@ -146,7 +147,7 @@ export function buildAgentMemoryMountForApp(input: {
 		scriptPath: resolveAgentMemoryServerPath(input),
 		memoryDir: resolveAgentMemoryDir(input.userData),
 		sources: buildAgentMemorySources({
-			piSessionsDir: join(input.home, ".pi", "agent", "sessions"),
+			piSessionsDir: join(resolvePiAgentDir(input.home), "sessions"),
 			acpSessionsDir: join(input.userData, "acp-sessions"),
 			dshSessionsDir: input.dshSessionsDir,
 		}),

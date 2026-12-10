@@ -3,6 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, st
 import { dirname, join, resolve } from "node:path";
 import { PACKAGED_USER_DATA_NAME, PACKAGED_USER_DATA_NAME_NEW } from "../portableUserData";
 import type { UserDataNameMigrationNotice } from "../../shared/types/userDataMigration";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { repairUserDataSessionHeaders } from "./userDataSessionHeaderMigration";
 import { isMissingMigrationPath, isUserDataMigrationComplete, recordUserDataMigrationComplete } from "./userDataMigrationState";
 
@@ -278,7 +279,7 @@ export function runUserDataNameMigration(input: UserDataNameMigrationInput): Use
 	const platform = input.platform ?? process.platform;
 	const oldRoot = resolve(join(input.appDataDir, input.legacyUserDataName ?? LEGACY_PACKAGED_USER_DATA_NAME));
 	const newRoot = resolve(input.userDataPathOverride ?? join(input.appDataDir, PACKAGED_USER_DATA_NAME_NEW));
-	const context = { oldRoot, newRoot, sessionsRoot: resolve(join(input.homeDir, ".pi", "agent", "sessions")), platform };
+	const context = { oldRoot, newRoot, sessionsRoot: resolve(join(resolvePiAgentDir(input.homeDir), "sessions")), platform };
 	if (input.portableOrExplicit) return { kind: "skipped", reason: "explicit-user-data-dir", userDataPath: newRoot };
 	let userDataPath = oldRoot;
 	try {

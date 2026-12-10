@@ -9,9 +9,9 @@
  * apiKey 允许写入配置文件（与 auth.json 同级信任域），但不进日志。
  */
 import { readFile, writeFile, mkdir, rm, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { getAppLogger } from "../logging/sharedLogger";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import type { VisionBridgeConfig, VisionBridgeEvent, VisionBridgeState, VisionEventsInfo, VisionLogInfo, VisionSaveResult } from "../../shared/types";
 import type { ConfigManager } from "../config/ConfigManager";
 
@@ -53,7 +53,7 @@ export const VISION_DEFAULT_CONFIG: VisionBridgeConfig = {
 
 /** 配置文件所在目录：环境变量覆盖优先（测试/自定义），否则 ~/.pi/agent/。 */
 export function visionConfigDir(): string {
-	return process.env.PIDECK_VISION_CONFIG_DIR ?? join(homedir(), ".pi", "agent");
+	return process.env.PIDECK_VISION_CONFIG_DIR ?? resolvePiAgentDir();
 }
 
 /**

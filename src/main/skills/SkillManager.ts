@@ -8,7 +8,7 @@ import { trashPath } from "../fs/trash";
 import { openSystemPath } from "../fs/openPath";
 import type { AppSettings, CreatePiSkillInput, PiSkillListResult, PiSkillLocation, PiSkillSummary } from "../../shared/types";
 import type { WslEnvironment } from "../wsl/WslPaths";
-import { pideckBundledSkillsDir } from "./pideckSkillsPath";
+import { pideckBundledSkillsDir, piGlobalSkillsDir } from "./pideckSkillsPath";
 import { BUNDLED_SKILLS } from "./bundledSkills";
 import { installBundledSkillTemplate, retireBundledSkillDirs } from "./bundledSkillInstaller";
 import type { MainProcessTranslationKey } from "../../shared/i18n/mainProcessCopy";
@@ -149,7 +149,7 @@ export class SkillManager {
 			{
 				id: "pi-global",
 				label: "~/.pi/agent/skills",
-				path: join(home, ".pi", "agent", "skills"),
+				path: piGlobalSkillsDir(home),
 				rootMarkdownEnabled: true,
 			},
 			{

@@ -10,6 +10,7 @@ import { getAppLogger } from "../logging/sharedLogger";
 import { compareVersions } from "../utils/versionCompare";
 import { parsePiVersion } from "../extensions/extensionVersionGate";
 import { readConfiguredNpmCommand } from "../resourceWhitelist";
+import { resolvePiAgentDir } from "./piAgentDir";
 import { BUN_MIN_VERSION_FOR_RELEASE_AGE_FLAG, bunCommandCandidates, bunGlobalInstallArgs, isLocalAbsolutePath, npmGlobalInstallArgs, parseBunVersion, PI_OFFICIAL_REGISTRY, refineChannelForCustomBunRoot, resolvePiSelfUpdateChannel, type PiSelfUpdateChannel } from "./piSelfUpdateChannel";
 
 /**
@@ -328,7 +329,7 @@ export class PiSelfUpdateRunner {
 
 	/** 用户配置的 npm 命令（与包资源安装同源）：裸 npm 在 GUI PATH 里找不到时，配置的包装命令同样生效。 */
 	private configuredNpmCommand(): string[] {
-		return readConfiguredNpmCommand(join(this.homeDir(), ".pi", "agent", "settings.json"));
+		return readConfiguredNpmCommand(join(resolvePiAgentDir(this.homeDir()), "settings.json"));
 	}
 
 	/**

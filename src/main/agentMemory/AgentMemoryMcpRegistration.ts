@@ -11,16 +11,16 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { AGENT_MEMORY_SERVER_NAME, buildPiMcpEntry, planPiMcpRegistration, type AgentMemoryMount } from "./agentMemoryMounts";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 
 export type AgentMemoryRegistrationResult = { written: boolean; path: string; skipped?: "invalid-config" | "unreadable" | "server-missing" };
 
 /** mcp.json 的默认位置；测试可传 `agentDir` 指向临时目录。 */
 export function resolvePiMcpConfigPath(agentDir?: string): string {
-	return join(agentDir ?? join(homedir(), ".pi", "agent"), "mcp.json");
+	return join(agentDir ?? resolvePiAgentDir(), "mcp.json");
 }
 
 function readJson(path: string): { value?: unknown; unreadable?: true } {

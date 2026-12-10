@@ -4,6 +4,7 @@ import { open, rm, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { CursorImportReport, CursorImportResult, CursorImportStatus, CursorSessionSummary } from "../../shared/types";
 import { convertCursorSession, convertCursorSessionTo } from "./cursorSessionConvert";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { collectCursorTranscripts, ensureProjectSessionDir, getCursorProjectDir, getCursorTargetPath, readCursorImportMeta, readCursorSessionHead, type ParsedCursorSession } from "./cursorSessionSource";
 import { createBufferedLineSink, mapWithConcurrency, readJsonlObjects, renameWithRetry, SESSION_SCAN_CONCURRENCY } from "./sessionSourceHead";
@@ -15,7 +16,7 @@ import { createBufferedLineSink, mapWithConcurrency, readJsonlObjects, renameWit
  */
 export class CursorSessionImporter {
 	private readonly cursorRoot = join(app.getPath("home"), ".cursor", "projects");
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 

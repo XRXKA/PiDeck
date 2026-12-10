@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { ClaudeImportReport, ClaudeImportResult, ClaudeImportStatus, ClaudeSessionSummary } from "../../shared/types";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { normalizeImportedToolArguments } from "./importToolArguments";
 import { assertSourceWithinRoot } from "./importPathGuard";
@@ -57,7 +58,6 @@ export class ClaudeSessionImporter {
 	/** 源 transcript 不带可辨识模型时的占位标签（model_change 行 / assistant provider）。 */
 	protected defaultProvider = "anthropic";
 	protected defaultModelId = "claude-sonnet-4";
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 
@@ -624,7 +624,7 @@ export class ClaudeSessionImporter {
 	}
 
 	private getProjectSessionDir(projectPath: string) {
-		return join(this.piRoot, this.safePathToken(projectPath));
+		return join(resolvePiAgentDir(app.getPath("home")), "sessions", this.safePathToken(projectPath));
 	}
 
 	private safePathToken(path: string) {

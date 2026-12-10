@@ -4,6 +4,7 @@ import { open, rm, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { WorkBuddyImportReport, WorkBuddyImportResult, WorkBuddyImportStatus, WorkBuddySessionSummary } from "../../shared/types";
 import { convertCodeBuddyFamilySession, convertCodeBuddyFamilySessionTo } from "./codebuddyFamilySessionConvert";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { CODEBUDDY_SOURCE, collectFamilyJsonl, getFamilyProjectDir, getFamilyTargetPath, readFamilyImportMeta, readFamilySessionHead, WORKBUDDY_SOURCE, type CodeBuddyFamilySource, type ParsedCodeBuddyFamilySession } from "./codebuddyFamilySessionSource";
 import { createBufferedLineSink, mapWithConcurrency, readJsonlObjects, renameWithRetry, SESSION_SCAN_CONCURRENCY } from "./sessionSourceHead";
@@ -20,7 +21,7 @@ import { ensureProjectSessionDir } from "./importShared";
  */
 export class CodeBuddyFamilySessionImporter {
 	private readonly sourceRoot: string;
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 
 	constructor(
 		private readonly source: CodeBuddyFamilySource,

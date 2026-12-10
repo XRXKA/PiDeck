@@ -8,6 +8,7 @@ import type { PiLocator } from "../pi/PiLocator";
 import { getAppLogger } from "../logging/sharedLogger";
 import { compareVersions } from "../utils/versionCompare";
 import { readConfiguredNpmCommand } from "../resourceWhitelist";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { discoverExtensionEntries } from "./extensionDiscovery";
 import { BUILT_IN_EXTENSIONS, INTERNAL_BUILT_IN_EXTENSIONS, isBuiltInExtensionName, readEffectiveBuiltInExtensionsVersion, resolveBuiltInExtensionPath, type BuiltInExtensionPathRoots } from "./builtInExtensions";
 import { createNpmRegistryVersionResolver } from "./npmRegistryVersion";
@@ -418,7 +419,7 @@ export class PiExtensionCatalog {
 	 * 以及 package.json 的 pi.extensions 声明；同一目录声明多个入口仍只显示一行。
 	 */
 	private async scanLocalExtensions(): Promise<PiExtensionSummary[]> {
-		const extensionsDir = join(this.homeDir, ".pi", "agent", "extensions");
+		const extensionsDir = join(resolvePiAgentDir(this.homeDir), "extensions");
 		const roots = new Map<string, string>();
 		for (const entryPath of discoverExtensionEntries(extensionsDir)) {
 			const relativePath = relative(extensionsDir, entryPath);
@@ -517,7 +518,7 @@ export class PiExtensionCatalog {
 	private npmViewVersion(packageName: string) {
 		// 复用 pi settings.json 的 npmCommand（与包资源安装同源）：裸 npm 在 GUI PATH 里找不到时
 		// （fnm/nvm XDG 布局等），用户配置的包装命令在这里同样生效（#318/#263 遗留）。
-		const configured = readConfiguredNpmCommand(join(this.homeDir, ".pi", "agent", "settings.json"));
+		const configured = readConfiguredNpmCommand(join(resolvePiAgentDir(this.homeDir), "settings.json"));
 		const invocation = this.locator.createInvocation(configured[0], [...configured.slice(1), "view", packageName, "version"]);
 		return new Promise<string>((resolve, reject) => {
 			execFile(
@@ -553,7 +554,7 @@ export class PiExtensionCatalog {
 	 * http(s) 地址时返回 null，版本查询整轮回退 npm view 子进程（现状行为）。
 	 */
 	private resolveNpmRegistryBase(): Promise<string | null> {
-		const configured = readConfiguredNpmCommand(join(this.homeDir, ".pi", "agent", "settings.json"));
+		const configured = readConfiguredNpmCommand(join(resolvePiAgentDir(this.homeDir), "settings.json"));
 		const invocation = this.locator.createInvocation(configured[0], [...configured.slice(1), "config", "get", "registry"]);
 		return new Promise<string | null>((resolve) => {
 			execFile(

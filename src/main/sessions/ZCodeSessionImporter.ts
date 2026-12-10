@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, stat, utimes, writeFile } from "node:fs/promi
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ZCodeImportReport, ZCodeImportResult, ZCodeImportStatus, ZCodeSessionSummary } from "../../shared/types";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { normalizeImportedToolArguments } from "./importToolArguments";
 import { readImportMetaHead } from "./importMetaHead";
@@ -31,7 +32,7 @@ const MAX_SOURCE_DB_BYTES = 512 * 1024 * 1024;
 export class ZCodeSessionImporter {
 	private readonly zcodeDb = join(app.getPath("home"), ".zcode", "cli", "db", "db.sqlite");
 	private readonly zcodeArtifactsRoot = join(app.getPath("home"), ".zcode", "cli", "artifacts");
-	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
+	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 

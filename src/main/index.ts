@@ -311,6 +311,7 @@ import { openSystemPath } from "./fs/openPath";
 import { AgentManager } from "./pi/AgentManager";
 import { createRemoteRuntimePort } from "./pi/remoteRuntimePort";
 import { PiProcess } from "./pi/PiProcess";
+import { resolvePiAgentDir } from "./pi/piAgentDir";
 import { getModelTraceServer, stopModelTraceServer } from "./pi/modelTrace/ModelTraceServer";
 import { PiModelCapabilityCache, watchPiConfigDirectory } from "./pi/PiModelCapabilityCache";
 // 生图消息不走 Agent 消息流，改名前需判断标题是否仍是占位名
@@ -4853,7 +4854,7 @@ async function ensureAllPiSettingsDefaults(): Promise<void> {
 	if (piLocator) {
 		piVersion = (await piLocator.check().catch(() => null))?.version ?? "";
 	}
-	await ensurePiSettingsDefaults(join(app.getPath("home"), ".pi", "agent"), piVersion).catch(() => undefined);
+	await ensurePiSettingsDefaults(resolvePiAgentDir(app.getPath("home")), piVersion).catch(() => undefined);
 }
 
 // 子进程（含 GPU/utility）异常退出：Mac 上偶发“整窗闪一下”，需要留下 reason/exitCode。

@@ -8,8 +8,8 @@ import { scanDshSessionHeaders } from "../dsh/dshForeignSessionScan.ts";
 import { readSessionProjectionTitles } from "../dsh/dshProjectionCache.ts";
 import { workspaceDirFor } from "../dsh/dshSessionPath.ts";
 import { GLOBAL_SYNC_PROJECT_ID, DSH_SYNC_PROJECT_ID } from "./payload.ts";
+import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
 
-const SESSION_ROOT_RELATIVE = join(".pi", "agent", "sessions");
 const MAX_FILES_PER_ROOT = 5_000;
 const MAX_RESOURCE_BYTES = 10 * 1024 * 1024;
 const MAX_SESSION_BYTES = 512 * 1024 * 1024;
@@ -270,7 +270,7 @@ export class CloudSyncScanner {
 			syntheticProjectIds.push(record.projectId);
 		}
 
-		const globalSessionsRoot = join(this.options.homeDir, SESSION_ROOT_RELATIVE);
+		const globalSessionsRoot = join(resolvePiAgentDir(this.options.homeDir), "sessions");
 		const globalSessions = await this.scanSessionRoot(globalSessionsRoot, "global-sessions", "Global sessions", undefined, recordsByPath, preferences);
 		roots.push(globalSessions.status);
 		for (const item of globalSessions.items) {
@@ -387,7 +387,7 @@ export class CloudSyncScanner {
 	}
 
 	private globalResourceRoots(): Array<{ category: CloudSyncResourceCategory; rootPath: string; relativeBase: string }> {
-		const agentRoot = join(this.options.homeDir, ".pi", "agent");
+		const agentRoot = resolvePiAgentDir(this.options.homeDir);
 		const configRoots = GLOBAL_CONFIG_FILE_WHITELIST.map((name) => ({
 			category: "config" as const,
 			rootPath: join(agentRoot, name),

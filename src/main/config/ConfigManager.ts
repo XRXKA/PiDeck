@@ -2,7 +2,6 @@ import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { normalize, join, dirname } from "node:path";
 import { dirname as posixDirname, normalize as posixNormalize } from "node:path/posix";
-import { homedir } from "node:os";
 import type { ConfigFileDiagnostic, ConfigFileReadResult } from "../../shared/types";
 import type { McpConfigFile, McpConfigSnapshot, McpProbeResult, McpServerDefinition } from "../../shared/types/mcp";
 import { loadMcpConfigSnapshot, mcpDocsUrl, probeMcpServer, saveMcpConfigFile, validateMcpConfigFile } from "./mcpConfig";
@@ -20,15 +19,13 @@ import { modelHttpRequest } from "../modelHttp/request";
 import { getPiAiCatalogIndex, lookupPiAiCatalogProviderApi } from "../pi/piAiBuiltinCatalog";
 import type { ConfigProxyTarget } from "../sessions/sessionProxyPolicy";
 import type { WslEnvironment } from "../wsl/WslPaths";
+import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { ProviderUsageQueries } from "./providerUsageQueries";
 
 import type { ConfigCopy, ConfigValidationResult, DshUsageLookup, PiAuthFile, PiModelsFile, PiProviderConfig, PiModelItem, PiSettings, TestRequest } from "./configModelTypes";
 
 // 结构类型与公共契约搬到 configModelTypes.ts；此处保留原路径转发，既有 import 方无需改动。
 export type { ConfigValidationResult, DshUsageLookup, PiAuthFile, PiAuthItem, PiModelItem, PiModelsFile, PiProviderConfig, PiSettings } from "./configModelTypes";
-
-/** pi 全局配置目录：~/.pi/agent/ */
-const PI_AGENT_DIR = join(homedir(), ".pi", "agent");
 
 // Provider 用量/连接探测面对的是第三方网关，首包可能慢于普通模型；放宽超时避免误判。
 const PROVIDER_TEST_TIMEOUT_MS = 45_000;
@@ -127,12 +124,12 @@ export class ConfigManager {
 		 */
 		private readonly dshUsage?: DshUsageLookup,
 	) {
-		this.configDir = configDir ?? PI_AGENT_DIR;
+		this.configDir = configDir ?? resolvePiAgentDir();
 	}
 
 	/** 将配置目录切换到统一解析出的 WSL HOME；null 恢复 Windows home。 */
 	configureWsl(environment: WslEnvironment | null) {
-		this.configDir = environment ? join(environment.windowsHome, ".pi", "agent") : PI_AGENT_DIR;
+		this.configDir = environment ? join(environment.windowsHome, ".pi", "agent") : resolvePiAgentDir();
 	}
 
 	/** 当前 pi 全局配置目录（WSL 环境为 windowsHome 映射），供渲染层展示源文件实际编辑位置。 */

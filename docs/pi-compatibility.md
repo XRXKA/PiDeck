@@ -16,6 +16,14 @@
 - 不包含：DSH 后端工具（原持久 pwsh 工具已于 0.2.1 下线）、Electron 自带终端、PiDeck 自己的应用更新器
 - 当前原则：工具选择由用户决定，PiDeck 的图形编辑器写 pi 原生 `settings.json`，解析与执行仍归 pi；不自动安装 PowerShell 7，不向 Pi 传硬编码 `--tools` 白名单。
 
+## agent 目录解析（2026-12-10）
+
+- 上游语义：pi 的 `getAgentDir()` 先读 `PI_CODING_AGENT_DIR`（`--agent-dir` 也是把该变量写进进程环境），否则 `~/.pi/agent`；1.7.0 起该值不再在模块加载期缓存。
+- PiDeck 规则：本机 profile 的路径一律经 `src/main/pi/piAgentDir.ts` 的 `resolvePiAgentDir(home?)` 推导——`home` 省略或等于 `os.homedir()` 时采纳 `PI_CODING_AGENT_DIR`，其余回落 `<home>/.pi/agent`。覆盖范围：配置（models/auth/settings/trust/mcp/备份/用量探针）、技能、提示词、扩展、会话扫描与导入、云同步、agent-memory 挂载、压缩归属、`ensurePiSettingsDefaults`。
+- 为什么必须跟：pi 子进程继承 PiDeck 的进程环境，用户级设了该变量后 pi 的整个 profile（含 skills/extensions/sessions）在别处；PiDeck 若写死 `~/.pi/agent`，设置页列出的资源与 pi 实际加载的不是同一套（2026-12-10 用户报告的「magpie 技能管理有 PI agent，PiDeck 设置里一个都没有」即此）。
+- 不采纳的情形：显式注入的 `home`（单测临时目录）与 WSL（`environment.windowsHome` 是 `\\wsl.localhost\…` UNC，pi 在发行版内部启动，看不到 Windows 用户变量）；SSH 远端主机同理只看该主机自己的 profile。`~/.pi/agent/bin` 与 `~/.pi/agent/install`（PiDeck 托管安装）不走这套解析。
+- 验证：`node --test tests/piAgentDir.test.mjs`。
+
 ## 白名单机制移除核对（2026-10-01 终态，源码逐项验证）
 
 执行计划 A5 的「退出三类 argv 白名单」已落地。源码级核对结果：
@@ -47,7 +55,7 @@
 | 扩展 API 与 SDK 入口 | `core/extensions/types.d.ts`、`dist/index.js`、`index.d.ts` 与 1.6.1 **逐字节相同**（资源加载/包管理/会话管理器/MCP CLI 同样相同） | **已核对无变化** | 逐文件 `cmp` | — |
 | **Breaking：安装遥测整体移除**：`core/telemetry.js` 删除，`SettingsManager.get/setEnableInstallTelemetry()` 删除，`settings-defaults` / `settings-schema` 去掉 `enableInstallTelemetry`，`PI_TELEMETRY` 环境变量与 `--help` 行移除；`getClientIdentity(settingsManager)` → `getClientIdentity()`，`PI_ATTRIBUTION` 恒随请求发送 | PiDeck 全仓库零引用该设置键与 `PI_TELEMETRY`（自己的 `TelemetryService` 是 PiDeck 自己的心跳，与此无关）；pi 的 settings schema 是 `additionalProperties: true`，用户 settings.json 里残留的 `enableInstallTelemetry` 会被静默忽略、不报错，PiDeck 的读-改-写往返也不会删它 | 无需改动（观察项：残留死键仍作为「其他设置项」出现在设置页） | `grep -rn "enableInstallTelemetry\|PI_TELEMETRY" src resources docs` 零命中；`dist/core/settings-schema.js` 的 `additionalProperties: true` | 若要把死键清出设置页，按「已废弃键」过滤后再收口 |
 | **models.json 无效不再「静默不可用」**：`createAgentSessionServices()` 把解析错误放进 `diagnostics`，各模式统一经 `writeDiagnosticsToStderr` 打到 **stderr**（`Warning: models.json error: <原因>`）；`cli/list-models.js` 里旧的单点 `Warning: errors loading models.json:` 打印删除 | PiDeck 不按文案匹配任何 models.json 错误（内置诊断 Agent 只读 `config.parsable`）；stderr 走 `PiProcess` 的 8KB 诊断缓冲与日志面板，不进 JSONL 解析；`pi --list-models` 的表格输出形状未变，`modelListCache` 照旧解析 stdout | 无需改动（观察项：未来把这条提升为用户可见提示时用新前缀 `models.json error:`） | 1.7.0 源码 diff；本机实测两个入口（见本节末） | — |
-| 新 CLI 面：程序恢复（OSC 7577）+ `--agent-dir <dir>`（等价 `PI_CODING_AGENT_DIR`，只为终端能重放启动参数）；`args.js` 新增 `resumeFlags` 收集 | `--mode rpc` 只做 `takeProgramResumeToken()`、不创建 `ProgramResumeReporter`（reporter 只在 interactive 实例化），因此不会往 stdout 写 OSC 序列；PiDeck 不用 `--agent-dir`，仍以 env 传配置目录；`getAgentDir()` 不再在模块加载期缓存，对 PiDeck 的 env 注入路径是净修复 | 无需改动 | `dist/main.js` diff（reporter 仅在 interactive 分支）；`grep -n "7577\|programResume" dist/modes/rpc/*.js` 零命中 | — |
+| 新 CLI 面：程序恢复（OSC 7577）+ `--agent-dir <dir>`（等价 `PI_CODING_AGENT_DIR`，只为终端能重放启动参数）；`args.js` 新增 `resumeFlags` 收集 | `--mode rpc` 只做 `takeProgramResumeToken()`、不创建 `ProgramResumeReporter`（reporter 只在 interactive 实例化），因此不会往 stdout 写 OSC 序列；PiDeck 不用 `--agent-dir`，仍以 env 传配置目录（且从 2026-12-10 起按该变量解析自己的 profile 路径，见「agent 目录解析」）；`getAgentDir()` 不再在模块加载期缓存，对 PiDeck 的 env 注入路径是净修复 | 无需改动 | `dist/main.js` diff（reporter 仅在 interactive 分支）；`grep -n "7577\|programResume" dist/modes/rpc/*.js` 零命中 | — |
 | codemode 生图：`models.generateImages()` 新增第三参 `{ aspectRatio, size }`；`KnownImageApi` 增 `pi-image`（Radius 网关生图）；Radius 网关配置的 `classifiers` 拆成 `decision` / `images` | PiDeck 生图是自有链路（`ImageGenService` 直连 OpenAI 兼容 `/images`，凭据来自 `imagegen.json`），不读 catalog 的 image 条目、不调 codemode；1.7.0 的静态目录里 `pi-image` 条目为 0（Radius 生图只在 discovery 配置里），`openrouter` 生图条目只是补了 `cost.imageOutput` / `input` 等字段 | 无需改动 | `grep -rn "openrouter-images" src/` 只命中聊天/生图隔离逻辑；`tests/modelUserAgentOverride.test.mjs` 补锁 `pi-image` 也不是聊天协议 | — |
 | GitHub Copilot / Bedrock 缓存与推理回放：切思考档位保留 prompt cache、Copilot Claude 支持 cache warming；catalog 侧 copilot 21 条新增 `promptCache{short,long}`、Bedrock compat 新增布尔键 `supportsReasoningReplay`；Bedrock 的 Kimi K3/K3.1/GLM 5.3 补上思考档位 | PiDeck catalog 全字段透传（`promptCache` 不消费），主进程条目只投影 PiDeck 实际消费的字段；compat 面板仍只管理 7 个布尔键，`supportsReasoningReplay` 是 Bedrock 专用低频键 → 不加控件（用户可在源文件编辑里写） | 无需改动（观察项：用户真需要时再加 compat 控件） | `src/renderer/src/config/modelCompatFields.ts`、`src/main/pi/piAiBuiltinCatalog.ts` 的 `catalogEntryFromArtifact` | 若要给 `supportsReasoningReplay` 做控件，需三语词条 + 契约测试 |
 | `core/compaction/compaction.js`：`excludeFromContext` 的 `!!` 输出不再计入上下文估算（不再触发提前压缩/挤掉近期历史） | PiDeck 的上下文占用直接透传 pi 的 usage/估算结果，不在自己这边重算 → 净改善 | 无需改动 | `diff` + `src/main/pi/AgentManager.ts` 的 usage 透传 | — |
