@@ -187,7 +187,7 @@ export function DshRunnerNodeRow(props: { draft: AppSettings; updateDraft: (patc
 						<Button variant="outline" size="sm" disabled={installing} onClick={() => void installPrivateCopy()}>
 							{installing ? t("settings.dshRunnerNodeInstalling") : t("settings.dshRunnerNodeInstall")}
 						</Button>
-						<Button variant="ghost" size="sm" onClick={() => openInSystemBrowser(dshRunnerNodeReleasePageUrl(draft.updateSource ?? "atomgit"))}>
+						<Button variant="ghost" size="sm" onClick={() => openInSystemBrowser(dshRunnerNodeReleasePageUrl())}>
 							{t("settings.dshRunnerNodeOpenDownload")}
 						</Button>
 					</div>

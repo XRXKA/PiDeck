@@ -177,4 +177,4 @@ caption——所以 EP02 起主要成本在"按实测几何重建界面"，不�
   本地副本曾 clone 到 `C:/tmp/pi-github-repos/` 下（`SKILL.md` + `references/technique.md`
   + `references/prompts.md`）。方法论以它为准，本文表格是它的规则在本项目的落地。
 - 音效库：huashu-design skill 的 `assets/sfx/`（37 个）；BGM 同 skill 的 `assets/bgm-*.mp3`。
-- 仓库地址：<https://atomgit.com/ayuayue/PiDeck> · <https://github.com/ayuayue/PiDeck>（MIT）
+- 仓库地址：<https://github.com/XRXKA/PiDeck>（MIT）

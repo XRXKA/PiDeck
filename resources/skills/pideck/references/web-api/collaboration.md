@@ -32,7 +32,7 @@
 
 **「无凭据」要写清缺的是哪一项。** 写「403」不够——持凭据的人不知道该改 token 的哪个开关。写「缺 `Pull requests: Write`，且 Repository access 未含上游仓 `<owner>/<repo>`」，对方才能一次改对。2026-11-17 实测：三个 token 连续 403，每个都只返回 `Resource not accessible by personal access token`，一次都没说缺什么；拿它分不清「缺这一项」与「token 全废」，只能一个个试。判据是读那条 `GET` 通不通：`GET /user` 200 而 `PATCH` 403，就是缺这一项，不是 token 坏。
 
-**「写权限」在 GitHub 上是三种能力，不是一种，而且它们分属两个仓。** 2026-11-17 实测同一时刻：上游 `ayuayue/PiDeck` 是 `pull:true push:false`，同一个 PR 的 head fork `op15066212/PiDeck` 是 `admin:true push:true`。同一份 PR 上 `PATCH /pulls/570` 返回 200（正文改得动）、`PUT /pulls/570/merge` 会 403——两件事发生在两处仓上，混成一句「403」分不清缺哪一种，后续动作完全不同：
+**「写权限」在 GitHub 上是三种能力，不是一种，而且它们分属两个仓。** 2026-11-17 实测同一时刻：`XRXKA/PiDeck` 是 `pull:true push:false`，同一个 PR 的 head fork `op15066212/PiDeck` 是 `admin:true push:true`。同一份 PR 上 `PATCH /pulls/570` 返回 200（正文改得动）、`PUT /pulls/570/merge` 会 403——两件事发生在两处仓上，混成一句「403」分不清缺哪一种，后续动作完全不同：
 
 | 能力 | 判据 | 缺了会怎样 |
 | --- | --- | --- |

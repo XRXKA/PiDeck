@@ -8,9 +8,7 @@
 # - 不生成/上传 latest-linux.yml：该文件是 electron-updater 的升级描述（单架构），
 #   追加的 arm64 yml 会覆盖 x64 job 的 yml，导致 x64 用户升级时按文件名匹配拉到
 #   arm64 包。arm64 用户暂以手动下载为准。
-# - 追加资产只产生 `release: edited` 事件，不会自动触发 sync-atomgit
-#   （它监听 `release: published`），需要同步 AtomGit 时手动重跑该 sync workflow
-#   （scripts/sync-release-to-atomgit.mjs 按文件名+大小增量去重，幂等）。
+# - 追加资产只产生 `release: edited` 事件，不触发任何后续 workflow。
 # - 架构选择：arm64 用原生 arm64 runner（ubuntu-24.04-arm），保证 node-pty 等
 #   原生模块按 arm64 编译；x64 用 ubuntu-latest。ref 留空时用 tag 指向的提交构建。
 name: Linux 手动补发产物
@@ -94,7 +92,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           # 与 release.yml 保持一致用 PAT：权限足、事件语义统一；
-          # 追加资产是 edited 事件，不会误触发 sync-atomgit。
+          # 追加资产是 edited 事件，不会误触发发版收尾链路。
           token: ${{ secrets.RELEASE_PAT }}
           tag_name: ${{ inputs.tag_custom || inputs.tag }}
           # 只追加安装包与增量块，不动已存在的 latest*.yml（原因见文件头注释）

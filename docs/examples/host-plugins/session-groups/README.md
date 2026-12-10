@@ -2,7 +2,7 @@
 
 把**整个工作区**的会话整理成分组：可以按目录一键建组，也可以手动挑选；不同项目的会话能放进同一个组，点一下就切到那个项目打开。
 
-源自 [Lamb-Yang/pideck-plugin](https://github.com/Lamb-Yang/pideck-plugin) 的 `session-groups/`，本目录是已扩展为工作区范围、接入宿主分组存储的示例副本，不随 PiDeck 安装包分发。插件市场的官方安装源是 [ayuayue/pideck-plugins](https://github.com/ayuayue/pideck-plugins/tree/main/plugins/session-groups)；本目录更新后仍需同步到该仓库，用户才能从市场安装到新版本。
+源自 [Lamb-Yang/pideck-plugin](https://github.com/Lamb-Yang/pideck-plugin) 的 `session-groups/`，本目录是已扩展为工作区范围、接入宿主分组存储的示例副本，不随 PiDeck 安装包分发。插件市场的官方安装源是 [XRXKA/pideck-plugins](https://github.com/XRXKA/pideck-plugins/tree/main/plugins/session-groups)；本目录更新后仍需同步到该仓库，用户才能从市场安装到新版本。
 
 ## 功能
 

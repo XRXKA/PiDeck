@@ -6,7 +6,6 @@ import { selectNewestRelease, toManualUpdateRelease, type ManualUpdateTarget, re
 import { isElectronUpdateVersion, toReleaseList } from "./releaseSelection";
 import type { GithubReleaseLike } from "./releaseSelection";
 import type { AppManualUpdateRelease, UpdateChannel } from "../../shared/types/app";
-import type { UpdateSourceId } from "../../shared/types/settings";
 
 /** GitHub 的 `/releases/latest` 不走 REST API 配额，最终会重定向到具体 tag 页面。 */
 export const MAC_MANUAL_LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
@@ -42,8 +41,8 @@ type ReleasesListFetcher = (url: string) => Promise<ReleasesListResponse>;
 
 /**
  * 从 GitHub latest release 重定向 URL 提取发布版本。
- * URL 例：`https://github.com/ayuayue/PiDeck/releases/tag/v0.7.4`。
- * AtomGit 网页 `/releases/latest` 不会 302 到这种路径，返回 null。
+ * URL 例：`https://github.com/XRXKA/PiDeck/releases/tag/v0.7.4`。
+ * 其他形状（含 SPA 壳页）返回 null。
  */
 export function parseGitHubReleaseVersion(url: string): string | null {
 	try {
@@ -56,7 +55,7 @@ export function parseGitHubReleaseVersion(url: string): string | null {
 }
 
 /**
- * AtomGit / GitHub REST 的 latest release JSON：版本写在 `tag_name`。
+ * GitHub REST 的 latest release JSON：版本写在 `tag_name`。
  * 例：`{"tag_name":"v0.7.6"}` → `"0.7.6"`。
  */
 export function parseLatestReleaseTagFromJson(body: string): string | null {
@@ -115,20 +114,20 @@ function toErrorMessage(error: unknown): string {
 	return String(error);
 }
 
-/** 优先从 GitHub 风格的最终 URL 取版本；取不到再读 JSON 的 tag_name（AtomGit OpenAPI）。 */
+/** 优先从 GitHub 风格的最终 URL 取版本；取不到再读 JSON 的 tag_name（REST latest）。 */
 export function resolveLatestReleaseVersion(response: Pick<LatestReleaseResponse, "url" | "body">): string | null {
 	return parseGitHubReleaseVersion(response.url) ?? (response.body ? parseLatestReleaseTagFromJson(response.body) : null);
 }
 
 /**
  * 默认 fetcher 是否该读响应正文。
- * GitHub HTML 只要最终 URL；AtomGit OpenAPI 的版本号在 JSON 里。
+ * GitHub HTML 只要最终 URL；REST latest 的版本号在 JSON 里。
  */
 export function shouldReadJsonBody(url: string, contentType: string): boolean {
 	if (/\bjson\b/i.test(contentType)) return true;
 	try {
 		const host = new URL(url).hostname.toLowerCase();
-		return host === "api.atomgit.com" || host === "api.github.com";
+		return host === "api.github.com";
 	} catch {
 		return false;
 	}
@@ -138,22 +137,18 @@ export function shouldReadJsonBody(url: string, contentType: string): boolean {
  * 手动交付更新检查器（macOS 无签名 / Linux arm64 / deb / tar.gz 共用）。
  *
  * 不调用 electron-updater：这些组合没有可靠的应用内下载+替换链路。检查结果同时
- * 带上按当前设备匹配的推荐安装包（GitHub/AtomGit Release 资产），UI 据此一键下载。
+ * 带上按当前设备匹配的推荐安装包（GitHub Release 资产），UI 据此一键下载。
  *
  * stable：跟随 `/releases/latest` 的 302，从最终 tag URL 取版本（不打 REST，避开配额）；
- * 发现新版本时再取一次资产（GitHub 走 REST latest，AtomGit 的 OpenAPI 正文已含 assets）。
- * AtomGit 源的网页 `/releases/latest` 是 SPA 壳，地址不会变成 `/releases/tag/vX.Y.Z`，
- * 必须走 OpenAPI `.../releases/latest` 读 `tag_name`（与 CHANGELOG / 扩展热更新同一原因）。
+ * 发现新版本时再取一次资产（走 REST latest）。
  * Electron 的 net.fetch() 不保证回填重定向后的 response.url：GitHub 的 HTML 302 拿不到
  * tag 时改用 REST latest 的 `tag_name` 兜底，不能因为 URL 为空就整次检查失败。
- * 镜像源返回 429/5xx/SPA 壳时退回官方 GitHub 再查一次（更新源是优先级，不是硬失败）。
  * dev：GitHub `/releases/latest` 恒指向最新 **stable** release，dev 的 0.8.0-beta.*
- * 永不出现在那里 —— 官方源必须拉 releases 全量列表并按 prerelease 过滤取最新；
- * 镜像源没有 prerelease feed，按镜像 latest 检查（与 stable 同一路径）。
+ * 永不出现在那里 —— 必须拉 releases 全量列表并按 prerelease 过滤取最新。
  */
 export function createManualUpdateChecker(options?: {
 	fetchLatestRelease?: LatestReleaseFetcher;
-	/** 更新通道（装配注入）；dev + 官方源走 releases 列表选 prerelease，其余照旧 /latest。 */
+	/** 更新通道（装配注入）；dev 走 releases 列表选 prerelease，stable 走 /latest。 */
 	channel?: UpdateChannel;
 	/** dev + 官方源时的 releases 列表拉取（测试桩注入；真实实现走 GitHub API）。 */
 	fetchReleases?: ReleasesListFetcher;
@@ -166,7 +161,7 @@ export function createManualUpdateChecker(options?: {
 	isAppImage?: boolean;
 	execPath?: string;
 	runningUnderArm64Translation?: boolean;
-}): (currentVersion: string, latestReleaseUrl?: string) => Promise<ManualReleaseCheckResult> {
+}): (currentVersion: string) => Promise<ManualReleaseCheckResult> {
 	const channel: UpdateChannel = options?.channel ?? "stable";
 	const platform = options?.platform ?? process.platform;
 	const arch = options?.arch ?? process.arch;
@@ -205,10 +200,10 @@ export function createManualUpdateChecker(options?: {
 		});
 
 	/** 资产查询失败只失去推荐入口，不能把「有更新」变成检查失败（版本检测已成功）。 */
-	const tryResolveRecommended = (release: GithubReleaseLike | null, source: UpdateSourceId): AppManualUpdateRelease | null => {
+	const tryResolveRecommended = (release: GithubReleaseLike | null): AppManualUpdateRelease | null => {
 		if (!release || !target) return null;
 		try {
-			return toManualUpdateRelease(release, target, source);
+			return toManualUpdateRelease(release, target);
 		} catch {
 			return null;
 		}
@@ -240,46 +235,24 @@ export function createManualUpdateChecker(options?: {
 		return {
 			latestVersion,
 			hasUpdate: compareVersions(latestVersion, currentVersion) > 0,
-			recommendedDownload: tryResolveRecommended(newest, "github"),
+			recommendedDownload: tryResolveRecommended(newest),
 		};
 	};
 
-	return async (currentVersion: string, latestReleaseUrl?: string): Promise<ManualReleaseCheckResult> => {
-		// dev 通道只有官方 GitHub 源需要拉 releases 全量列表选 prerelease；镜像源没有预发布
-		// 产物，按镜像 latest 检查（与 stable 同一路径），避免 dev 用户选镜像后检查直接失败。
-		if (channel === "dev" && !latestReleaseUrl) {
+	return async (currentVersion: string): Promise<ManualReleaseCheckResult> => {
+		// dev 通道拉 releases 全量列表选 prerelease（/latest 恒指 stable）。
+		if (channel === "dev") {
 			return checkGithubPrereleases(currentVersion);
 		}
 
-		let source: UpdateSourceId = latestReleaseUrl ? "atomgit" : "github";
 		let response: LatestReleaseResponse | null = null;
 		let fetchError: unknown = null;
 		try {
-			response = await fetchLatestRelease(latestReleaseUrl ?? MAC_MANUAL_LATEST_RELEASE_URL);
+			response = await fetchLatestRelease(MAC_MANUAL_LATEST_RELEASE_URL);
 		} catch (error) {
 			fetchError = error;
 		}
 		let latestVersion = response?.ok ? resolveLatestReleaseVersion(response) : null;
-		// 镜像失败时保留原因，最终错误里同时带上两条链路的状态。
-		const mirrorFailed = Boolean(latestReleaseUrl) && (!response || !response.ok || !latestVersion);
-		const mirrorFailure = mirrorFailed ? (response && !response.ok ? `HTTP ${response.status}` : fetchError ? toErrorMessage(fetchError) : "unresolved response") : null;
-
-		// 镜像不可用（429 限流 / 5xx / 网络失败 / SPA 壳）时退回官方 GitHub 再查一次：
-		// 更新源是「优先走哪条路」而不是硬失败，镜像挂掉不该让用户彻底看不到新版本。
-		if (source === "atomgit" && mirrorFailed) {
-			// dev 的镜像没有预发布产物；镜像不可用时优先回到 GitHub 的 prerelease 列表，
-			// 保持 dev 通道语义，而不是退化成 stable /latest。
-			if (channel === "dev") return checkGithubPrereleases(currentVersion);
-			source = "github";
-			response = null;
-			fetchError = null;
-			try {
-				response = await fetchLatestRelease(MAC_MANUAL_LATEST_RELEASE_URL);
-			} catch (error) {
-				fetchError = error;
-			}
-			latestVersion = response?.ok ? resolveLatestReleaseVersion(response) : null;
-		}
 
 		let release = response?.body ? parseLatestReleaseJson(response.body) : null;
 		// Electron 43 的 net.fetch() 不保证回填重定向后的 response.url：GitHub 的 /latest
@@ -287,7 +260,7 @@ export function createManualUpdateChecker(options?: {
 		// 后续推荐安装包无需再请求一次）。国内直连 GitHub HTML 超时也走这条兜底。
 		let releaseApiTried = false;
 		let apiFailure: string | null = null;
-		if (!latestVersion && source === "github") {
+		if (!latestVersion && !releaseApiTried) {
 			releaseApiTried = true;
 			try {
 				const apiResponse = await fetchLatestRelease(GITHUB_LATEST_RELEASE_API);
@@ -303,16 +276,15 @@ export function createManualUpdateChecker(options?: {
 		}
 		if (!latestVersion) {
 			const githubFailure = apiFailure ?? (response && !response.ok ? `HTTP ${response.status}` : fetchError ? toErrorMessage(fetchError) : "unresolved response");
-			const detail = mirrorFailure ? ` (mirror: ${mirrorFailure}; GitHub: ${githubFailure})` : ` (${githubFailure})`;
-			throw new Error(`Latest release response did not resolve to a release tag.${detail}`);
+			throw new Error(`Latest release response did not resolve to a release tag. (${githubFailure})`);
 		}
 		let hasUpdate = isElectronUpdateVersion(latestVersion) && compareVersions(latestVersion, currentVersion) > 0;
 		if (!hasUpdate || !target) {
 			return { latestVersion, hasUpdate, recommendedDownload: null };
 		}
 
-		// AtomGit 的 OpenAPI latest 正文里已经带 assets；GitHub 的 /latest 是 HTML 重定向，
-		// 只有发现新版本时才补一次 REST latest（避免每次检查都吃 API 配额）。
+		// GitHub 的 /latest 是 HTML 重定向，只有发现新版本时才补一次 REST latest
+		// （避免每次检查都吃 API 配额）。
 		const embeddedVersion = readLatestReleaseVersion(release);
 		if (embeddedVersion && compareVersions(embeddedVersion, latestVersion) >= 0) {
 			latestVersion = embeddedVersion;
@@ -321,7 +293,7 @@ export function createManualUpdateChecker(options?: {
 			// 正文比重定向版本旧（发布切换瞬间）：不用它做推荐，避免推荐低版本。
 			release = null;
 		}
-		if (!release && source === "github" && !releaseApiTried) {
+		if (!release && !releaseApiTried) {
 			try {
 				const assetResponse = await fetchLatestRelease(GITHUB_LATEST_RELEASE_API);
 				if (assetResponse.ok && assetResponse.body) {
@@ -340,7 +312,7 @@ export function createManualUpdateChecker(options?: {
 		return {
 			latestVersion,
 			hasUpdate,
-			recommendedDownload: hasUpdate ? tryResolveRecommended(release, source) : null,
+			recommendedDownload: hasUpdate ? tryResolveRecommended(release) : null,
 		};
 	};
 }

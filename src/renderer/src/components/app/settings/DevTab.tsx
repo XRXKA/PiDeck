@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { SettingsSection } from "./SettingsStorageTab";
 import { AppUpdateCard } from "./AppUpdateCard";
 import { DirtyMarker, SettingApplyBadge, SettingRow, SettingSwitchRow } from "./SettingRows";
-import { UpdateSourceSetting } from "./UpdateSourceSetting";
 import { ConfirmDialog } from "../../ui-shadcn/ConfirmDialog";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { CatalogSection } from "./CatalogSection";
@@ -425,7 +424,6 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					channel={channelInfo?.channel ?? "stable"}
 					buildOrigin={channelInfo?.buildOrigin ?? "release"}
 					installationType={draft.installationType}
-					updateSource={draft.updateSource}
 					checking={props.updateChecking}
 					onCheckUpdate={props.onCheckUpdate}
 					onDownloadUpdate={props.onDownloadUpdate}
@@ -438,7 +436,6 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 				) : (
 					<SettingSwitchRow anchor="dev-auto-download-updates" title={t("settings.autoDownloadUpdates")} description={t("settings.autoDownloadUpdatesDesc")} checked={draft.autoDownloadUpdates !== false} onChange={(checked) => updateDraft({ autoDownloadUpdates: checked })} />
 				)}
-				<UpdateSourceSetting draft={draft} updateDraft={updateDraft} />
 			</SettingsSection>
 
 			{/* 数据环境（仅 dev 包）：当前数据模式 + 切换入口（改模式提示需重启） */}
@@ -460,7 +457,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 			)}
 
 			{/* 模型目录：内置随版本发布，可从 GitHub 拉取最新覆盖 */}
-			<CatalogSection updateSource={draft.updateSource} customUpdateSourceUrl={draft.customUpdateSourceUrl} autoUpdate={draft.catalogAutoUpdate} autoUpdateDirty={isDirty("catalogAutoUpdate")} onAutoUpdateChange={(checked) => updateDraft({ catalogAutoUpdate: checked })} />
+			<CatalogSection autoUpdate={draft.catalogAutoUpdate} autoUpdateDirty={isDirty("catalogAutoUpdate")} onAutoUpdateChange={(checked) => updateDraft({ catalogAutoUpdate: checked })} />
 
 			{/* 运行 */}
 			<SettingsSection id="settings-section-dev-runtime" title={t("settings.sectionRuntime")}>

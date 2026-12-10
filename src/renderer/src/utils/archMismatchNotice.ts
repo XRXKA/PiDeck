@@ -24,7 +24,7 @@ export function shouldShowArchMismatchNotice(status: ArchMismatchStatus, dismiss
 	return status.platform === "darwin" && status.runningUnderArm64Translation === true;
 }
 
-/** releasesUrl（形如 https://github.com/ayuayue/PiDeck/releases）→ /latest 页（302 到最新 tag）。 */
+/** releasesUrl（形如 https://github.com/XRXKA/PiDeck/releases）→ /latest 页（302 到最新 tag）。 */
 export function buildLatestReleaseUrl(releasesUrl: string): string {
 	return `${releasesUrl.replace(/\/+$/, "")}/latest`;
 }

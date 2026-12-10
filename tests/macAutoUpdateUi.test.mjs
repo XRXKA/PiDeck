@@ -17,7 +17,7 @@ function renderCard(deliveryMode, phase = "ready") {
 			"./ChannelSwitchDialog": { ChannelSwitchDialog: () => null },
 		},
 	});
-	const html = renderToStaticMarkup(createElement(AppUpdateCard, { appVersion: "0.12.0", platform: "darwin", channel: "stable", buildOrigin: "release", releasesUrl: "https://github.com/ayuayue/PiDeck/releases", checking: false, onCheckUpdate() {}, onDownloadUpdate() {}, onInstallUpdate() {} }));
+	const html = renderToStaticMarkup(createElement(AppUpdateCard, { appVersion: "0.12.0", platform: "darwin", channel: "stable", buildOrigin: "release", releasesUrl: "https://github.com/XRXKA/PiDeck/releases", checking: false, onCheckUpdate() {}, onDownloadUpdate() {}, onInstallUpdate() {} }));
 	return html;
 }
 

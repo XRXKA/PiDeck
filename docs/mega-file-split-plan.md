@@ -263,7 +263,7 @@
 
 | 目标 | 前 | 后 | 落地形态 |
 |---|---:|---:|---|
-| `main/index.ts` | 6131 | **6019** | `startup/appUpdate.ts 188`（更新器/扩展热更/AtomGit bypass/交付分支），`updateService` 经 `ctx.assign` 回填 |
+| `main/index.ts` | 6131 | **6019** | `startup/appUpdate.ts 188`（更新器/扩展热更/交付分支），`updateService` 经 `ctx.assign` 回填 |
 | `useSessionComposerController.ts` | 2767 | **1859** | `hooks/session/composer/` 四个子 hook：Generation 349 / SendInteraction 313 / DraftAssist 231 / Paste 337 |
 | `SessionScanner.ts` | 2475 | **1575** | `sessions/scanner/` 七个协作者（摘要 388 / 标题探针 260 / 消息读 196 / 根枚举 142 / 路径推导 122 / 导出 73 / 信息追加 64） |
 | `ConfigModal.tsx` | 2492 | **1899** | 改抽**子组件**：Shell / NavSidebar / Dialogs / McpTab / SkillsTab + `useConfigLoader` + `configModalStorage` |

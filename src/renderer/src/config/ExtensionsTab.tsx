@@ -352,7 +352,7 @@ export function ExtensionsTab(props: {
 							</div>
 							<small className="block text-caption text-text-tertiary">{t("config.extensionRestartHint")}</small>
 						</div>
-						{/* 内置扩展版本 + 热更新：包级版本号（不跟应用版本走），检测走 AtomGit 清单。
+						{/* 内置扩展版本 + 热更新：包级版本号（不跟应用版本走），检测走 GitHub 清单。
 				    只放全局作用域——内置扩展是全局资源，项目视图里给「更新」入口会误导。 */}
 						{props.scope === "global" && !remote && <BuiltInExtensionsUpdatePanel onApplied={props.onRefresh} />}
 						{/* 刷新（停用/启用、卸载、手动刷新）期间必须保持表格挂载：loading 占位会把内容高度骤缩，

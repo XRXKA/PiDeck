@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 /**
@@ -14,11 +14,15 @@ import { execFileSync } from "node:child_process";
 
 /** 引用 xueprompts 表的 src/main 文件（未来新增查询点自动纳入扫描）。 */
 function xuePromptFiles() {
-	return execFileSync("git", ["ls-files", "src/main"], { encoding: "utf8" })
-		.split("\n")
-		.map((line) => line.trim())
-		.filter((line) => line.endsWith(".ts"))
-		.filter((line) => readFileSync(line, "utf8").includes("xueprompts"));
+	return (
+		execFileSync("git", ["ls-files", "src/main"], { encoding: "utf8" })
+			.split("\n")
+			.map((line) => line.trim())
+			.filter((line) => line.endsWith(".ts"))
+			// 已删但尚未提交的文件仍在索引里：扫描对象只算工作区真实存在的源码。
+			.filter((line) => existsSync(line))
+			.filter((line) => readFileSync(line, "utf8").includes("xueprompts"))
+	);
 }
 
 function stripComments(source) {

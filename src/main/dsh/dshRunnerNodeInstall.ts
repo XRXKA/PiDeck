@@ -18,7 +18,6 @@ import {
 	type DshRunnerNodeRelease,
 	type DshRunnerNodeReleaseIndex,
 } from "../../shared/types/dshRunnerNodeRelease";
-import type { UpdateSourceId } from "../../shared/types/settings";
 import { isDshRunnerNodeCompatible, parseNodeVersion } from "./dshRunnerNode";
 import { dshRunnerNodeUserDataSidecar } from "./dshRunnerNodeSidecar";
 import { getAppLogger } from "../logging/sharedLogger";
@@ -37,8 +36,7 @@ export type InstallDshRunnerNodeInput = {
 	arch?: string;
 	version?: string;
 	force?: boolean;
-	updateSource?: UpdateSourceId;
-	/** 覆盖默认索引（测试 / 内网）；空串走内置 AtomGit/GitHub latest 应用 Release。 */
+	/** 覆盖默认索引（测试 / 内网）；空串走内置 GitHub latest 应用 Release。 */
 	indexUrl?: string;
 	download?: DshRunnerNodeDownloader;
 	fetchIndex?: DshRunnerNodeIndexFetcher;
@@ -82,25 +80,25 @@ async function defaultSha256(filePath: string): Promise<string> {
 }
 
 /**
- * 把索引条目的 url 改成当前更新源 latest 应用 Release 的资产。
- * 打包脚本写的是 nodejs.org 占位；客户端永远按 latest 拉，国内默认 AtomGit。
+ * 把索引条目的 url 改成 GitHub latest 应用 Release 的资产。
+ * 打包脚本写的是 nodejs.org 占位；客户端永远按 latest 拉。
  */
-export function resolveDshRunnerNodeReleaseUrl(release: DshRunnerNodeRelease, source: UpdateSourceId, arch: DshRunnerNodeArch, version: string): string {
+export function resolveDshRunnerNodeReleaseUrl(release: DshRunnerNodeRelease, arch: DshRunnerNodeArch, version: string): string {
 	if (release.url.startsWith("file:") || /^[a-zA-Z]:[\\/]/.test(release.url) || release.url.startsWith("/")) {
 		return release.url;
 	}
-	return dshRunnerNodeAssetDownloadUrl(source, dshRunnerNodeZipName(version, arch));
+	return dshRunnerNodeAssetDownloadUrl(dshRunnerNodeZipName(version, arch));
 }
 
-export function resolveDshRunnerNodeIndexUrl(input: { indexUrl?: string; updateSource?: UpdateSourceId }): string {
+export function resolveDshRunnerNodeIndexUrl(input: { indexUrl?: string }): string {
 	const override = input.indexUrl?.trim();
 	if (override) return override;
-	return defaultDshRunnerNodeIndexUrl(input.updateSource ?? "atomgit");
+	return defaultDshRunnerNodeIndexUrl();
 }
 
 /**
  * 下载 Node 24 的 CUI node.exe 到 `<userData>/dsh-runner-node/`。
- * 源是当前 latest 应用 Release（AtomGit/GitHub），不改 PATH、不直连 nodejs.org。
+ * 源是当前 latest 应用 Release（GitHub），不改 PATH、不直连 nodejs.org。
  */
 export async function installDshRunnerNodeSidecar(input: InstallDshRunnerNodeInput): Promise<DshRunnerNodeInstallResult> {
 	const platform = input.platform ?? process.platform;
@@ -130,8 +128,7 @@ export async function installDshRunnerNodeSidecar(input: InstallDshRunnerNodeInp
 	}
 
 	const arch = dshRunnerNodeSidecarArch(input.arch);
-	const source = input.updateSource ?? "atomgit";
-	const indexUrl = resolveDshRunnerNodeIndexUrl({ indexUrl: input.indexUrl, updateSource: source });
+	const indexUrl = resolveDshRunnerNodeIndexUrl({ indexUrl: input.indexUrl });
 	const index = await fetchIndex(indexUrl);
 	if (!index || !Array.isArray(index.releases)) {
 		return { ok: false, error: `无法读取 Node 24 下载索引：${indexUrl}` };
@@ -144,7 +141,7 @@ export async function installDshRunnerNodeSidecar(input: InstallDshRunnerNodeInp
 		};
 	}
 
-	const url = resolveDshRunnerNodeReleaseUrl(release, source, arch, version);
+	const url = resolveDshRunnerNodeReleaseUrl(release, arch, version);
 	const zipPath = join(destDir, dshRunnerNodeZipName(version, arch));
 	const innerRel = `${dshRunnerNodeZipInnerDir(version, arch)}/node.exe`;
 	const extract = input.extract ?? extractNodeExeFromZip;

@@ -138,7 +138,7 @@ export const MCP_SERVICE_CATALOG: readonly McpServiceCatalogEntry[] = [
 		hintKey: "config.mcp.catalog.pideckHint",
 		category: "dev",
 		endpointDisplay: "127.0.0.1",
-		docsUrl: "https://github.com/ayuayue/PiDeck/blob/main/docs/pideck-mcp.md",
+		docsUrl: "https://github.com/XRXKA/PiDeck/blob/main/docs/pideck-mcp.md",
 		auth: "header-key",
 		// PiDeckMcpPanel obtains the actual endpoint/credential only after explicit host consent.
 		base: { enabled: false },

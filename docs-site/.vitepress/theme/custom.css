@@ -784,51 +784,6 @@ a.doc-screenshot:hover {
   opacity: 0.92;
 }
 
-/* 社区 / 小店 / 赞助：三块并排的卡片 */
-.community-block,
-.shop-block,
-.sponsor-block {
-  display: inline-block;
-  vertical-align: top;
-  width: calc((100% - 40px) / 3);
-  min-width: 220px;
-  margin: 0 16px 16px 0;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-  color: var(--muted);
-}
-
-.community-block p:first-child,
-.shop-block p:first-child,
-.sponsor-block p:first-child {
-  margin-top: 0;
-}
-
-.community-qr,
-.sponsor-qr {
-  display: block;
-  width: 132px;
-  height: 132px;
-  margin-top: 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  object-fit: contain;
-  background: #ffffff;
-}
-
-.shop-price {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in oklab, var(--accent), transparent 60%);
-  color: var(--accent-strong);
-  font-size: var(--text-overline);
-}
-
 /* ---------- 8. 贡献者 ---------- */
 .contributors-list {
   display: grid;
@@ -951,14 +906,6 @@ a.doc-screenshot:hover {
 
   .screenshot-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .community-block,
-  .shop-block,
-  .sponsor-block {
-    display: block;
-    width: 100%;
-    margin-right: 0;
   }
 }
 

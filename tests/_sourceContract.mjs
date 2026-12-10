@@ -12,6 +12,9 @@
  *    → `classNameValue` 只取 `className` 属性自身的值
  */
 
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
 /** 剥掉块注释与行注释（JSX 的 `{/* ... *\/}` 会被块注释规则吃掉）。 */
 export const stripCodeComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -49,4 +52,20 @@ export function findCappedListTag(code, needle) {
 		const className = classNameValue(tag);
 		return className !== null && className.includes(needle) && className.includes("overflow-y-auto");
 	});
+}
+
+/**
+ * 列出 `git ls-files <scope>` 中真实存在于工作区的源码（按后缀过滤）。
+ *
+ * 为什么需要它：源码契约测试靠索引扫文件，但「已删、尚未提交」的文件仍在索引里，
+ * 直接 readFileSync 会 ENOENT 把无关用例拖红（2026-12 删 AtomGit 通道时踩到）。
+ * 判据只该看工作区真实存在的源码。
+ */
+export function trackedSourceFiles(scope, extensions) {
+	const suffixes = Array.isArray(extensions) ? extensions : [extensions];
+	return execFileSync("git", ["ls-files", scope], { encoding: "utf8" })
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => suffixes.some((suffix) => line.endsWith(suffix)))
+		.filter((line) => existsSync(line));
 }

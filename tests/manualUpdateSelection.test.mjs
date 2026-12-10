@@ -1,7 +1,7 @@
 /**
  * 手动更新「设备 → 推荐安装包」纯规则单测。
  *
- * 资产名取自真实 v0.9.1 Release（GitHub/AtomGit 同名），覆盖三平台 + 两架构 +
+ * 资产名取自真实 v0.9.1 Release，覆盖三平台 + 两架构 +
  * 各安装形态；同时验证 blockmap / latest.yml / dsh-runtime / node 运行时等
  * 非安装包资产不会被误选。
  */
@@ -116,22 +116,22 @@ test("preferredAssetKinds: 先保持当前安装形态，再选可直接运行�
 	assert.equal(preferredAssetKinds({ platform: "darwin", arch: "arm64", installKind: "installed", translated: true }).join(","), "dmg,zip");
 });
 
-test("toManualUpdateRelease: 归一版本/资产/架构，AtomGit 无 html_url 时按 tag 拼发布页", () => {
+test("toManualUpdateRelease: 归一版本/资产/架构，缺 html_url 时按 tag 拼 GitHub 发布页", () => {
 	const release = {
 		tag_name: "v0.9.1",
 		prerelease: false,
 		assets: RELEASE_ASSETS,
 	};
-	const recommended = toManualUpdateRelease(release, { platform: "darwin", arch: "arm64", installKind: "installed", translated: true }, "atomgit");
+	const recommended = toManualUpdateRelease(release, { platform: "darwin", arch: "arm64", installKind: "installed", translated: true });
 	assert.ok(recommended);
 	assert.equal(recommended.version, "0.9.1");
 	assert.equal(recommended.assetName, "PiDeck-0.9.1-arm64.dmg");
 	assert.equal(recommended.assetUrl, "https://example.com/PiDeck-0.9.1-arm64.dmg");
 	assert.equal(recommended.assetSize, 120_000_000);
 	assert.equal(recommended.translated, true);
-	assert.equal(recommended.releasePageUrl, "https://atomgit.com/ayuayue/PiDeck/releases/tag/v0.9.1");
+	assert.equal(recommended.releasePageUrl, "https://github.com/XRXKA/PiDeck/releases/tag/v0.9.1");
 
-	assert.equal(resolveReleasePageUrl("https://github.com/ayuayue/PiDeck/releases/tag/v0.9.1", "github", "v0.9.1"), "https://github.com/ayuayue/PiDeck/releases/tag/v0.9.1");
+	assert.equal(resolveReleasePageUrl("https://github.com/XRXKA/PiDeck/releases/tag/v0.9.1", "v0.9.1"), "https://github.com/XRXKA/PiDeck/releases/tag/v0.9.1");
 });
 
 test("手动推荐与通道选择排除 2.x+（含预发布），保留 1.x", () => {

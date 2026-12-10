@@ -13,21 +13,6 @@
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Version](https://img.shields.io/badge/version-0.14.2-blue)
 
-国内 AtomGit 托管：https://atomgit.com/ayuayue/PiDeck
-<!-- 预留 AtomGit G-Star 徽章位（替换占位链接后启用）
-<p>
-  <a href="https://atomgit.com/ayuayue/PiDeck"><img alt="AtomGit G-Star" src="https://atomgit.com/ayuayue/PiDeck/star/new_badge.svg"></a>
-</p>
--->
-
-
-<!-- star-history:start -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/star-history/star-history-dark.svg">
-  <img alt="Star history" src="assets/star-history/star-history-light.svg">
-</picture>
-<!-- star-history:end -->
-
 ![PiDeck 工作台全景](docs/images/readme/hero.png)
 ![PiDeck 工作台设置](docs/images/readme/setting.png)
 
@@ -69,10 +54,7 @@
     - [浏览器预览模式](#浏览器预览模式)
     - [项目结构](#项目结构)
   - [🤝 参与贡献](#-参与贡献)
-  - [💬 社区交流](#-社区交流)
   - [🔒 安全与隐私](#-安全与隐私)
-  - [🛒 作者的小店](#-作者的小店)
-  - [☕ 赞助](#-赞助)
   - [License](#license)
 
 ---
@@ -253,7 +235,7 @@ PiDeck
 
 **Windows**、**macOS**、**Linux** 平台的预构建安装包在 GitHub Release 中发布：
 
-👉 **[GitHub Releases](https://github.com/ayuayue/PiDeck/releases)**
+👉 **[GitHub Releases](https://github.com/XRXKA/PiDeck/releases)**
 
 > 使用 Pi 后端时，需要单独安装 `pi` CLI 并确保其加入系统 `PATH`。
 
@@ -261,7 +243,7 @@ PiDeck
 
 除正式版（PiDeck）外，项目同时发布**开发版（PiDeck Dev）**安装包，用于提前体验预发布功能：
 
-- **获取入口**：[GitHub Releases](https://github.com/ayuayue/PiDeck/releases) 中标记为 *Pre-release* 的版本（版本号带 `-beta` 或 `-beta.N` 后缀，如 `v0.7.8-beta`、`v0.8.0-beta.1`）。
+- **获取入口**：[GitHub Releases](https://github.com/XRXKA/PiDeck/releases) 中标记为 *Pre-release* 的版本（版本号带 `-beta` 或 `-beta.N` 后缀，如 `v0.7.8-beta`、`v0.8.0-beta.1`）。
 - **并行安装**：PiDeck Dev 与正式版使用独立的应用标识（appId）、安装目录与快捷方式，可同时安装、互不影响。
 - **数据模式二选一**：首次启动 PiDeck Dev 时可选择「与正式版共用数据」或「独立数据目录」，后续可在应用内切换并按引导迁移数据。
 - **协议差异**：开发版注册 `pideck-dev://` 深度链接协议，与正式版的 `pideck://` 互不抢占。
@@ -306,7 +288,7 @@ npm run dist:linux:dev # Linux（AppImage + deb + tar.gz）
 ## 🧰 快速开始（从源码运行）
 
 ```bash
-git clone https://github.com/ayuayue/PiDeck.git
+git clone https://github.com/XRXKA/PiDeck.git
 cd PiDeck
 npm install
 npm run make-icon
@@ -345,7 +327,7 @@ A：应用默认发送匿名、低频的 `app_heartbeat` 使用统计（可在�
 
 **Q：遇到问题如何反馈？**
 
-A：欢迎加入文末 QQ 群 / 微信群反馈（也可加作者微信 `caoayu97`），或到 [GitHub Issues](https://github.com/ayuayue/PiDeck/issues) 提交问题；排查问题时可在设置页导出日志。
+A：欢迎到 [GitHub Issues](https://github.com/XRXKA/PiDeck/issues) 提交问题；排查问题时可在设置页导出日志。
 
 ---
 
@@ -422,27 +404,9 @@ src/
 
 > 💖 **特别感谢**：罪、橙子、微时 为 PiDeck 的软件开发提供模型服务 🎉
 
-<a href="https://github.com/ayuayue/PiDeck/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=ayuayue/PiDeck&max=100" alt="PiDeck 贡献者" />
+<a href="https://github.com/XRXKA/PiDeck/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=XRXKA/PiDeck&max=100" alt="PiDeck 贡献者" />
 </a>
-
----
-
-## 💬 社区交流
-
-欢迎加入 PiDeck 社区群进行交流、反馈和讨论：
-
-| 渠道 | 入口 |
-|---|---|
-| **QQ 交流群** | `1026218644` |
-| **微信群** | 扫描下方二维码（群二维码 7 天有效，过期请加作者微信） |
-| **作者微信** | `caoayu97`（加好友请备注「PiDeck」） |
-
-<p align="center">
-  <img src="docs/images/wechat-qrcode.png" alt="PiDeck 微信群二维码" width="280" />
-</p>
-
-> QQ 群与微信群的二维码都在**[这里（腾讯文档，会定时更新）](https://docs.qq.com/doc/DVEZOdEh1Rk9FQkNa)**。上面这张图可能会过期，以链接里的为准。
 
 ---
 
@@ -451,29 +415,6 @@ src/
 本应用启动本地 `pi` 进程并通过 Electron IPC 暴露有限的文件操作。请仅运行你信任的源码。应用默认发送匿名、低频的 `app_heartbeat` 使用统计，用于了解版本分布、平台兼容性和活跃安装数量，可在设置中关闭；不会收集项目路径、代码、消息内容、会话内容或文件名，也不会上传文件。第三方统计服务会接收请求元数据。pi agent 子进程代理和桌面端模型拉取/测试代理可独立配置；系统浏览器打开的外部链接仍由系统浏览器网络设置决定。
 
 ---
-
-## 🛒 作者的小店
-
-顺手打个广告：需要充值 ChatGPT Plus / Pro、Claude 的同学可以找我 —— 官网直充、保订阅，成品号质保订阅，可开发票（加 6% 税点）。
-
-<p align="center">
-  <a href="docs/images/gpt-recharge-price.png"><img src="docs/images/gpt-recharge-price.png" alt="GPT 充值价目表" width="420" /></a>
-</p>
-
-> 价目表仅供参考：汇率与官方调价会让价格波动，具体以实际问询为准，欢迎来询价。
-
----
-
-## ☕ 赞助
-
-如果 PiDeck 对你有帮助，欢迎请作者喝杯咖啡。感谢支持。
-
-<p align="center">
-  <img src="docs/images/wechat_pay.png" alt="微信赞赏码" width="280" />
-</p>
-
-**支付宝**：打开 PiDeck，点左上角「PiDeck」品牌名 → 「请作者喝咖啡」，手机支付宝扫码即可。
-（购买链接按设备生成，无法固化成静态二维码，所以这里只放应用内入口。）
 
 ## License
 

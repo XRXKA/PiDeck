@@ -412,7 +412,7 @@ EPISODES["EP01"] = [
       <div class="t">EP02 · 安装与第一次启动</div>
       <div class="d">前置条件 → 下载安装 → 添加项目 → 第一条消息</div>
     </div>
-    <p class="lead" style="margin-top:40px">有问题评论区见。我是曹阿宇，我们下集见。</p>
+    <p class="lead" style="margin-top:40px">有问题评论区见。我们下集见。</p>
 """,
         False,
     ),
@@ -554,7 +554,7 @@ EPISODES["EP02"] = [
       <div class="t">EP03 · 配置模型与认证</div>
       <div class="d">Models 与 Auth 两种方式 · Base URL · 保存后在底部切换模型</div>
     </div>
-    <p class="lead" style="margin-top:40px">我是曹阿宇，我们下集见。</p>
+    <p class="lead" style="margin-top:40px">我们下集见。</p>
 """,
         False,
     ),
@@ -696,7 +696,7 @@ EPISODES["EP03"] = [
       <div class="t">EP04 · 添加项目与第一次对话</div>
       <div class="d">左侧加号加目录 → 启动 Agent → 底部选模型 → 发送消息</div>
     </div>
-    <p class="lead" style="margin-top:40px">我是曹阿宇，我们下集见。</p>
+    <p class="lead" style="margin-top:40px">我们下集见。</p>
 """,
         False,
     ),
@@ -815,7 +815,7 @@ EPISODES["EP04"] = [
       <div class="t">EP05 · 对话进阶</div>
       <div class="d">@ 文件引用 · 斜线命令 · 更高效的提问方式</div>
     </div>
-    <p class="lead" style="margin-top:40px">我是曹阿宇，我们下集见。</p>
+    <p class="lead" style="margin-top:40px">我们下集见。</p>
 """,
         False,
     ),
@@ -969,7 +969,7 @@ EPISODES["EP05"] = [
       <div class="t">EP06 · 进阶功能总览</div>
       <div class="d">多项目 · Git · 终端 · 历史 · Prompt · 设置</div>
     </div>
-    <p class="lead" style="margin-top:40px">我是曹阿宇，我们下集见。</p>
+    <p class="lead" style="margin-top:40px">我们下集见。</p>
 """,
         False,
     ),
@@ -1119,10 +1119,9 @@ EPISODES["EP06"] = [
     <h2>系列到这里结束了</h2>
     <p class="body">PiDeck 免费开源。觉得有用，欢迎去 GitHub 点个 Star。</p>
     <div class="cards cols-2" style="margin-top:28px">
-      <div class="card"><div class="k">GitHub</div><div class="t">github.com/ayuayue/PiDeck</div><div class="d">源码 · Releases · Issue</div></div>
-      <div class="card"><div class="k">QQ 群</div><div class="t">1026218644</div><div class="d">交流使用心得与反馈</div></div>
+      <div class="card"><div class="k">GitHub</div><div class="t">github.com/XRXKA/PiDeck</div><div class="d">源码 · Releases · Issue</div></div>
     </div>
-    <p class="lead" style="margin-top:36px">我是曹阿宇，感谢收看。我们下个系列见。</p>
+    <p class="lead" style="margin-top:36px">感谢收看。我们下个系列见。</p>
 """,
         False,
     ),

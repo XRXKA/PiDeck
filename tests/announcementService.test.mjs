@@ -1,7 +1,7 @@
 /**
  * AnnouncementService 无服务器公告拉取纯逻辑单测。
  * 守护：feed schema 校验（坏条目丢弃/坏 feed 整包拒绝）、TTL 过滤、minVersion 版本门控、
- * 多源 fallback、全源失败保留现状、缓存落盘/重载（含过期条目再过滤）、已读持久化。
+ * 单源（GitHub raw）失败保留现状、缓存落盘/重载（含过期条目再过滤）、已读持久化。
  * 全部用 fake fetch + 临时目录，不依赖真实网络与 electron。
  */
 import assert from "node:assert/strict";
@@ -12,7 +12,6 @@ import { test } from "node:test";
 import ts from "typescript";
 import vm from "node:vm";
 import { createRequire } from "node:module";
-import { Buffer } from "node:buffer";
 
 const require = createRequire(import.meta.url);
 
@@ -44,7 +43,6 @@ function loadTsModule(filePath, deps) {
 		TextDecoder,
 		TextEncoder,
 		AbortController,
-		Buffer, // unwrapAtomgitContents 的 base64 解码依赖
 		Date,
 		JSON,
 		Error,
@@ -108,20 +106,15 @@ function fetchStub(routes) {
 	};
 }
 
-// ── AtomGit v5 解包 ──
+// ── 公告源清单 ──
 
-test("unwrapAtomgitContents：合法 base64 包裹解出原文", () => {
-	const raw = feedJson([item({ id: "x" })]);
-	const text = JSON.stringify({ encoding: "base64", content: Buffer.from(raw).toString("base64") });
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents(text), raw);
-});
-
-test("unwrapAtomgitContents：非包裹结构 / 编码异常 / JSON 损坏 → null", () => {
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents(JSON.stringify({ foo: "bar" })), null);
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents(JSON.stringify({ encoding: "utf8", content: "abc" })), null);
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents(JSON.stringify({ encoding: "base64", content: 42 })), null);
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents("not json at all"), null);
-	assert.equal(announcementSourcesMod.unwrapAtomgitContents(JSON.stringify([1, 2, 3])), null);
+test("announcementSources：只剩 GitHub raw 一个源，且不再导出 AtomGit 解包器", () => {
+	assert.equal(announcementSourcesMod.ANNOUNCEMENT_FILE_NAME, "announcements.json");
+	assert.equal(announcementSourcesMod.ANNOUNCEMENT_BRANCH, "main");
+	assert.equal(announcementSourcesMod.ANNOUNCEMENT_RAW_URL, "https://raw.githubusercontent.com/XRXKA/PiDeck/main/announcements.json");
+	for (const name of ["ANNOUNCEMENT_ATOMGIT_URL", "ANNOUNCEMENT_SOURCES", "unwrapAtomgitContents"]) {
+		assert.equal(name in announcementSourcesMod, false, `announcementSources 不应再导出 ${name}`);
+	}
 });
 
 // ── feed 解析 ──
@@ -201,17 +194,14 @@ test("shouldShowForVersion：minVersion 门控（引导升级语义，升级后�
 
 // ── 服务：多源 fallback / 全源失败 / 缓存 ──
 
-test("refresh：主源失败 → GitHub raw 兜底成功，state=remote 且缓存落盘", async () => {
+test("refresh：拉取成功 → state=remote 且缓存落盘", async () => {
 	const dir = makeTempDir();
 	try {
 		const snapshots = [];
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: fetchStub([
-				{ match: "api.atomgit.com", status: 500 },
-				{ match: "raw.githubusercontent", body: feedJson([item({ id: "via-raw" })]) },
-			]),
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", body: feedJson([item({ id: "via-raw" })]) }]),
 			now: () => 1_000,
 			onSnapshot: (state) => snapshots.push(state),
 		});
@@ -227,53 +217,36 @@ test("refresh：主源失败 → GitHub raw 兜底成功，state=remote 且缓�
 	}
 });
 
-test("refresh：AtomGit 主源返回 v5 base64 包裹 → 解包成功且命中", async () => {
+test("refresh：HTTP 失败 → 保留现状（不把错误当 feed）", async () => {
 	const dir = makeTempDir();
 	try {
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: fetchStub([
-				{
-					match: "api.atomgit.com",
-					body: JSON.stringify({
-						type: "file",
-						encoding: "base64",
-						size: 42,
-						name: "announcements.json",
-						path: "announcements.json",
-						content: Buffer.from(feedJson([item({ id: "via-atomgit" })])).toString("base64"),
-					}),
-				},
-			]),
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", status: 500 }]),
 			now: () => 1_000,
 		});
 		const state = await svc.refresh("manual");
-		assert.equal(state.source, "remote");
-		assert.equal(state.items.length, 1);
-		assert.equal(state.items[0].id, "via-atomgit");
+		assert.equal(state.source, "cache");
+		assert.equal(state.items.length, 0);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
 
-test("refresh：AtomGit 包裹异常（非 v5 结构）→ 自动 fallback raw", async () => {
+test("refresh：被劫持成别的 JSON（非 feed 结构）→ 不当作公告", async () => {
 	const dir = makeTempDir();
 	try {
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			// AtomGit 返回了非包裹结构（如被代理劫持成别的 JSON）——与解包失败同等处理
-			fetchImpl: fetchStub([
-				{ match: "api.atomgit.com", body: JSON.stringify({ foo: "bar" }) },
-				{ match: "raw.githubusercontent", body: feedJson([item({ id: "via-raw" })]) },
-			]),
+			// 代理劫持返回了合法 JSON 但不是 feed：schema 校验必须整包拒绝
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", body: JSON.stringify({ foo: "bar" }) }]),
 			now: () => 1_000,
 		});
 		const state = await svc.refresh("manual");
-		assert.equal(state.source, "remote");
-		assert.equal(state.items.length, 1);
-		assert.equal(state.items[0].id, "via-raw");
+		assert.equal(state.source, "cache");
+		assert.equal(state.items.length, 0);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -307,15 +280,7 @@ test("缓存重载：重启后 source=cache，过期条目在加载时被再过�
 		const first = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: fetchStub([
-				{
-					match: "api.atomgit.com",
-					body: JSON.stringify({
-						encoding: "base64",
-						content: Buffer.from(feedJson([item({ id: "fresh", effectiveUntil: "2099-01-01T00:00:00Z" }), item({ id: "stale", effectiveUntil: "2026-01-01T00:00:00Z" })])).toString("base64"),
-					}),
-				},
-			]),
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", body: feedJson([item({ id: "fresh", effectiveUntil: "2099-01-01T00:00:00Z" }), item({ id: "stale", effectiveUntil: "2026-01-01T00:00:00Z" })]) }]),
 			now: () => Date.parse("2026-09-07T00:00:00Z"),
 		});
 		await first.refresh("manual");
@@ -374,15 +339,7 @@ test("markRead：幂等追加；markAllRead 覆盖当前可见条目；readIds �
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: fetchStub([
-				{
-					match: "api.atomgit.com",
-					body: JSON.stringify({
-						encoding: "base64",
-						content: Buffer.from(feedJson([item({ id: "a1" }), item({ id: "a2" })])).toString("base64"),
-					}),
-				},
-			]),
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", body: feedJson([item({ id: "a1" }), item({ id: "a2" })]) }]),
 			now: () => 1_000,
 		});
 		await svc.refresh("manual");
@@ -433,15 +390,7 @@ test("markNotified：幂等合并、与 readIds 互不影响", async () => {
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: fetchStub([
-				{
-					match: "api.atomgit.com",
-					body: JSON.stringify({
-						encoding: "base64",
-						content: Buffer.from(feedJson([item({ id: "a1" }), item({ id: "a2" })])).toString("base64"),
-					}),
-				},
-			]),
+			fetchImpl: fetchStub([{ match: "raw.githubusercontent", body: feedJson([item({ id: "a1" }), item({ id: "a2" })]) }]),
 			now: () => 1_000,
 		});
 		await svc.refresh("manual");
@@ -458,15 +407,7 @@ test("markNotified：幂等合并、与 readIds 互不影响", async () => {
 test("markNotified：持久化后跨实例可见（重启不再重弹的根据）", async () => {
 	const dir = makeTempDir();
 	try {
-		const routes = [
-			{
-				match: "api.atomgit.com",
-				body: JSON.stringify({
-					encoding: "base64",
-					content: Buffer.from(feedJson([item({ id: "a1" })])).toString("base64"),
-				}),
-			},
-		];
+		const routes = [{ match: "raw.githubusercontent", body: feedJson([item({ id: "a1" })]) }];
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
@@ -522,17 +463,11 @@ test("notifiedIds 按当前 feed 裁剪：公告下线后不留残渣（与 read
 		const svc = new svcMod.AnnouncementService({
 			userDataDir: dir,
 			appVersion: "0.6.6",
-			fetchImpl: (url) =>
+			fetchImpl: () =>
 				Promise.resolve({
 					ok: true,
 					status: 200,
-					arrayBuffer: async () =>
-						new TextEncoder().encode(
-							JSON.stringify({
-								encoding: "base64",
-								content: Buffer.from(feedJson(currentItems)).toString("base64"),
-							}),
-						).buffer,
+					arrayBuffer: async () => new TextEncoder().encode(feedJson(currentItems)).buffer,
 				}),
 			now: () => 1_000,
 		});

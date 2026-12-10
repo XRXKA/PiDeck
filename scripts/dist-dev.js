@@ -3,10 +3,10 @@
  *
  * 与 stable（PiDeck）双品牌包并存、互不影响：
  * - productName: "PiDeck Dev" → 安装目录 / 快捷方式 / 开始菜单独立
- * - appId: com.ayuayue.pi-desktop-dev → NSIS GUID（由 appId 派生）与通知
+ * - appId: com.xrxka.pi-desktop-dev → NSIS GUID（由 appId 派生）与通知
  *   AppUserModelID 独立，两通道安装包可并存
  * - 协议 scheme: pideck-dev:// → 注册表关联不与 stable 的 pideck:// 互相抢占
- * - 产物名固定 "PiDeck-Dev-…"（无空格，GitHub/AtomGit 资产 URL 对空格敏感）
+ * - 产物名固定 "PiDeck-Dev-…"（无空格，GitHub 资产 URL 对空格敏感）
  *
  * userData 与 stable **共用** PiDeck（主进程 index.ts 的刻意决策），
  * 双包切换不丢配置；并行运行依赖按版本互斥的单实例锁。
@@ -36,7 +36,7 @@ const root = path.resolve(__dirname, "..");
 // x64/arm64 产物同名互相覆盖（stable 配置 win 模板不含 ${arch} 是因为 win 只发 x64）。
 const DEV_OVERRIDES = {
 	productName: "PiDeck Dev",
-	appId: "com.ayuayue.pi-desktop-dev",
+	appId: "com.xrxka.pi-desktop-dev",
 	protocols: [{ name: "PiDeck Dev Agent Link", schemes: ["pideck-dev"] }],
 	win: { artifactName: "PiDeck-Dev-${version}-win.${ext}" },
 	nsis: { artifactName: "PiDeck-Dev-${version}-setup.${ext}" },

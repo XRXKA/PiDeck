@@ -78,8 +78,8 @@ test("github plugin urls accept repo and tree links, reject everything else", ()
 		const parsed = parseGitHubPluginUrl(raw);
 		return `${parsed.owner}/${parsed.repo}/${parsed.ref ?? ""}`;
 	};
-	assert.equal(source("https://github.com/ayuayue/PiDeck"), "ayuayue/PiDeck/");
-	assert.equal(source("  github.com/ayuayue/PiDeck.git/  "), "ayuayue/PiDeck/");
+	assert.equal(source("https://github.com/XRXKA/PiDeck"), "XRXKA/PiDeck/");
+	assert.equal(source("  github.com/XRXKA/PiDeck.git/  "), "XRXKA/PiDeck/");
 	// tree/<ref>/<subpath>：整条尾巴先当 ref，下载阶段再逐步缩短（分支名本身可能带斜杠）。
 	assert.equal(source("https://github.com/a/b/tree/dev/plugins/x"), "a/b/dev/plugins/x");
 	assert.equal(source("https://github.com/a/b/tree"), "a/b/");
@@ -142,11 +142,11 @@ test("readTarFiles keeps only regular files and preserves subdirectories", () =>
 test("download resolves the default branch and installs through the shared trust path", async () => {
 	const body = tarball(pluginEntries("PiDeck-main"));
 	const fetchImpl = fakeFetch(body);
-	const download = await downloadGitHubPlugin("https://github.com/ayuayue/PiDeck", { fetchImpl });
+	const download = await downloadGitHubPlugin("https://github.com/XRXKA/PiDeck", { fetchImpl });
 	assert.equal(download.ref, "main");
 	assert.equal(download.files.length, 2);
-	assert.ok(fetchImpl.calls.some((url) => url.startsWith("https://api.github.com/repos/ayuayue/PiDeck")));
-	assert.ok(fetchImpl.calls.includes("https://codeload.github.com/ayuayue/PiDeck/tar.gz/main"));
+	assert.ok(fetchImpl.calls.some((url) => url.startsWith("https://api.github.com/repos/XRXKA/PiDeck")));
+	assert.ok(fetchImpl.calls.includes("https://codeload.github.com/XRXKA/PiDeck/tar.gz/main"));
 
 	const root = await mkdtemp(join(tmpdir(), "pideck-github-"));
 	const manager = new HostPluginManager(root);
@@ -175,14 +175,14 @@ test("download falls back to main/master when repository metadata is unavailable
 		if (url.includes("/tar.gz/main")) return new Response("", { status: 404 });
 		return fetchImpl(url);
 	};
-	const download = await downloadGitHubPlugin("https://github.com/ayuayue/PiDeck", { fetchImpl: impl });
+	const download = await downloadGitHubPlugin("https://github.com/XRXKA/PiDeck", { fetchImpl: impl });
 	assert.equal(download.ref, "master");
-	assert.ok(seen.includes("https://codeload.github.com/ayuayue/PiDeck/tar.gz/master"));
+	assert.ok(seen.includes("https://codeload.github.com/XRXKA/PiDeck/tar.gz/master"));
 });
 
 test("download reports plugin-not-found when no branch yields a tarball", async () => {
 	const impl = fakeFetch(Buffer.alloc(0), { defaultBranch: "dev", codeloadStatus: 404 });
-	await assert.rejects(() => downloadGitHubPlugin("https://github.com/ayuayue/PiDeck", { fetchImpl: impl }), /plugin-not-found/);
+	await assert.rejects(() => downloadGitHubPlugin("https://github.com/XRXKA/PiDeck", { fetchImpl: impl }), /plugin-not-found/);
 });
 
 test("explicit tree links try the longest ref first, then shorten it into a subdirectory", async () => {
@@ -194,7 +194,7 @@ test("explicit tree links try the longest ref first, then shorten it into a subd
 		if (url.endsWith("/tar.gz/feature/x")) return new Response(body, { status: 200 });
 		return new Response("", { status: 404 });
 	};
-	const download = await downloadGitHubPlugin("https://github.com/ayuayue/PiDeck/tree/feature/x/plugins/viewer", { fetchImpl: impl });
+	const download = await downloadGitHubPlugin("https://github.com/XRXKA/PiDeck/tree/feature/x/plugins/viewer", { fetchImpl: impl });
 	assert.equal(download.ref, "feature/x");
 	assert.equal(download.subpath, "plugins/viewer");
 	assert.equal(
@@ -205,8 +205,8 @@ test("explicit tree links try the longest ref first, then shorten it into a subd
 		"app.html,pideck-plugin.json",
 	);
 	// 先试最长 ref（整串当分支名），失败后逐步缩短把尾巴降级为子目录。
-	assert.equal(seen[0], "https://codeload.github.com/ayuayue/PiDeck/tar.gz/feature/x/plugins/viewer");
-	assert.ok(seen.includes("https://codeload.github.com/ayuayue/PiDeck/tar.gz/feature/x"));
+	assert.equal(seen[0], "https://codeload.github.com/XRXKA/PiDeck/tar.gz/feature/x/plugins/viewer");
+	assert.ok(seen.includes("https://codeload.github.com/XRXKA/PiDeck/tar.gz/feature/x"));
 });
 
 test("settings page exposes the GitHub install entry and the compact list row", () => {

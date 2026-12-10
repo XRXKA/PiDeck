@@ -19,28 +19,28 @@ const MOCK_RELEASES = [
 		tag_name: "v0.7.4",
 		prerelease: false,
 		body: "stable older",
-		html_url: "https://github.com/ayuayue/PiDeck/releases/tag/v0.7.4",
+		html_url: "https://github.com/XRXKA/PiDeck/releases/tag/v0.7.4",
 		assets: [{ name: "PiDeck-0.7.4-setup.exe", browser_download_url: "https://github.com/a/PiDeck-0.7.4-setup.exe" }],
 	},
 	{
 		tag_name: "0.7.5",
 		prerelease: false,
 		body: "stable newest",
-		html_url: "https://github.com/ayuayue/PiDeck/releases/tag/v0.7.5",
+		html_url: "https://github.com/XRXKA/PiDeck/releases/tag/v0.7.5",
 		assets: [{ name: "PiDeck-0.7.5-setup.exe", browser_download_url: "https://github.com/a/PiDeck-0.7.5-setup.exe" }],
 	},
 	{
 		tag_name: "v0.8.0-beta.2",
 		prerelease: true,
 		body: "dev newest（无平台资产，应被跳过）",
-		html_url: "https://github.com/ayuayue/PiDeck/releases/tag/v0.8.0-beta.2",
+		html_url: "https://github.com/XRXKA/PiDeck/releases/tag/v0.8.0-beta.2",
 		assets: [],
 	},
 	{
 		tag_name: "v0.8.0-beta.1",
 		prerelease: true,
 		body: "dev installable",
-		html_url: "https://github.com/ayuayue/PiDeck/releases/tag/v0.8.0-beta.1",
+		html_url: "https://github.com/XRXKA/PiDeck/releases/tag/v0.8.0-beta.1",
 		assets: [
 			{ name: "PiDeck-0.8.0-beta.1-setup.exe", browser_download_url: "https://github.com/a/setup.exe", digest: "sha256:abc123", size: 1024 },
 			{ name: "PiDeck-0.8.0-beta.1-arm64.dmg", browser_download_url: "https://github.com/a/arm64.dmg", size: 2048 },
@@ -70,7 +70,7 @@ test("dev 目标：选最新带可安装资产的 prerelease（无资产的 beta
 	assert.equal(release.assetName, "PiDeck-0.8.0-beta.1-setup.exe");
 	// digest 形如 "sha256:hex"（GitHub API 可选字段）：存在则透传。
 	assert.equal(release.digestSha256, "sha256:abc123");
-	assert.equal(release.releasePageUrl, "https://github.com/ayuayue/PiDeck/releases/tag/v0.8.0-beta.1");
+	assert.equal(release.releasePageUrl, "https://github.com/XRXKA/PiDeck/releases/tag/v0.8.0-beta.1");
 });
 
 test("资产匹配：mac arm64 选 arm64.dmg，mac x64 排除 arm64.dmg，linux x64 选 .AppImage", () => {

@@ -2,14 +2,13 @@
  * Windows DSH 沙箱 Node 24 的按需分发契约。
  *
  * 不进安装包：打成 zip + 索引后挂到当前 latest 应用 Release（vX.Y.Z）上，
- * 客户端按 settings.updateSource 从 AtomGit/GitHub latest 按需下载。
+ * 客户端从 GitHub latest 按需下载。
  * 禁止再用独立 `dsh-runner-node` tag——那会抢走 GitHub /releases/latest，
  * 把更新检查指到 sidecar 而不是安装包。
  * sha256 必须写在索引里（下载前已知），zip 内不能自证哈希。
  */
 
-import { atomGitFeedUrl, atomGitReleasesBase, gitHubLatestDownloadBase, gitHubReleasesBase } from "../updateSources";
-import type { UpdateSourceId } from "./settings";
+import { gitHubLatestDownloadBase, gitHubReleasesBase } from "../updateSources";
 
 export const DSH_RUNNER_NODE_RELEASE_SCHEMA = 1;
 /** 永远跟当前 latest 应用 Release，不单独建 tag。 */
@@ -51,22 +50,18 @@ export function officialNodeZipUrl(version: string, arch: DshRunnerNodeArch): st
 	return `https://nodejs.org/dist/v${version}/${dshRunnerNodeZipName(version, arch)}`;
 }
 
-export function dshRunnerNodeAssetDownloadUrl(source: UpdateSourceId, fileName: string): string {
-	const encoded = encodeURIComponent(fileName);
-	if (source === "github") {
-		return `${gitHubLatestDownloadBase()}/${encoded}`;
-	}
-	return `${atomGitFeedUrl()}/${encoded}`;
+/** 资产 URL 固定走 GitHub latest（无镜像源）。 */
+export function dshRunnerNodeAssetDownloadUrl(fileName: string): string {
+	return `${gitHubLatestDownloadBase()}/${encodeURIComponent(fileName)}`;
 }
 
-export function defaultDshRunnerNodeIndexUrl(source: UpdateSourceId = "atomgit"): string {
-	return dshRunnerNodeAssetDownloadUrl(source, DSH_RUNNER_NODE_INDEX_FILE);
+export function defaultDshRunnerNodeIndexUrl(): string {
+	return dshRunnerNodeAssetDownloadUrl(DSH_RUNNER_NODE_INDEX_FILE);
 }
 
 /** 设置页「打开下载页」：始终指向当前 latest 应用 Release，不指向 sidecar 专用 tag。 */
-export function dshRunnerNodeReleasePageUrl(source: UpdateSourceId): string {
-	if (source === "github") return `${gitHubReleasesBase()}/releases/latest`;
-	return `${atomGitReleasesBase()}/releases/latest`;
+export function dshRunnerNodeReleasePageUrl(): string {
+	return `${gitHubReleasesBase()}/releases/latest`;
 }
 
 export function selectDshRunnerNodeRelease(releases: readonly DshRunnerNodeRelease[], arch: DshRunnerNodeArch, version: string = DSH_RUNNER_NODE_SIDECAR_VERSION): DshRunnerNodeRelease | undefined {

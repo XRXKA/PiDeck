@@ -197,15 +197,16 @@ test("loadAnnouncementDir：id 重复报错", () => {
 	assert.match(errors.join("\n"), /id 重复：2026-09-07-sample/);
 });
 
-test("loadAnnouncementDir：目录不存在 / 目录为空都报错", () => {
+test("loadAnnouncementDir：目录不存在 / 目录为空都产出空列表且不报错", () => {
+	// fork 后可以一条公告都不发：空目录是合法状态，feed 就是空数组（否则 check:announcements 恒红）。
 	const missing = build.loadAnnouncementDir(join(tmpdir(), "definitely-not-exists-xyz"));
 	assert.equal(missing.items.length, 0);
-	assert.match(missing.errors[0], /目录不存在/);
+	assert.deepEqual(missing.errors, []);
 
 	const empty = track(tmpDirWith({ "a.txt": "不参与" }));
 	const { items, errors } = build.loadAnnouncementDir(empty);
 	assert.equal(items.length, 0);
-	assert.match(errors.join("\n"), /没有 \.md 文件/);
+	assert.deepEqual(errors, []);
 });
 
 test("buildFeed：publishedAt 倒序 + 同时间按 id 稳定", () => {

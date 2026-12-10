@@ -33,7 +33,7 @@ export function inverseChannel(channel: UpdateChannel): UpdateChannel {
 }
 
 /**
- * 平台资产匹配（沿用 scripts/atomgit-asset-selection.mjs 的模式过滤思路，独立小实现，不 import AtomGit 域）：
+ * 平台资产匹配（沿用打包脚本的资产命名模式过滤思路，独立小实现）：
  * win x64 → NSIS Setup `.exe`（排除 portable/zip）；mac arm64/x64 → `.dmg`；
  * linux x64 → `.AppImage`（排除 arm64 命名）。其余平台组合无发行资产。
  */

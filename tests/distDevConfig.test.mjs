@@ -12,7 +12,7 @@ const { buildDevConfig, DEV_OVERRIDES } = await import("../scripts/dist-dev.js")
 test("身份四件套覆盖：productName/appId/协议 scheme 与 stable 区分", () => {
 	const config = buildDevConfig();
 	assert.equal(config.productName, "PiDeck Dev");
-	assert.equal(config.appId, "com.ayuayue.pi-desktop-dev");
+	assert.equal(config.appId, "com.xrxka.pi-desktop-dev");
 	assert.deepEqual(config.protocols, [{ name: "PiDeck Dev Agent Link", schemes: ["pideck-dev"] }]);
 });
 
@@ -51,7 +51,7 @@ test("DEV_OVERRIDES 不引用 productName 模板（避免空格透进产物名�
 });
 
 // 双通道守卫（2026-09 channel-switch）：dev 更新走 GitHub prerelease 通道（任务 7 allowPrerelease），
-// 不存在第二更新源——publish 必须原样继承主配置（github/ayuayue/PiDeck），差异项不得覆盖或改指向。
+// 不存在第二更新源——publish 必须原样继承主配置（github/XRXKA/PiDeck），差异项不得覆盖或改指向。
 test("dev 构建不引入第二更新源：publish 继承主配置 github，DEV_OVERRIDES 无 atomgit 字样", () => {
 	const config = buildDevConfig();
 	const base = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).build;

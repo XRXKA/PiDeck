@@ -1,4 +1,4 @@
-import { app, net, session, shell, type BrowserWindow } from "electron";
+import { app, net, shell, type BrowserWindow } from "electron";
 import { ipcChannels } from "../../shared/ipc";
 import type { AppManualUpdateRelease, AppUpdateStatusSnapshot, UpdateChannel } from "../../shared/types/app";
 import type { BuiltInExtensionPathRoots } from "../extensions/builtInExtensions";
@@ -10,7 +10,6 @@ import type { AppLogger } from "../logging/AppLogger";
 import { setPiAiCatalogUserDataDir } from "../pi/piAiBuiltinCatalog";
 import { PiAiCatalogUpdater } from "../pi/PiAiCatalogUpdater";
 import type { SettingsStore } from "../settings/SettingsStore";
-import { installAtomgitNoCacheBypass, UPDATER_PARTITION_NAME } from "../update/atomgitNoCacheBypass";
 import { createRealAutoUpdater } from "../update/createAutoUpdater";
 import { resolveAppUpdateDeliveryPlan } from "../update/deliveryPlan";
 import { downloadInstallerAsset, type InstallerDownloadProgress } from "../update/installerDownload";
@@ -52,7 +51,7 @@ export interface AppUpdateServices {
 
 /**
  * 启动装配（自 index.ts 的 `registerIpc()` 装配体就地外移，语句顺序与搬迁前一致）：
- * 模型目录更新器 → 内置扩展热更新器与覆盖层自愈 → AtomGit noCache 剥除器 →
+ * 模型目录更新器 → 内置扩展热更新器与覆盖层自愈 →
  * UpdateService（manual / automatic 两条交付分支）→ start()。
  * 交付模式按设备能力判定，两条路径都由同一个 UpdateService 快照推送渲染层。
  */
@@ -65,9 +64,6 @@ export function startAppUpdate(ctx: AppUpdateContext): AppUpdateServices {
 	setPiAiCatalogUserDataDir(app.getPath("userData"));
 	const catalogUpdater = new PiAiCatalogUpdater({
 		userDataDir: app.getPath("userData"),
-		// 目录更新/检测复用应用更新的源偏好（settings.updateSource）：
-		// github → raw 直连优先；atomgit 等 → AtomGit OpenAPI 优先，两者互为兜底。
-		source: () => settingsStore.get().updateSource,
 	});
 	// 内置扩展热更新：版本号不跟 PiDeck 应用版本走（见 resources/extensions/extensions-manifest.json），
 	// 打包态 resources 只读，更新写进 userData 覆盖层，路径解析侧覆盖层优先 → 重启会话即生效。
@@ -78,23 +74,15 @@ export function startAppUpdate(ctx: AppUpdateContext): AppUpdateServices {
 		// vendored 运行时依赖（node_modules/undici 等）的源目录：覆盖层上层没有 node_modules，
 		// 缺了它 pi 会因扩展裸导入解析不到而启动失败（2026-09-15 线上事故）。
 		vendorNodeModulesDir: resolveVendorNodeModulesDir(builtInExtensionRoots),
-		// 与模型目录/应用更新共用 settings.updateSource：默认 AtomGit，切 GitHub 后 raw 直连优先。
-		source: () => settingsStore.get().updateSource,
 	});
 	// 旧覆盖层（没有 vendored 依赖的版本写的）启动自愈，不能要求用户先点一次「更新」
 	builtInExtensionsUpdater.ensureOverlayVendorDependencies();
 	// 后台更新检查：Windows / 支持自动升级的发行物走 electron-updater；
 	// macOS 当前未签 Developer ID，不能承诺稳定的替换/重启，因此只检测 Release 并交给用户手动安装。
 	// 两条路径都由同一个 UpdateService 快照推送渲染层，设置页能明确表达能力边界。
-	// AtomGit 镜像源对 query string 返回 404，而 electron-updater 检查必带 noCache 参数：
-	// 在 updater 首次发起请求前注册 webRequest 剥除器（幂等）。注意必须挂在
-	// electron-updater 的独立 partition session（"electron-updater"）上，而不是 defaultSession
-	// —— updater 的 ElectronHttpExecutor 用 session.fromPartition("electron-updater") 发请求，
-	// 挂在 defaultSession 会拦不到（0.7.5 曾因此漏修）。
-	installAtomgitNoCacheBypass(() => session.fromPartition(UPDATER_PARTITION_NAME, { cache: false }));
 	const updateServiceBase = {
 		settingsStore,
-		// 更新通道（dev/stable，启动时已判定）：dev 开启 allowPrerelease，更新源仍跟随设置（见 UpdateService.applyUpdateSource）。
+		// 更新通道（dev/stable，启动时已判定）：dev 开启 allowPrerelease。
 		channel: updateChannel,
 		checkPiUpdate: () => ctx.getExtensionManager().checkPiUpdate(),
 		// 模型目录：复用设置页同一检查链路（GitHub main 分支 manifest 比对），结果并入更新快照。
@@ -140,8 +128,8 @@ export function startAppUpdate(ctx: AppUpdateContext): AppUpdateServices {
 			...updateServiceBase,
 			deliveryMode: "manual",
 			deliveryReason: appUpdateDelivery.reason,
-			// latestReleaseUrl（镜像源）由 UpdateService 按设置传入；null = 官方 GitHub。
-			checkManualAppUpdate: (latestReleaseUrl?: string) => checkManualUpdate(app.getVersion(), latestReleaseUrl),
+			// 只走 GitHub 官方 Release（无镜像源）。
+			checkManualAppUpdate: () => checkManualUpdate(app.getVersion()),
 			// 手动交付的安装包落到系统下载目录；文件名/digest 来自检查阶段匹配的 release 资产。
 			downloadManualUpdate: (release: AppManualUpdateRelease, options: { signal?: AbortSignal; onProgress?: (progress: InstallerDownloadProgress) => void }) =>
 				downloadInstallerAsset({

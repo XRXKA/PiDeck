@@ -12,7 +12,7 @@
 - 重启时重新执行 bootstrap，隔离不依赖启动命令继承环境变量。缺少测试根目录标记时拒绝启动。
 - bootstrap 禁止注册正式 deep link 或登录项。测试过程中使用空白配置和临时数据，不导入真实项目或会话。
 - 更新源烘焙为 `http://127.0.0.1:18766`，覆盖设置项。更新服务仅提供所选测试版本的真实清单、ZIP 和 blockmap，支持 HTTP Range；不提供目录浏览或任意文件读取。
-- 构建显式 `--publish never`，移除子进程中的 GitHub/AtomGit 发布 token。两个版本使用同一代码和签名身份，版本为 A=`0.0.1`、B=`0.0.2`。
+- 构建显式 `--publish never`，移除子进程中的 GitHub 发布 token。两个版本使用同一代码和签名身份，版本为 A=`0.0.1`、B=`0.0.2`。
 
 ## 首次配置
 
@@ -70,7 +70,7 @@ node scripts/mac-upgrade-lab.mjs build --version 0.0.5 --label E
 node scripts/mac-upgrade-lab.mjs serve --label E
 ```
 
-不要重新执行 install-a 覆盖现有测试包。正式发布 workflow 的草稿公开与 AtomGit 同步仍需在代码审核合入后验证，本机演练不会执行这些远端写入。
+不要重新执行 install-a 覆盖现有测试包。正式发布 workflow 的草稿公开仍需在代码审核合入后验证，本机演练不会执行这些远端写入。
 
 ## 本次修复的启动错误
 

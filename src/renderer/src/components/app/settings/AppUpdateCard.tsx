@@ -1,7 +1,6 @@
 import { Download, ExternalLink, ScrollText } from "lucide-react";
 import { useState } from "react";
 import type { AppBuildOrigin, AppInfo, UpdateChannel } from "../../../../../shared/types";
-import type { UpdateSourceId } from "../../../../../shared/types/settings";
 import { t } from "../../../i18n";
 import { desktopApi } from "../../../desktopApi";
 import { useAtomValue } from "jotai";
@@ -32,8 +31,6 @@ type AppUpdateCardProps = {
 	 * （会装成安装版），需在 UI 说清区别；不改 deliveryMode。
 	 */
 	installationType?: "portable" | "installed";
-	/** 当前更新源；官方 GitHub 直连失败时提示切镜像，不做自动回退。 */
-	updateSource?: UpdateSourceId;
 	/** 检查中（主进程快照 phase=checking 的渲染层派生，按钮 loading 用）。 */
 	checking: boolean;
 	onCheckUpdate: () => void;
@@ -165,11 +162,11 @@ export function AppUpdateCard(props: AppUpdateCardProps) {
 				</div>
 			)}
 
-			{/* error：失败可重试；官方 GitHub 直连失败只提示切镜像，不自动回退。 */}
+			{/* error：失败可重试；GitHub 直连失败时提示排查网络/代理。 */}
 			{download && download.phase === "error" && (
 				<div className="mt-2 flex flex-col gap-1">
 					<p className="text-caption text-destructive">{t(download.errorKind === "download" ? "update.downloadFailedDetail" : "update.checkFailedDetail", { error: download.error ?? t("common.unknown") })}</p>
-					{props.updateSource === "github" && download.errorKind !== "download" && <p className="text-caption text-muted-foreground">{t("settings.updateGithubFailHint")}</p>}
+					{download.errorKind !== "download" && <p className="text-caption text-muted-foreground">{t("settings.updateGithubFailHint")}</p>}
 					<div className="flex gap-2">
 						<Button variant="ghost" size="sm" onClick={isManualDelivery && download.errorKind === "download" ? props.onDownloadUpdate : props.onCheckUpdate}>
 							{isManualDelivery && download.errorKind === "download" ? t("settings.updateRetryDownload") : t("settings.checkUpdateRetry")}

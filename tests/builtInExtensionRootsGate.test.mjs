@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { trackedSourceFiles } from "./_sourceContract.mjs";
 import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
 /**
  * 内置扩展磁盘根统一守卫（AGENTS 领域速查「内置扩展热更新」第三条）：
@@ -18,10 +18,7 @@ import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
  */
 
 function mainTsFiles() {
-	return execFileSync("git", ["ls-files", "src/main"], { encoding: "utf8" })
-		.split("\n")
-		.map((line) => line.trim())
-		.filter((line) => line.endsWith(".ts"));
+	return trackedSourceFiles("src/main", ".ts");
 }
 
 /** 内置扩展三纪律的实现收口文件（允许出现目录名/资源根拼接）。 */

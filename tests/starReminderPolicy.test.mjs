@@ -148,7 +148,7 @@ test("Star 目标地址取 shared 的仓库坐标（改名不会指向旧仓库�
 	// 运行时断言：直接调生产函数。旧版读源码正则，只能证明「字符串出现在文件里」，
 	// 证明不了拼出来的地址是对的（协议、owner/repo 对调、多余斜杠都能骗过它）。
 	const { gitHubReleasesBase } = loadTsCommonJs("src/shared/updateSources.ts");
-	assert.equal(gitHubReleasesBase(), "https://github.com/ayuayue/PiDeck");
+	assert.equal(gitHubReleasesBase(), "https://github.com/XRXKA/PiDeck");
 });
 
 test("i18n：四个键在中英词典里都有、非空，且不是把 key 当译文（zh-TW 由生成器跟随）", () => {

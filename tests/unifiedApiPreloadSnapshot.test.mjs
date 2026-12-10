@@ -79,7 +79,7 @@ const NS_LIST_SHA256 = "6932e90a8051354deb1e881b5acea04ff47ed41ebe75747e29328b79
 // Cmd/Ctrl+W 新增 terminal.liveCount，统计当前工作区实例的存活终端；其余暴露面不变。
 // 2026-12-02：app 新增 isWindowFullScreen / onWindowFullScreenChange（32→34），
 // 对应原生全屏查询/推送；剔除这两方法后的摘要与旧快照一致，其余暴露面不变。
-const FULL_METHODS_SHA256 = "8e6842ade74c18ef52847c599779e6e7b6419c7cfc7b6add58f87947ab8a21f9";
+const FULL_METHODS_SHA256 = "a0a7b16e2d007eea4ef8f47e2430b2f3e21c9a6e70dc7bcc50cc50f0ca9c8cba";
 const NAMESPACE_COUNT = 86;
 
 /** 捕获 preload 暴露的 piDesktop；null/undefined/形态不符时显式红并给诊断（F8-6 共用）。 */
@@ -132,11 +132,11 @@ test("F8-2 每命名空间排序方法清单摘要零漂移", () => {
 	assert.equal(sha256(methodLines.join(";")), FULL_METHODS_SHA256, "方法清单摘要漂移：任一命名空间的方法暴露面发生变化（A10 红线）");
 });
 
-test("F8-3 数量锚点：sessions 122 / config 55 / git 71 / app 34", () => {
+test("F8-3 数量锚点：sessions 122 / config 53 / git 71 / app 33", () => {
 	assert.equal(Object.keys(api.sessions).length, 122, "sessions 方法数漂移");
-	assert.equal(Object.keys(api.config).length, 55, "config 方法数漂移");
+	assert.equal(Object.keys(api.config).length, 53, "config 方法数漂移");
 	assert.equal(Object.keys(api.git).length, 71, "git 方法数漂移");
-	assert.equal(Object.keys(api.app).length, 34, "app 方法数漂移");
+	assert.equal(Object.keys(api.app).length, 33, "app 方法数漂移");
 });
 
 test("F8-4 订阅形态：全部 on* 方法调用返回退订函数", () => {

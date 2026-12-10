@@ -218,7 +218,7 @@ class RenderEpisodeTest(unittest.TestCase):
             "brand": "PiDeck",
             "slogan": "s",
             "epTag": "Day 001",
-            "footRight": "github.com/ayuayue/PiDeck",
+            "footRight": "github.com/XRXKA/PiDeck",
             "slides": [
                 {"id": "01-hook", "type": "hook", "title": "标题", "kicker": "小标", "lead": "一句话", "narration": "n"},
                 {"id": "02-cta", "type": "cta", "title": "标题", "lead": "一句话", "bullets": ["一", "二"], "narration": "n"},
@@ -244,7 +244,7 @@ class RenderEpisodeTest(unittest.TestCase):
             "brand": "PiDeck",
             "slogan": "s",
             "epTag": "Day 001",
-            "footRight": "github.com/ayuayue/PiDeck",
+            "footRight": "github.com/XRXKA/PiDeck",
             "slides": [
                 {"id": "01-hook", "type": "hook", "title": "标题", "kicker": "小标", "lead": "一句话", "narration": "n"},
                 {"id": "02-shot", "type": "shot", "title": "标题", "image": "docs/images/files.png", "caption": "说明", "narration": "n"},

@@ -11,7 +11,7 @@
  * 华为云 → nodejs.org 官方；哈希直接固化在代码里，不需要再维护一份索引清单。
  */
 
-import { atomGitFeedUrl, gitHubLatestDownloadBase } from "../updateSources";
+import { gitHubLatestDownloadBase } from "../updateSources";
 
 /** 引导安装的 Node 版本。与项目 CI / DSH sidecar 对齐的 Node 24 LTS 线。 */
 export const PI_RUNTIME_NODE_VERSION = "24.13.0";
@@ -48,18 +48,18 @@ export function officialPiRuntimeNodeUrl(platform: PiRuntimePlatform, arch: PiRu
 export const PI_RUNTIME_NODE_MIRRORS = ["https://npmmirror.com/mirrors/node", "https://mirrors.huaweicloud.com/nodejs"] as const;
 
 /**
- * PiDeck 自有 Release 资产（AtomGit/GitHub latest）兜底：DSH runner node 打包流程
+ * PiDeck 自有 Release 资产（GitHub latest）兜底：DSH runner node 打包流程
  * 已经把 win-x64/arm64 官方完整 zip（含 npm，sha256 与官方 SHASUMS 一致）挂到了
  * latest 应用 Release 上，Windows 可直接复用；mac/Linux 无该资产，不在此列。
  */
 export function piRuntimeNodeReleaseAssetUrls(arch: PiRuntimeArch): string[] {
 	const file = piRuntimeNodeArchiveName("win32", arch);
-	return [`${atomGitFeedUrl()}/${encodeURIComponent(file)}`, `${gitHubLatestDownloadBase()}/${encodeURIComponent(file)}`];
+	return [`${gitHubLatestDownloadBase()}/${encodeURIComponent(file)}`];
 }
 
 /**
  * 按回退顺序返回全部候选下载 URL。
- * win32：npmmirror → AtomGit（自有兜底）→ GitHub（自有兜底）→ 华为云 → 官方；
+ * win32：npmmirror → GitHub（自有兜底）→ 华为云 → 官方；
  * 其他平台：npmmirror → 华为云 → 官方（Release 上无对应资产）。
  */
 export function piRuntimeNodeDownloadUrls(platform: PiRuntimePlatform, arch: PiRuntimeArch): string[] {

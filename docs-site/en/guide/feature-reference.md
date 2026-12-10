@@ -110,7 +110,7 @@ Three pills switch the sidebar view; the selection is remembered:
 
 - **Settings** (gear): opens settings; shows a red dot when an update is available.
 - **Feedback** (bubble icon): opens the feedback page.
-- **Website**: opens pideck.caoayu.top.
+- **Website**: opens the documentation site (xrxka.github.io/PiDeck).
 - **Theme toggle**: cycles light / dark / follow system / scheduled.
 
 > The terminal dock lives at the **bottom of the center area**, not the sidebar.

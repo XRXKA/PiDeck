@@ -13,13 +13,6 @@
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Version](https://img.shields.io/badge/version-0.14.2-blue)
 
-<!-- star-history:start -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/star-history/star-history-dark.svg">
-  <img alt="Star history" src="assets/star-history/star-history-light.svg">
-</picture>
-<!-- star-history:end -->
-
 ![PiDeck workspace overview](docs/images/readme/hero.png)
 ![PiDeck workspace settings](docs/images/readme/setting.png)
 
@@ -61,9 +54,7 @@
     - [Browser Preview Mode](#browser-preview-mode)
     - [Project Structure](#project-structure)
   - [🤝 Contributing](#-contributing)
-  - [💬 Community](#-community)
   - [🔒 Security & Privacy](#-security--privacy)
-  - [☕ Sponsor](#-sponsor)
   - [License](#license)
 
 ---
@@ -243,7 +234,7 @@ Core design principle: **one agent session = one pi RPC process**, keeping sessi
 
 Prebuilt packages for **Windows**, **macOS**, and **Linux** are published on GitHub Releases:
 
-👉 **[GitHub Releases](https://github.com/ayuayue/PiDeck/releases)**
+👉 **[GitHub Releases](https://github.com/XRXKA/PiDeck/releases)**
 
 > To use the Pi backend, install the `pi` CLI separately and make sure it is available in your system `PATH`.
 
@@ -251,7 +242,7 @@ Prebuilt packages for **Windows**, **macOS**, and **Linux** are published on Git
 
 Besides the stable edition (PiDeck), the project also publishes **dev edition (PiDeck Dev)** packages for trying out pre-release features:
 
-- **Where to get it**: versions marked as *Pre-release* on [GitHub Releases](https://github.com/ayuayue/PiDeck/releases) (version numbers carry a `-beta` or `-beta.N` suffix, e.g. `v0.7.8-beta` or `v0.8.0-beta.1`).
+- **Where to get it**: versions marked as *Pre-release* on [GitHub Releases](https://github.com/XRXKA/PiDeck/releases) (version numbers carry a `-beta` or `-beta.N` suffix, e.g. `v0.7.8-beta` or `v0.8.0-beta.1`).
 - **Side-by-side install**: PiDeck Dev uses its own app identity (appId), install directory and shortcuts, so it can be installed alongside the stable edition without interference.
 - **Data mode (choose one)**: on first launch PiDeck Dev asks whether to share data with the stable edition or use a separate data directory; you can switch later in-app and follow the guided migration.
 - **Protocol difference**: the dev edition registers the `pideck-dev://` deep-link protocol, which does not collide with the stable edition's `pideck://`.
@@ -294,7 +285,7 @@ Community-maintained PiDeck mobile clients, used with the desktop app's "Setting
 ## 🧰 Quick Start (from Source)
 
 ```bash
-git clone https://github.com/ayuayue/PiDeck.git
+git clone https://github.com/XRXKA/PiDeck.git
 cd PiDeck
 npm install
 npm run make-icon
@@ -333,7 +324,7 @@ A: The app sends an anonymous, low-frequency `app_heartbeat` usage statistic by 
 
 **Q: How do I report issues?**
 
-A: Join the QQ / WeChat group at the bottom of this page (or add the author's WeChat `caoayu97`), or file an issue on [GitHub Issues](https://github.com/ayuayue/PiDeck/issues); you can export logs from Settings when troubleshooting.
+A: File an issue on [GitHub Issues](https://github.com/XRXKA/PiDeck/issues); you can export logs from Settings when troubleshooting.
 
 ---
 
@@ -410,27 +401,9 @@ Thank you to everyone who has contributed code, filed issues, or helped spread t
 
 > 💖 **Special thanks**: 罪, 橙子 and 微时 for providing the model services used for PiDeck development 🎉
 
-<a href="https://github.com/ayuayue/PiDeck/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=ayuayue/PiDeck&max=100" alt="PiDeck contributors" />
+<a href="https://github.com/XRXKA/PiDeck/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=XRXKA/PiDeck&max=100" alt="PiDeck contributors" />
 </a>
-
----
-
-## 💬 Community
-
-Join the PiDeck community for discussion and feedback:
-
-| Channel | Entry |
-|---|---|
-| **QQ group** | `1026218644` |
-| **WeChat group** | Scan the QR code below (group links expire after 7 days — add the author's WeChat instead if it no longer works) |
-| **Author's WeChat** | `caoayu97` (mention "PiDeck" when adding) |
-
-<p align="center">
-  <img src="docs/images/wechat-qrcode.png" alt="PiDeck WeChat group QR code" width="280" />
-</p>
-
-> QR codes for both the QQ and WeChat groups live **[here (Tencent Docs, refreshed periodically)](https://docs.qq.com/doc/DVEZOdEh1Rk9FQkNa)**. The image above can go stale — trust the link.
 
 ---
 
@@ -439,17 +412,6 @@ Join the PiDeck community for discussion and feedback:
 This app starts local `pi` processes and exposes limited file operations through Electron IPC. Only run from trusted source code. The app sends an anonymous, low-frequency `app_heartbeat` by default to understand version distribution, platform compatibility, and active installations; it can be disabled in Settings. It does not collect project paths, code, message content, session content, or file names, and it does not upload files. The third-party analytics service receives request metadata. pi agent process proxy and desktop model fetch/test proxy can be configured separately; external links opened in the system browser still follow the browser/system network settings.
 
 ---
-
-## ☕ Sponsor
-
-If PiDeck is useful to you, you can buy the author a coffee. Thank you.
-
-<p align="center">
-  <img src="docs/images/wechat_pay.png" alt="WeChat Pay tip QR code" width="280" />
-</p>
-
-**Alipay**: open PiDeck, click the "PiDeck" brand name at the top left → "Buy the author a coffee", then scan with the Alipay app.
-(The purchase link is generated per device, so it cannot be a static QR code here.)
 
 ## License
 

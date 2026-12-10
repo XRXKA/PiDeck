@@ -9,7 +9,7 @@ There are two ways to use PiDeck: download a pre-built installer or run from sou
 
 ## Download & Install
 
-1. Go to the [GitHub Releases](https://github.com/ayuayue/PiDeck/releases) page.
+1. Go to the [GitHub Releases](https://github.com/XRXKA/PiDeck/releases) page.
 2. Download the latest installer for your platform:
    - **Windows**: `.exe` installer or `.zip` portable
    - **macOS**: `.dmg` (Apple Silicon / Intel)
@@ -29,7 +29,7 @@ There are two ways to use PiDeck: download a pre-built installer or run from sou
 
 ```bash
 # Clone the repository
-git clone https://github.com/ayuayue/PiDeck.git
+git clone https://github.com/XRXKA/PiDeck.git
 cd PiDeck
 
 # Install dependencies

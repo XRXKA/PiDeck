@@ -17,7 +17,7 @@ type LoadState = { status: "loading" } | { status: "ready"; payload: ChangelogPa
  *
  * ## 渲染安全边界
  *
- * CHANGELOG 是**外部数据**（来自 atomgit/GitHub raw，且主进程已确认不是 HTML 壳）。
+ * CHANGELOG 是**外部数据**（来自 GitHub raw，且主进程已确认不是 HTML 壳）。
  * 正文一律经 MarkdownStream 渲染，与会话消息、公告详情同一套 streamdown sanitize
  * 管线；禁止绕过它直接塞 dangerouslySetInnerHTML。
  *
@@ -109,7 +109,7 @@ export function ChangelogDialog(props: {
 						// 懒展开的渲染成本论证见文件头注释（默认 1.4K vs 全文 164K）。
 						showAllVersions || !split || split.sections.length <= 1 ? state.payload.markdown : `${split.intro !== "" ? `${split.intro}\n\n` : ""}${split.sections[0]}`,
 					// 来源在 footer 展示为可读名（与主进程 source 枚举同源）。
-					source: state.payload.source === "github" ? "GitHub" : state.payload.source === "atomgit" ? "AtomGit" : null,
+					source: state.payload.source === "github" ? "GitHub" : null,
 					fetchedAt: state.payload.fetchedAt,
 					pageUrl: state.payload.pageUrl,
 				}
@@ -148,7 +148,7 @@ export function ChangelogDialog(props: {
 
 /**
  * IPC 彻底失败时的兜底地址。
- * 与主进程 ChangelogService.changelogPageUrl 同源（同样指向 AtomGit blob 页）；
+ * 与主进程 ChangelogService.changelogPageUrl 同源（同样指向 GitHub blob 页）；
  * 主进程返回的 pageUrl 始终可用，此常量只用于 IPC 本身抛错的极端场景。
  */
-const DEFAULT_PAGE_URL = "https://atomgit.com/ayuayue/PiDeck/blob/main/CHANGELOG.zh-CN.md";
+const DEFAULT_PAGE_URL = "https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.zh-CN.md";

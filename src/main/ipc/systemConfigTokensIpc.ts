@@ -1,8 +1,7 @@
 /**
- * 内置 TokenDance / 「请作者喝咖啡」付费入口 IPC 域（自 systemIpc.ts 拆出：handler 体、通道、
+ * 内置 TokenDance 付费入口 IPC 域（自 systemIpc.ts 拆出：handler 体、通道、
  * 日志与文案逐字未改）。通道：config:get-tokendance-models / config:get-tokendance-price-tags /
- * config:tokendance-auth-* / config:install-tokendance / config:tokendance-top-up-* /
- * config:watcha-open-alipay / config:watcha-access。
+ * config:tokendance-auth-* / config:install-tokendance / config:tokendance-top-up-*。
  */
 import { ipcMain, shell } from "electron";
 import { ipcChannels } from "../../shared/ipc";
@@ -11,7 +10,6 @@ import type { TokendanceCatalogStore } from "../config/tokendanceCatalog";
 import type { TokendanceInstallResult } from "../config/tokendanceInstaller";
 import type { TokendancePaymentStore } from "../config/tokendancePayment";
 import type { TokendancePricingStore } from "../config/tokendancePricing";
-import type { WatchaEntitlementStore } from "../config/watchaEntitlement";
 import type { AppLogger } from "../logging/AppLogger";
 import type { PiModelCapabilityCache } from "../pi/PiModelCapabilityCache";
 
@@ -26,14 +24,12 @@ export type SystemConfigTokensIpcDeps = {
 	tokendanceAuth?: TokendanceAuthStore;
 	/** 内置 TokenDance 充值会话（创建 + 状态查询，Key 不出主进程）；未装配 = 充值入口不可用。 */
 	tokendancePayment?: TokendancePaymentStore;
-	/** 「请作者喝咖啡」按次付费（只调自家边缘代理）；未装配 = 该入口不可用。 */
-	watchaEntitlement?: WatchaEntitlementStore;
 	/** TokenDance 一键安装（写入 pi models.json + DSH llm-pi-ai）；未装配 = 配置入口不可用。 */
 	tokendanceInstall?: (apiKey?: string) => Promise<TokendanceInstallResult>;
 };
 
 export function registerSystemConfigTokensIpc(deps: SystemConfigTokensIpcDeps): void {
-	const { appLogger, modelCapabilityCache, tokendanceCatalog, tokendancePricing, tokendanceAuth, tokendancePayment, watchaEntitlement, tokendanceInstall } = deps;
+	const { appLogger, modelCapabilityCache, tokendanceCatalog, tokendancePricing, tokendanceAuth, tokendancePayment, tokendanceInstall } = deps;
 
 	ipcMain.handle(ipcChannels.configGetTokendanceModels, async (_event, force: unknown) => {
 		// force 必须为布尔（渲染层入参不可信）；目录拉取/缓存错误统一兜底空结果。
@@ -193,33 +189,5 @@ export function registerSystemConfigTokensIpc(deps: SystemConfigTokensIpcDeps): 
 			});
 			return { ok: false, error: "TokenDance alipay deep link failed" } as const;
 		}
-	});
-	ipcMain.handle(ipcChannels.configWatchaOpenAlipay, async (_event, payload: unknown) => {
-		// 正式环境的 purchase.url 是 alipays:// 深链（不是网页），通用 openExternal 只放行
-		// http/https 会静默丢弃。这里单独开一条，协议白名单收紧到 alipays://，且必须用户点击触发。
-		const url = payload && typeof payload === "object" ? (payload as { url?: unknown }).url : undefined;
-		if (typeof url !== "string" || url.length > 4096 || !/^alipays:\/\/\S+$/i.test(url)) {
-			return { ok: false, error: "Invalid alipay deep link" } as const;
-		}
-		try {
-			await shell.openExternal(url);
-			return { ok: true } as const;
-		} catch (error) {
-			// 未装支付宝/被系统拦截：返回失败让渲染层提示改用扫码，不抛异常。
-			void appLogger.warn("config", "Watcha alipay deep link failed", {
-				error: error instanceof Error ? error.message : String(error),
-			});
-			return { ok: false, error: "Watcha alipay deep link failed" } as const;
-		}
-	});
-	ipcMain.handle(ipcChannels.configWatchaAccess, async (_event, payload: unknown) => {
-		// 只读：查支付入口，不扣减、不改本地状态。
-		// force=true 只用于到账轮询（绕过 5 分钟缓存）；渲染层入参只认布尔 true。
-		if (!watchaEntitlement) return { ok: false, code: "not-configured" } as const;
-		const force = payload && typeof payload === "object" ? (payload as { force?: unknown }).force === true : false;
-		const result = await watchaEntitlement.access({ force });
-		// 静默失败是常态（离线/代理未部署），只记码不记用户标识。
-		if (!result.ok) void appLogger.warn("config", "Watcha access failed", { code: result.code, detail: result.detail });
-		return result;
 	});
 }

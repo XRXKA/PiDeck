@@ -114,7 +114,7 @@ test("dev 通道继承同一套签名裁决（dist-dev.js → createElectronBuil
 	const signed = buildDevConfig({ CSC_LINK: "x", ...NOTARY_ENV });
 	assert.equal("identity" in signed.mac, false);
 	assert.equal(signed.mac.notarize, true);
-	assert.equal(signed.appId, "com.ayuayue.pi-desktop-dev");
+	assert.equal(signed.appId, "com.xrxka.pi-desktop-dev");
 });
 
 test("接线：所有直接调用 electron-builder 的 mac 打包命令都带 --config scripts/electron-builder.config.js", () => {

@@ -193,7 +193,7 @@ PiDeck 已经有明确的 **The Ink Workbench** 设计方向和较完整的语�
 | 信任 / 数据 / 环境 / 授权 | `TrustConfirmModal.tsx`、`DataModeChoiceDialog.tsx`、`DataImportProgressDialog.tsx`、`DataEnvMismatchDialog.tsx`、`overlays/OverlayComponents.tsx`、`ProviderLoginModal.tsx` | 强制流程可以禁止被动关闭，但必须提供明确安全出口；不得把 Esc 默认解释成“继续”；登录关闭保留取消语义与可见状态 |
 | 远端 / 重命名 / 表单 | `RemoteProjectEnrollDialog.tsx`、`RemoteProjectEntryDialogs.tsx`、`RenameModals.tsx`、`WorktreeCreateDialog` | 单字段与多阶段表单共用 FormDialog；Enter 提交继续避开 IME；删除/清空回收站迁到 AlertDialog 模板 |
 | 内容选择 / 分享 / 反馈 | `SessionReferenceModal.tsx`、`MessageShareModal.tsx` 共用 `MessageSelectionTree`；`features/feedback/FeedbackDialog.tsx` 为四页反馈台 | 复用选择树、步骤指示、主行动和结果反馈；统一内容高度、长文本和复制成功反馈 |
-| 插件 / 信息 / 更新 | `HostPluginPanelHost.tsx`、`HostPluginDockButtons.tsx`、`HostPluginPageOverlay.tsx`、`AboutPopover.tsx`、`ChangelogDialog.tsx`、`PiChangelogDialog.tsx`、`SupportPiDeckDialog.tsx`、`UpdateInstallUnsavedDialog.tsx` | 插件按 manifest 选共享尺寸；两个 Changelog 合并阅读壳；更新安装三操作保持明确主次和未保存处理 |
+| 插件 / 信息 / 更新 | `HostPluginPanelHost.tsx`、`HostPluginDockButtons.tsx`、`HostPluginPageOverlay.tsx`、`AboutPopover.tsx`、`ChangelogDialog.tsx`、`PiChangelogDialog.tsx`、`UpdateInstallUnsavedDialog.tsx` | 插件按 manifest 选共享尺寸；两个 Changelog 合并阅读壳；更新安装三操作保持明确主次和未保存处理 |
 | 模型 / Agent / 分支 | `ComposerComponents.tsx` 的 `ModelPicker`、`DshAgentPresetControl.tsx`、`ComposerBackendPicker`、`ComposerBranchSwitcher`、`SessionBranchBar.tsx` | 模型大选择器保留搜索/收藏/供应商/用量；短枚举用 Select，长列表用 CommandPickerPanel；分支切换继续先确认，会话 fork 与 Git 分支不可混称 |
 | 审批 / 公告 / 轻量覆盖 | `CuaApprovalDialog.tsx`、`SecurityConfirmCard.tsx`、`SessionRuntimeUiOverlay.tsx`、`AnnouncementCenter.tsx`、`ImageLightbox.tsx`、`SessionFindOverlay.tsx`、`AskPanelOverlay.tsx` | 阻塞会话的审批保留内联/ApprovalCard，不能降级为自动消失 Toast；公告 Dialog+Drawer、Lightbox 和查找统一叠层、焦点与关闭规则 |
 

@@ -30,7 +30,6 @@ function settingsWithSecrets() {
 		dshRunnerNodePath: `/tmp/${SECRET}/node`,
 		kimiWorkShareRoot: `/tmp/${SECRET}/kimi`,
 		quickMessages: [`草稿 ${SECRET}`],
-		customUpdateSourceUrl: `https://${SECRET}.example.com`,
 		externalEditors: [{ id: "vscode", label: "VS Code", command: `/tmp/${SECRET}/code` }],
 		acpTools: [{ id: "codex", env: { OPENAI_API_KEY: SECRET } }],
 	};

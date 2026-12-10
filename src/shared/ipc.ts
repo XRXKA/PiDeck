@@ -451,7 +451,7 @@ export const ipcChannels = {
 	dshDetectRunnerNode: "dsh:detect-runner-node",
 	/** 打开文件选择框挑 node.exe；取消返回 null。 */
 	dshChooseRunnerNode: "dsh:choose-runner-node",
-	/** 从 AtomGit/GitHub latest 应用 Release 下载 Node 24 到 userData（不改 PATH、不进安装包）。 */
+	/** 从 GitHub latest 应用 Release 下载 Node 24 到 userData（不改 PATH、不进安装包）。 */
 	dshInstallRunnerNode: "dsh:install-runner-node",
 	/** DSH settings.describe（脱敏 namespace 视图 + schema，渲染配置表单）。 */
 	dshConfigDescribe: "dsh:config-describe",
@@ -615,7 +615,7 @@ export const ipcChannels = {
 	extensionsCatalog: "extensions:catalog",
 	/** 内置扩展热更新：查询内置/覆盖层版本状态（不联网） */
 	extensionsBuiltInUpdateStatus: "extensions:builtin-update-status",
-	/** 内置扩展热更新：检查 AtomGit/GitHub 远端清单是否有更新（联网，逐文件 sha256 比对） */
+	/** 内置扩展热更新：检查 GitHub 远端清单是否有更新（联网，逐文件 sha256 比对） */
 	extensionsBuiltInUpdateCheck: "extensions:builtin-update-check",
 	/** 内置扩展热更新：拉取远端最新版写入 userData 覆盖层（重启会话生效） */
 	extensionsBuiltInUpdateApply: "extensions:builtin-update-apply",
@@ -755,13 +755,11 @@ export const ipcChannels = {
 	appUpdateNotifySeen: "app:update-notify-seen",
 	/** 跳过某版本（该版本不再主动提示）。 */
 	appUpdateSkipVersion: "app:update-skip-version",
-	/** 探测内置更新镜像的可用性与速度（设置页「更新源」自动体检用）。 */
-	appCheckUpdateMirrors: "app:check-update-mirrors",
 	appFeedbackEnvironment: "app:feedback-environment",
 	/** 问题反馈「新建会话分析」：读取项目根 AGENTS.md（截断）与项目级技能列表。 */
 	appFeedbackProjectContext: "app:feedback-project-context",
 	appOpenExternal: "app:open-external",
-	/** 拉取 CHANGELOG 正文（atomgit 优先，GitHub 回退；失败时 markdown=null 由 UI 降级打开浏览器）。 */
+	/** 拉取 CHANGELOG 正文（GitHub raw；失败时 markdown=null 由 UI 降级打开浏览器）。 */
 	appGetChangelog: "app:get-changelog",
 	appOpenInBrowser: "app:open-in-browser",
 	/** 全局快捷键（macOS Cmd+, / Windows·Linux Ctrl+Alt+S）命中后由主进程广播，渲染层打开设置页。 */
@@ -903,10 +901,6 @@ export const ipcChannels = {
 	configTokendanceTopUpStatus: "config:tokendance-topup-status",
 	/** 由用户点击浏览器支付宝 App 深链（仅允许 alipays://；不得自动跳转） */
 	configTokendanceTopUpOpenAlipay: "config:tokendance-topup-open-alipay",
-	/** 查询「请作者喝咖啡」剩余次数 + 当次购买入口（经边缘代理，不含任何平台密钥） */
-	configWatchaAccess: "config:watcha-access",
-	/** 由用户点击唤起支付宝 App 完成购买（仅允许 alipays://；不得自动跳转） */
-	configWatchaOpenAlipay: "config:watcha-open-alipay",
 	/** 测试 provider 连接（隔离探针）：临时 agent 目录 + PI_CODING_AGENT_DIR 跑真实 pi，测当前表单值且不落盘正式配置 */
 	configTestProvider: "config:test-provider",
 	/** 查询 provider 用量/余额（主进程按 provider 名路由：门控 → 端点解析 → 模板探测） */

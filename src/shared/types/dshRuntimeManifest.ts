@@ -13,8 +13,7 @@
  * 本文件保持纯类型 + 纯函数（无任何运行时层依赖），主/渲染两侧与 node 单测共享。
  */
 
-import { atomGitFeedUrl, gitHubLatestDownloadBase } from "../updateSources";
-import type { UpdateSourceId } from "./settings";
+import { gitHubLatestDownloadBase } from "../updateSources";
 
 /** 清单 schema 版本：结构不兼容变更时 +1，旧 runtime 会被判定为不可用并提示重装。 */
 export const DSH_RUNTIME_MANIFEST_SCHEMA = 1;
@@ -42,28 +41,24 @@ export function dshRuntimeIndexFileName(platform: string, arch: string): string 
 	return `dsh-runtime-${platform}-${arch}-releases.json`;
 }
 
-/** 当前 latest 应用 Release 上的 runtime 资产 URL（AtomGit / GitHub 路径不同）。 */
-export function dshRuntimeAssetDownloadUrl(source: UpdateSourceId, fileName: string): string {
-	const encoded = encodeURIComponent(fileName);
-	if (source === "github") {
-		return `${gitHubLatestDownloadBase()}/${encoded}`;
-	}
-	return `${atomGitFeedUrl()}/${encoded}`;
+/** 当前 latest 应用 Release 上的 runtime 资产 URL（GitHub）。 */
+export function dshRuntimeAssetDownloadUrl(fileName: string): string {
+	return `${gitHubLatestDownloadBase()}/${encodeURIComponent(fileName)}`;
 }
 
 /** 索引默认地址：按平台分索引文件名拼 latest 资产。 */
-export function defaultDshRuntimeIndexUrl(source: UpdateSourceId = "atomgit", platform: string = typeof process !== "undefined" ? process.platform : "win32", arch: string = typeof process !== "undefined" ? process.arch : "x64"): string {
-	return dshRuntimeAssetDownloadUrl(source, dshRuntimeIndexFileName(platform, arch));
+export function defaultDshRuntimeIndexUrl(platform: string = typeof process !== "undefined" ? process.platform : "win32", arch: string = typeof process !== "undefined" ? process.arch : "x64"): string {
+	return dshRuntimeAssetDownloadUrl(dshRuntimeIndexFileName(platform, arch));
 }
 
 /**
- * 解析 runtime 索引地址：环境变量 / 设置覆盖优先，否则跟 updateSource 拼 latest。
+ * 解析 runtime 索引地址：环境变量 / 设置覆盖优先，否则拼 GitHub latest。
  * 空串视为未配置，走内置默认。
  */
-export function resolveDshRuntimeIndexUrl(input: { indexUrl?: string; updateSource?: UpdateSourceId; platform?: string; arch?: string }): string {
+export function resolveDshRuntimeIndexUrl(input: { indexUrl?: string; platform?: string; arch?: string }): string {
 	const override = input.indexUrl?.trim();
 	if (override) return override;
-	return defaultDshRuntimeIndexUrl(input.updateSource ?? "atomgit", input.platform, input.arch);
+	return defaultDshRuntimeIndexUrl(input.platform, input.arch);
 }
 
 /** runtime 清单。 */
@@ -119,11 +114,11 @@ export type DshRuntimeReleaseIndex = {
 };
 
 /**
- * 把索引条目的 url 改成当前更新源应用 Release 的归档资产。
- * 默认跟随 latest；启动旧版/预发布 app 时可传 releaseTag，避免误从 latest
- * 下载不匹配当前 app 的 runtime。file:// / 本地路径不改写——离线/内网验证用。
+ * 把索引条目的 url 改成 GitHub latest（或指定 releaseTag）的应用 Release 归档资产。
+ * 启动旧版/预发布 app 时可传 releaseTag，避免误从 latest 下载不匹配当前 app 的 runtime。
+ * file:// / 本地路径不改写——离线/内网验证用。
  */
-export function resolveDshRuntimeReleaseUrl(release: DshRuntimeRelease, source: UpdateSourceId, platform: string, arch: string, releaseTag?: string): string {
+export function resolveDshRuntimeReleaseUrl(release: DshRuntimeRelease, platform: string, arch: string, releaseTag?: string): string {
 	const url = release.url;
 	if (url.startsWith("file:") || /^[a-zA-Z]:[\\/]/.test(url) || url.startsWith("/")) {
 		return url;
@@ -132,13 +127,10 @@ export function resolveDshRuntimeReleaseUrl(release: DshRuntimeRelease, source: 
 	// 避免旧索引里的 dsh-runtime tag / 其它直连地址被客户端用上。
 	const assetName = dshRuntimeArchiveName(platform, arch);
 	const tag = releaseTag?.trim();
-	if (source === "github" && tag) {
+	if (tag) {
 		return `${gitHubLatestDownloadBase().replace(/\/releases\/latest\/download$/, `/releases/download/${encodeURIComponent(tag)}`)}/${encodeURIComponent(assetName)}`;
 	}
-	if (source === "atomgit" && tag) {
-		return `${atomGitFeedUrl().replace(/\/releases\/download\/latest$/, `/releases/download/${encodeURIComponent(tag)}`)}/${encodeURIComponent(assetName)}`;
-	}
-	return dshRuntimeAssetDownloadUrl(source, assetName);
+	return dshRuntimeAssetDownloadUrl(assetName);
 }
 
 /**

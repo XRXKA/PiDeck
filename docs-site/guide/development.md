@@ -48,13 +48,12 @@ Windows 发布使用 `npm run dist:win`。脚本末尾只列出当前版本资�
 
 本站点使用 VitePress，源码位于 `docs-site/`。GitHub Pages workflow 会在推送到 `main` 后构建 `docs-site/.vitepress/dist` 并发布。
 
-站点已使用自定义域名 `https://pideck.caoayu.top`，Pages workflow 中设置：
+站点发布在 GitHub Pages 项目地址 `https://xrxka.github.io/PiDeck/`（子路径部署），Pages workflow 中设置：
 
 ```yaml
 env:
-  VITEPRESS_BASE: /
-  DOCS_SITE_ORIGIN: https://pideck.caoayu.top
+  VITEPRESS_BASE: /PiDeck/
+  DOCS_SITE_ORIGIN: https://xrxka.github.io
 ```
 
-`docs-site/public/CNAME` 写入 `pideck.caoayu.top`，构建后进入产物，避免部署冲掉域名绑定。
-若临时需要兼容旧地址 `https://ayuayue.github.io/PiDeck/`，可本地设置 `VITEPRESS_BASE=/PiDeck/`。
+没有自定义域名，因此仓库里不放 `docs-site/public/CNAME`（要换自定义域名时再加该文件并在 workflow 里同步 `VITEPRESS_BASE`）。

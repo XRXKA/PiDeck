@@ -6,7 +6,7 @@
   "brand": "PiDeck",
   "slogan": "让 pi 会话可视化管理",
   "epTag": "Day 001",
-  "footRight": "github.com/ayuayue/PiDeck",
+  "footRight": "github.com/XRXKA/PiDeck",
   "formats": ["16x9", "3x4"],
   "voice": { "name": "zh-CN-YunxiNeural", "rate": "-10%", "pitch": "-2Hz" },
   "slides": [

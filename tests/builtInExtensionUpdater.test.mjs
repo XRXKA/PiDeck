@@ -89,8 +89,8 @@ function remoteManifestText(files, version) {
 }
 
 /**
- * 假远端：AtomGit 走 OpenAPI contents（base64 包装），GitHub 走 raw 纯文本。
- * 记录请求 URL，便于断言「默认源是 AtomGit」与「GitHub 源时 raw 直连优先」。
+ * 假远端：只有 GitHub raw 一个源（返回文件原文）。
+ * 记录请求 URL，便于断言客户端确实走 raw 直连。
  */
 function makeNetwork(repoFiles) {
 	const calls = [];
@@ -108,19 +108,11 @@ function makeNetwork(repoFiles) {
 				},
 			};
 		}
-		const isAtomGit = url.includes("api.atomgit.com");
-		const payload = isAtomGit
-			? JSON.stringify({
-					type: "file",
-					encoding: "base64",
-					content: Buffer.from(content, "utf8").toString("base64"),
-				})
-			: content;
 		return {
 			ok: true,
 			status: 200,
 			async arrayBuffer() {
-				const buffer = Buffer.from(payload, "utf8");
+				const buffer = Buffer.from(content, "utf8");
 				// 返回精确切片，避免共享 ArrayBuffer 池把相邻数据带进来（sha256 会因此抖动）
 				return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 			},
@@ -130,13 +122,6 @@ function makeNetwork(repoFiles) {
 }
 
 function resolveRepoPath(url) {
-	const marker = "/contents/";
-	const idx = url.indexOf(marker);
-	if (idx >= 0) {
-		const rest = url.slice(idx + marker.length);
-		const query = rest.indexOf("?");
-		return decodeURIComponent(query < 0 ? rest : rest.slice(0, query));
-	}
 	// raw.githubusercontent.com/<owner>/<repo>/<branch>/<path...>
 	const raw = url.match(/^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/([^/]+)\/(.+)$/);
 	if (raw) return decodeURIComponent(raw[2]);
@@ -221,9 +206,9 @@ test("checkRemote 按逐文件 sha256 判定更新，且忽略本地不认识的
 		assert.equal(result.remoteVersion, "1.0.0");
 		assert.equal(result.localVersion, "1.0.0");
 		assert.deepEqual([...result.changedFiles], ["pi-deck-vision.ts"]);
-		// 默认源是 AtomGit：首个请求必须打到 OpenAPI contents
-		assert.ok(network.calls[0].includes("api.atomgit.com/api/v5/repos/ayuayue/PiDeck/contents/"));
-		assert.ok(network.calls[0].includes(`ref=${BRANCH}`));
+		// 只有一个源：首个请求必须打到 GitHub raw，且分支段正确
+		assert.ok(network.calls[0].startsWith("https://raw.githubusercontent.com/XRXKA/PiDeck/"));
+		assert.ok(network.calls[0].includes(`/${BRANCH}/resources/extensions/`));
 
 		// 2) 远端多出一个本地不认识的文件：注入清单编译在应用里，不能凭空引入新代码
 		const withNewFile = repoFilesOf(fixture, { "pi-deck-brand-new.ts": "export const x = 1;\n" }, "1.0.2");
@@ -339,20 +324,19 @@ test("已是最新时不写盘；restoreBuiltin / restorePrevious 正确切换�
 	});
 });
 
-test("source=github 时 raw 直连优先；AtomGit 的 base64 解码必须字节精确", async () => {
+test("raw 直连且字节精确：中文/换行原样落盘（sha256 才不会误判）", async () => {
 	await withFixture(async (fixture) => {
 		// 中文 + 换行：经 utf8 往返再丢一次编码就会让 sha256 校验失败，这里正好卡住字节精度
 		const content = "export const todo = 1;\n// 中文注释：视觉桥接\n";
 		const repoFiles = repoFilesOf(fixture, { "pi-deck-todo.ts": content }, "1.0.2");
 
-		const githubRun = createUpdater(fixture, repoFiles, { source: () => "github" });
-		const githubCheck = await githubRun.updater.checkRemote();
-		assert.equal(githubCheck.ok, true);
-		assert.ok(githubRun.network.calls[0].startsWith("https://raw.githubusercontent.com/ayuayue/PiDeck/"));
-		assert.deepEqual([...githubCheck.changedFiles], ["pi-deck-todo.ts"]);
+		const run = createUpdater(fixture, repoFiles);
+		const check = await run.updater.checkRemote();
+		assert.equal(check.ok, true);
+		assert.ok(run.network.calls[0].startsWith("https://raw.githubusercontent.com/XRXKA/PiDeck/"));
+		assert.deepEqual([...check.changedFiles], ["pi-deck-todo.ts"]);
 
-		const atomGitRun = createUpdater(fixture, repoFiles);
-		const update = await atomGitRun.updater.update();
+		const update = await run.updater.update();
 		assert.equal(update.ok, true);
 		assert.equal(update.filesWritten, 3);
 		// 落盘内容必须与远端字节一致，否则校验会挡下来（这里断言的是「确实一致」）

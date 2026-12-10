@@ -6,7 +6,7 @@ import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const MODULE_PATH = "src/main/appTaskbarIdentity.ts";
-const AUMID = "com.ayuayue.pi-desktop";
+const AUMID = "com.xrxka.pi-desktop";
 const EXEC_PATH = "C:\\Program Files\\PiDeck\\PiDeck.exe";
 
 /** vm 沙箱里造出来的对象与宿主对象原型不同，比较前统一过一遍 JSON（数组也一并用）。 */
@@ -139,9 +139,9 @@ function icoEntry(ico) {
 test("resolveAppUserModelId: 打包版固定身份，dev 按分支隔离", () => {
 	const { module, cleanup } = createHarness();
 	try {
-		assert.equal(module.resolveAppUserModelId({ isDevBuild: false, devUserDataDirName: "PiDeck", devGitBranch: "feat/taskbar" }), "com.ayuayue.pi-desktop");
-		assert.equal(module.resolveAppUserModelId({ isDevBuild: true, devUserDataDirName: "PiDeck-dev", devGitBranch: "dev" }), "com.ayuayue.pi-desktop-dev");
-		assert.equal(module.resolveAppUserModelId({ isDevBuild: true, devUserDataDirName: "PiDeck-dev-feat-taskbar-logo", devGitBranch: "Feat/Taskbar Logo!" }), "com.ayuayue.pi-desktop-dev.feat-taskbar-logo");
+		assert.equal(module.resolveAppUserModelId({ isDevBuild: false, devUserDataDirName: "PiDeck", devGitBranch: "feat/taskbar" }), "com.xrxka.pi-desktop");
+		assert.equal(module.resolveAppUserModelId({ isDevBuild: true, devUserDataDirName: "PiDeck-dev", devGitBranch: "dev" }), "com.xrxka.pi-desktop-dev");
+		assert.equal(module.resolveAppUserModelId({ isDevBuild: true, devUserDataDirName: "PiDeck-dev-feat-taskbar-logo", devGitBranch: "Feat/Taskbar Logo!" }), "com.xrxka.pi-desktop-dev.feat-taskbar-logo");
 	} finally {
 		cleanup();
 	}

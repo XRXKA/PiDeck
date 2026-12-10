@@ -92,6 +92,9 @@ const visionModelCtx = { model: { provider: "ai88", id: "deepseek-v4-flash", inp
  * 临时把视觉桥配置目录指向新的临时目录（可预置文件），返回恢复函数。
  * 该目录同时是 resolveAgentDir() 的回落目标，所以能一并控制 models.json 是否可见；
  * 不做这个隔离，resolveAgentDir 会读到开发者真实的 ~/.pi/agent，测试结论取决于本机配置。
+ *
+ * `PI_CODING_AGENT_DIR` 必须一并清除：resolveAgentDir() 优先读它，开发机设了这个变量时
+ * 上一条隔离就失效（用例会拿真实 profile 的 models.json 做断言）。
  */
 function withVisionDir(files = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "vision-input-"));
@@ -99,10 +102,14 @@ function withVisionDir(files = {}) {
 		writeFileSync(join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
 	}
 	const prev = process.env.PIDECK_VISION_CONFIG_DIR;
+	const prevAgentDir = process.env.PI_CODING_AGENT_DIR;
 	process.env.PIDECK_VISION_CONFIG_DIR = dir;
+	delete process.env.PI_CODING_AGENT_DIR;
 	return () => {
 		if (prev === undefined) delete process.env.PIDECK_VISION_CONFIG_DIR;
 		else process.env.PIDECK_VISION_CONFIG_DIR = prev;
+		if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
 	};
 }
 

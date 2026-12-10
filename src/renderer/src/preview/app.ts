@@ -9,7 +9,7 @@ export function createAppPreview(): Pick<PiDesktopApi, "app" | "sounds" | "annou
 		app: {
 			info: async () => ({
 				version: "preview",
-				releasesUrl: "https://github.com/ayuayue/PiDeck/releases",
+				releasesUrl: "https://github.com/XRXKA/PiDeck/releases",
 				platform: "win32" as NodeJS.Platform,
 				homeDir: "C:/Users/preview",
 				userDataDir: "C:/Users/preview/AppData/Roaming/PiDeck",
@@ -31,7 +31,6 @@ export function createAppPreview(): Pick<PiDesktopApi, "app" | "sounds" | "annou
 			skipUpdateVersion: async () => undefined,
 			downloadUpdate: async () => undefined,
 			installUpdate: async () => undefined,
-			checkUpdateMirrors: async () => [{ id: "atomgit", status: "ok", latencyMs: 320, speedKBps: 2560, checkedAt: Date.now() }],
 			onOpenInBrowser: () => () => undefined,
 			feedbackEnvironment: async () => ({
 				appVersion: "preview",
@@ -60,7 +59,7 @@ export function createAppPreview(): Pick<PiDesktopApi, "app" | "sounds" | "annou
 				markdown: null,
 				source: null,
 				versionCount: 0,
-				pageUrl: "https://atomgit.com/ayuayue/PiDeck/blob/main/CHANGELOG.zh-CN.md",
+				pageUrl: "https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.zh-CN.md",
 				fetchedAt: null,
 				fromCache: false,
 				stale: false,

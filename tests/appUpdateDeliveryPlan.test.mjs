@@ -35,7 +35,7 @@ test("macOS Developer ID 签名包走 automatic（electron-updater MacUpdater）
 
 const DEVELOPER_ID_OUTPUT = [
 	"Executable=/Applications/PiDeck.app/Contents/MacOS/PiDeck",
-	"Identifier=com.ayuayue.pi-desktop",
+	"Identifier=com.xrxka.pi-desktop",
 	"CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+0 location=embedded",
 	"Signature size=9000",
 	"Authority=Developer ID Application: Example Co (ABCDE12345)",
@@ -43,7 +43,7 @@ const DEVELOPER_ID_OUTPUT = [
 	"Authority=Apple Root CA",
 	"TeamIdentifier=ABCDE12345",
 ].join("\n");
-const ADHOC_OUTPUT = ["Executable=/Applications/PiDeck.app/Contents/MacOS/PiDeck", "Identifier=com.ayuayue.pi-desktop", "CodeDirectory v=20400 size=1 flags=0x2(adhoc) hashes=1+0 location=embedded", "Signature=adhoc", "TeamIdentifier=not set"].join("\n");
+const ADHOC_OUTPUT = ["Executable=/Applications/PiDeck.app/Contents/MacOS/PiDeck", "Identifier=com.xrxka.pi-desktop", "CodeDirectory v=20400 size=1 flags=0x2(adhoc) hashes=1+0 location=embedded", "Signature=adhoc", "TeamIdentifier=not set"].join("\n");
 
 test("macCodeSignature：按 codesign Authority 链识别 Developer ID，ad-hoc / 未签名判否", () => {
 	assert.equal(parseDeveloperIdSignature(DEVELOPER_ID_OUTPUT), true);

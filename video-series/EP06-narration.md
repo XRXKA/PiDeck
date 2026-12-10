@@ -18,7 +18,7 @@ PiDeck 内置了两个 Prompt 商店。一个是国际商店 prompts.chat，一�
 
 六集回顾一下。EP01 我们搞清楚了 PiDeck 是什么。EP02 我们安装了 PiDeck。EP03 我们理解了 pi 连接。EP04 我们配置了模型。EP05 我们学会了高效对话。EP06 我们过了一遍进阶功能。到这里，PiDeck 的核心用法你已经全部掌握了。
 
-这个系列到这里就全部结束了。PiDeck 是一个免费开源的项目，如果你觉得有用，欢迎去 GitHub 点个 Star。也欢迎加入我们的 QQ 交流群，一起交流使用心得。我是曹阿宇，感谢收看。如果这个系列对你有帮助，别忘了点赞、投币、收藏。我们下个系列见。
+这个系列到这里就全部结束了。PiDeck 是一个免费开源的项目，如果你觉得有用，欢迎去 GitHub 点个 Star。感谢收看。如果这个系列对你有帮助，别忘了点赞、投币、收藏。我们下个系列见。
 
 
 
@@ -42,4 +42,4 @@ After six episodes, let us do a final comparison. Everything the raw pi CLI can 
 
 A quick recap of the six episodes. EP01 we clarified what PiDeck is. EP02 we installed PiDeck. EP03 we understood pi connections. EP04 we configured models. EP05 we learned efficient conversations. EP06 we went through advanced features. At this point, you have mastered the core usage of PiDeck.
 
-That concludes this series. PiDeck is a free, open source project. If you find it useful, feel free to give it a star on GitHub. You are also welcome to join our QQ group to share usage tips. This is Cao A Yu, thanks for watching. If this series was helpful, do not forget to like, coin, and favorite. See you in the next series.
+That concludes this series. PiDeck is a free, open source project. If you find it useful, feel free to give it a star on GitHub. Thanks for watching. If this series was helpful, do not forget to like, coin, and favorite. See you in the next series.

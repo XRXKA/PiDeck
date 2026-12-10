@@ -4,7 +4,7 @@
  *
  * 为什么需要：内置扩展（resources/extensions/*.ts）随应用分发，RPC 启动时经
  * `-e <绝对路径>` 注入 pi。打包态 resources 目录不可写，扩展出了 bug 只能等下一次
- * 应用发版；本 manifest 会被提交到仓库（main 分支），客户端可随时从 AtomGit/GitHub
+ * 应用发版；本 manifest 会被提交到仓库（main 分支），客户端可随时从 GitHub
  * 拉取比对，把新版本写进 userData 覆盖层实现热更新（与 pi-ai-catalog 同机制）。
  *
  * 与 generate-pi-ai-catalog.mjs 保持两条约定：

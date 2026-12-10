@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 /**
- * 把开发分支合并进发布分支（默认 `dev` → `main`）并推送 origin + AtomGit。
+ * 把开发分支合并进发布分支（默认 `dev` → `main`）并推送 origin。
  *
  * 为什么用临时 worktree：合并需要切到 main，而工作区里经常有别的任务正在编辑的文件——
  * 直接 `git switch main` 会被拒绝或互相打断。worktree 让整个合并发生在系统临时目录里，
  * 当前分支与工作区完全不受影响（合并完自动清理）。
  *
  * 流程：fetch → 建临时 worktree(target) → 把 target 快进到远端同名分支 → `merge --no-ff source`
- *       → 推 origin target → 若存在 atomgit 远端再显式推一次（pre-push 钩子已镜像时是幂等兜底）→ 删 worktree。
+ *       → 推 origin target → 删 worktree。
  *
  * 安全约定：
  * - 合并冲突一律 `merge --abort` 后退出 1，**绝不** `-X ours/theirs` 私自选边；
  * - 不改写历史、不 force push；
- * - **合并前先把 target 对齐远端**（只走 `--ff-only`）：star-history 机器人会直接往 main 提交，
- *   本地 target 落后时以旧提交为基底合并，产出不含远端历史、push 必然被判 non-fast-forward；
+ * - **合并前先把 target 对齐远端**（只走 `--ff-only`）：远端 main 可能有网页端直接提交（GitHub
+ *   的 Sync fork / 网页编辑），本地 target 落后时以旧提交为基底合并，产出不含远端历史、push 必然被判 non-fast-forward；
  *   本地 target 与远端已分叉则中止交给人处理，不用 reset/rebase 自行「修复」；
  * - 无新提交且本地 target 与远端一致时什么都不做（幂等，可随时跑）；
  * - 任何失败路径都会清理临时 worktree（catch + finally，不用 process.exit 打断清理）；
@@ -21,11 +21,10 @@
  *   单测 import 就会真的 fetch + 合并 + 推送（2026-09-20 CI 红灯与本机误推 main 的根因）。
  *
  * 用法：
- *   npm run sync:main                        # dev → main，推 origin + atomgit
+ *   npm run sync:main                        # dev → main，推 origin
  *   npm run sync:main -- --dry-run           # 只预览会并入/推送什么
  *   npm run sync:main -- --source dev --target main
  *   npm run sync:main -- --message "自定义合并说明"
- *   npm run sync:main -- --no-atomgit        # 只推 origin
  */
 
 import { spawnSync } from "node:child_process";
@@ -35,7 +34,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_REMOTE = "origin";
-const ATOMGIT_REMOTE = "atomgit";
 /** 合并说明里最多列出多少条待并入提交（更长的用「等 N 个提交」收尾，避免提交信息变成日志） */
 const MESSAGE_SUBJECT_LIMIT = 20;
 
@@ -52,12 +50,10 @@ export function parseSyncArgs(argv) {
 		remote: DEFAULT_REMOTE,
 		message: "",
 		dryRun: false,
-		pushAtomgit: true,
 	};
 	for (let index = 0; index < argv.length; index += 1) {
 		const arg = argv[index];
 		if (arg === "--dry-run") options.dryRun = true;
-		else if (arg === "--no-atomgit") options.pushAtomgit = false;
 		else if (arg === "--source") options.source = argv[++index] ?? options.source;
 		else if (arg === "--target") options.target = argv[++index] ?? options.target;
 		else if (arg === "--remote") options.remote = argv[++index] ?? options.remote;
@@ -68,7 +64,7 @@ export function parseSyncArgs(argv) {
 
 /**
  * 生成合并提交说明（纯函数）：首行点明方向与提交数，正文列出入并的提交，
- * 便于在 GitHub / AtomGit 上一眼看出这次同步带了什么。
+ * 便于在 GitHub 上一眼看出这次同步带了什么。
  */
 export function buildMergeMessage(input) {
 	if (input.message) return input.message;
@@ -106,10 +102,6 @@ function short(sha) {
 	return sha ? sha.slice(0, 8) : "(无)";
 }
 
-function hasRemote(name) {
-	return git(["remote", "get-url", name]).ok;
-}
-
 /** 刷新远端状态：不同步这个，「本地 target 领先」的判断会把已推送的提交误当成待推送。 */
 function fetchRemote(remote) {
 	const result = git(["fetch", remote, "--prune"]);
@@ -119,11 +111,6 @@ function fetchRemote(remote) {
 function listIncomingCommits(source, target) {
 	const result = git(["log", "--no-merges", "--format=%h %s", `${target}..${source}`]);
 	return result.ok && result.stdout ? result.stdout.split("\n").filter(Boolean) : [];
-}
-
-function remoteHead(remote, branch) {
-	const result = git(["ls-remote", remote, `refs/heads/${branch}`]);
-	return result.ok && result.stdout ? (result.stdout.split(/\s+/)[0] ?? "") : "";
 }
 
 /** 前置检查：分支存在性 + 不能与当前分支冲突（worktree 无法检出当前分支）。 */
@@ -138,7 +125,7 @@ function preflight(options) {
 /**
  * 合并前把 worktree 里的 target 快进到远端同名分支。
  *
- * 为什么必须做：本地 target 可能落后远端（star-history 机器人每隔 12 小时直接往 main 提交）。
+ * 为什么必须做：本地 target 可能落后远端（网页端 Sync fork / 直接编辑都会产生这种提交）。
  * 以落后的旧 target 为基底合并 source，产出的提交不含远端历史，push 会被判定 non-fast-forward
  * 而整轮白跑（2026-10-21 实发版撞上）。这里只做快进；已经分叉说明状态异常，中止交给人处理。
  */
@@ -163,7 +150,7 @@ function mergeAndPush(worktree, options, mergeMessage) {
 	}
 	log(`✅ 已合并：${git(["log", "-1", "--format=%h %s"], worktree).stdout}`);
 
-	// target 独有的历史内容（如 star-history 资源）会出现在这里，属于正常差异，只提示不阻断
+	// target 独有的历史内容（远端直推的文件）会出现在这里，属于正常差异，只提示不阻断
 	const treeDiff = git(["diff", options.source, "--stat"], worktree).stdout;
 	if (treeDiff) log(`ℹ️  ${options.target} 相对 ${options.source} 的差异：\n${treeDiff}`);
 
@@ -176,13 +163,6 @@ function mergeAndPush(worktree, options, mergeMessage) {
 	const pushed = git(["push", options.remote, options.target], worktree);
 	if (!pushed.ok) throw new SyncAbort(`推送 ${options.remote} ${options.target} 失败：${firstLine(pushed.stderr)}`);
 	log(`✅ 已推送 ${options.remote} ${options.target}（${ahead} 个提交）`);
-
-	if (options.pushAtomgit) {
-		// 钩子（.githooks/pre-push）通常已把同一次 push 镜像过去，这里再显式推一次做兜底
-		const atomgitPush = git(["push", ATOMGIT_REMOTE, options.target], worktree);
-		if (atomgitPush.ok) log(`✅ 已同步 ${ATOMGIT_REMOTE} ${options.target}`);
-		else warn(`⚠️  ${ATOMGIT_REMOTE} 同步失败（可重试或检查凭据）：${firstLine(atomgitPush.stderr)}`);
-	}
 	return true;
 }
 
@@ -191,7 +171,6 @@ function printSummary(options) {
 	log("— 最终位置 —");
 	log(`  local ${options.target}      = ${short(git(["rev-parse", options.target]).stdout)}`);
 	log(`  ${options.remote}/${options.target}       = ${short(git(["rev-parse", `${options.remote}/${options.target}`]).stdout)}`);
-	if (options.pushAtomgit) log(`  ${ATOMGIT_REMOTE}/${options.target}    = ${short(remoteHead(ATOMGIT_REMOTE, options.target))}`);
 }
 
 function main() {
@@ -203,9 +182,6 @@ function main() {
 		return;
 	}
 	const options = parseSyncArgs(process.argv.slice(2));
-	const canPushAtomgit = options.pushAtomgit && hasRemote(ATOMGIT_REMOTE);
-	if (options.pushAtomgit && !canPushAtomgit) warn(`ℹ️  未找到 ${ATOMGIT_REMOTE} 远端，本次只推 ${options.remote}。`);
-	options.pushAtomgit = canPushAtomgit;
 
 	let worktree = "";
 	try {
@@ -256,6 +232,6 @@ function main() {
 	}
 }
 
-// 只有被直接执行为入口时才跑主流程（惯例同 scripts/atomgit-mirror.mjs）：本模块顶层导出纯函数
+// 只有被直接执行为入口时才跑主流程（惯例同其它本地脚本）：本模块顶层导出纯函数
 // 供 tests/mainSyncScript.test.mjs 直接断言，一旦 import 就执行主流程，单测会真的合并并推 main。
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main();

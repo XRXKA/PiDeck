@@ -18,7 +18,7 @@ export const TOKENDANCE_PROVIDER = "tokendance";
 export const TOKENDANCE_BASE_URL = "https://tokendance.space/gateway/v1";
 
 /** PiDeck 的 App URL：写入 API Key 归因 + 请求头 X-App-URL 的值。 */
-export const TOKENDANCE_APP_URL = "https://pideck.caoayu.top/";
+export const TOKENDANCE_APP_URL = "https://xrxka.github.io/PiDeck/";
 
 /** OAuth 授权页（PKCE headless 模式：无 callback_url，确认后展示一次性 code）。 */
 export const TOKENDANCE_AUTH_URL = "https://tokendance.space/auth";

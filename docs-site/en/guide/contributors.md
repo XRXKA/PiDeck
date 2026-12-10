@@ -6,10 +6,6 @@ outline: false
 
 PiDeck is an open-source project and everyone is welcome to contribute.
 
-## Core Maintainer
-
-- [**ayuayue**](https://github.com/ayuayue) — Project creator and lead developer
-
 ## Contributors
 
 - [**1900EasonJin**](https://github.com/1900EasonJin) — Feishu/Lark remote control, memory management cards, thinking throttle, sidebar card redesign, scratch pad, terminal encoding fixes, system titlebar sidebar toggles, pet stuck-state fix (#107, #104, #80, #74, #60, #44, #42, #35, #34, #31, #30, #29, #28, #18)
@@ -47,9 +43,9 @@ PiDeck welcomes contributions of all kinds:
 
 ### Getting Started
 
-1. Fork the [repository](https://github.com/ayuayue/PiDeck)
+1. Fork the [repository](https://github.com/XRXKA/PiDeck)
 2. Create a feature branch
 3. Make your changes
 4. Submit a Pull Request
 
-Please read the [contributing guidelines](https://github.com/ayuayue/PiDeck/blob/main/CONTRIBUTING.md) before starting.
+Please read the [contributing guidelines](https://github.com/XRXKA/PiDeck/blob/main/CONTRIBUTING.md) before starting.

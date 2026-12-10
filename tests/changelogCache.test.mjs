@@ -1,32 +1,28 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const { ChangelogService } = loadTsCommonJs("src/main/update/ChangelogService.ts");
 
+/** 一份形态真实的 changelog 片段（本仓库实际格式：`## vX.Y.Z - 日期`）。 */
 const REAL_CHANGELOG = `## v0.7.5-beta - 2026-09-09
 
 ### 🚀 新功能
-- **缓存** — 本地复用，离线兜底。
-
-## v0.7.4 - 2026-09-08
-
-### 🐛 修复
-- **暗色模式** — 选中态。
+- **侧栏会话悬浮预览卡片** — 悬停 1.5 秒弹出预览。
 `;
 
+/** 下一版正文：用来验证缓存被覆盖/刷新。 */
 const NEXT_CHANGELOG = `## v0.7.6 - 2026-09-10
 
-### 🚀 新功能
-- **新版本内容**。
-
-## v0.7.5-beta - 2026-09-09
-
-- 上一版。
+### 🐛 修复
+- **缓存刷新** — 强制刷新后应拿到这一版。
 `;
+
+/** 代理/镜像被劫持时 200 返回的 HTML 壳：内容校验必须拒。 */
+const HTML_SHELL = "<!DOCTYPE html><html><head><title>captcha</title></head><body></body></html>";
 
 function jsonResponse(body, { status = 200 } = {}) {
 	return {
@@ -36,18 +32,8 @@ function jsonResponse(body, { status = 200 } = {}) {
 	};
 }
 
-/** AtomGit OpenAPI contents 响应替身。 */
-function atomgitContentsResponse(markdown) {
-	return jsonResponse(
-		JSON.stringify({
-			type: "file",
-			encoding: "base64",
-			content: Buffer.from(markdown, "utf8").toString("base64"),
-		}),
-	);
-}
-
-const ATOMGIT_API_URL = "https://api.atomgit.com/api/v5/repos/ayuayue/PiDeck/contents/CHANGELOG.zh-CN.md?ref=main";
+const GITHUB_ZH_URL = "https://raw.githubusercontent.com/XRXKA/PiDeck/main/CHANGELOG.zh-CN.md";
+const GITHUB_EN_URL = "https://raw.githubusercontent.com/XRXKA/PiDeck/main/CHANGELOG.md";
 
 /** 每例独立临时缓存目录，用完即删。 */
 function makeCacheDir() {
@@ -69,9 +55,8 @@ test("fresh cache is reused without touching the network", async () => {
 	try {
 		const calls = [];
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
-			fetchImpl: fetchByUrl({ [ATOMGIT_API_URL]: atomgitContentsResponse(REAL_CHANGELOG) }, calls),
+			fetchImpl: fetchByUrl({ [GITHUB_ZH_URL]: jsonResponse(REAL_CHANGELOG) }, calls),
 		});
 
 		const first = await service.getChangelog("zh");
@@ -97,12 +82,11 @@ test("expired cache triggers a refetch that overwrites it", async () => {
 		const calls = [];
 		// TTL=0：任何缓存立即过期
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			cacheTtlMs: 0,
 			fetchImpl: fetchByUrl(
 				{
-					[ATOMGIT_API_URL]: () => atomgitContentsResponse(calls.length <= 1 ? REAL_CHANGELOG : NEXT_CHANGELOG),
+					[GITHUB_ZH_URL]: () => jsonResponse(calls.length <= 1 ? REAL_CHANGELOG : NEXT_CHANGELOG),
 				},
 				calls,
 			),
@@ -128,11 +112,10 @@ test("forceRefresh bypasses a fresh cache and overwrites it", async () => {
 	try {
 		const calls = [];
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			fetchImpl: fetchByUrl(
 				{
-					[ATOMGIT_API_URL]: () => atomgitContentsResponse(calls.length === 0 ? REAL_CHANGELOG : NEXT_CHANGELOG),
+					[GITHUB_ZH_URL]: () => jsonResponse(calls.length === 0 ? REAL_CHANGELOG : NEXT_CHANGELOG),
 				},
 				calls,
 			),
@@ -153,15 +136,13 @@ test("network failure falls back to the cached copy marked stale", async () => {
 	const cacheDir = makeCacheDir();
 	try {
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
-			fetchImpl: fetchByUrl({ [ATOMGIT_API_URL]: atomgitContentsResponse(REAL_CHANGELOG) }),
+			fetchImpl: fetchByUrl({ [GITHUB_ZH_URL]: jsonResponse(REAL_CHANGELOG) }),
 		});
 		await service.getChangelog("zh");
 
 		// 之后网络全挂且缓存已过期（TTL=0）：退回缓存并标注 stale
 		const offline = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			cacheTtlMs: 0,
 			fetchImpl: async () => {
@@ -182,7 +163,6 @@ test("no cache and no network yields null (UI degrades to browser link)", async 
 	const cacheDir = makeCacheDir();
 	try {
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			fetchImpl: async () => {
 				throw new Error("network down");
@@ -197,16 +177,13 @@ test("no cache and no network yields null (UI degrades to browser link)", async 
 test("languages are cached independently and corrupt cache entries are ignored", async () => {
 	const cacheDir = makeCacheDir();
 	try {
-		const enUrl = "https://api.atomgit.com/api/v5/repos/ayuayue/PiDeck/contents/CHANGELOG.md?ref=main";
 		const calls = [];
 		const service = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			fetchImpl: fetchByUrl(
 				{
-					[ATOMGIT_API_URL]: atomgitContentsResponse(REAL_CHANGELOG),
-					[enUrl]: jsonResponse('{"message":"Not Found"}'), // 英文仓库里不存在 → 形态异常回退
-					"https://raw.githubusercontent.com/ayuayue/PiDeck/main/CHANGELOG.md": jsonResponse(REAL_CHANGELOG),
+					[GITHUB_ZH_URL]: jsonResponse(REAL_CHANGELOG),
+					[GITHUB_EN_URL]: jsonResponse(HTML_SHELL), // 英文正文被劫持成 HTML 壳 → 内容校验拒绝
 				},
 				calls,
 			),
@@ -214,12 +191,11 @@ test("languages are cached independently and corrupt cache entries are ignored",
 
 		const zh = await service.getChangelog("zh");
 		assert.ok(zh);
-		const en = await service.getChangelog("en");
-		assert.ok(en);
-		assert.equal(en.source, "github", "英文走 GitHub 回退");
+		// 英文拿不到合法正文：不落缓存，返回 null（UI 降级为浏览器链接）
+		assert.equal(await service.getChangelog("en"), null);
+
 		// zh 的缓存没被 en 污染：离线（TTL=0 强制走网络）再取 zh 仍能靠缓存兜底
 		const offline = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			cacheTtlMs: 0,
 			fetchImpl: async () => {
@@ -235,7 +211,6 @@ test("languages are cached independently and corrupt cache entries are ignored",
 		writeFileSync(join(cacheDir, "CHANGELOG.md"), REAL_CHANGELOG, "utf8");
 		rmSync(join(cacheDir, "meta.json"), { force: true });
 		const broken = new ChangelogService({
-			source: () => "atomgit",
 			cacheDir,
 			fetchImpl: async () => {
 				throw new Error("network down");
@@ -250,8 +225,7 @@ test("languages are cached independently and corrupt cache entries are ignored",
 test("cache is disabled when no cacheDir is provided (pure network semantics)", async () => {
 	const calls = [];
 	const service = new ChangelogService({
-		source: () => "atomgit",
-		fetchImpl: fetchByUrl({ [ATOMGIT_API_URL]: atomgitContentsResponse(REAL_CHANGELOG) }, calls),
+		fetchImpl: fetchByUrl({ [GITHUB_ZH_URL]: jsonResponse(REAL_CHANGELOG) }, calls),
 	});
 	const first = await service.getChangelog("zh");
 	assert.ok(first);

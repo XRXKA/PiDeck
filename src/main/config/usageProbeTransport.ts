@@ -3,7 +3,7 @@
  *
  * 传输实现（net.fetch / Cookie 走 net.request / 显式代理 session / 超时与响应体上界）
  * 已统一到 `src/main/modelHttp/request.ts`，见那里的文件头注释。这里只保留探针需要的
- * 收窄结果形状 `{ status, raw } | { error }`，供 ConfigManager、TokenDance、Watcha、
+ * 收窄结果形状 `{ status, raw } | { error }`，供 ConfigManager、TokenDance、
  * Sub2API 面板等调用点使用。
  */
 import { modelHttpRequest } from "../modelHttp/request";

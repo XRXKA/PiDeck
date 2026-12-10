@@ -57,8 +57,8 @@ test("shouldShowArchMismatchNotice: Windows ARM emulation does not prompt (no wi
 
 test("buildLatestReleaseUrl tolerates trailing slashes", () => {
 	const { buildLatestReleaseUrl } = loadModule();
-	assert.equal(buildLatestReleaseUrl("https://github.com/ayuayue/PiDeck/releases"), "https://github.com/ayuayue/PiDeck/releases/latest");
-	assert.equal(buildLatestReleaseUrl("https://github.com/ayuayue/PiDeck/releases/"), "https://github.com/ayuayue/PiDeck/releases/latest");
+	assert.equal(buildLatestReleaseUrl("https://github.com/XRXKA/PiDeck/releases"), "https://github.com/XRXKA/PiDeck/releases/latest");
+	assert.equal(buildLatestReleaseUrl("https://github.com/XRXKA/PiDeck/releases/"), "https://github.com/XRXKA/PiDeck/releases/latest");
 });
 
 // 行为侧（React hook + 装配）用源码断言，模式与 agentLoadNotice 契约测试一致

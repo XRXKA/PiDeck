@@ -21,7 +21,7 @@
 //      `codesign -dv` 报告 Info.plist 已封印、Sealed Resources 不是 none。
 //      0.9.0 的坏包在 3 上可能只是「资源缺失」，但真凶是 identifier 退化成 `Electron`：
 //      macOS 本地网络权限按签名 identifier 记账，退化后会丢掉用户此前给
-//      com.ayuayue.pi-desktop 的授权，表现为局域网模型服务 / 终端 SSH 报
+//      com.xrxka.pi-desktop 的授权，表现为局域网模型服务 / 终端 SSH 报
 //      "No route to host"（#347 后续评论）。这条断言把该退化单独钉死。
 //   5. Contents/Frameworks/*.app（Helper）同样要求「签名 identifier == 自己的
 //      CFBundleIdentifier」——0.9.0 的 Helper 保留了通用 `Electron Helper` 标识。

@@ -11,7 +11,7 @@
 
 - 仓库：`F:\PiDeck`，主工作树在 `dev`。
 - 本次核对基线原为 `dev` = `24529c394`；2026-10-31 更新：池化默认关闭实现已随 `24529c394..55dd5b702` 合入 dev，当前验收基线为 `55dd5b702`（修复提交 `a905d4d7d` 见验收文档）。
-- 远端：`origin` = github.com/ayuayue/PiDeck。origin/dev 已合入；若开工时 HEAD 已变化，以实际 `git log` 为准。
+- 远端：`origin` = github.com/XRXKA/PiDeck。origin/dev 已合入；若开工时 HEAD 已变化，以实际 `git log` 为准。
 - **池化已交付默认关闭的实现**（`RemoteRootSessionPool.ts`、接入 `RemoteHostConnectionService.ts:398-411`、`tests/remoteRootPooling.test.mjs`）；生产装配 `main/index.ts:3367-3388` 仍未传 `rootPooling`，真机验收未做。并行交接中的 A0 是独立 renderer stat 修复，不能算池化完成。
 - 当前工作树/分支清单以开工时的只读检查为准，不清理其他工作流；未提交前置不会自动进入新 worktree，按并行交接 §2 同步。
 

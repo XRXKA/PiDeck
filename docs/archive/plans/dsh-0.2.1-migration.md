@@ -79,7 +79,7 @@ rc.3、rc.4、rc.5 三个补丁都只动 web 客户端与 ACP 附属面，未改
 | `node scripts/check-dsh-boot.mjs <tgz>` | 真实 hostEntry、官方/旧预设健康、相对资源、配置保存/重启通过 |
 | `node scripts/check-dsh-migration.mjs <tgz>` | V3 冷读/写租约发布 V4/V3 保留/V4 重启/损坏输入/最高代扫描/follow/control/fork 通过 |
 
-验证产物：`C:/Users/14012/AppData/Local/Temp/dsh-021-rc5-pack/`，`dsh-runtime-win32-x64.tgz` 为 153,325,470 bytes（146.2 MiB），runtime `0.2.1-rc.5`、最低应用版本 `0.9.9`，SHA-256 `30d370e61731e7e552a4875bf6bbb8c365719e12ea9d31d07b5d39d1bc380596`。发布落点（win32-x64）：GitHub `v0.9.8`（当前 latest，未打包 dev 跟随 latest）与 `v0.9.9` 预发布（打包态 0.9.9 按 `v${appVersion}` 取资产；仅放 runtime，latest 仍为 v0.9.8）、AtomGit 同名两个 Release 的 `dsh-runtime-win32-x64.tgz` + `-releases.json` 已替换为 rc.5。打包态 0.9.9 首次安装曾因 `v0.9.9` Release 不存在而 404（`resolveDshRuntimeReleaseTag` 对已打包 app 固定取 `v${appVersion}`），补建该预发布后恢复；AtomGit 侧 `release_status` 保持 none，latest 经同步脚本校正回 `v0.9.8`。AtomGit 同步踩中「索引文件改版本后大小不变（305 bytes）被按大小去重跳过」，处理方式是先删掉两个 win32-x64 附件再重传；GitHub 侧下载归档超时（`gh ETIMEDOUT`），改用本地归档直传预签名 URL。两条 `releases/download/latest` 链路实测索引 `runtimeVersion` 均为 rc.5、sha256 均为 `30d370e6…c380596`，Range 长度均为 153,325,470。
+验证产物：`C:/Users/14012/AppData/Local/Temp/dsh-021-rc5-pack/`，`dsh-runtime-win32-x64.tgz` 为 153,325,470 bytes（146.2 MiB），runtime `0.2.1-rc.5`、最低应用版本 `0.9.9`，SHA-256 `30d370e61731e7e552a4875bf6bbb8c365719e12ea9d31d07b5d39d1bc380596`。发布落点（win32-x64）：GitHub `v0.9.8`（当前 latest，未打包 dev 跟随 latest）与 `v0.9.9` 预发布（打包态 0.9.9 按 `v${appVersion}` 取资产；仅放 runtime，latest 仍为 v0.9.8）、两个 Release 的 `dsh-runtime-win32-x64.tgz` + `-releases.json` 均已替换为 rc.5。打包态 0.9.9 首次安装曾因 `v0.9.9` Release 不存在而 404（`resolveDshRuntimeReleaseTag` 对已打包 app 固定取 `v${appVersion}`），补建该预发布后恢复；latest 经同步脚本校正回 `v0.9.8`。同步脚本踩中「索引文件改版本后大小不变（305 bytes）被按大小去重跳过」，处理方式是先删掉两个 win32-x64 附件再重传；GitHub 侧下载归档超时（`gh ETIMEDOUT`），改用本地归档直传预签名 URL。两条 `releases/download/latest` 链路实测索引 `runtimeVersion` 均为 rc.5、sha256 均为 `30d370e6…c380596`，Range 长度均为 153,325,470。
 
 注意：rc.5 归档的 `minAppVersion=0.9.9`，而 `v0.9.8` 客户端声明 rc.2，因此 0.9.8 的新装用户不会再被提供可下载 runtime（已装 rc.2 的用户不受影响）；需要升级到 0.9.9 或手动导入归档。其他平台归档、安装包内 utilityProcess、真实供应商请求与人工 UI smoke 未在本次验证范围。
 
@@ -102,7 +102,7 @@ rc.3、rc.4、rc.5 三个补丁都只动 web 客户端与 ACP 附属面，未改
 
 验证产物：`C:/Users/14012/AppData/Local/Temp/dsh-021-rc2-pack/`，`dsh-runtime-win32-x64.tgz` 为 155,969,204 bytes（148.7 MiB），runtime `0.2.1-rc.2`、最低应用版本 `0.9.1`，SHA-256 `84d611798a3f9979b26c84b07b822d62eb119984a9101a82d8507733c82b9b81`。
 
-发布落点（win32-x64）：GitHub `v0.9.1`（打包态 0.9.1 客户端按 `v${appVersion}` 取资产）与 `v0.9.0`（GitHub latest，未打包 dev 运行跟随 latest）两个 Release 的 `dsh-runtime-win32-x64.tgz` + `-releases.json` 已替换为 rc.2，并通过 `scripts/sync-release-to-atomgit.mjs --only 'dsh-runtime-win32-x64*' --force-upload` 同步到 AtomGit 同名 tag；`v0.9.1` 标题/说明已改为「前置：DSH runtime 0.2.1-rc.2」。三条下载链路（`v0.9.1` / `v0.9.0` / `latest`）实测索引 `runtimeVersion` 均为 rc.2、归档 Range 长度均为 155,969,204。同 tag 其他平台仍为 rc.1 资产，未重新打包。
+发布落点（win32-x64）：GitHub `v0.9.1`（打包态 0.9.1 客户端按 `v${appVersion}` 取资产）与 `v0.9.0`（GitHub latest，未打包 dev 运行跟随 latest）两个 Release 的 `dsh-runtime-win32-x64.tgz` + `-releases.json` 已替换为 rc.2，并用发布产物同步脚本（`--only 'dsh-runtime-win32-x64*' --force-upload`）回填；`v0.9.1` 标题/说明已改为「前置：DSH runtime 0.2.1-rc.2」。三条下载链路（`v0.9.1` / `v0.9.0` / `latest`）实测索引 `runtimeVersion` 均为 rc.2、归档 Range 长度均为 155,969,204。同 tag 其他平台仍为 rc.1 资产，未重新打包。
 
 ### rc.1（历史记录，已被 rc.2 取代）
 
@@ -134,4 +134,4 @@ rc.3、rc.4、rc.5 三个补丁都只动 web 客户端与 ACP 附属面，未改
 
 ### 发布侧踩坑：同大小索引被缓存/去重跳过
 
-`.cache/release-sync/<tag>/` 的本地缓存与 AtomGit 附件去重都只按文件大小判断，而 `dsh-runtime-*-releases.json` 改版本号后大小仍是 305 bytes。rc.2 发布时因此把 rc.1 的旧索引原样传了上去（日志显示「使用本地缓存文件」）。重发索引必须：先 DELETE AtomGit 上同名附件（`/releases/{tag}/attach_files/{id}`，204 表示成功），再用新索引覆盖 `.cache/release-sync/<tag>/`，然后带 `--force-upload` 重跑；发布后务必回读索引确认 `runtimeVersion` / `sha256`。
+`.cache/release-sync/<tag>/` 的本地缓存与附件去重都只按文件大小判断，而 `dsh-runtime-*-releases.json` 改版本号后大小仍是 305 bytes。rc.2 发布时因此把 rc.1 的旧索引原样传了上去（日志显示「使用本地缓存文件」）。重发索引必须：先 DELETE 同名附件（`/releases/{tag}/attach_files/{id}`，204 表示成功），再用新索引覆盖 `.cache/release-sync/<tag>/`，然后带 `--force-upload` 重跑；发布后务必回读索引确认 `runtimeVersion` / `sha256`。

@@ -43,7 +43,7 @@ test("新增三个 PiDeck 内置智能体：稳定 id、分类与出厂元数据
 
 test("小助手提示词：覆盖产品边界、功能地图、事实来源与求助路径", () => {
 	const prompt = seedOf(BUILTIN_PIDECK_HELPER_AGENT_ID).systemPrompt;
-	for (const keyword of ["PiDeck", "不是 pi 的分支", "https://github.com/ayuayue/PiDeck", "AGENTS.md", "README.md", "问题反馈", "DSH", "智能体", "定时任务", "插件", "typecheck", "不要编造"]) {
+	for (const keyword of ["PiDeck", "不是 pi 的分支", "https://github.com/XRXKA/PiDeck", "AGENTS.md", "README.md", "问题反馈", "DSH", "智能体", "定时任务", "插件", "typecheck", "不要编造"]) {
 		assert.match(prompt, new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "小助手提示词缺少：" + keyword);
 	}
 	assert.ok(prompt.length > 2_000, "小助手提示词过短，无法覆盖功能地图");
@@ -62,7 +62,7 @@ test("问题诊断提示词：诊断报告、日志路径、体检项、Issue �
 		"disk.space",
 		"memory.rss",
 		"instance.locks",
-		"https://github.com/ayuayue/PiDeck/issues",
+		"https://github.com/XRXKA/PiDeck/issues",
 		"bug:",
 		"Steps to reproduce",
 		"gh issue create",

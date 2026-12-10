@@ -2,10 +2,10 @@ import { defineConfig } from "vitepress";
 import { sharedGuideDocsPlugin } from "./sharedGuideDocs";
 import { sharedReadmeImagesPlugin } from "./sharedReadmeImages";
 
-// 自定义域名部署在站点根路径；本地/兼容旧 github.io 子路径时可用 VITEPRESS_BASE=/PiDeck/
+// GitHub Pages 项目站点部署在 /PiDeck/ 子路径；本地预览可用 VITEPRESS_BASE=/ 走站点根路径。
 const base = process.env.VITEPRESS_BASE ?? "/";
-// 官网正式入口：自定义域名（GitHub Pages Settings + public/CNAME）
-const siteOrigin = process.env.DOCS_SITE_ORIGIN ?? "https://pideck.caoayu.top";
+// 官网正式入口：GitHub Pages 项目站点（https://xrxka.github.io/PiDeck/）
+const siteOrigin = process.env.DOCS_SITE_ORIGIN ?? "https://xrxka.github.io";
 
 export default defineConfig({
   base,
@@ -16,7 +16,7 @@ export default defineConfig({
   // 注意：titleTemplate 是 defineConfig 顶层字段，且关闭值是 false（VitePress 未处理 null）。
   titleTemplate: false,
 
-  // README 与官网共用的图片（如微信群二维码）以 docs/images 为唯一数据源，
+  // README 与官网共用的图片（如功能截图）以 docs/images 为唯一数据源，
   // dev / build 启动时由插件同步进 public/images，避免同一张图两边各存一份。
   // 插件开发指南同理：docs/host-plugin-dev-guide.md 同步为 /guide/host-plugins 页面。
   vite: {
@@ -52,12 +52,11 @@ export default defineConfig({
             ],
           },
           { text: "更新日志", link: "/changelog" },
-          { text: "下载", link: "https://github.com/ayuayue/PiDeck/releases" },
+          { text: "下载", link: "https://github.com/XRXKA/PiDeck/releases" },
           {
             text: "源码",
             items: [
-              { text: "GitHub 仓库（海外）", link: "https://github.com/ayuayue/PiDeck" },
-              { text: "AtomGit 仓库（国内镜像）", link: "https://atomgit.com/ayuayue/PiDeck" },
+              { text: "GitHub 仓库", link: "https://github.com/XRXKA/PiDeck" },
             ],
           },
         ],
@@ -90,12 +89,12 @@ export default defineConfig({
           formatOptions: { dateStyle: "medium", timeStyle: "short" },
         },
         editLink: {
-          pattern: "https://github.com/ayuayue/PiDeck/edit/main/docs-site/:path",
+          pattern: "https://github.com/XRXKA/PiDeck/edit/main/docs-site/:path",
           text: "在 GitHub 上编辑此页",
         },
         footer: {
           message: "基于 MIT 许可协议发布。",
-          copyright: "Copyright © 2026 ayuayue",
+          copyright: "Copyright © 2026 PiDeck",
         },
       },
     },
@@ -127,12 +126,11 @@ export default defineConfig({
             ],
           },
           { text: "Changelog", link: "/en/changelog" },
-          { text: "Download", link: "https://github.com/ayuayue/PiDeck/releases" },
+          { text: "Download", link: "https://github.com/XRXKA/PiDeck/releases" },
           {
             text: "Source",
             items: [
-              { text: "GitHub (Global)", link: "https://github.com/ayuayue/PiDeck" },
-              { text: "AtomGit (China mirror)", link: "https://atomgit.com/ayuayue/PiDeck" },
+              { text: "GitHub", link: "https://github.com/XRXKA/PiDeck" },
             ],
           },
         ],
@@ -164,12 +162,12 @@ export default defineConfig({
           formatOptions: { dateStyle: "medium", timeStyle: "short" },
         },
         editLink: {
-          pattern: "https://github.com/ayuayue/PiDeck/edit/main/docs-site/:path",
+          pattern: "https://github.com/XRXKA/PiDeck/edit/main/docs-site/:path",
           text: "Edit this page on GitHub",
         },
         footer: {
           message: "Released under the MIT License.",
-          copyright: "Copyright © 2026 ayuayue",
+          copyright: "Copyright © 2026 PiDeck",
         },
       },
     },
@@ -179,10 +177,9 @@ export default defineConfig({
   themeConfig: {
     logo: "/icon.svg",
     siteTitle: "PiDeck",
-    // 只保留内置图标（github）；AtomGit 无内置图标，作为「源码」下拉项出现在导航中，
-    // 避免 socialLinks 里出现 no-icon 空白图标位。
+    // 只保留内置图标（github），避免 socialLinks 里出现 no-icon 空白图标位。
     socialLinks: [
-      { icon: "github", link: "https://github.com/ayuayue/PiDeck", ariaLabel: "GitHub 仓库" },
+      { icon: "github", link: "https://github.com/XRXKA/PiDeck", ariaLabel: "GitHub 仓库" },
     ],
     search: {
       provider: "local",
@@ -218,7 +215,7 @@ export default defineConfig({
     ["link", { rel: "icon", href: `${base}icon.svg` }],
     ["link", { rel: "canonical", href: `${siteOrigin}/` }],
     ["meta", { name: "keywords", content: "PiDeck, pi, pi-agent, ai-coding-agent, desktop, electron, rpc, local-ai, developer-tools, coding-assistant, workspace, session-management, git, terminal, windows, macos, linux, open-source" }],
-    ["meta", { name: "author", content: "ayuayue" }],
+    ["meta", { name: "author", content: "PiDeck" }],
     ["meta", { name: "robots", content: "index, follow" }],
     ["meta", { property: "og:site_name", content: "PiDeck" }],
     ["meta", { property: "og:title", content: "PiDeck - pi Agent Desktop Workbench" }],
@@ -260,17 +257,16 @@ export default defineConfig({
         "operatingSystem": "Windows, macOS, Linux",
         "description": "Open-source desktop workbench for managing multiple pi AI coding agents across local project folders.",
         "url": siteOrigin,
-        "downloadUrl": "https://github.com/ayuayue/PiDeck/releases",
-        "sourceCodeRepository": "https://github.com/ayuayue/PiDeck",
+        "downloadUrl": "https://github.com/XRXKA/PiDeck/releases",
+        "sourceCodeRepository": "https://github.com/XRXKA/PiDeck",
         "sameAs": [
-          "https://github.com/ayuayue/PiDeck",
-          "https://atomgit.com/ayuayue/PiDeck"
+          "https://github.com/XRXKA/PiDeck"
         ],
         "license": "https://opensource.org/licenses/MIT",
         "author": {
           "@type": "Organization",
-          "name": "ayuayue",
-          "url": "https://github.com/ayuayue"
+          "name": "XRXKA",
+          "url": "https://github.com/XRXKA"
         },
         "offers": {
           "@type": "Offer",

@@ -81,7 +81,7 @@ export function parseGitHubPluginUrl(raw: string): GitHubPluginSource {
 }
 
 /**
- * 从仓库 tarball 里挑出插件包：GitHub 会在最外层加 `<repo>-<ref>/`，先剥掉；其余与 AtomGit 共用
+ * 从仓库 tarball 里挑出插件包：GitHub 会在最外层加 `<repo>-<ref>/`，先剥掉；其余与包挑选规则共用
  * `selectHostPluginPackage`（定位包根、预算），避免两种下载源的选包口径漂移。
  */
 export function selectGitHubPackage(files: readonly HostPluginArchiveFile[], subpath?: string): HostPluginArchiveFile[] {

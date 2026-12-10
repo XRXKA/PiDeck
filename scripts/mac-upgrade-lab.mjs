@@ -126,7 +126,7 @@ async function build(paths) {
 		identity = matches[0];
 	}
 	const env = electronBuilderEnv({ ...process.env, ELECTRON_BUILDER_BINARIES_MIRROR: process.env.ELECTRON_BUILDER_BINARIES_MIRROR ?? "", CSC_NAME: identity, APPLE_KEYCHAIN_PROFILE: process.env.APPLE_KEYCHAIN_PROFILE || DEFAULT_PROFILE, PIDECK_DEV_BUILD: "0" });
-	for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "RELEASE_PAT", "ATOMGIT_TOKEN"]) delete env[key];
+	for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "RELEASE_PAT"]) delete env[key];
 	await prepare(paths);
 	if (!process.argv.includes("--skip-compile")) await run(path.join(repoRoot, "node_modules", ".bin", "electron-vite"), ["build"], { cwd: paths.source, env });
 	await copyFile(path.join(repoRoot, "scripts", "mac-upgrade-lab-bootstrap.cjs"), path.join(paths.source, "out", "main", "mac-upgrade-lab-bootstrap.cjs"));

@@ -67,17 +67,15 @@ export function startDshRuntime(ctx: DshRuntimeContext): void {
 		}
 	});
 	// runtime 安装编排：索引拉取 + 选版本 + 落位，进度统一广播给渲染层。
-	// 索引地址默认指向与 app update 同一仓库的 release 资产，settings 可覆盖为镜像。
+	// 索引地址默认指向与 app update 同一仓库（GitHub）的 release 资产，settings 可覆盖。
 	const dshRuntimeInstaller = new DshRuntimeInstaller({
 		manager: dshRuntimeManager,
-		// 优先级：环境变量（本地/内网验证用，免改设置）> 设置项（镜像）> 当前 latest 应用 Release。
+		// 优先级：环境变量（本地/内网验证用，免改设置）> 设置项 > 当前 latest 应用 Release。
 		// 禁止独立 dsh-runtime tag：会抢走 GitHub /releases/latest。
 		indexUrl: () =>
 			resolveDshRuntimeIndexUrl({
 				indexUrl: process.env.DSH_RUNTIME_INDEX_URL || settingsStore.get().dshRuntimeIndexUrl,
-				updateSource: settingsStore.get().updateSource,
 			}),
-		updateSource: () => settingsStore.get().updateSource,
 		releaseTag: () =>
 			resolveDshRuntimeReleaseTag({
 				explicitTag: process.env.PIDECK_RELEASE_TAG,

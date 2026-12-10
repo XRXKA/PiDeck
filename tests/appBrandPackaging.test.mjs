@@ -28,7 +28,8 @@ test("Linux deb 与可执行文件使用新品牌，声明替代历史 Debian �
 	assert.equal(pkg.build.deb.artifactName, "${productName}_${version}_${arch}.${ext}");
 	assert.ok(pkg.build.deb.fpm.includes("--replaces=pi-desktop"));
 	assert.ok(pkg.build.deb.fpm.includes("--conflicts=pi-desktop"));
-	assert.equal(pkg.build.appId, "com.ayuayue.pi-desktop", "保留 Windows/macOS 的升级身份，不因改品牌成为另一应用");
+	// 本仓库换了 appId：改名后是独立应用，不再与上游安装互相覆盖/继承升级身份。
+	assert.equal(pkg.build.appId, "com.xrxka.pi-desktop", "appId 跟随本仓库品牌，不要改回上游值");
 });
 
 test("electron-builder 实际解析生成 PiDeck Debian 文件名和品牌更新缓存，无需全量构建", async () => {

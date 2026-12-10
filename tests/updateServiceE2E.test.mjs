@@ -616,13 +616,13 @@ test("catalog auto update rejection cannot fail the whole check", async (t) => {
 const MANUAL_RELEASE = {
 	version: "0.8.0",
 	assetName: "PiDeck-0.8.0-arm64.dmg",
-	assetUrl: "https://github.com/ayuayue/PiDeck/releases/download/v0.8.0/PiDeck-0.8.0-arm64.dmg",
+	assetUrl: "https://github.com/XRXKA/PiDeck/releases/download/v0.8.0/PiDeck-0.8.0-arm64.dmg",
 	assetSize: 120_000_000,
 	kind: "dmg",
 	platform: "darwin",
 	arch: "arm64",
 	translated: false,
-	releasePageUrl: "https://github.com/ayuayue/PiDeck/releases/tag/v0.8.0",
+	releasePageUrl: "https://github.com/XRXKA/PiDeck/releases/tag/v0.8.0",
 };
 
 test("manual delivery exposes the device installer, downloads it, and opens the package without quitting", async (t) => {
@@ -806,18 +806,17 @@ test("start applies the configured update source feed URL (default github → no
 	assert.equal(updater.feedUrl, null);
 });
 
-test("switching update source rebuilds the generic feed URL immediately", async (t) => {
+test("applyUpdateSource always keeps the native GitHub provider (no mirror feed)", async (t) => {
 	const { service, updater, settings } = createAutomaticService({ settings: { updateSource: "github" } });
 	stopAfter(t, service);
 	service.start({ startDelayMs: 0, intervalMs: 60_000 });
 	assert.equal(updater.feedUrl, null);
 
-	// 设置页切换到 atomgit 更新源：保存即生效（无需重启）
+	// 旧配置里可能还存着已删除的镜像源：读取归一化为 github，仍然不设 feed URL
 	await settings.update({ updateSource: "atomgit" });
 	service.applyUpdateSource();
-	assert.equal(updater.feedUrl, "https://atomgit.com/ayuayue/PiDeck/releases/download/latest");
+	assert.equal(updater.feedUrl, null);
 
-	// 回到官方源：重置 feed，恢复原生 GitHub provider
 	await settings.update({ updateSource: "github" });
 	service.applyUpdateSource();
 	assert.equal(updater.feedUrl, null);
@@ -857,24 +856,24 @@ test("real updater setFeedUrl: github -> mirror -> github round trip rebuilds th
 		},
 	});
 	const real = createRealAutoUpdater();
-	const atomgitUrl = "https://atomgit.com/ayuayue/PiDeck/releases/download/latest";
+	const genericUrl = "https://updates.example.com/PiDeck/releases/download/latest";
 
 	// 初始 github 源：currentFeedUrl 初始即 null，early-return，不触碰 provider。
 	real.setFeedUrl(null);
 	assert.deepEqual(setFeedURLCalls, []);
 
 	// 切到镜像：generic provider 整体接管。（vm 沙箱跨 realm，不能 deepEqual 对象，逐字段断言。）
-	real.setFeedUrl(atomgitUrl);
+	real.setFeedUrl(genericUrl);
 	assert.equal(setFeedURLCalls.length, 1);
 	assert.equal(setFeedURLCalls[0].provider, "generic");
-	assert.equal(setFeedURLCalls[0].url, atomgitUrl);
+	assert.equal(setFeedURLCalls[0].url, genericUrl);
 
 	// 回归点：切回 github 官方源必须重建 github provider。若 currentFeedUrl 缺少赋值，
 	// 这里命中 null === null early-return，镜像 provider 残留（stable 既有功能回归）。
 	real.setFeedUrl(null);
 	assert.equal(setFeedURLCalls.length, 2);
 	assert.equal(setFeedURLCalls[1].provider, "github");
-	assert.equal(setFeedURLCalls[1].owner, "ayuayue");
+	assert.equal(setFeedURLCalls[1].owner, "XRXKA");
 	assert.equal(setFeedURLCalls[1].repo, "PiDeck");
 	assert.equal(electronUpdaterStub.autoUpdater.forceDevUpdateConfig, true);
 
@@ -883,50 +882,49 @@ test("real updater setFeedUrl: github -> mirror -> github round trip rebuilds th
 	assert.equal(setFeedURLCalls.length, 2);
 });
 
-test("atomgit source is applied as generic feed URL on start", async (t) => {
+test("legacy updateSource=atomgit normalizes to github and sets no feed URL on start", async (t) => {
 	const { service, updater } = createAutomaticService({
 		settings: { updateSource: "atomgit" },
 	});
 	stopAfter(t, service);
 	service.start({ startDelayMs: 0, intervalMs: 60_000 });
-	assert.equal(updater.feedUrl, "https://atomgit.com/ayuayue/PiDeck/releases/download/latest");
+	assert.equal(updater.feedUrl, null);
 });
 
-test("dev channel: update source follows the setting while allowPrerelease stays true", async (t) => {
+test("dev channel: no mirror feed while allowPrerelease stays true", async (t) => {
 	const { service, updater, settings } = createAutomaticService({
 		channel: "dev",
 		settings: { updateSource: "atomgit" },
 	});
 	stopAfter(t, service);
 	service.start({ startDelayMs: 0, intervalMs: 60_000 });
-	// 更新源不因 dev 通道被改写；预发布语义只体现在 allowPrerelease。
-	assert.equal(updater.feedUrl, "https://atomgit.com/ayuayue/PiDeck/releases/download/latest");
+	// 预发布语义只体现在 allowPrerelease；更新源恒为 GitHub 原生 provider。
+	assert.equal(updater.feedUrl, null);
 	assert.deepEqual(updater.allowPrereleaseCalls, [true]);
 
-	// 设置项切换后重新应用：feed 跟随设置，allowPrerelease 仍恒 true。
 	await settings.update({ updateSource: "github" });
 	service.applyUpdateSource();
 	assert.equal(updater.feedUrl, null);
 	assert.deepEqual(updater.allowPrereleaseCalls, [true, true]);
 });
 
-test("stable channel behavior is unchanged: atomgit feed applies and prerelease stays explicitly false", async (t) => {
+test("stable channel behavior is unchanged: no mirror feed and prerelease stays explicitly false", async (t) => {
 	const { service, updater } = createAutomaticService({
 		channel: "stable",
 		settings: { updateSource: "atomgit" },
 	});
 	stopAfter(t, service);
 	service.start({ startDelayMs: 0, intervalMs: 60_000 });
-	assert.equal(updater.feedUrl, "https://atomgit.com/ayuayue/PiDeck/releases/download/latest");
+	assert.equal(updater.feedUrl, null);
 	// 显式重置 false（声明式保障，防残留）；绝不为 stable 开启预发布。
 	assert.deepEqual(updater.allowPrereleaseCalls, [false]);
 });
 
-test("manual delivery on dev channel follows the configured atomgit source", async (t) => {
-	let receivedUrl;
+test("manual delivery on dev channel calls the checker without a mirror URL", async (t) => {
+	let receivedArgs;
 	const { service, settings } = createManualService(
-		(latestReleaseUrl) => {
-			receivedUrl = latestReleaseUrl;
+		(...args) => {
+			receivedArgs = args;
 			return Promise.resolve({ hasUpdate: false, latestVersion: "0.7.3-beta" });
 		},
 		{ channel: "dev" },
@@ -934,25 +932,24 @@ test("manual delivery on dev channel follows the configured atomgit source", asy
 	stopAfter(t, service);
 	await settings.update({ updateSource: "atomgit" });
 	await service.checkNow();
-	// dev 也跟随设置：镜像源 URL 必须传进检查器（不再被通道强制改回 GitHub）。
-	assert.equal(receivedUrl, "https://api.atomgit.com/api/v5/repos/ayuayue/PiDeck/releases/latest");
+	// 没有镜像源：检查器只按 GitHub 官方地址工作，不接受任何 URL 参数。
+	assert.deepEqual(receivedArgs, []);
 
 	await settings.update({ updateSource: "github" });
 	await service.checkNow();
-	assert.equal(receivedUrl, undefined);
+	assert.deepEqual(receivedArgs, []);
 });
 
-test("manual delivery uses latestReleaseUrl from the configured atomgit source per check", async (t) => {
-	let receivedUrl;
-	const { service, settings } = createManualService((latestReleaseUrl) => {
-		receivedUrl = latestReleaseUrl;
+test("manual delivery never passes a release URL to the checker", async (t) => {
+	let receivedArgs;
+	const { service, settings } = createManualService((...args) => {
+		receivedArgs = args;
 		return Promise.resolve({ hasUpdate: false, latestVersion: null });
 	});
 	stopAfter(t, service);
 	await settings.update({ updateSource: "atomgit" });
 	await service.checkNow();
-	// macOS manual 检查：AtomGit 源 URL 传进检查器（GitHub 源时为 undefined）
-	assert.equal(receivedUrl, "https://api.atomgit.com/api/v5/repos/ayuayue/PiDeck/releases/latest");
+	assert.deepEqual(receivedArgs, []);
 });
 
 test("manual check rejection is a check error, not a download error", async (t) => {

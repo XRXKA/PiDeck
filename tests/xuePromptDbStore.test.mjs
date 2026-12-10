@@ -52,7 +52,7 @@ function errorResponse() {
 }
 
 /**
- * fetch stub：按 URL 后缀与源序分发。
+ * fetch stub：按 URL 后缀分发（只有 GitHub 一个源）。
  * handler(shaUrl, dbUrl, sourceIndex) 返回 { sha: () => Response, db: () => Response }。
  */
 function createFetchRouter(perSource) {
@@ -60,7 +60,7 @@ function createFetchRouter(perSource) {
 	const fetchImpl = async (url) => {
 		calls.push(String(url));
 		const isSha = url.endsWith(".sha256");
-		const index = url.includes("atomgit") ? 0 : url.includes("github") ? 1 : -1;
+		const index = url.includes("github") ? 0 : -1;
 		const source = perSource[index] ?? {};
 		const responder = isSha ? source.sha : source.db;
 		if (!responder) return errorResponse();
@@ -166,19 +166,18 @@ test("sha 变化：下载新版本落新文件、旧版本被清理", async (t) 
 	assert.deepEqual(files, [`xueprompts-${sha256Hex(dbV2).slice(0, 16)}.db`]);
 });
 
-test("sha 校验失败：第一源作废换第二源，成功落盘", async (t) => {
+test("sha 校验失败：作废本次下载，不落盘", async (t) => {
 	const root = mkdtempSync(join(tmpdir(), "xue-db-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const dbV1 = Buffer.from("real-content");
 	const shaV1 = sha256Hex(dbV1);
-	const router = createFetchRouter([
-		{ sha: () => textResponse(shaV1), db: () => streamResponse(Buffer.from("tampered-or-truncated")) }, // 指纹不符
-		{ sha: () => textResponse(shaV1), db: () => streamResponse(dbV1) }, // GitHub 兜底成功
-	]);
+	const router = createFetchRouter([{ sha: () => textResponse(shaV1), db: () => streamResponse(Buffer.from("tampered-or-truncated")) }]); // 指纹不符
 	const { store } = createStore({ userDataDir: root, fetchImpl: router.fetchImpl });
 	const state = await store.ensureReady();
-	assert.equal(state.state, "ready");
-	assert.ok(state.path.includes(shaV1.slice(0, 16)));
+	assert.equal(state.state, "failed");
+	assert.match(state.message, /sha256/);
+	// 无缓存目录残留：校验失败的字节不得进入可复用路径
+	assert.equal(existsSync(join(root, "xue")) ? readdirSync(join(root, "xue")).filter((n) => n.endsWith(".db")).length : 0, 0);
 });
 
 test("无任何本地副本且全源失败：进入 failed；retry 成功后恢复", async (t) => {
@@ -187,18 +186,14 @@ test("无任何本地副本且全源失败：进入 failed；retry 成功后恢�
 	const dbV1 = Buffer.from("later-ok");
 	const shaV1 = sha256Hex(dbV1);
 	let upstreamOk = false;
-	const router = createFetchRouter([
-		{ sha: () => (upstreamOk ? textResponse(shaV1) : errorResponse()), db: () => streamResponse(dbV1) },
-		{ sha: () => errorResponse(), db: () => streamResponse(dbV1) }, // 第二源始终失败
-	]);
+	const router = createFetchRouter([{ sha: () => (upstreamOk ? textResponse(shaV1) : errorResponse()), db: () => streamResponse(dbV1) }]);
 	const { store, states } = createStore({ userDataDir: root, fetchImpl: router.fetchImpl });
 
 	const failed = await store.ensureReady();
 	assert.equal(failed.state, "failed");
 	assert.equal(states.at(-1).state, "failed");
-	// 失败信息按源聚合：两源全挂时必须同时看到两个源与状态码，否则线上只剩一句「下载失败」，
+	// 失败信息保留下载链路的状态码，否则线上只剩一句「下载失败」，
 	// 分不清「资产不存在（404）」与「网络不通」（v0.11.3 漏传资产就是这么被误诊的）。
-	assert.match(failed.message, /atomgit: .*HTTP 404/, "atomgit 源失败原因必须进失败信息");
 	assert.match(failed.message, /github: .*HTTP 404/, "github 源失败原因必须进失败信息");
 
 	upstreamOk = true;
@@ -215,7 +210,7 @@ test("repo 副本可用：立即 ready(source=repo)，网络失败不阻塞商�
 		rmSync(repoDir, { recursive: true, force: true });
 	});
 	writeFileSync(join(repoDir, "xueprompts.db"), Buffer.from("repo-copy"));
-	const router = createFetchRouter([{ sha: () => errorResponse() }, { sha: () => errorResponse() }]);
+	const router = createFetchRouter([{ sha: () => errorResponse() }]);
 	const { store } = createStore({ userDataDir: root, repoDir, fetchImpl: router.fetchImpl });
 
 	const state = await store.ensureReady();
@@ -230,7 +225,7 @@ test("已有缓存时网络全败：继续用缓存不降级", async (t) => {
 	const dbV1 = Buffer.from("cached-v1");
 	const shaV1 = sha256Hex(dbV1);
 	let upstreamOk = true;
-	const router = createFetchRouter([{ sha: () => (upstreamOk ? textResponse(shaV1) : errorResponse()), db: () => streamResponse(dbV1) }, { sha: () => errorResponse() }]);
+	const router = createFetchRouter([{ sha: () => (upstreamOk ? textResponse(shaV1) : errorResponse()), db: () => streamResponse(dbV1) }]);
 	const { store, advance } = createStore({ userDataDir: root, fetchImpl: router.fetchImpl });
 	await store.ensureReady();
 
@@ -265,15 +260,12 @@ test("body 停滞：按停滞上限结束并释放连接，换源后仍能装成
 	});
 	const dbV1 = Buffer.from("fake-xueprompts-db-v1");
 	const shaV1 = sha256Hex(dbV1);
-	const router = createFetchRouter([
-		{ sha: () => textResponse(`${shaV1}  xueprompts.db\n`), db: () => new Response(stalledBody, { status: 200 }) },
-		{ sha: () => textResponse(`${shaV1}  xueprompts.db\n`), db: () => streamResponse(dbV1) },
-	]);
+	const router = createFetchRouter([{ sha: () => textResponse(`${shaV1}  xueprompts.db\n`), db: () => new Response(stalledBody, { status: 200 }) }]);
 	const { store } = createStore({ userDataDir: root, fetchImpl: router.fetchImpl, fetchTimeoutMs: 30 });
 
 	const state = await withDeadline(store.ensureReady(), 4_000, "stalled body");
 	assert.equal(cancelled, true);
-	assert.equal(router.dbFetchCount(), 2);
-	assert.equal(state.state, "ready");
-	assert.equal(readFileSync(state.path).toString(), dbV1.toString());
+	assert.equal(router.dbFetchCount(), 1);
+	// 唯一源停滞 → 本次安装失败（不永久挂着），下次重试再装
+	assert.equal(state.state, "failed");
 });

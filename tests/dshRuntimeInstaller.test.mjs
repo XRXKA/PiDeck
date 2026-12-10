@@ -15,7 +15,7 @@ const release = (over = {}) => ({
 	runtimeVersion: "0.1.1-rc.2",
 	minAppVersion: "0.7.0",
 	maxAppVersion: "",
-	// 打包脚本写归档文件名占位；installer 再按 updateSource 改写成 latest 资产。
+	// 打包脚本写归档文件名占位；installer 再改写成 GitHub latest 资产。
 	url: dshRuntimeArchiveName(process.platform, process.arch),
 	sha256: "abc",
 	size: 100,
@@ -23,7 +23,7 @@ const release = (over = {}) => ({
 });
 
 /** 组装一个 installer，manager 用替身（不碰磁盘与网络）。 */
-function makeInstaller({ index = { schemaVersion: 1, releases: [release()] }, url = "https://idx.test/i.json", manager = {}, updateSource = "atomgit", releaseTag, declared, bundled } = {}) {
+function makeInstaller({ index = { schemaVersion: 1, releases: [release()] }, url = "https://idx.test/i.json", manager = {}, releaseTag, declared, bundled } = {}) {
 	const progress = [];
 	const calls = { installFromUrl: [], installFromArchive: [], installFromDirectory: [], uninstall: [] };
 	const fakeManager = {
@@ -53,7 +53,6 @@ function makeInstaller({ index = { schemaVersion: 1, releases: [release()] }, ur
 	const installer = new DshRuntimeInstaller({
 		manager: fakeManager,
 		indexUrl: () => url,
-		updateSource: () => updateSource,
 		releaseTag: releaseTag ? () => releaseTag : undefined,
 		appVersion: () => APP_VERSION,
 		// declared === undefined → 不传该 dep，保留旧行为（按兼容区间择优）给既有断言。
@@ -83,7 +82,7 @@ test("installFromIndex：按兼容区间挑版本并触发下载", async () => {
 	const result = await installer.installFromIndex();
 	assert.equal(result.ok, true);
 	assert.equal(calls.installFromUrl.length, 1);
-	assert.equal(calls.installFromUrl[0].archiveUrl, dshRuntimeAssetDownloadUrl("atomgit", dshRuntimeArchiveName(process.platform, process.arch)), "归档文件名占位必须改写成当前 latest 应用 Release");
+	assert.equal(calls.installFromUrl[0].archiveUrl, dshRuntimeAssetDownloadUrl(dshRuntimeArchiveName(process.platform, process.arch)), "归档文件名占位必须改写成当前 latest 应用 Release");
 	assert.equal(calls.installFromUrl[0].sha256, "abc");
 	// 结束时必须是 done=100，UI 据此收起进度条
 	assert.equal(progress.at(-1).phase, "done");
@@ -94,7 +93,7 @@ test("installFromIndex：指定 Release tag 时 runtime 归档跟随同一应用
 	const { installer, calls } = makeInstaller({ releaseTag: "v0.7.6-beta" });
 	const result = await installer.installFromIndex();
 	assert.equal(result.ok, true);
-	assert.equal(calls.installFromUrl[0].archiveUrl, `https://atomgit.com/ayuayue/PiDeck/releases/download/v0.7.6-beta/dsh-runtime-${process.platform}-${process.arch}.tgz`);
+	assert.equal(calls.installFromUrl[0].archiveUrl, `https://github.com/XRXKA/PiDeck/releases/download/v0.7.6-beta/dsh-runtime-${process.platform}-${process.arch}.tgz`);
 });
 
 test("installFromIndex：file:// 归档不改写，离线验证直连本地文件", async () => {

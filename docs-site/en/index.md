@@ -12,17 +12,15 @@ hero:
   actions:
     - theme: brand
       text: Download Latest
-      link: https://github.com/ayuayue/PiDeck/releases
+      link: https://github.com/XRXKA/PiDeck/releases
     - theme: alt
       text: Get Started
       link: /en/guide/getting-started
     - theme: alt
       text: Source Code
       items:
-        - text: GitHub (Global)
-          link: https://github.com/ayuayue/PiDeck
-        - text: AtomGit (China mirror)
-          link: https://atomgit.com/ayuayue/PiDeck
+        - text: GitHub
+          link: https://github.com/XRXKA/PiDeck
 
 features:
   - icon: 🗂️
@@ -61,28 +59,3 @@ features:
 
 <p class="version-badge"><a href="/en/changelog">v0.7.8</a> released · <a href="/en/guide/getting-started">Download & install</a> · <a href="/en/changelog">Changelog</a></p>
 
-## Community
-
-Join the PiDeck community for discussion and feedback:
-
-| Channel | Entry |
-|---|---|
-| **QQ group** | `1026218644` <CopyText text="1026218644" /> |
-| **WeChat group** | Scan the QR code below (group links expire after 7 days — add the author's WeChat instead if it no longer works) |
-| **Author's WeChat** | `caoayu97` (mention "PiDeck" when adding) <CopyText text="caoayu97" /> |
-
-<p class="community-block">
-  <img class="community-qr" src="/images/wechat-qrcode.png" alt="PiDeck WeChat group QR code" />
-</p>
-
-> QR codes for both the QQ and WeChat groups live **[here (Tencent Docs, refreshed periodically)](https://docs.qq.com/doc/DVEZOdEh1Rk9FQkNa)**. The image above can go stale — trust the link.
-
----
-
-## Sponsor
-
-If PiDeck is useful to you, you can buy the author a coffee. Scan the WeChat Pay QR code below to tip. Thank you.
-
-<p class="sponsor-block">
-  <img class="sponsor-qr" src="/images/wechat_pay.png" alt="WeChat Pay tip QR code" />
-</p>

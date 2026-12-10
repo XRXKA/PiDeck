@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { trackedSourceFiles } from "./_sourceContract.mjs";
 
 /**
  * git 子进程收口守卫（AGENTS「Electron 开发规范」硬约束）：
@@ -20,10 +20,7 @@ import { execFileSync } from "node:child_process";
  */
 
 function listMainTsFiles() {
-	return execFileSync("git", ["ls-files", "src/main"], { encoding: "utf8" })
-		.split("\n")
-		.map((line) => line.trim())
-		.filter((line) => line.endsWith(".ts") || line.endsWith(".tsx"));
+	return trackedSourceFiles("src/main", [".ts", ".tsx"]);
 }
 
 test("src/main 不存在收口白名单之外的 git 子进程直连", () => {

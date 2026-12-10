@@ -6,9 +6,9 @@ name: Publish DSH runtime
 # - 交叉模式（推荐）：单 ubuntu runner 交叉打包全 6 平台，无需原生 runner
 #   （lock 驱动 + prebuild 分发，详见 docs/archive/plans/dsh-runtime-cross-pack.md）；
 # - 原生模式（回退）：按平台原生 runner 逐平台打包（与 2026-09 前行为一致）。
-# 产物挂到目标 GitHub *应用* Release（vX.Y.Z；留空时取 latest），再按需手动重跑
-# sync-atomgit。禁止独立 dsh-runtime tag：会抢走 /releases/latest，把更新检查指到
-# sidecar。追加资产只产生 release: edited，不会自动触发 sync-atomgit。
+# 产物挂到目标 GitHub *应用* Release（vX.Y.Z；留空时取 latest）。
+# 禁止独立 dsh-runtime tag：会抢走 /releases/latest，把更新检查指到 sidecar。
+# 追加资产只产生 release: edited，不会触发任何后续 workflow。
 # 该 workflow 必须存在于默认分支 main；GitHub Actions 列表默认只展示默认分支上的定义。
 # dev 与 main 使用同一份 workflow；dev 也只从 Release 资产下载/上传，不读项目内 runtime。
 # 注意：发布 workflow 不从 dev 分支运行；需要先把此文件合入默认分支，Actions 页面才会出现。

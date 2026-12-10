@@ -9,7 +9,7 @@
  * 1. resolveManualUpdateTarget：把平台/架构/安装形态归一成推荐目标；
  * 2. classifyInstallerAsset：从资产名识别平台 + 架构 + 格式（排除 blockmap/yml/source）；
  * 3. selectRecommendedAsset：按「保持当前安装形态」的优先级挑一个包；
- * 4. toManualUpdateRelease：把 GitHub/AtomGit release JSON 归一成快照形状。
+ * 4. toManualUpdateRelease：把 GitHub release JSON 归一成快照形状。
  *
  * 资产命名事实来源：package.json 的 artifactName（mac `${productName}-${version}-${arch}.${ext}`、
  * Linux AppImage `PiDeck-${arch}.AppImage`、deb `PiDeck_${version}_${arch}.deb`、Windows
@@ -17,8 +17,7 @@
  */
 
 import type { AppManualUpdateAssetKind, AppManualUpdateRelease, UpdateChannel } from "../../shared/types/app";
-import type { UpdateSourceId } from "../../shared/types/settings";
-import { ATOMGIT_HOST, UPDATE_REPO, UPDATE_REPO_OWNER, gitHubReleasesBase } from "../../shared/updateSources";
+import { gitHubReleasesBase } from "../../shared/updateSources";
 import { compareVersions, normalizeVersion } from "../utils/versionCompare";
 import { isElectronUpdateVersion, type GithubReleaseLike } from "./releaseSelection";
 
@@ -107,7 +106,7 @@ export function classifyInstallerAsset(name: string, platform: ManualUpdatePlatf
 	if (lower.endsWith(".blockmap") || lower.endsWith(".yml") || lower.endsWith(".yaml") || lower.endsWith(".json") || lower.endsWith(".sha256") || lower.endsWith(".sig")) {
 		return null;
 	}
-	// AtomGit 把源码归档也放进 assets（type=source，名字是 v0.9.1.zip / v0.9.1.tar.gz），
+	// Release 里也挂着源码归档（type=source，名字是 v0.9.1.zip / v0.9.1.tar.gz），
 	// mac 的 x64 历史资产允许无架构后缀，若不先排除会被误当成安装包。
 	if (/^v?\d+\.\d+\.\d+(?:[-+].*)?\.(?:zip|tar\.gz|tgz)$/.test(lower)) return null;
 	if (lower.startsWith("dsh-") || lower.startsWith("node-v")) return null;
@@ -179,8 +178,8 @@ export function selectRecommendedAsset(assets: Array<Pick<{ name?: string; brows
 	return null;
 }
 
-/** 由 GitHub/AtomGit release JSON 构造推荐安装包；无匹配资产返回 null。 */
-export function toManualUpdateRelease(release: GithubReleaseLike, target: ManualUpdateTarget, source: UpdateSourceId): AppManualUpdateRelease | null {
+/** 由 GitHub release JSON 构造推荐安装包；无匹配资产返回 null。 */
+export function toManualUpdateRelease(release: GithubReleaseLike, target: ManualUpdateTarget): AppManualUpdateRelease | null {
 	const tagName = typeof release.tag_name === "string" ? release.tag_name.trim() : "";
 	if (!tagName) return null;
 	const version = normalizeVersion(tagName);
@@ -197,14 +196,14 @@ export function toManualUpdateRelease(release: GithubReleaseLike, target: Manual
 		platform: target.platform,
 		arch: target.arch,
 		...(target.translated ? { translated: true } : {}),
-		releasePageUrl: resolveReleasePageUrl(release.html_url, source, tagName),
+		releasePageUrl: resolveReleasePageUrl(release.html_url, tagName),
 	};
 }
 
-/** 发布页兜底：优先用 API 的 html_url；AtomGit 不返回 html_url，按 tag 拼。 */
-export function resolveReleasePageUrl(htmlUrl: string | undefined, source: UpdateSourceId, tagName: string): string {
+/** 发布页兜底：优先用 API 的 html_url；缺失时按 tag 拼 GitHub 发布页。 */
+export function resolveReleasePageUrl(htmlUrl: string | undefined, tagName: string): string {
 	if (isHttpsUrl(htmlUrl)) return htmlUrl;
-	const base = source === "atomgit" ? `${ATOMGIT_HOST}/${UPDATE_REPO_OWNER}/${UPDATE_REPO}` : gitHubReleasesBase();
+	const base = gitHubReleasesBase();
 	return tagName ? `${base}/releases/tag/${encodeURIComponent(tagName)}` : `${base}/releases`;
 }
 

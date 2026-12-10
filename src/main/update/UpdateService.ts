@@ -3,12 +3,11 @@
  *
  * automatic（Windows 安装版 / Linux x64 AppImage 等可自升级发行物）：electron-updater
  * 负责检查、下载和 quitAndInstall；manual（macOS 无签名、Linux arm64、Linux deb/tar.gz）：
- * 检查 GitHub/AtomGit Release 后按当前设备匹配安装包，由 ManualUpdateDelivery 负责
+ * 检查 GitHub Release 后按当前设备匹配安装包，由 ManualUpdateDelivery 负责
  * 一键下载与打开，绝不承诺无法稳定完成的应用内替换。
  *
- * 更新通道（deps.channel）：dev 构建开启 prerelease（预发布版本号参与比较），更新源
- * 跟随用户设置——镜像源只分发 stable 产物，dev 包选镜像时只可能看到 stable 版本，
- * 不会因为切源把「检查更新」变成不可用；stable 语义与历史行为一致。
+ * 更新通道（deps.channel）：dev 构建开启 prerelease（预发布版本号参与比较）；
+ * 更新源固定为 GitHub 官方，不再有镜像切换。
  *
  * 生命周期：start() 装配启动调度与事件订阅；stop() 在退出路径清理（配对清理）。
  */
@@ -18,7 +17,6 @@ import type { AppUpdateDeliveryMode, AppUpdateDeliveryReason, AppUpdateDownloadS
 import type { PiUpdateCheckResult } from "../../shared/types";
 import type { CatalogCheckResult, CatalogUpdateResult } from "../../shared/types/catalog";
 import type { SettingsStore } from "../settings/SettingsStore";
-import { normalizeUpdateSource, normalizeCustomMirrorHost, updateSourceFeedUrl, updateSourceLatestReleaseUrl } from "./updateSources";
 import type { AutoUpdaterLike } from "./autoUpdaterTypes";
 import type { ManualReleaseCheckResult } from "./macManualUpdate";
 import { ManualUpdateDelivery, type ManualUpdateDeliveryDeps } from "./manualUpdateDelivery";
@@ -59,9 +57,8 @@ export type UpdateServiceDeps = {
 	rollbackInstallPreparation?: () => void;
 	/** 等待 Electron 退出并交给安装器的超时；超时后恢复可重试状态。 */
 	installExitTimeoutMs?: number;
-	/** manual 模式的纯检查器（macOS 无签名 / Linux 无法自更新等只检查，不下载/安装）。
-	 * 参数 latestReleaseUrl 为镜像源 URL（null = 官方 GitHub），由 UpdateService 按设置传入。 */
-	checkManualAppUpdate?: (latestReleaseUrl?: string) => Promise<ManualReleaseCheckResult>;
+	/** manual 模式的纯检查器（macOS 无签名 / Linux 无法自更新等只检查，不下载/安装）。 */
+	checkManualAppUpdate?: () => Promise<ManualReleaseCheckResult>;
 	/** manual 模式的设备推荐目标原因（UI 说明文案选择依据）。 */
 	deliveryReason?: AppUpdateDeliveryReason;
 	/**
@@ -255,15 +252,14 @@ export class UpdateService {
 	}
 
 	/**
-	 * 切换更新源（设置保存后立即调用）：镜像 → generic feed URL；
-	 * 回 GitHub → setFeedUrl(null) 恢复原生 provider。
-	 * 更新源在所有通道都跟随设置（dev 也能选镜像）；allowPrerelease 仍由通道决定：
+	 * 应用更新通道策略（启动与设置保存后调用）。
+	 * 更新源固定为 GitHub 官方：setFeedUrl(null) 恢复 app-update.yml 原生 provider，
+	 * 清掉旧版本可能残留的镜像 feed。allowPrerelease 由通道决定：
 	 * dev 恒 true，stable 显式重置 false（防 electron-updater 按版本段推断的残留）。
 	 */
 	applyUpdateSource(): void {
 		if (this.deliveryMode !== "automatic") return;
-		const settings = this.deps.settingsStore.get();
-		this.getAutoUpdater().setFeedUrl(updateSourceFeedUrl(normalizeUpdateSource(settings.updateSource)));
+		this.getAutoUpdater().setFeedUrl(null);
 		this.getAutoUpdater().setAllowPrerelease(this.channel === "dev");
 	}
 
@@ -467,11 +463,8 @@ export class UpdateService {
 
 	private async checkApp(): Promise<AppCheckResult> {
 		if (this.manualDelivery) {
-			const settings = this.deps.settingsStore.get();
-			// 更新源跟随设置；dev 通道仅在官方 GitHub 源下按 prerelease 列表选版本，
-			// 镜像源没有预发布产物，checker 会按镜像 latest 检查（详见 macManualUpdate）。
-			const releaseUrl = updateSourceLatestReleaseUrl(normalizeUpdateSource(settings.updateSource));
-			const result = await this.getManualChecker()(releaseUrl ?? undefined);
+			// dev 通道按 GitHub prerelease 列表选版本；stable 走 GitHub /releases/latest。
+			const result = await this.getManualChecker()();
 			this.lastApp = { latestVersion: result.latestVersion, hasUpdate: result.hasUpdate };
 			// 状态机（ready 保留、目标版本变化重置）在 ManualUpdateDelivery 内收口。
 			this.manualDelivery.applyCheckResult(result);
@@ -559,7 +552,7 @@ export class UpdateService {
 		return this.deps.autoUpdater;
 	}
 
-	private getManualChecker(): (latestReleaseUrl?: string) => Promise<ManualReleaseCheckResult> {
+	private getManualChecker(): () => Promise<ManualReleaseCheckResult> {
 		if (!this.deps.checkManualAppUpdate) {
 			throw new Error("UpdateService manual delivery requires a checkManualAppUpdate function.");
 		}

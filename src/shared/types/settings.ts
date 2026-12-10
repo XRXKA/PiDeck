@@ -100,25 +100,11 @@ export type SessionTabOpenMode = "preview" | "permanent";
 export type ScratchPadScopeMode = "project" | "global";
 export type AppFontSizeMode = "compact" | "medium" | "large" | "xlarge";
 
-/** 更新源：atomgit = 国内 AtomGit 源（默认首选）；github = 官方 GitHub Release。 */
-export type UpdateSourceId = "atomgit" | "github";
-
-/** 内置镜像体检状态：ok=检测+下载预检全通；slow=通但实测速度低于阈值；broken=失败/超时/响应异常。 */
-export type MirrorHealthStatus = "ok" | "slow" | "broken";
-
-/** 单镜像体检结果（主进程探测，经 IPC 透传给设置页「更新源」展示）。 */
-export type MirrorHealthResult = {
-	id: UpdateSourceId;
-	status: MirrorHealthStatus;
-	/** latest.yml 响应耗时（ms）。 */
-	latencyMs: number;
-	/** Range 分片实测速度（KB/s）；探测失败时为 0。 */
-	speedKBps: number;
-	/** broken 原因摘要（不含敏感信息）。 */
-	error?: string;
-	/** 探测完成时间戳（ms）。 */
-	checkedAt: number;
-};
+/**
+ * 更新源：只保留 GitHub 官方 Release。
+ * 旧配置里可能仍存着历史值（如 "atomgit"），读取侧统一归一化为 "github"。
+ */
+export type UpdateSourceId = "github";
 
 /** 宠物缩放默认值：0.3 = 设置滑块 30%。出厂 100% 太大，新用户/缺省回退都用此值。 */
 export const DEFAULT_PET_SCALE = 0.3;
@@ -396,11 +382,6 @@ export type AppSettings = WebRemoteSettings & {
 	telemetryInstallId?: string;
 	/** 最近一次发送 app_heartbeat 的本地日期，格式 YYYY-MM-DD */
 	telemetryLastHeartbeatDate?: string;
-	/**
-	 * 「请作者喝咖啡」的稳定用户标识（首次查询余额时生成，只在本机持久化）。
-	 * 不是账号：换机/重装即换新 ID，未消耗完的次数留在旧 ID 下。
-	 */
-	watchaUserId?: string;
 	/** 应用安装类型：portable（便携版）或 installed（安装版），启动时自动检测并持久化 */
 	installationType?: "portable" | "installed";
 	/** RPC 调用超时时间（毫秒），默认 600000（10 分钟），用于长时间运行的命令 */
@@ -677,20 +658,10 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	catalogAutoUpdate: boolean;
 	/**
-	 * 更新源："github" 走 GitHub Release 官方源（app-update.yml 原生链路）；
-	 * 其余为国内镜像前缀代理（generic provider 拼 releases/latest/download）；
-	 * "custom" 用 customUpdateSourceUrl 的镜像前缀。
-	 * 默认 "atomgit"（v0.7.5 起，国内加速源为第一首选）。
+	 * 更新源：只走 GitHub Release 官方源（app-update.yml 原生链路）。
+	 * 历史镜像源已移除；旧 settings.json 里的历史值由读取侧归一化为 "github"。
 	 */
 	updateSource: UpdateSourceId;
-	/** updateSource="custom" 时的镜像前缀（如 https://mirror.example.com），拼接规则见 updateSources.ts。 */
-	customUpdateSourceUrl: string;
-	/**
-	 * updateSource 一次性迁移标记：v0.7.5 将默认源从 github 切为 atomgit 时，
-	 * 对已持久化过 "github" 的旧用户补一次迁移到 atomgit；置 true 后永不重复迁移，
-	 * 用户后续显式改回 github 会被尊重。缺省 = 未迁移（仅旧 settings.json 会出现）。
-	 */
-	updateSourceAtomgitMigrated?: boolean;
 	/** 上次后台检查完成时间（毫秒时间戳）；缺省 = 从未检查。 */
 	updateLastCheckAt?: number;
 	/** 最近一次“已提示过”的 PiDeck 版本（弹窗关闭后写入，用于“每版本只弹一次”）；缺省 = 未提示过任何版本。 */
@@ -873,7 +844,7 @@ export type AppSettings = WebRemoteSettings & {
 	dshHomeDir?: string;
 
 	/**
-	 * DSH runtime 下载源索引地址（覆盖默认 AtomGit/GitHub latest 应用 Release）。
+	 * DSH runtime 下载源索引地址（覆盖默认 GitHub latest 应用 Release）。
 	 * 用于镜像/内网分发：索引是分平台 `dsh-runtime-<platform>-<arch>-releases.json`，
 	 * 条目里给出 tarball 直链与 sha256。缺省/空串 = 跟随 settings.updateSource。
 	 * sha256 校验始终生效，镜像也不能绕过。禁止指向独立 `dsh-runtime` tag。
@@ -881,7 +852,7 @@ export type AppSettings = WebRemoteSettings & {
 	dshRuntimeIndexUrl?: string;
 
 	/**
-	 * DSH 沙箱 Node 24 下载源索引（覆盖默认 AtomGit/GitHub latest 应用 Release）。
+	 * DSH 沙箱 Node 24 下载源索引（覆盖默认 GitHub latest 应用 Release）。
 	 * 缺省/空串 = 跟随 settings.updateSource。sha256 始终校验。
 	 */
 	dshRunnerNodeIndexUrl?: string;
@@ -1309,7 +1280,6 @@ export function createDefaultAppSettings(): AppSettings {
 		catalogAutoUpdate: true,
 		// 与主进程 defaultSettings 保持一致：更新源默认 GitHub 官方，自定义镜像前缀留空
 		updateSource: "github",
-		customUpdateSourceUrl: "",
 		// 与主进程 defaultSettings 保持一致：offline 默认关，让模型目录随启动刷新
 		piRpcOffline: false,
 		piRpcNoExtensions: false,

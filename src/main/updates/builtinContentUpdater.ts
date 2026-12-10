@@ -24,8 +24,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { decodeAtomGitContentsBuffer, repoFileSourceEntries, type RepoFileSourceEntry } from "../update/atomGitContents";
-import type { UpdateSourceId } from "../../shared/types/settings";
+import { repoFileSourceEntries, type RepoFileSourceEntry } from "../update/repoFileSources";
 import type { BuiltinContentCheckResult, BuiltinContentUpdateResult, BuiltinContentUpdateStatus } from "../../shared/types/contentUpdate";
 
 /** 清单所在分支：main（发行分支，与内置扩展更新一致）。 */
@@ -69,7 +68,7 @@ function isFreshFileMtime(mtimeMs: number): boolean {
 	return Date.now() - mtimeMs < FRESH_FILE_MTIME_GUARD_MS;
 }
 
-/** 源候选（atomgit OpenAPI / github raw）；形态与 update/atomGitContents 共用。 */
+/** 源候选（只有 GitHub raw）；形态与 update/repoFileSources 共用。 */
 type SourceEntry = RepoFileSourceEntry;
 
 export type BuiltinContentUpdaterOptions = {
@@ -96,8 +95,6 @@ export type BuiltinContentUpdaterOptions = {
 	maxFileBytes?: number;
 	/** 默认分支，默认 main。 */
 	branch?: string;
-	/** 更新源：github 时 GitHub raw 直连优先，否则 AtomGit OpenAPI 优先。 */
-	source?: () => UpdateSourceId;
 	/** 覆盖层写盘成功后回调（如失效查询侧缓存）。 */
 	onOverlayWritten?: () => void;
 };
@@ -116,7 +113,6 @@ export class BuiltinContentUpdater {
 	private readonly maxManifestBytes: number;
 	private readonly maxFileBytes: number;
 	private readonly branch: string;
-	private readonly source: () => UpdateSourceId;
 	private readonly onOverlayWritten?: () => void;
 	/**
 	 * 逐文件哈希记忆化（(size, mtimeMs) 判据，键为解析后的绝对路径）。
@@ -146,7 +142,6 @@ export class BuiltinContentUpdater {
 		this.maxManifestBytes = options.maxManifestBytes ?? 256 * 1024;
 		this.maxFileBytes = options.maxFileBytes ?? 2 * 1024 * 1024;
 		this.branch = options.branch ?? BUILTIN_CONTENT_UPDATE_DEFAULT_BRANCH;
-		this.source = options.source ?? (() => "atomgit");
 		this.onOverlayWritten = options.onOverlayWritten;
 	}
 
@@ -550,13 +545,9 @@ export class BuiltinContentUpdater {
 		}
 	}
 
-	/**
-	 * 源顺序：GitHub 源时 raw 直连优先，否则 AtomGit OpenAPI 优先（国内直连更稳）。
-	 * URL 构造与 base64 解码统一在 update/atomGitContents.ts——AtomGit 不能走
-	 * `/<owner>/<repo>/raw/<ref>/<path>`（已被 GitCode 前端接管，返回 SPA HTML）。
-	 */
+	/** 候选源（当前只有 GitHub raw 一条；数组形态便于失败归因与未来加源）。 */
 	private sourceEntries(relPath: string, branch: string): SourceEntry[] {
-		return repoFileSourceEntries(relPath, branch, this.source());
+		return repoFileSourceEntries(relPath, branch);
 	}
 
 	private async downloadManifest(branch: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
@@ -578,13 +569,8 @@ export class BuiltinContentUpdater {
 		let lastError: unknown;
 		for (const entry of this.sourceEntries(`${this.repoDir}/${name}`, branch)) {
 			try {
-				const buffer = await this.downloadBinary(entry.url, this.maxFileBytes);
-				if (entry.id === "atomgit") {
-					const decoded = decodeAtomGitContentsBuffer(buffer.toString("utf8"));
-					if (!decoded) throw new Error("atomgit contents response has an unexpected shape");
-					return decoded;
-				}
-				return buffer;
+				// GitHub raw 返回文件原文，按字节算 sha256 前无需解码。
+				return await this.downloadBinary(entry.url, this.maxFileBytes);
 			} catch (error) {
 				lastError = error;
 			}
@@ -594,11 +580,6 @@ export class BuiltinContentUpdater {
 
 	private async downloadText(entry: SourceEntry, maxBytes: number): Promise<string> {
 		const buffer = await this.downloadBinary(entry.url, maxBytes);
-		if (entry.id === "atomgit") {
-			const decoded = decodeAtomGitContentsBuffer(buffer.toString("utf8"));
-			if (!decoded) throw new Error("atomgit contents response has an unexpected shape");
-			return decoded.toString("utf8");
-		}
 		return buffer.toString("utf8");
 	}
 

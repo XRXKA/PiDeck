@@ -44,7 +44,7 @@ function manifestText(files, version) {
 	return `${JSON.stringify(buildManifest(files, version), null, 2)}\n`;
 }
 
-/** 假远端：AtomGit 走 OpenAPI contents（base64 包装），GitHub 走 raw 纯文本。
+/** 假远端：只有 GitHub raw 一个源（返回文件原文）。
  * repoFiles 的 key 是仓库相对路径（如 `resources/prompts/enhance-prompt.md`）。 */
 function makeNetwork(repoFiles) {
 	const repoPath = Object.keys(repoFiles);
@@ -60,19 +60,11 @@ function makeNetwork(repoFiles) {
 				},
 			};
 		}
-		const isAtomGit = url.includes("api.atomgit.com");
-		const payload = isAtomGit
-			? JSON.stringify({
-					type: "file",
-					encoding: "base64",
-					content: Buffer.from(content, "utf8").toString("base64"),
-				})
-			: content;
 		return {
 			ok: true,
 			status: 200,
 			async arrayBuffer() {
-				const buffer = Buffer.from(payload, "utf8");
+				const buffer = Buffer.from(content, "utf8");
 				return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 			},
 		};
@@ -81,13 +73,6 @@ function makeNetwork(repoFiles) {
 }
 
 function resolveRepoPath(url) {
-	const marker = "/contents/";
-	const idx = url.indexOf(marker);
-	if (idx >= 0) {
-		const rest = url.slice(idx + marker.length);
-		const query = rest.indexOf("?");
-		return decodeURIComponent(query < 0 ? rest : rest.slice(0, query));
-	}
 	const raw = url.match(/^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/([^/]+)\/(.+)$/);
 	if (raw) return decodeURIComponent(raw[2]);
 	return null;

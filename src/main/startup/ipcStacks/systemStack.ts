@@ -26,7 +26,6 @@ import type { TokendancePricingStore } from "../../config/tokendancePricing";
 import { installTokendanceProvider } from "../../config/tokendanceInstaller";
 import { TokendanceAuthStore } from "../../config/tokendanceAuth";
 import { TokendancePaymentStore } from "../../config/tokendancePayment";
-import { WatchaEntitlementStore } from "../../config/watchaEntitlement";
 import { usageProbeRequest } from "../../config/usageProbeTransport";
 import { TOKENDANCE_PROVIDER } from "../../../shared/tokendance";
 import type { TerminalSessionManager } from "../../terminal/TerminalSessionManager";
@@ -107,7 +106,6 @@ export interface SystemStackContext {
 	readonly remoteModelCatalogForProject: ((projectId: string, sessionId: string, force: boolean) => Promise<import("../../../shared/types").ModelListReport | null>) | undefined;
 	readonly remotePiConfig: RemotePiConfigBackend | undefined;
 	readonly remotePiModelCatalog: RemoteModelCatalog | undefined;
-	readonly resolveWatchaUserId: () => Promise<string>;
 	readonly tokendanceCatalogStore: TokendanceCatalogStore;
 	readonly tokendancePricingStore: TokendancePricingStore;
 }
@@ -154,7 +152,6 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 		remoteModelCatalogForProject,
 		remotePiConfig,
 		remotePiModelCatalog,
-		resolveWatchaUserId,
 		tokendanceCatalogStore,
 		tokendancePricingStore,
 	} = ctx;
@@ -244,8 +241,6 @@ export function registerSystemStack(ctx: SystemStackContext): void {
 			resolveEndpoint: () => configManager.resolveProviderEndpoint(TOKENDANCE_PROVIDER),
 			request: usageProbeRequest,
 		}),
-		// 「请作者喝咖啡」：查余额 + 按次扣减，全部经自家边缘代理；失败不拦截用户使用。
-		watchaEntitlement: new WatchaEntitlementStore({ resolveUserId: resolveWatchaUserId, request: usageProbeRequest }),
 		// 一键安装：pi models.json + DSH llm-pi-ai 双落盘（复用迁移服务的写盘策略：
 		// host 就绪走官方 settings API，否则直写 settings.yaml/.credentials.yaml）
 		tokendanceInstall: (apiKey) =>

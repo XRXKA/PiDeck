@@ -9,14 +9,12 @@
  *   2. 该 tag 的 latest.yml 里 `version:` 必须等于该 tag（v0.9.9 事故就是这个不成立：
  *      latest 静默停在 v0.9.8，latest.yml 于是也是 0.9.8，用户完全收不到更新）；
  *   3. latest.yml 声明的安装包在 `/releases/latest/download/` 下真实可下载，且字节数与声明一致
- *      （防止 latest 已对齐、资产却没传完的中间态被当成通过）；
- *   4. AtomGit（默认更新源）的 latest 标记与它的 latest.yml 同样对齐，避免「GitHub 修好了、
- *      国内用户还停在旧版」。
+ *      （防止 latest 已对齐、资产却没传完的中间态被当成通过）。
  *
  * 为什么用「最新 release」验证即等价：更新检查代码动态读 latest，与具体版本号无关。
  *
  * 用法：node scripts/probe-update-check.mjs
- * 退出码：0 = 全部通过；1 = 存在失败项。AtomGit 限流/不可达与 Pi CLI 探查为附带信息，不计入失败。
+ * 退出码：0 = 全部通过；1 = 存在失败项。Pi CLI 探查为附带信息，不计入失败。
  */
 
 import { readFileSync } from "node:fs";
@@ -57,13 +55,34 @@ function compileModule(filePath, requireOverride) {
 }
 
 const updateSources = compileModule("src/shared/updateSources.ts");
-const mirrorHealth = compileModule("src/main/update/mirrorHealth.ts", (specifier) => {
-	if (specifier.endsWith("shared/updateSources")) return updateSources;
-	return null;
-});
 const { compareVersions, normalizeVersion } = compileModule("src/main/utils/versionCompare.ts");
-const { resolveProbeFileName } = mirrorHealth;
-const { UPDATE_REPO_OWNER, UPDATE_REPO, gitHubReleasesBase, gitHubLatestDownloadBase, atomGitFeedUrl, atomGitLatestReleaseApiUrl } = updateSources;
+
+/** latest.yml `url:` 里允许作为探测文件名的字符（basename，禁止路径穿越）。 */
+const PROBE_FILE_NAME_RE = /^[A-Za-z0-9._+-]+$/;
+
+/**
+ * 从 generic provider 的 latest.yml 取出探测用的安装包文件名。
+ * 优先 files[].url 里以 `-setup.exe` 结尾的条目（应用内更新只认 NSIS）；
+ * 非法路径/查询串一律丢弃，避免探测请求被 yml 内容带出镜像目录。
+ * 曾在 src/main/update/mirrorHealth.ts（镜像体检模块，2026-12 随镜像源一起删除），
+ * 现在只剩本脚本用它，就地保留。
+ */
+function resolveProbeFileName(ymlText) {
+	const versionMatch = ymlText.match(/^version:\s*(\S+)/m);
+	const rawVersion = versionMatch?.[1]?.replace(/^v/i, "") ?? "";
+	const fallback = rawVersion ? `PiDeck-${rawVersion}-setup.exe` : "PiDeck-setup.exe";
+	const urls = [];
+	const urlRe = /^\s+url:\s*(\S+)/gm;
+	let urlMatch = null;
+	while ((urlMatch = urlRe.exec(ymlText)) !== null) urls.push(urlMatch[1] ?? "");
+	const preferred = urls.find((url) => /-setup\.exe(?:\?|$)/i.test(url)) ?? urls[0] ?? "";
+	if (!preferred) return fallback;
+	const withoutQuery = preferred.split("?")[0] ?? preferred;
+	const slash = Math.max(withoutQuery.lastIndexOf("/"), withoutQuery.lastIndexOf("\\"));
+	const basename = (slash >= 0 ? withoutQuery.slice(slash + 1) : withoutQuery).trim();
+	return PROBE_FILE_NAME_RE.test(basename) ? basename : fallback;
+}
+const { UPDATE_REPO_OWNER, UPDATE_REPO, gitHubReleasesBase, gitHubLatestDownloadBase } = updateSources;
 
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 const currentVersion = packageJson.version;
@@ -171,32 +190,7 @@ if (ghLatestVersion) {
 	}
 }
 
-// ── 4. AtomGit（默认更新源）latest 对齐 ──
-console.log("\n== AtomGit latest（默认更新源）==");
-const atomLatest = await httpGet(atomGitLatestReleaseApiUrl());
-if (!atomLatest.ok) {
-	// OpenAPI 是公开共享额度（实测会 429），不可达不算产品故障；下面的 latest.yml 才是客户端实际下载路径。
-	warn("AtomGit OpenAPI latest 不可达（限流/网络，不影响下面的 feed 判定）", String(atomLatest.status));
-} else {
-	const payload = await atomLatest.json();
-	const atomTag = normalizeVersion(String(payload.tag_name ?? ""));
-	record(Boolean(atomTag), "AtomGit OpenAPI latest 可解析", `tag_name=${payload.tag_name ?? "(缺失)"}`);
-	if (atomTag && ghLatestVersion) {
-		record(atomTag === ghLatestVersion, "AtomGit latest 与 GitHub latest 一致", `atomgit=${atomTag}, github=${ghLatestVersion}`);
-	}
-}
-const atomYml = await httpGet(`${atomGitFeedUrl()}/latest.yml`);
-if (!atomYml.ok) {
-	warn("AtomGit latest.yml 不可达（feed 走泛型 provider，源码用户会降级到 GitHub）", String(atomYml.status));
-} else {
-	const atomVersion = normalizeVersion(readYmlField(await atomYml.text(), "version") ?? "");
-	record(Boolean(atomVersion), "AtomGit latest.yml 解析出版本", atomVersion || "(缺失)");
-	if (atomVersion && ghLatestVersion) {
-		record(atomVersion === ghLatestVersion, "AtomGit latest.yml 版本与 GitHub latest 一致", `atomgit=${atomVersion}, github=${ghLatestVersion}`);
-	}
-}
-
-// ── 5. 提示判定矩阵：哪些存量客户端在下个版本发出后会被提示 ──
+// ── 4. 提示判定矩阵：哪些存量客户端在下个版本发出后会被提示 ──
 console.log(`\n== 提示判定矩阵（线上最新 ${ghLatestVersion ?? "?"}）==`);
 if (ghLatestVersion) {
 	for (const client of ["0.7.1", "0.8.0", "0.8.8", "0.9.0", currentVersion]) {

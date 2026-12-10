@@ -2,7 +2,7 @@
  * 内置扩展清单（extensions-manifest.json）的解析、校验与本机读取。
  *
  * 清单由 scripts/generate-extensions-manifest.mjs 生成并提交到仓库（main 分支），
- * 客户端从 AtomGit / GitHub 拉取后据此判定「哪些扩展文件需要更新」。
+ * 客户端从 GitHub 拉取后据此判定「哪些扩展文件需要更新」。
  *
  * 清单来自网络，属**不可信输入**：文件名必须是无路径分隔符的 `.ts`、sha256 必须是
  * 64 位十六进制、bytes 必须是正整数。任一不符就整份丢弃——宁可当作「没有更新」，

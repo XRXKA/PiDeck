@@ -23,7 +23,7 @@
 | release.yml 5 个构建 job 顺带打 runtime | macOS x64 构建跑在 arm64 runner 上，产出的是 darwin-arm64 |
 | post-release-sidecars.yml 专用 workflow | 原生补 win32-arm64 / darwin-x64 两个「天然缺口」，windows-11-arm 上 npm ci 10 分钟+ |
 | publish-dsh-runtime.yml 手动补发 | 6 平台原生矩阵，给旧版本补发/重试 |
-| 平台缺口风险 | v0.7.6 发版时 win32-arm64 缺口真实发生过，需手动补跑 workflow + 重跑 sync-atomgit |
+| 平台缺口风险 | v0.7.6 发版时 win32-arm64 缺口真实发生过，需手动补跑 workflow + 补传缺失平台资产 |
 
 ## 2. 可行性根因（为什么现在能交叉）
 
@@ -116,7 +116,7 @@ files 列表移除 `dist-runtime/dsh-runtime-*`（不再顺带产出 runtime）�
 
 ### post-release-sidecars.yml
 
-原生补发职责移除，只保留「PAT 触发 sync-atomgit」收尾（release:published → sync）。
+原生补发职责移除，只保留「release:published 触发发布产物同步」收尾。
 
 ### publish-dsh-runtime.yml（手动补发入口）
 

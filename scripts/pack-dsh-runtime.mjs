@@ -5,7 +5,7 @@
  *   node scripts/pack-dsh-runtime.mjs [--out <dir>] [--dry-run] [--lite|--full] [--if-missing]
  *
  * 默认 --lite：只产 tgz + 分平台索引，extraResources 目录只留 .gitkeep（官方安装包
- * 不随包 runtime，用户首次用 DSH 时从 AtomGit/GitHub latest 应用 Release 按需下载）。
+ * 不随包 runtime，用户首次用 DSH 时从 GitHub latest 应用 Release 按需下载）。
  * --full 才把归档拷进 extraResources（内网离线 / 自测用）。
  *
  * 产出：<out>/dsh-runtime-<platform>-<arch>.tgz 与
@@ -653,7 +653,7 @@ if (lite) {
 /**
  * 分平台索引：挂到当前 latest 应用 Release（vX.Y.Z），禁止独立 dsh-runtime tag
  *（会抢走 GitHub /releases/latest）。url 先写归档文件名占位，客户端按
- * updateSource 改写为 AtomGit/GitHub latest 资产地址。CI 各平台 job 各写一份，
+ * updateSource 改写为 GitHub latest 资产地址。CI 各平台 job 各写一份，
  * 互不覆盖（win32-x64 不会把 darwin-arm64 的索引冲掉）。
  */
 const indexPath = join(outDir, `dsh-runtime-${PLATFORM}-${ARCH}-releases.json`);

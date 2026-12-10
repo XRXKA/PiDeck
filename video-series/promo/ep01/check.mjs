@@ -177,11 +177,11 @@ const PROBES = [
 		if (+document.querySelector("#tile").style.opacity < 0.5) return "tile 不在场";
 		return "";
 	}],
-	[78.4, "尾板：wordmark + 像素 logo 回来了 + 双仓库链接", () => {
+	[78.4, "尾板：wordmark + 像素 logo 回来了 + 仓库链接", () => {
 		if (+document.querySelector("#word").style.opacity < 0.8) return "wordmark 不在场";
 		const lit = [...document.querySelectorAll("#pixgrid .pc")].filter((e) => +e.style.opacity > 0.5 && e.style.background).length;
 		if (lit !== 10) return `尾板只有 ${lit} 个彩色格（栅格淡回没生效）`;
-		if (!/atomgit/.test(document.querySelector("#links").textContent)) return "缺仓库链接";
+		if (!/github\.com\/XRXKA\/PiDeck/.test(document.querySelector("#links").textContent)) return "缺仓库链接";
 		return "";
 	}],
 ];

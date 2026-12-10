@@ -155,12 +155,10 @@ export const CONFIG_SUBSTORES = {
 	mcp: ["getMcp", "saveMcp", "probeMcp", "installMcpSetupSkill", "mcpListStatus", "mcpLogin", "mcpLogout", "onMcpLoginUrl"],
 	trust: ["getTrust"],
 	tokendance: ["getTokendanceModels", "getTokendancePriceTags", "installTokendance", "tokendanceAuthAwait", "tokendanceAuthCancel", "tokendanceAuthExchange", "tokendanceAuthStart", "tokendanceTopUpCreate", "tokendanceTopUpOpenAlipay", "tokendanceTopUpStatus"],
-	// 打赏（请作者喝咖啡）：剩余次数查询与购买入口，与 tokendance 的额度充值语义分开。
-	support: ["watchaAccess", "watchaOpenAlipay"],
 	usageProbes: ["fetchUsage", "getUsageProbes", "saveUsageProbes", "installUsageSkill", "listUsageProbeStates", "testUsageProbe"],
 	resources: ["piResourcesSetBuiltin", "piResourcesSummary"],
 	vision: ["visionClearEvents", "visionClearLog", "visionGetConfig", "visionGetEvents", "visionGetLog", "visionSaveConfig"],
-	maintenance: ["applyProviderMigration", "previewProviderMigration", "installImageGenSkill", "testProvider", "export", "import", "watchaAccess", "watchaOpenAlipay"],
+	maintenance: ["applyProviderMigration", "previewProviderMigration", "installImageGenSkill", "testProvider", "export", "import"],
 } as const satisfies Record<ConfigSubstoreId, readonly string[]>;
 
 /** 子域方法名字面量联合（facadeTypes 的 Pick 视图用）。 */

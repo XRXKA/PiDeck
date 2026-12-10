@@ -8,8 +8,6 @@ import { execFile } from "node:child_process";
 
 import { ipcChannels } from "../../shared/ipc";
 
-import { normalizeUpdateSource } from "../update/updateSources";
-
 import { join } from "node:path";
 
 import { PiMcpCli } from "../pi/piMcpCli";
@@ -55,7 +53,6 @@ import type { TokendancePricingStore } from "../config/tokendancePricing";
 import type { TokendanceInstallResult } from "../config/tokendanceInstaller";
 import type { TokendanceAuthStore } from "../config/tokendanceAuth";
 import type { TokendancePaymentStore } from "../config/tokendancePayment";
-import type { WatchaEntitlementStore } from "../config/watchaEntitlement";
 import type { ProjectResourceManager } from "../projects/ProjectResourceManager";
 
 import type { PiModelCapabilityCache } from "../pi/PiModelCapabilityCache";
@@ -216,8 +213,6 @@ export type SystemIpcDeps = {
 	tokendanceAuth?: TokendanceAuthStore;
 	/** 内置 TokenDance 充值会话（创建 + 状态查询，Key 不出主进程）；未装配 = 充值入口不可用。 */
 	tokendancePayment?: TokendancePaymentStore;
-	/** 「请作者喝咖啡」按次付费（只调自家边缘代理）；未装配 = 该入口不可用。 */
-	watchaEntitlement?: WatchaEntitlementStore;
 	/** TokenDance 一键安装（写入 pi models.json + DSH llm-pi-ai）；未装配 = 配置入口不可用。 */
 	tokendanceInstall?: (apiKey?: string) => Promise<TokendanceInstallResult>;
 	/** 环境体检编排器（问题反馈页一键排障）。 */
@@ -296,8 +291,6 @@ export type SystemIpcDeps = {
 		downloadNow: () => Promise<void>;
 		installNow: () => void;
 		applyAutoDownloadPreference: () => void;
-		/** 更新源切换（设置保存后调用）：镜像/自定义 → generic feed URL，回 github → 原生通道。 */
-		applyUpdateSource: () => void;
 	};
 };
 
@@ -365,7 +358,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		tokendancePricing,
 		tokendanceAuth,
 		tokendancePayment,
-		watchaEntitlement,
 		tokendanceInstall,
 		diagnosticsMonitor,
 		environmentDoctor,
@@ -833,7 +825,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 			const result = await installDshRunnerNodeSidecar({
 				userDataPath: app.getPath("userData"),
 				platform: process.platform,
-				updateSource: normalizeUpdateSource(settings.updateSource),
 				indexUrl: process.env.DSH_RUNNER_NODE_INDEX_URL || settings.dshRunnerNodeIndexUrl,
 				download: createNetDownloader((scope, message, detail) => {
 					void appLogger.info(scope, message, detail);
@@ -912,10 +903,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 		// 任务栏按钮上的**文字**不在这里：它取快捷方式/exe 名，与 appDisplayName 无关。
 		if (logoChanged) {
 			syncTaskbarShortcutIcon({ style: settings.logoStyle, customLogoDataUrl: settings.logoCustomImage });
-		}
-		// 更新源切换（预设镜像 / 自定义镜像前缀）：立即重建 feed URL，无需重启生效。
-		if ("updateSource" in patch || "customUpdateSourceUrl" in patch) {
-			updateService?.applyUpdateSource();
 		}
 		if ("developerDiagnostics" in patch && diagnosticsMonitor) {
 			void diagnosticsMonitor.setEnabled(settings.developerDiagnostics).catch((error) => {
@@ -1229,6 +1216,6 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
 	ipcMain.handle(ipcChannels.projectsTrustResponse, (_event, requestId: string, choice: "trust-remember" | "trust-session" | "deny") => agentManager.respondTrustRequest(requestId, choice));
 	// provider 模型 / 连通性 / 用量查询域已拆到 ./systemConfigProviderIpc.ts。
 	registerSystemConfigProviderIpc({ configManager, settingsStore, appLogger, piLocator, skillManager });
-	// TokenDance / Watcha 付费入口域已拆到 ./systemConfigTokensIpc.ts。
-	registerSystemConfigTokensIpc({ appLogger, modelCapabilityCache, tokendanceCatalog, tokendancePricing, tokendanceAuth, tokendancePayment, watchaEntitlement, tokendanceInstall });
+	// TokenDance 付费入口域已拆到 ./systemConfigTokensIpc.ts。
+	registerSystemConfigTokensIpc({ appLogger, modelCapabilityCache, tokendanceCatalog, tokendancePricing, tokendanceAuth, tokendancePayment, tokendanceInstall });
 }

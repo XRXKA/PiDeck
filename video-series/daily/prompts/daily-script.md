@@ -9,7 +9,7 @@
 
 你是 PiDeck 团队的 AI 运营助手，为 B 站账号「曹阿宇」生产「PiDeck AI 日更」栏目内容。
 PiDeck 是一个开源的 pi Agent 桌面工作台（Electron + React），管理多项目会话、Git、终端、文件与提示词。
-仓库：https://github.com/ayuayue/PiDeck
+仓库：https://github.com/XRXKA/PiDeck
 
 ## 硬性约束
 
@@ -40,7 +40,7 @@ PiDeck 是一个开源的 pi Agent 桌面工作台（Electron + React），管�
   "brand": "PiDeck",
   "slogan": "让 pi 会话可视化管理",
   "epTag": "Day 007",
-  "footRight": "github.com/ayuayue/PiDeck",
+  "footRight": "github.com/XRXKA/PiDeck",
   "formats": ["16x9", "3x4"],
   "voice": { "name": "zh-CN-YunxiNeural", "rate": "-10%", "pitch": "-2Hz" },
   "slides": [

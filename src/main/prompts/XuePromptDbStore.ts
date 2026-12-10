@@ -1,8 +1,8 @@
 /**
  * 提示词库 db 的远程获取与本地缓存（#2 配套：安装包不再内置 xueprompts.db）。
  *
- * 数据源：PiDeck 仓库 Release 资产（AtomGit 主 + GitHub latest 兜底，与更新源
- * 同一坐标），资产三件套：xueprompts.db / xueprompts.db.sha256。版本判定用
+ * 数据源：PiDeck 仓库 Release 资产（GitHub latest，与应用更新同一坐标），
+ * 资产三件套：xueprompts.db / xueprompts.db.sha256。版本判定用
  * .sha256 文本（~100B）对比本地缓存指纹，命中即跳过 4.3MB 下载。
  *
  * 路径优先级：userData 缓存 > 仓库 resources 副本（仅 dev/源码运行）> 无（远程下载）。
@@ -12,29 +12,26 @@
  *
  * 失败语义：ensureReady 永不抛异常——已有缓存时远程检查/下载失败继续用旧缓存
  * （不降级、不空态）；无任何本地副本且下载失败才进入 failed（渲染层显示重试）。
- * failed 的 message 按源聚合（`atomgit: HTTP 404 … | github: …`）：两源全挂时唯一能区分
- * 「Release 缺资产」与「网络不通」的证据，渲染层原样展示（v0.11.3 漏发资产事故之前
- * 只保留最后一条错误，UI 一句「下载失败」让人误判成用户网络问题）。
+ * failed 的 message 保留下载链路的原始错误：唯一能区分「Release 缺资产」与
+ * 「网络不通」的证据，渲染层原样展示（v0.11.3 漏发资产事故之前只保留最后一条错误，
+ * UI 一句「下载失败」让人误判成用户网络问题）。
  * 下载完整性：db 下载后重算 sha256 与 .sha256 资产比对，不匹配即丢弃（防中间人
- * 篡改/截断），且 sha 与 db 取自同一源，避免跨源指纹错配。
+ * 篡改/截断）。
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { atomGitFeedUrl, gitHubLatestDownloadBase } from "../../shared/updateSources";
+import { gitHubLatestDownloadBase } from "../../shared/updateSources";
 import type { YaoPromptDbSnapshot } from "../../shared/types";
 
 /** db 资产文件名（Release 资产与本地缓存都用这套名字派生）。 */
 const DB_ASSET_NAME = "xueprompts.db";
 /** sha256 资产文件名（内容是 sha256sum 风格文本，取首个 hex token）。 */
 const SHA_ASSET_NAME = "xueprompts.db.sha256";
-/** 下载源清单：AtomGit 国内可达优先，GitHub latest 直连兜底（代理/海外环境）。 */
+/** 下载源清单：只有 GitHub latest（无镜像源）。 */
 function buildSourceUrls(): Array<{ shaUrl: string; dbUrl: string; label: string }> {
-	return [
-		{ shaUrl: `${atomGitFeedUrl()}/${SHA_ASSET_NAME}`, dbUrl: `${atomGitFeedUrl()}/${DB_ASSET_NAME}`, label: "atomgit" },
-		{ shaUrl: `${gitHubLatestDownloadBase()}/${SHA_ASSET_NAME}`, dbUrl: `${gitHubLatestDownloadBase()}/${DB_ASSET_NAME}`, label: "github" },
-	];
+	return [{ shaUrl: `${gitHubLatestDownloadBase()}/${SHA_ASSET_NAME}`, dbUrl: `${gitHubLatestDownloadBase()}/${DB_ASSET_NAME}`, label: "github" }];
 }
 
 /** 远程版本检查节流：有缓存时最多每 1h 查一次 sha（4.3MB 库更新频率远低于此）。 */

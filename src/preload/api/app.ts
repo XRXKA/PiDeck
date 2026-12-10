@@ -6,7 +6,7 @@
 import { ipcRenderer } from "electron";
 import { ipcChannels } from "../../shared/ipc";
 import { subscribe } from "./ipcHelpers";
-import type { AppInfo, AppLogLevel, AppUpdateStatusSnapshot, CustomSoundInfo, FeedbackEnvironment, FeedbackProjectContext, MirrorHealthResult, SoundAlertPlayEvent, SoundImportResult, UpdateChannelInfo, WebNetworkAddress } from "../../shared/types";
+import type { AppInfo, AppLogLevel, AppUpdateStatusSnapshot, CustomSoundInfo, FeedbackEnvironment, FeedbackProjectContext, SoundAlertPlayEvent, SoundImportResult, UpdateChannelInfo, WebNetworkAddress } from "../../shared/types";
 import type { AnnouncementState } from "../../shared/types/announcement";
 import type { CatalogCheckResult, CatalogUpdateResult, CatalogUpdateStatus } from "../../shared/types/catalog";
 
@@ -31,8 +31,6 @@ export const appApi = {
 		notifyUpdateSeen: (kind: "app" | "pi", version: string) => ipcRenderer.invoke(ipcChannels.appUpdateNotifySeen, kind, version) as Promise<void>,
 		/** 跳过某版本（该版本不再主动提示）。 */
 		skipUpdateVersion: (version: string) => ipcRenderer.invoke(ipcChannels.appUpdateSkipVersion, version) as Promise<void>,
-		/** 探测内置更新镜像可用性与速度（设置页「更新源」）。 */
-		checkUpdateMirrors: () => ipcRenderer.invoke(ipcChannels.appCheckUpdateMirrors) as Promise<MirrorHealthResult[]>,
 		feedbackEnvironment: () => ipcRenderer.invoke(ipcChannels.appFeedbackEnvironment) as Promise<FeedbackEnvironment>,
 		/** 问题反馈「新建会话分析」：读取项目根 AGENTS.md（截断）与项目级技能列表。 */
 		getFeedbackProjectContext: (projectId: string) => ipcRenderer.invoke(ipcChannels.appFeedbackProjectContext, projectId) as Promise<FeedbackProjectContext>,

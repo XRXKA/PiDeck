@@ -28,7 +28,7 @@ type WebTabProps = {
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 /** README「移动端客户端」锚点：GitHub 去掉标题 emoji 后生成的锚点以连字符开头。 */
-const WEB_MOBILE_CLIENTS_DOC_URL = "https://github.com/ayuayue/PiDeck/blob/main/README.md#-移动端客户端";
+const WEB_MOBILE_CLIENTS_DOC_URL = "https://github.com/XRXKA/PiDeck/blob/main/README.md#-移动端客户端";
 
 function isPublicBindHost(host: string): boolean {
 	const trimmed = host.trim();

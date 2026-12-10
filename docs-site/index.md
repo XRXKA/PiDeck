@@ -12,17 +12,15 @@ hero:
   actions:
     - theme: brand
       text: 下载最新版本
-      link: https://github.com/ayuayue/PiDeck/releases
+      link: https://github.com/XRXKA/PiDeck/releases
     - theme: alt
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
       text: 源码仓库
       items:
-        - text: GitHub 仓库（海外）
-          link: https://github.com/ayuayue/PiDeck
-        - text: AtomGit 仓库（国内镜像）
-          link: https://atomgit.com/ayuayue/PiDeck
+        - text: GitHub 仓库
+          link: https://github.com/XRXKA/PiDeck
 
 features:
   - icon: 🗂️
@@ -105,22 +103,6 @@ features:
   </div>
 </div>
 
-## 社区交流
-
-加入 PiDeck 社区群进行交流、反馈和讨论：
-
-| 渠道 | 入口 |
-|---|---|
-| **QQ 交流群** | `1026218644`（点右侧按钮复制） <CopyText text="1026218644" /> |
-| **微信群** | 扫描下方二维码（群二维码 7 天有效，过期请加作者微信） |
-| **作者微信** | `caoayu97`（加好友请备注「PiDeck」） <CopyText text="caoayu97" /> |
-
-<p class="community-block">
-  <img class="community-qr" src="/images/wechat-qrcode.png" alt="PiDeck 微信群二维码" />
-</p>
-
-> QQ 群与微信群的二维码都在**[这里（腾讯文档，会定时更新）](https://docs.qq.com/doc/DVEZOdEh1Rk9FQkNa)**。上面这张图可能会过期，以链接里的为准。
-
 ---
 
 ## 下一步
@@ -128,27 +110,3 @@ features:
 - 想直接使用：前往 [下载安装](/guide/getting-started#下载安装)。
 - 想从源码运行：查看 [快速开始](/guide/getting-started#从源码运行)。
 - 想了解功能边界：查看 [功能介绍](/guide/features)。
-
----
-
-## 🛒 作者的小店
-
-顺手打个广告：需要充值 ChatGPT Plus / Pro、Claude 的同学可以找我 —— 官网直充、保订阅，成品号质保订阅，可开发票（加 6% 税点）。
-
-<p class="shop-block">
-  <a href="/images/gpt-recharge-price.png"><img class="shop-price" src="/images/gpt-recharge-price.png" alt="GPT 充值价目表" /></a>
-</p>
-
-> 价目表仅供参考：汇率与官方调价会让价格波动，具体以实际问询为准，欢迎来询价。
-
----
-
-## 赞助
-
-如果 PiDeck 对你有帮助，欢迎请作者喝杯咖啡。感谢支持。
-
-<p class="sponsor-block">
-  <img class="sponsor-qr" src="/images/wechat_pay.png" alt="微信赞赏码" />
-</p>
-
-**支付宝**：打开 PiDeck，点左上角「PiDeck」品牌名 →「请作者喝咖啡」，手机支付宝扫码即可。购买链接按设备生成，无法固化成静态二维码。

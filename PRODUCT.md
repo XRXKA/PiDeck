@@ -26,7 +26,7 @@ web
 - 会话来自 pi 原生 JSONL；同时可导入 Codex、Claude 的本地会话统一浏览与恢复。
 - 桌面端长期同时管理：项目、会话时间线、文件抽屉、Git 面板、内置终端、内置浏览器。
 - 用户会长时间停留在应用内（长会话、后台任务持续运行）。
-- 发行渠道 GitHub + AtomGit，Windows / macOS / Linux 三平台安装包。
+- 发行渠道 GitHub Releases，Windows / macOS / Linux 三平台安装包。
 
 ## Capabilities and Constraints
 
@@ -50,7 +50,6 @@ web
 - 真实截图：`docs/images/readme/hero.png`（工作台全景）、`docs/images/readme/setting.png`（设置页）。
 - 版本与变更：`CHANGELOG.md` / `CHANGELOG.zh-CN.md`、`announcements.json`。
 - 应用图标：`build/icon.svg|png|ico|icns`，另有 `build/icons/`、`build/pets/`。
-- 星标历史图：`assets/star-history/`。
 - 不存在且不得编造：用户评价、客户 logo、性能基准、定价页、部署案例。
 
 ## Product Principles

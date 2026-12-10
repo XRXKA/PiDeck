@@ -26,7 +26,7 @@ const ELLIPSIS = "…";
 const EMPTY_DESCRIPTION = "（未填写 / none）";
 const STEPS_HEADING = "\n\n### Repro steps\n";
 /** 仓库根地址；测试可经入参覆盖。 */
-export const DEFAULT_FEEDBACK_REPO = "https://github.com/ayuayue/PiDeck";
+export const DEFAULT_FEEDBACK_REPO = "https://github.com/XRXKA/PiDeck";
 
 /**
  * 完整报告在剪贴板里这件事必须告诉提交者，否则他只会看到一个没有报告的 Issue。

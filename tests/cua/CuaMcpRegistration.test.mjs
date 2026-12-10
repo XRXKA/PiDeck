@@ -7,6 +7,10 @@ import { tmpdir } from "node:os";
 // CuaMcpRegistration resolves homedir() at call time, so we point HOME /
 // USERPROFILE at a temp dir and re-import with a cache-busting query.
 
+// 本用例把 HOME/USERPROFILE 指向临时目录，pi profile 覆盖变量必须一起隔离：
+// 生产代码按 PI_CODING_AGENT_DIR 解析 agent 目录，否则会写到开发机真实 profile。
+delete process.env.PI_CODING_AGENT_DIR;
+
 const fakeHome = join(tmpdir(), `cua-mcp-test-${Date.now()}`);
 mkdirSync(fakeHome, { recursive: true });
 

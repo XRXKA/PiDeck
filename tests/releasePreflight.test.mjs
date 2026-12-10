@@ -76,7 +76,6 @@ test("buildLanes：release 泳道覆盖全部 --check 型脚本", () => {
 		.join(" ");
 	for (const expected of [
 		"check-release-consistency.mjs",
-		"sync-workflow-choices.js --check",
 		"sync-release-notes.js --check",
 		"generate-pi-ai-catalog.mjs --check",
 		"generate-extensions-manifest.mjs --check",

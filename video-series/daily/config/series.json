@@ -31,9 +31,8 @@
     "handle": "@曹阿宇"
   },
   "links": {
-    "github": "https://github.com/ayuayue/PiDeck",
-    "releases": "https://github.com/ayuayue/PiDeck/releases",
-    "qq": "https://qm.qq.com/q/pi-deck"
+    "github": "https://github.com/XRXKA/PiDeck",
+    "releases": "https://github.com/XRXKA/PiDeck/releases"
   },
   "disclaimer": "本视频画面与配音由 AI 生成，内容经人工审核后发布。",
   "hashtags": ["PiDeck", "pi", "AI编程", "开源工具", "AI日更"]

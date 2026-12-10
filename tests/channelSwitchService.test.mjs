@@ -42,14 +42,14 @@ function releasesJson({ prereleaseVersion, stableVersion }) {
 			tag_name: `v${stableVersion}`,
 			prerelease: false,
 			body: "stable notes",
-			html_url: `https://github.com/ayuayue/PiDeck/releases/tag/v${stableVersion}`,
+			html_url: `https://github.com/XRXKA/PiDeck/releases/tag/v${stableVersion}`,
 			assets: [{ name: stableAsset.name, browser_download_url: stableAsset.url }],
 		},
 		{
 			tag_name: `v${prereleaseVersion}`,
 			prerelease: true,
 			body: "dev notes",
-			html_url: `https://github.com/ayuayue/PiDeck/releases/tag/v${prereleaseVersion}`,
+			html_url: `https://github.com/XRXKA/PiDeck/releases/tag/v${prereleaseVersion}`,
 			assets: [{ name: prereleaseAsset.name, browser_download_url: prereleaseAsset.url, digest: "sha256:deadbeef" }],
 		},
 	]);

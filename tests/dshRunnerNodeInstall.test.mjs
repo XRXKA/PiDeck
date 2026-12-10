@@ -51,13 +51,13 @@ test("客户端下载走 latest 应用 Release，不直连 nodejs.org，也不�
 	assert.equal(dshRunnerNodeSidecarArch("x64"), "x64");
 	assert.equal(dshRunnerNodeSidecarArch("arm64"), "arm64");
 	assert.equal(DSH_RUNNER_NODE_RELEASE_TAG, "latest");
-	assert.equal(defaultDshRunnerNodeIndexUrl("atomgit"), "https://atomgit.com/ayuayue/PiDeck/releases/download/latest/dsh-runner-node-releases.json");
-	assert.equal(defaultDshRunnerNodeIndexUrl("github"), "https://github.com/ayuayue/PiDeck/releases/latest/download/dsh-runner-node-releases.json");
-	assert.equal(dshRunnerNodeAssetDownloadUrl("atomgit", "node-v24.13.0-win-x64.zip"), "https://atomgit.com/ayuayue/PiDeck/releases/download/latest/node-v24.13.0-win-x64.zip");
-	assert.equal(dshRunnerNodeReleasePageUrl("github"), "https://github.com/ayuayue/PiDeck/releases/latest");
-	assert.equal(dshRunnerNodeReleasePageUrl("atomgit"), "https://atomgit.com/ayuayue/PiDeck/releases/latest");
-	assert.equal(resolveDshRunnerNodeIndexUrl({ updateSource: "github" }), defaultDshRunnerNodeIndexUrl("github"));
-	assert.equal(resolveDshRunnerNodeReleaseUrl(sampleIndex().releases[0], "atomgit", "x64", "24.13.0"), dshRunnerNodeAssetDownloadUrl("atomgit", dshRunnerNodeZipName("24.13.0", "x64")));
+	assert.equal(defaultDshRunnerNodeIndexUrl(), "https://github.com/XRXKA/PiDeck/releases/latest/download/dsh-runner-node-releases.json");
+	assert.equal(dshRunnerNodeAssetDownloadUrl("node-v24.13.0-win-x64.zip"), "https://github.com/XRXKA/PiDeck/releases/latest/download/node-v24.13.0-win-x64.zip");
+	assert.equal(dshRunnerNodeReleasePageUrl(), "https://github.com/XRXKA/PiDeck/releases/latest");
+	assert.equal(resolveDshRunnerNodeIndexUrl({}), defaultDshRunnerNodeIndexUrl());
+	// 显式覆盖（测试/内网）仍然生效
+	assert.equal(resolveDshRunnerNodeIndexUrl({ indexUrl: "file:///tmp/index.json" }), "file:///tmp/index.json");
+	assert.equal(resolveDshRunnerNodeReleaseUrl(sampleIndex().releases[0], "x64", "24.13.0"), dshRunnerNodeAssetDownloadUrl(dshRunnerNodeZipName("24.13.0", "x64")));
 	assert.match(officialNodeZipUrl("24.13.0", "x64"), /nodejs\.org/);
 });
 
@@ -115,7 +115,6 @@ test("下载走索引条目并校验 sha256 后落到 userData", async () => {
 			userDataPath: root,
 			platform: "win32",
 			arch: "x64",
-			updateSource: "atomgit",
 			fetchIndex: async () => sampleIndex({ url: pathToFileURL(zip).href, sha256: HASH_B }),
 			download: async (url, zipPath) => {
 				assert.equal(url, pathToFileURL(zip).href);

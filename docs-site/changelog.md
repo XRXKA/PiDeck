@@ -7,8 +7,8 @@ description: PiDeck 每个版本的发布记录：新功能、问题修复与体
 
 完整更新日志仍维护在仓库根目录：
 
-- [中文 CHANGELOG](https://github.com/ayuayue/PiDeck/blob/main/CHANGELOG.zh-CN.md)
-- [English CHANGELOG](https://github.com/ayuayue/PiDeck/blob/main/CHANGELOG.md)
+- [中文 CHANGELOG](https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.zh-CN.md)
+- [English CHANGELOG](https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.md)
 
 ## v0.14.2
 
@@ -393,19 +393,19 @@ description: PiDeck 每个版本的发布记录：新功能、问题修复与体
 - 🚀 **行内引用 chip 与自包含持久化**
 - 🚀 **侧栏会话悬浮预览卡片**
 - 🚀 **设置页 Git 可执行文件路径配置与检测**
-- 🚀 **恢复内置 prompt 模板并补充 AtomGit 镜像**
+- 🚀 **恢复内置 prompt 模板**
 - 🚀 **DeepSeek DSH 运行时升级到 0.1.5（Typert Remote 架构）**
 - 🚀 **DSH 会话恢复思考过程与工具结果**
 - 🚀 **DSH 运行时版本门控**
 - 🚀 **定时任务（Automation）**
 - 🚀 **应用内更新日志**
-- 🚀 **更新源首选 AtomGit**
+- 🚀 **更新源指向 GitHub Releases**
 - 🚀 **按会话配置代理**
 - 🚀 **内置扩展 `pi-deck-trash-guard`**
 - 🚀 **内置扩展远程热更新**
 - 🚀 **发布流水线与文档站**
 - 🚀 **细节体验打磨**
-- ✨ **修复 AtomGit 镜像源更新检查 404**
+- ✨ **修复更新检查 404**
 - ✨ **DSH 沙箱命令挂起与黑窗口修复**
 - ✨ **第二个及后续 DSH 会话恢复响应**
 - ✨ **DSH 会话重放不再产生重复消息与轨迹**

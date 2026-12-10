@@ -31,7 +31,7 @@
 | ACP 会话链路（backend=acp） | 协议字段收口 `src/main/acp/acpProtocol.ts`；投影切段：工具卡隔断后新开 assistant 段，切段收口 `toolUse`（**只有 settleAcpTurn 能出 `stop/aborted/error`**，写 `stop` 会把一轮拆成多个 agent-run），**一回合多条 assistant 气泡是正常形态**；stall 看门狗豁免「挂起审批 + 在途工具调用」（省略 status 的 `tool_call_update` 是流式补丁帧，不得清豁免），阈值走 settings 读口；历史归档 `userData/acp-sessions/<sha1>.json`（只在回合结算/stop 写、**空快照不写**、base64 只留 ref、读写失败只记日志）；会话内查找与 pi/DSH 共用 `sessions/sessionFindMatches.ts`，入口要 `acpSessionId` | 本文「ACP 会话链路」 |
 | 会话消息编辑/删除/重发 | 编辑/删除写 pi 原生 `context_edit`（原文不改写、费用不回退；被移出的条目界面直接不显示，原始文件仍保留）；重发仍用 `deleted` 墓碑截断分支；追加条目的 parentId 必须取当前 leaf，pi 活着禁改会话文件，三道闸不许放宽 | 本文「会话消息编辑/删除/重发」 |
 | Markdown 渲染 | 唯一引擎 MarkdownStream，禁止再引 marked/react-markdown；流式与 settle 是两条路径，**复现要看最终态**；HTML 一律过 `markdownSanitize.ts`（raw→摘毒→sanitize，不开 harden），模型回复里的 `<style>` 会污染整页图标（#397） | 本文「会话 Markdown 渲染管线」 |
-| 宿主插件 | 与 pi 扩展是两套系统（`src/main/plugins/`，不依赖 pi 进程）；授权按内容 sha256 指纹不按版本，指纹变即重新授权；历史读取 64MiB/10 万条硬预算；改 API/权限面必须同步 `src/preload/hostPlugin.ts` + `docs/host-plugin-dev-guide.md` + 脚手架；`service.local` 只给「点名权」（id 白名单 `src/shared/localServices.ts`）；插件不随包（示例在 `docs/examples/host-plugins/`，从文件夹安装）；卸载 = 删目录 + 清授权 + 清私有 storage；`.pideck-plugin` NDJSON 归档逐文件 sha256；GitHub 安装走 `codeload.github.com` 的 tar.gz + 自写 tar 解析，AtomGit 安装走 API v5 `file_list` + `raw` 逐文件取（先收敛包根），两条选包/预算共用 `hostPluginPackage.ts`，四条安装路径共用 `HostPluginManager.installFiles` 同一套预算与信任判定；插件市场（`hostPluginMarket.ts`）只产出「可交给 `downloadGitHubPlugin` / `downloadAtomGitPlugin` 的链接」不产出字节，官方索引 GitHub raw 失败自动回退 AtomGit API raw，官方条目可声明 `atomgitRepo` 供 UI 切下载源，社区源仍只有 GitHub topic 双源、单源失败不阻断、按 topic 拉一次再本地过滤（GitHub search 未认证 10 次/分钟） | 本文「宿主插件」 |
+| 宿主插件 | 与 pi 扩展是两套系统（`src/main/plugins/`，不依赖 pi 进程）；授权按内容 sha256 指纹不按版本，指纹变即重新授权；历史读取 64MiB/10 万条硬预算；改 API/权限面必须同步 `src/preload/hostPlugin.ts` + `docs/host-plugin-dev-guide.md` + 脚手架；`service.local` 只给「点名权」（id 白名单 `src/shared/localServices.ts`）；插件不随包（示例在 `docs/examples/host-plugins/`，从文件夹安装）；卸载 = 删目录 + 清授权 + 清私有 storage；`.pideck-plugin` NDJSON 归档逐文件 sha256；GitHub 安装走 `codeload.github.com` 的 tar.gz + 自写 tar 解析，选包/预算共用 `hostPluginPackage.ts`，三条安装路径共用 `HostPluginManager.installFiles` 同一套预算与信任判定；插件市场（`hostPluginMarket.ts`）只产出「可交给 `downloadGitHubPlugin` 的链接」不产出字节，官方索引走 GitHub raw，社区源走 GitHub topic 搜索、失败不阻断、按 topic 拉一次再本地过滤（GitHub search 未认证 10 次/分钟） | 本文「宿主插件」 |
 | Web 端智能体 / 斜杠命令 | 「智能体」只读 + 使用（`/api/agents` 投影含角色设定，`/api/agents/:id/use` = 建草稿 + 落绑定，绑定失败删草稿）；绑定会话的角色设定由 **Web 的 sendSessionPrompt 依赖**在首轮注入（与桌面 IPC 同走 `applyBoundAgentPersona` 纯语义）；`/` 菜单数据源优先级 runtime 命令表 > 草稿本地发现 > Web 接管 builtin，选中只替换 token 不发送；`/new`、`/compact` 由 Web 接管，其余桌面专属命令明确拒绝；侧栏「新建会话行 / 搜索框 / 新建项目钮」统一 36px + 10px 圆角 | 本文「Web 端智能体与斜杠命令」 |
 | Web 端流式链路 | 流式事件源必须按后端分别注入 `WebEventStreamRouter`：pi 走 `subscribePiEvents`，DSH 走 `subscribeAgentChannelEvents`（`DshChannelToPiEvents`），ACP 走 `subscribeAcpChannelEvents`（`AcpChannelToPiEvents`，投影快照差分）；漏挂的后端在 Web 端退化成「轮询 + 磁盘重拉」；DSH 回合边界只认 `turnEnded: true`，ACP 只认 `agents:runtime-state` 的 `isStreaming` 翻 false | 本文「Web 端流式链路」 |
 | i18n 文案 | 改任何 zh-CN 词典（rendererCopy / mainProcessCopy / WebI18n / FeishuI18n）后必须重跑 `node scripts/genZhTwCopy.mjs`；四份 `*.zh-TW.ts` 是生成物禁止手改（漏跑：先 typecheck 报 TS2739，改值不加键则由 `source-sha256` 指纹门禁拦下） | 本文「繁体中文」 |
@@ -53,9 +53,9 @@
 
 ## README 与官网共用图片（docs/images 单一数据源）
 
-- 微信群二维码这类 README 与 docs-site 都要展示、且会**周期性换图**的资源，唯一数据源固定为 `docs/images/<名>`；**不要在 `docs-site/public/images/` 再存一份**（历史上 `wechat_pay.png` 就是两份拷贝，换图要手工同步两处）。官网单独引用的功能截图（`config/files/overview/...`）同样以 `docs/images` 为源，一并列入白名单。
+- README 与 docs-site 都要展示、且会**周期性换图**的资源，唯一数据源固定为 `docs/images/<名>`；**不要在 `docs-site/public/images/` 再存一份**（两份拷贝时换图要手工同步两处）。官网单独引用的功能截图（`config/files/overview/...`）同样以 `docs/images` 为源，一并列入白名单。
 - 映射由 `docs-site/.vitepress/sharedReadmeImages.ts` 插件完成：`configResolved` 阶段把白名单图片复制进 `docs-site/public/images/`，dev / build 因此共用同一条资源链路。**同步必须留在 `configResolved`**——Vite 在 createServer 一开始就快照 publicDir 文件清单，晚于该阶段落盘的文件不会被当成公共资源（dev 回落成 index.html、build 报 `Rollup failed to resolve import`）。
-- 生成的副本**不进版本库**（`.gitignore` 显式忽略）；源图缺失时同步函数抛错而非跳过，否则线上直接是一张破图。新增共用图片：加进 `SHARED_README_IMAGES` 白名单 + `.gitignore` + `tests/docsSharedImages.test.mjs` 的四处引用断言。
+- 生成的副本**不进版本库**（`.gitignore` 显式忽略）；源图缺失时同步函数抛错而非跳过，否则线上直接是一张破图。新增共用图片：加进 `SHARED_README_IMAGES` 白名单 + `.gitignore`，并让 `tests/docsSharedImages.test.mjs` 的「首页引用的图都在白名单里」用例继续通过。
 - README 用仓库相对路径（`docs/images/<名>`）、官网用站点根路径（`/images/<名>`），两者不可互换；`docs-site` 目录下的 TS 已纳入 `npm run typecheck`。
 
 ## 公告维护与发布（announcements-md → announcements.json）
@@ -67,7 +67,7 @@
 
 ## 商店提示词库维护（resources/xueprompts.db 远程拉取 + xue-index Go sidecar）
 
-- **db 不再打进安装包**（#2 远程化）：客户端首次使用时从 Release 资产拉取双源（AtomGit 主 + GitHub latest 兜底，`XuePromptDbStore`），sha256 版本文件与 db 必须同源成套（跨源指纹不匹配整体作废），缓存落 `<userData>/xue/xueprompts-<sha16>.db`，1h TTL 后台重查。**每次发版自动上传这两份资产**（`release.yml` 的 windows job；`finalize-release` 在指 latest 前断言齐全）——资产不跨版本继承，漏传＝全员商店 404。db 内容有更新：跑 `node scripts/publish-xueprompts.mjs` 重生成指纹，两文件一起提交；`check:xueprompts` 挡指纹与内容不一致。
+- **db 不再打进安装包**（#2 远程化）：客户端首次使用时从 Release 资产拉取（只有 GitHub latest 一个源，`XuePromptDbStore`），sha256 版本文件与 db 必须同源成套（指纹不匹配整体作废），缓存落 `<userData>/xue/xueprompts-<sha16>.db`，1h TTL 后台重查。**每次发版自动上传这两份资产**（`release.yml` 的 windows job；`finalize-release` 在指 latest 前断言齐全）——资产不跨版本继承，漏传＝全员商店 404。db 内容有更新：跑 `node scripts/publish-xueprompts.mjs` 重生成指纹，两文件一起提交；`check:xueprompts` 挡指纹与内容不一致。
 - dev 模式优先读仓库副本 `resources/xueprompts.db`（`repoResourceDir()`），打包后无副本强制远程。
 - **检索走 Go sidecar**（`native/xue-index`，modernc.org/sqlite 纯 Go）：常驻进程预解压建索引，中文搜索可用；宿主客户端 `XueIndexService`，协议 NDJSON stdio（`SESSIONS/XUE_INDEX_PROTOCOL_VERSION` 不匹配即弃用）。二进制缺失/失败自动降级 sql.js 路径（应用层逐行 gunzip，慢但可用），商店永不因 sidecar 缺席而坏。
 - 构建链：`npm run build:xue-index`（fail-open，无 Go 只告警）；`scripts/dev.js` 自动构建；三平台 workflow 经 `XUE_INDEX_OS/ARCH` env + setup-go 1.26 交叉编译（modernc.org/sqlite 要求 go 1.26，漏钉版本会静默跳过=包里没 sidecar）。
@@ -167,7 +167,7 @@
 - 内置扩展（`resources/extensions/*.ts`）随包分发，RPC 启动时经 `-e <绝对路径>` 注入 pi。打包态 `resources` 只读，扩展出 bug 原本只能等下次发版；**热更新**把这条例外路径补上：拉远端清单 → 写 `<userData>/builtin-extensions/` 覆盖层 → 路径解析覆盖层优先 → 重启会话即生效。
 - 清单 `resources/extensions/extensions-manifest.json`（schemaVersion / version / bundleSha256 / 每文件 name+sha256+bytes）由 `scripts/generate-extensions-manifest.mjs` 生成并**提交到仓库 main 分支**，`npm run generate:extensions-manifest` 生成、`npm run check:extensions-manifest` 校验，已挂进 `npm run build` / `build:fast`。版本号 `version` 是**包级**版本（`--set-version` bump），**不跟 PiDeck 应用版本走**。
 - **`package.json` 的 `extraResources` filter 必须同时包含 `*.ts` 与 `extensions-manifest.json`**，否则打包版没有清单，扩展页看不到内置版本（漏了就只剩目录扫描兜底）。
-- 更新/检测入口在扩展设置页的「内置扩展」面板（`BuiltInExtensionsUpdatePanel`）+ `extensions:builtin-update-*` 通道；默认源 AtomGit（`api.atomgit.com/api/v5/repos/.../contents/...` 返回 base64，匿名可读），`settings.updateSource=github` 时 GitHub raw 直连优先。分支只接受 main/dev 白名单。
+- 更新/检测入口在扩展设置页的「内置扩展」面板（`BuiltInExtensionsUpdatePanel`）+ `extensions:builtin-update-*` 通道；源只有 GitHub raw（`raw.githubusercontent.com/.../resources/extensions/...`，匿名可读）。分支只接受 main/dev 白名单。
 - **判据是逐文件 sha256，不是版本号**：改了扩展却忘记 bump 版本也必须能检出更新；远端清单里出现**本地不认识的新文件名一律忽略**（注入清单 `BUILT_IN_EXTENSIONS` 编译在应用代码里，热更新不该也无法凭空引入新代码）。
 - **覆盖层必须是完整自洽快照**：扩展之间存在相对 import（`pi-deck-todo.ts` → `./pi-deck-todo-state.ts`，后者不在 `BUILT_IN_EXTENSIONS` 里但在清单内）。因此更新写的是「变化文件取远端 + 未变化文件从当前生效源复制」的全集，且 `resolveBuiltInExtensionPath` 只在 `readVerifiedArtifact` 整份校验通过时才认覆盖层——半截覆盖层（缺文件/被外部改动）会让 pi 报模块找不到。
 - **覆盖层必须自带 vendored 运行时依赖**（`node_modules/undici` 等）：pi 扩展加载器按扩展文件所在目录**向上查 node_modules**。随包目录有 extraResources 复制的 `extensions/node_modules/<pkg>` 兜底，覆盖层 `<userData>/builtin-extensions/` 上层没有——缺了就是扩展顶部 `import "undici"` MODULE_NOT_FOUND → pi 启动失败 → PiDeck 禁用全部扩展重启（2026-09-15 事故，与 2026-08-09 打包版缺 undici 同类）。更新器随 tmp 复制（源目录走 `resolveVendorNodeModulesDir`），旧覆盖层由启动装配的 `ensureOverlayVendorDependencies()` 自愈；`VENDOR_DEP_PACKAGE_NAMES` 与扩展裸导入的集合一致性由 `tests/extensionPackagingDeps.test.mjs` 双向把关，新增运行时依赖必须同步 extraResources 与该清单。
@@ -283,11 +283,11 @@ description: …
 - **块的 `kind` = pi 的资源类型**：`quote` / `session` / `skill` / `template` 四种，模板不再冒充技能（pi 自己就把 `source: "skill"` 与 `source: "prompt"` 分开）。展示层用 `visualKind` 映射复用同一套斜杠 chip 外观，`data-type` 保留真实类型——按类型写样式/测试时认 `data-type`，不要按 class 猜。
 - **扩展注册的命令**（`/plan`、第三方 `/xxx`）由 pi 执行且**不落盘任何消息**（`_tryExecuteExtensionCommand` 执行后早退），所以它们只有临时气泡，不做持久 chip；桌面接管命令（`/new` `/login` `/hotkeys` `/reload` `/compact`）由 `utils/composerSlashCommand.ts` 单一分类点拦截，不发给模型。
 
-## 推送与 AtomGit 镜像（pre-push 钩子）
+## 推送（pre-push 钩子）
 
-- `.githooks/pre-push`（`core.hooksPath=.githooks`，`npm install` 的 prepare 会安装）会把本次推送的引用镜像到 AtomGit；默认尽力而为，失败只提示不阻断，`PI_DECK_ATOMGIT_STRICT=1` 才让镜像失败即推送失败。
-- **无凭据的非交互环境（CI、agent 会话）里，镜像步骤会让随后的 GitHub 主推送失败**：`Connection to github.com closed by remote host` / `fatal: unable to write flush packet: Broken pipe`（2026-10-19 连续三次必现，跳过镜像即成功）。绕过：`PI_DECK_SKIP_ATOMGIT=1 git push origin dev`；新设备首次镜像需在交互终端完成一次 AtomGit 授权。
-- 判据：`git ls-remote origin dev` 正常但 `git push` 报 broken pipe ⇒ 先怀疑镜像钩子，不要当网络问题反复重试。
+- 仓库只跟踪自己的 fork（`origin`），没有第二推送目标；`.githooks/pre-push`（`core.hooksPath=.githooks`，`npm install` 的 prepare 会安装）当前是空实现，`exit 0` 直接放行，以后要加推送前检查在这里追加。
+- 与上游同步走 GitHub 网页上的 **Sync fork**：fork 的 `main` 更新后本地 `git pull --ff-only` 即可，不要在本机再挂上游远端（历史上挂 `upstream` + 镜像 `atomgit` 远端，2026-12 已移除）。
+- 本地提交只推 `origin`（`git push` / `npm run sync:main`）。
 
 ## 对话内图片渲染（Markdown img / 本地路径 / 协议取舍）
 

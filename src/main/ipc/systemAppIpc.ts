@@ -3,7 +3,7 @@
  * 日志与文案逐字未改）。通道：app:info / app:network-addresses / app:preferred-system-languages /
  * app:check-update / app:get-channel / app:download-update / app:install-update /
  * app:update-status-changed / app:update-notify-seen / app:update-skip-version /
- * app:check-update-mirrors / app:feedback-environment / app:open-external / app:get-changelog /
+ * app:feedback-environment / app:open-external / app:get-changelog /
  * app:restart / app:quit / app:open-data-dir / app:window-* / app:toggle-dev-tools。
  */
 import { app, ipcMain } from "electron";
@@ -13,13 +13,10 @@ import type { AppInfo, ChangelogPayload } from "../../shared/types";
 import { DSH_BUNDLED_RUNTIME_DIRNAME, readBundledRuntime, readDeclaredDshVersion } from "../dsh/runtime/DshRuntimeManager";
 import type { ChangelogLanguage } from "../update/ChangelogService";
 import { ChangelogService } from "../update/ChangelogService";
-import type { MirrorHealthResult } from "../update/mirrorHealth";
-import { probeAllMirrors } from "../update/mirrorHealth";
 import { resolveBuildOrigin } from "../buildIdentity";
 import { isDevChannelBuild, resolveUpdateChannel } from "../update/channelIdentity";
 import { REMOTE_FEATURE_AVAILABLE } from "../remote/remoteFeaturePolicy";
 import { UPDATE_REPO, UPDATE_REPO_OWNER } from "../update/releaseRepo";
-import { normalizeUpdateSource } from "../update/updateSources";
 import { resolveAppTimes } from "../utils/appInfoTimes";
 import { readBuiltinPiAiCatalogVersion } from "../pi/piAiBuiltinCatalog";
 import { openSystemPath } from "../fs/openPath";
@@ -173,12 +170,6 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 		await updateService.skipVersion(version);
 	});
 
-	// 内置更新镜像体检：并行探测各镜像 latest.yml + Range 分片（设置页「更新源」自动体检；
-	// 纯网络只读操作、无状态，不依赖 updateService，失败由镜像上报，不向外抛）。
-	ipcMain.handle(ipcChannels.appCheckUpdateMirrors, async (): Promise<MirrorHealthResult[]> => {
-		return probeAllMirrors();
-	});
-
 	// ── 反馈环境 ─────────────────────────────────────────────────────
 
 	ipcMain.handle(ipcChannels.appFeedbackEnvironment, async () => {
@@ -211,10 +202,8 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 	ipcMain.handle(ipcChannels.appGetChangelog, async (_event, language?: unknown, forceRefresh?: unknown): Promise<ChangelogPayload> => {
 		const lang: ChangelogLanguage = language === "en" ? "en" : "zh";
 		const refresh = forceRefresh === true;
-		// 每次调用读最新更新源：用户可在设置里随时切换，服务实例需随之重建源顺序。
 		// 缓存目录挂 userData：TTL 内秒开零网络，网络失败时也能拿旧缓存兜底。
 		const service = new ChangelogService({
-			source: () => normalizeUpdateSource(settingsStore.get().updateSource),
 			cacheDir: join(app.getPath("userData"), "changelog-cache"),
 		});
 		// pageUrl 先算好：无论拉取成功与否，降级入口都要有地址可用。

@@ -10,8 +10,8 @@
   "private": true,
   "license": "MIT",
   "author": {
-    "name": "ayuayue",
-    "email": "ayuayue@users.noreply.github.com"
+    "name": "XRXKA",
+    "email": "XRXKA@users.noreply.github.com"
   },
   "contributors": [
     {
@@ -19,13 +19,13 @@
       "url": "https://github.com/1900EasonJin"
     }
   ],
-  "homepage": "https://github.com/ayuayue/PiDeck#readme",
+  "homepage": "https://github.com/XRXKA/PiDeck#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ayuayue/PiDeck.git"
+    "url": "git+https://github.com/XRXKA/PiDeck.git"
   },
   "bugs": {
-    "url": "https://github.com/ayuayue/PiDeck/issues"
+    "url": "https://github.com/XRXKA/PiDeck/issues"
   },
   "keywords": [
     "pi",
@@ -158,7 +158,7 @@
     "zod": "^3.25.76"
   },
   "build": {
-    "appId": "com.ayuayue.pi-desktop",
+    "appId": "com.xrxka.pi-desktop",
     "productName": "PiDeck",
     "protocols": [
       {
@@ -389,7 +389,7 @@
         "tar.gz"
       ],
       "category": "Development",
-      "maintainer": "ayuayue <ayuayue@users.noreply.github.com>",
+      "maintainer": "XRXKA <XRXKA@users.noreply.github.com>",
       "executableName": "pideck",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
@@ -407,7 +407,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "ayuayue",
+      "owner": "XRXKA",
       "repo": "PiDeck"
     }
   },

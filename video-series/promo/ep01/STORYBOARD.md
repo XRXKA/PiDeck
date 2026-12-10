@@ -118,7 +118,7 @@ v4 做了三件事：
 | 77.40–78.50 | 相机推到 tile | — |
 | 78.10 | **PIDECK** wordmark 落位 | brand-stamp |
 | 78.70 | tagline：**多项目 · 多会话的编码 Agent 桌面工作台** | sparkle |
-| 79.10 | `atomgit.com/ayuayue/PiDeck` · `github.com/ayuayue/PiDeck` · MIT | toggle-on |
+| 79.10 | `github.com/XRXKA/PiDeck` · MIT | toggle-on |
 
 ## 关键实现约定（改动画前必读）
 

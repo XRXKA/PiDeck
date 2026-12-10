@@ -18,10 +18,8 @@ import { join } from "node:path";
 import { PI_AI_CATALOG_FILE_NAME, PI_AI_CATALOG_MANIFEST_FILE_NAME, PI_AI_CATALOG_SCHEMA_VERSION, invalidatePiAiCatalogIndex, parsePiAiCatalogArtifact, resolveBuiltinPiAiCatalogArtifactPaths } from "./piAiBuiltinCatalog";
 import { compareSemver, generatePiAiCatalogFromFiles, type CatalogSourceFile } from "./piAiCatalogGenerate";
 import type { CatalogArtifactSourceStatus, CatalogCheckResult, CatalogUpdateResult, CatalogUpdateStatus } from "../../shared/types/catalog";
-import type { UpdateSourceId } from "../../shared/types/settings";
-// AtomGit 只有 OpenAPI contents 可取文件（`/<owner>/<repo>/raw/...` 已被 GitCode 前端接管，
-// 返回 SPA HTML），URL 构造与解码与内置扩展/内容、changelog 共用一套实现。
-import { atomGitContentsApiUrl, decodeAtomGitContentsResponse, gitHubRawFileUrl, type RepoFileSourceEntry } from "../update/atomGitContents";
+// 只从 GitHub raw 取仓库文件（返回原文）；历史上还有 AtomGit OpenAPI 通道，已随镜像仓库一起删除。
+import { gitHubRawFileUrl } from "../update/repoFileSources";
 
 /** 默认回退分支：main（发行分支，模型目录与正式发行版对齐） */
 export const CATALOG_UPDATE_DEFAULT_BRANCH = "main";
@@ -45,22 +43,19 @@ function nonEmptyString(value: unknown): string | undefined {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** 仓库文件源 id（atomgit OpenAPI / github raw）。 */
-type CatalogSourceId = RepoFileSourceEntry["id"];
+/** 仓库文件源 id（当前只有 github raw）。 */
+type CatalogSourceId = "github";
 
 /**
- * 下载源（按顺序尝试）：GitHub 源时 raw 直连优先，否则 AtomGit OpenAPI 优先。
+ * 下载源（当前只有 GitHub raw 一条）。
  *
  * manifest 与 catalog 必须配对同源：跨源取会让 manifest 声明的 sha256/entryCount
- * 与实际内容错配，写入前校验必失败。任一源失败只影响本次尝试，由 downloadFromAnySource
- * 依次换下一个源，所以两种源配置下远端目录更新都可用。
+ * 与实际内容错配，写入前校验必失败。保留数组形态，调用方沿用「逐个候选尝试」的写法。
  */
-function sourceBaseUrls(branch: string, source: CatalogSourceId): { id: CatalogSourceId; catalog: string; manifest: string }[] {
+function sourceBaseUrls(branch: string): { id: CatalogSourceId; catalog: string; manifest: string }[] {
 	const catalogFile = `resources/${PI_AI_CATALOG_FILE_NAME}`;
 	const manifestFile = `resources/${PI_AI_CATALOG_MANIFEST_FILE_NAME}`;
-	const build = (file: string, id: CatalogSourceId) => (id === "atomgit" ? atomGitContentsApiUrl(file, branch) : gitHubRawFileUrl(file, branch));
-	const order: CatalogSourceId[] = source === "github" ? ["github", "atomgit"] : ["atomgit", "github"];
-	return order.map((id) => ({ id, catalog: build(catalogFile, id), manifest: build(manifestFile, id) }));
+	return [{ id: "github", catalog: gitHubRawFileUrl(catalogFile, branch), manifest: gitHubRawFileUrl(manifestFile, branch) }];
 }
 
 /**
@@ -153,13 +148,6 @@ export type PiAiCatalogUpdaterOptions = {
 	maxManifestBytes?: number;
 	/** 默认分支，默认 main */
 	branch?: string;
-	/**
-	 * 更新源：复用应用更新的镜像偏好（shared/updateSources.ts）。
-	 * github → GitHub raw 直连优先；其余（atomgit 等）→ AtomGit OpenAPI 优先；
-	 * 两个源始终互为兜底，所以任何源配置下目录更新都可用。
-	 * 用函数而非快照：设置可在运行时更改，每次检查/下载读最新值。
-	 */
-	source?: () => UpdateSourceId;
 };
 
 export class PiAiCatalogUpdater {
@@ -169,7 +157,6 @@ export class PiAiCatalogUpdater {
 	private readonly maxCatalogBytes: number;
 	private readonly maxManifestBytes: number;
 	private readonly branch: string;
-	private readonly source: () => UpdateSourceId;
 
 	constructor(options: PiAiCatalogUpdaterOptions) {
 		this.userDataDir = options.userDataDir;
@@ -178,15 +165,6 @@ export class PiAiCatalogUpdater {
 		this.maxCatalogBytes = options.maxCatalogBytes ?? 16 * 1024 * 1024;
 		this.maxManifestBytes = options.maxManifestBytes ?? 64 * 1024;
 		this.branch = options.branch ?? CATALOG_UPDATE_DEFAULT_BRANCH;
-		this.source = options.source ?? (() => "github");
-	}
-
-	/**
-	 * 当前生效源归一化为仓库文件源 id：github 官方源走 raw 直连，其余（atomgit/自定义镜像）
-	 * 都走 AtomGit OpenAPI——两者都是匿名可读的公开源，任一失败会自动换另一个。
-	 */
-	private currentSource(): CatalogSourceId {
-		return this.source() === "github" ? "github" : "atomgit";
 	}
 
 	private catalogPath(): string {
@@ -285,10 +263,9 @@ export class PiAiCatalogUpdater {
 
 	/** 回退源：从仓库分支拉取预生成件（双源下载 → 校验 → 版本防降级 → 写入）。 */
 	private async updateFromBranch(branch: string): Promise<CatalogUpdateResult> {
-		const source = this.currentSource();
 		let pair: { catalogRaw: string; manifestRaw: string };
 		try {
-			pair = await this.downloadFromAnySource(branch, source);
+			pair = await this.downloadFromAnySource(branch);
 		} catch (error) {
 			return {
 				ok: false,
@@ -446,10 +423,9 @@ export class PiAiCatalogUpdater {
 
 	/** 回退：从仓库分支 manifest 解析版本并做语义比较。 */
 	private async checkRemoteFromBranch(branch: string): Promise<CatalogCheckResult> {
-		const source = this.currentSource();
 		let manifestRaw: string;
 		try {
-			manifestRaw = await this.downloadManifestFromAnySource(branch, source);
+			manifestRaw = await this.downloadManifestFromAnySource(branch);
 		} catch (error) {
 			return {
 				ok: false,
@@ -479,12 +455,10 @@ export class PiAiCatalogUpdater {
 	}
 
 	/**
-	 * 单源取文本：AtomGit OpenAPI 回的是 base64 信封，必须先解码（形态异常会抛错 →
-	 * 外层 try/catch 换下一个源）；GitHub raw 响应体即原文。
+	 * 单源取文本：GitHub raw 响应体即原文，无需解码。
 	 */
-	private async downloadRepoFile(id: CatalogSourceId, url: string, maxBytes: number): Promise<string> {
-		const body = await this.downloadText(url, maxBytes);
-		return id === "atomgit" ? decodeAtomGitContentsResponse(body) : body;
+	private async downloadRepoFile(url: string, maxBytes: number): Promise<string> {
+		return this.downloadText(url, maxBytes);
 	}
 
 	/**
@@ -492,12 +466,12 @@ export class PiAiCatalogUpdater {
 	 * 源内任一文件失败（网络/超时/HTTP 错误/超大小/形态不识别）即换下一个源。
 	 * 全部失败抛错，由调用方归为 network。
 	 */
-	private async downloadFromAnySource(branch: string, source: CatalogSourceId): Promise<{ catalogRaw: string; manifestRaw: string }> {
+	private async downloadFromAnySource(branch: string): Promise<{ catalogRaw: string; manifestRaw: string }> {
 		let lastError: unknown;
-		for (const pair of sourceBaseUrls(branch, source)) {
+		for (const pair of sourceBaseUrls(branch)) {
 			try {
-				const manifestRaw = await this.downloadRepoFile(pair.id, pair.manifest, this.maxManifestBytes);
-				const catalogRaw = await this.downloadRepoFile(pair.id, pair.catalog, this.maxCatalogBytes);
+				const manifestRaw = await this.downloadRepoFile(pair.manifest, this.maxManifestBytes);
+				const catalogRaw = await this.downloadRepoFile(pair.catalog, this.maxCatalogBytes);
 				return { catalogRaw, manifestRaw };
 			} catch (error) {
 				lastError = error;
@@ -507,11 +481,11 @@ export class PiAiCatalogUpdater {
 	}
 
 	/** 只下载 manifest（checkRemote 用），源列表同 update，全部失败抛错。 */
-	private async downloadManifestFromAnySource(branch: string, source: CatalogSourceId): Promise<string> {
+	private async downloadManifestFromAnySource(branch: string): Promise<string> {
 		let lastError: unknown;
-		for (const pair of sourceBaseUrls(branch, source)) {
+		for (const pair of sourceBaseUrls(branch)) {
 			try {
-				return await this.downloadRepoFile(pair.id, pair.manifest, this.maxManifestBytes);
+				return await this.downloadRepoFile(pair.manifest, this.maxManifestBytes);
 			} catch (error) {
 				lastError = error;
 			}

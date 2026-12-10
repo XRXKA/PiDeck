@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { execFileSync } from "node:child_process";
+import { trackedSourceFiles } from "./_sourceContract.mjs";
 
 /**
  * 动效 token 纪律（2026-10 motion 第三线：过渡曲线 / 弹层出场节奏）。
@@ -29,9 +29,7 @@ import { execFileSync } from "node:child_process";
 const root = "src/renderer/src";
 
 function listTsx() {
-	return execFileSync("git", ["ls-files", "src/renderer/src"], { encoding: "utf8" })
-		.split("\n")
-		.filter((path) => path.endsWith(".tsx") && path.startsWith("src/renderer/src/"));
+	return trackedSourceFiles("src/renderer/src", ".tsx").filter((path) => path.startsWith("src/renderer/src/"));
 }
 
 /** 白名单：文件 → 允许出现的裸时长集合。 */

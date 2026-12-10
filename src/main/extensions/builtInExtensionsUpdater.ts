@@ -27,8 +27,7 @@
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeAtomGitContentsBuffer, repoFileSourceEntries, type RepoFileSourceEntry } from "../update/atomGitContents";
-import type { UpdateSourceId } from "../../shared/types/settings";
+import { repoFileSourceEntries, type RepoFileSourceEntry } from "../update/repoFileSources";
 import type { BuiltInExtensionsCheckResult, BuiltInExtensionsUpdateResult, BuiltInExtensionsUpdateStatus } from "../../shared/types/extensionsUpdate";
 import { BUILT_IN_EXTENSIONS_OVERLAY_BACKUP_DIR_NAME, BUILT_IN_EXTENSIONS_OVERLAY_DIR_NAME, EXTENSIONS_MANIFEST_FILE_NAME, listExtensionFileNames, readManifestFromDir, readVerifiedArtifact, sha256Of, parseBuiltInExtensionsManifest, type BuiltInExtensionsManifest } from "./builtInExtensionsManifest";
 // 覆盖层可用性在路径解析侧按目录缓存（校验要读全部文件），写盘后必须显式失效，
@@ -55,7 +54,7 @@ const EXTENSIONS_REPO_DIR = "resources/extensions";
  */
 export const VENDOR_DEP_PACKAGE_NAMES = ["undici"] as const;
 
-/** 源候选（atomgit OpenAPI / github raw）；形态与 update/atomGitContents 共用，避免两处各定义一份。 */
+/** 源候选（只有 GitHub raw）；形态与 update/repoFileSources 共用，避免两处各定义一份。 */
 type SourceEntry = RepoFileSourceEntry;
 
 /** 最小响应形状：支持流式 body（undici/Node fetch 必有）或整体 arrayBuffer（测试替身）。 */
@@ -106,8 +105,6 @@ export type BuiltInExtensionsUpdaterOptions = {
 	maxFileBytes?: number;
 	/** 默认分支，默认 main。 */
 	branch?: string;
-	/** 更新源：github 时 GitHub raw 直连优先，否则 AtomGit OpenAPI 优先。 */
-	source?: () => UpdateSourceId;
 };
 
 export class BuiltInExtensionsUpdater {
@@ -119,7 +116,6 @@ export class BuiltInExtensionsUpdater {
 	private readonly maxManifestBytes: number;
 	private readonly maxFileBytes: number;
 	private readonly branch: string;
-	private readonly source: () => UpdateSourceId;
 
 	constructor(options: BuiltInExtensionsUpdaterOptions) {
 		this.userDataDir = options.userDataDir;
@@ -130,7 +126,6 @@ export class BuiltInExtensionsUpdater {
 		this.maxManifestBytes = options.maxManifestBytes ?? 256 * 1024;
 		this.maxFileBytes = options.maxFileBytes ?? 2 * 1024 * 1024;
 		this.branch = options.branch ?? BUILT_IN_EXTENSIONS_UPDATE_DEFAULT_BRANCH;
-		this.source = options.source ?? (() => "atomgit");
 	}
 
 	/** 覆盖层目录绝对路径（无论是否存在）。 */
@@ -417,13 +412,9 @@ export class BuiltInExtensionsUpdater {
 		}
 	}
 
-	/**
-	 * 源顺序：GitHub 源时 raw 直连优先，否则 AtomGit OpenAPI 优先（国内直连更稳）。
-	 * URL 构造与 base64 解码统一在 update/atomGitContents.ts——AtomGit 不能走
-	 * `/<owner>/<repo>/raw/<ref>/<path>`（已被 GitCode 前端接管，返回 SPA HTML）。
-	 */
+	/** 候选源（当前只有 GitHub raw 一条；数组形态便于失败归因与未来加源）。 */
 	private sourceEntries(relPath: string, branch: string): SourceEntry[] {
-		return repoFileSourceEntries(relPath, branch, this.source());
+		return repoFileSourceEntries(relPath, branch);
 	}
 
 	private async downloadManifest(branch: string): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
@@ -445,13 +436,8 @@ export class BuiltInExtensionsUpdater {
 		let lastError: unknown;
 		for (const entry of this.sourceEntries(`${EXTENSIONS_REPO_DIR}/${name}`, branch)) {
 			try {
-				const buffer = await this.downloadBinary(entry.url, this.maxFileBytes);
-				if (entry.id === "atomgit") {
-					const decoded = decodeAtomGitContentsBuffer(buffer.toString("utf8"));
-					if (!decoded) throw new Error("atomgit contents response has an unexpected shape");
-					return decoded;
-				}
-				return buffer;
+				// GitHub raw 返回文件原文，按字节算 sha256 前无需解码。
+				return await this.downloadBinary(entry.url, this.maxFileBytes);
 			} catch (error) {
 				lastError = error;
 			}
@@ -461,11 +447,6 @@ export class BuiltInExtensionsUpdater {
 
 	private async downloadText(entry: SourceEntry, maxBytes: number): Promise<string> {
 		const buffer = await this.downloadBinary(entry.url, maxBytes);
-		if (entry.id === "atomgit") {
-			const decoded = decodeAtomGitContentsBuffer(buffer.toString("utf8"));
-			if (!decoded) throw new Error("atomgit contents response has an unexpected shape");
-			return decoded.toString("utf8");
-		}
 		return buffer.toString("utf8");
 	}
 

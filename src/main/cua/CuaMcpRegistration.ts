@@ -22,7 +22,8 @@
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
+// 带 .ts 扩展名：本模块被 tests/cua 直接以 node type stripping 加载（无 bundler 解析扩展名）。
+import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
 
 const CUA_SERVER_NAME = "pideck-cua";
 

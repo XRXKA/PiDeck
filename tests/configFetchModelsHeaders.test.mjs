@@ -75,6 +75,10 @@ function compile() {
 				validateMcpConfigFile: () => undefined,
 			};
 		}
+		// 默认配置目录解析：vm 沙箱没有 process，不能加载真实模块，这里只固定回落路径。
+		if (specifier === "../pi/piAgentDir") {
+			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };
+		}
 		if (specifier === "./providerUsageProbe") {
 			return {
 				candidateApplies: () => false,

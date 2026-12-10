@@ -11,7 +11,6 @@
  */
 
 import { BuiltinContentUpdater } from "../updates/builtinContentUpdater";
-import type { UpdateSourceId } from "../../shared/types/settings";
 
 /** 覆盖层目录名（userData 下）。 */
 export const SKILL_OVERLAY_DIR_NAME = "skills-overlay";
@@ -30,7 +29,6 @@ export class SkillStoreUpdater {
 	constructor(options: {
 		userDataDir: string;
 		builtinSkillsDir: string;
-		source?: () => UpdateSourceId;
 		fetchImpl?: typeof fetch;
 	}) {
 		this.updater = new BuiltinContentUpdater({
@@ -43,7 +41,6 @@ export class SkillStoreUpdater {
 			fileNamePattern: SKILL_FILE_PATTERN,
 			// 技能是文档不是注入代码：允许远端新增技能目录（装进 ~/.pi/agent/skills 后 pi 自然发现）
 			allowNewFiles: true,
-			source: options.source,
 			fetchImpl: options.fetchImpl,
 		});
 	}

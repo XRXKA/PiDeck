@@ -27,7 +27,7 @@
 
 1. `CHANGELOG.md` / `CHANGELOG.zh-CN.md` 加版本号与日期，条目记录用户可感知变化，中英文一致，条目用 `- **标题** — 描述` 格式。
 2. GitHub Release notes 写明主要变化，不接受只写版本号。发版 workflow 的 `extract-changelog` 作业会按 tag 从 `CHANGELOG.zh-CN.md`（缺失时回落 `CHANGELOG.md`）抽取 `## v<版本>` 整段作为 Release 正文，因此**正文不需要另行撰写**，把 CHANGELOG 写全即可；需要额外说明时再手动编辑 Release。
-3. **发版后修改 CHANGELOG 不回写 Release 正文**（正文是发版那一刻的静态快照，AtomGit 侧又是 `scripts/sync-release-to-atomgit.mjs` 从 GitHub 正文复制的）：补致谢 / 改错字后必须手动同步两端 —— `gh release edit <tag> --repo ayuayue/PiDeck --notes-file <新正文>` 改 GitHub，再 `gh workflow run sync-atomgit.yml -f tags=<tag>` 重跑同步；该次同步走增量路径（仅 PATCH name/body，附件按同名+同大小跳过，不重传安装包），`latest` 标记也会按 GitHub 最新 Release 校正。
+3. **发版后修改 CHANGELOG 不回写 Release 正文**（正文是发版那一刻的静态快照）：补致谢 / 改错字后要手动同步 —— `gh release edit <tag> --repo XRXKA/PiDeck --notes-file <新正文>`；只改正文，不动附件与 `latest` 标记。
 4. docs-site 官网同步更新。
 
 ## 发布说明同步（scripts/sync-release-notes.js，不手改 README 亮点区块）
@@ -46,11 +46,11 @@
 
 为什么不能只靠 `softprops/action-gh-release`：Release 若是先建成 draft/预发布暂存、之后由 build 矩阵补资产并把 `prerelease` 翻成 false，GitHub **不会**把已存在的 release 提升为 latest，latest 会静默停在上一版——存量客户端（Windows electron-updater、macOS/Linux 手动更新都读 `/releases/latest`）就完全收不到这次更新，而 CI 全绿。2026-10-31 的 v0.9.9 正是这样漏出去的。
 
-手工补修（历史 tag 已发但 latest 没跟上）：`gh release edit <tag> --repo ayuayue/PiDeck --title <tag> --latest`，再 `curl -sI https://github.com/ayuayue/PiDeck/releases/latest` 确认 302 到该 tag；AtomGit 侧 latest 标记由 `sync-atomgit` 按 GitHub latest 校正，补修后重跑一次 `gh workflow run sync-atomgit.yml -f tags=<tag>` 即可。
+手工补修（历史 tag 已发但 latest 没跟上）：`gh release edit <tag> --repo XRXKA/PiDeck --title <tag> --latest`，再 `curl -sI https://github.com/XRXKA/PiDeck/releases/latest` 确认 302 到该 tag。
 
-发版后复核：`node scripts/probe-update-check.mjs`（联网，不属于单测）——校验仓库坐标一致、`/releases/latest` 的 tag 与 latest.yml 版本对齐、latest.yml 声明的安装包真实可下载且字节数一致、AtomGit 的 latest 与 latest.yml 同步，并打印「哪些存量客户端会被提示」的判定矩阵；任一条不成立退出码 1。
+发版后复核：`node scripts/probe-update-check.mjs`（联网，不属于单测）——校验仓库坐标一致、`/releases/latest` 的 tag 与 latest.yml 版本对齐、latest.yml 声明的安装包真实可下载且字节数一致，并打印「哪些存量客户端会被提示」的判定矩阵；任一条不成立退出码 1。
 
-Electron 客户端只接受主版本小于 2 的更新。`2.0.0` 起属于 Go 架构，`2.0.0-beta` 等 2.x 预发布也排除；自动更新在提示与下载前过滤，手动检查及发布通道切换使用同一限制。若 GitHub / AtomGit 的 latest 已指向 2.x，Electron 正常检查返回无可用更新；从 releases 列表选取预发布或切换通道时，只选择符合限制的 Electron 发布。
+Electron 客户端只接受主版本小于 2 的更新。`2.0.0` 起属于 Go 架构，`2.0.0-beta` 等 2.x 预发布也排除；自动更新在提示与下载前过滤，手动检查及发布通道切换使用同一限制。若 GitHub 的 latest 已指向 2.x，Electron 正常检查返回无可用更新；从 releases 列表选取预发布或切换通道时，只选择符合限制的 Electron 发布。
 
 ## Issue 自动关闭（发版合并时一次性触发）
 
@@ -75,27 +75,18 @@ Electron 客户端只接受主版本小于 2 的更新。`2.0.0` 起属于 Go �
 **逐条验证**（判定标准：`closed` 事件的 `commit_id` 非空 = 被提交关闭；`-` = 手工关闭；只有 `referenced` 没有 `closed` = 关键字没到达 `main` 或已被提前关闭）：
 
 ```bash
-gh api "repos/ayuayue/PiDeck/issues/<N>/timeline?per_page=100" \
+gh api "repos/XRXKA/PiDeck/issues/<N>/timeline?per_page=100" \
   --jq '.[] | select(.event=="closed" or .event=="referenced") | "\(.event) \(.created_at) \(.commit_id // "-")"'
 ```
-
-## workflow_dispatch tag 下拉同步（scripts/sync-workflow-choices.js）
-
-GitHub 的 choice 只能写死静态列表，无法动态读 tag，所以每发一版都要更新，否则新版本在下拉里选不到（只能手输 `tag_custom`）：
-
-- 发版前跑 `node scripts/sync-workflow-choices.js --check`（列表与 CHANGELOG 不一致则退出码 1）；
-- 有差异时 `--apply` 应用，默认保留最近 10 个正式版（`--keep N` 可调），更旧的版本走 `tag_custom`；
-- 列表首项是哨兵值 `auto`（语义：跟随 GitHub latest / 按 package.json 正式发版），不要手动移动或删除；带 `auto` 的 workflow 都必须有 `tag_custom` 兜底输入，且 `tag_custom` 非空时优先级高于下拉；
-- 回归测试：`node --test tests/syncWorkflowChoices.test.mjs`（含 v 前缀、新→旧排序、哨兵值、input 顺序）。
 
 ## 提示词库 db 资产发布（xueprompts.db，远程拉取通道）
 
 安装包不内置 `resources/xueprompts.db`（省 ~4.3MB，且库可独立于发版更新）：打包后的应用首次打开提示词商店时从 Release 资产下载缓存到 userData，版本判定用同目录的 `.sha256` 文件。
 
-- **每次发版自动上传，不用手工补**：`release.yml` 在 windows job 构建完后把 `resources/xueprompts.db` + `.sha256` 传到该 tag 的 Release（`gh release upload --clobber`，缺文件直接让 job 红）；`finalize-release` 在把 tag 指成 `/releases/latest` 之前再断言两份资产都在，缺失就拒绝发布。原因是客户端只认 `/releases/latest/download/<asset>`，**资产不跨版本继承**——新 Release 不带这两份文件就连不上（2026-11 v0.11.3 事故：改成远程拉取后流水线从未上传过，两源 404，用户侧固定「下载失败」）。
+- **每次发版自动上传，不用手工补**：`release.yml` 在 windows job 构建完后把 `resources/xueprompts.db` + `.sha256` 传到该 tag 的 Release（`gh release upload --clobber`，缺文件直接让 job 红）；`finalize-release` 在把 tag 指成 `/releases/latest` 之前再断言两份资产都在，缺失就拒绝发布。原因是客户端只认 `/releases/latest/download/<asset>`，**资产不跨版本继承**——新 Release 不带这两份文件就连不上（2026-11 v0.11.3 事故：改成远程拉取后流水线从未上传过，下载地址 404，用户侧固定「下载失败」）。
 - db 内容有更新时：跑 `node scripts/publish-xueprompts.mjs`（sql.js 健康检查 + 重生成 `resources/xueprompts.db.sha256`），两个文件一起提交；`npm run check:xueprompts`（build 链 + 发布前置）会挡住「指纹与库内容不一致」——过期指纹等于全员校验失败。
-- 给**已发布的历史版本**单独补资产（不重发版）：`gh release upload <tag> resources/xueprompts.db resources/xueprompts.db.sha256 --clobber`，然后手动重跑 `sync-atomgit.yml`（追加资产只产生 `release: edited` 事件，不会自动触发监听 `published` 的同步）。
-- 两份资产必须同源成套上传（客户端按源配对拉取 sha+db 并校验，跨源指纹不匹配会整体作废）。
+- 给**已发布的历史版本**单独补资产（不重发版）：`gh release upload <tag> resources/xueprompts.db resources/xueprompts.db.sha256 --clobber`（追加资产只产生 `release: edited` 事件，不需要额外触发任何同步）。
+- 两份资产必须成套上传（客户端从同一个 `/releases/latest/download` 前缀拉 sha+db 并校验，指纹不匹配会整体作废）。
 - 平时发版无需重新生成：db 内容没变时重复上传同一份 blob 无副作用，客户端按 sha 判断未变更则免下载。
 
 ## 打包验证

@@ -404,7 +404,6 @@ import { TokendanceAuthStore } from "./config/tokendanceAuth";
 import { createRemoteTerminalManager } from "./terminal/createRemoteTerminalManager";
 import type { RemoteTerminalSessionManager } from "./terminal/RemoteTerminalSessionManager";
 import { TokendancePaymentStore } from "./config/tokendancePayment";
-import { WatchaEntitlementStore } from "./config/watchaEntitlement";
 import { usageProbeRequest } from "./config/usageProbeTransport";
 import { TOKENDANCE_PROVIDER } from "../shared/tokendance";
 import { TerminalSessionManager } from "./terminal/TerminalSessionManager";
@@ -2472,7 +2471,7 @@ function printStartupInfo() {
 		console.log("%c  Persistent installationType: %c${persistentInstallationType}", "color: #6b7280;", "color: #8b5cf6; font-weight: bold;");
 		console.log("");
 		console.log("%c🐛 Found a bug? Report at:", "color: #6b7280;");
-		console.log("%c  https://github.com/ayuayue/PiDeck/issues", "color: #3b82f6; text-decoration: underline;");
+		console.log("%c  https://github.com/XRXKA/PiDeck/issues", "color: #3b82f6; text-decoration: underline;");
 		console.log("");
 		console.log("%c🎉 Easter egg: You found it! Thanks for exploring.", "color: #ec4899; font-weight: bold;");
 		console.log("");
@@ -3267,19 +3266,6 @@ function registerIpc() {
 		log: (message, detail) => void appLogger.info("tokendance", message, detail),
 	});
 
-	// 「请作者喝咖啡」按次付费：桌面端只调自家边缘代理（平台服务端 Key 在代理里，不进客户端）。
-	// 用户标识首次查询时生成并落盘；并发首查共用一个 Promise，避免生成两个 ID 把余额拆到两处。
-	let watchaUserIdPromise: Promise<string> | undefined;
-	const resolveWatchaUserId = () => {
-		watchaUserIdPromise ??= (async () => {
-			const existing = settingsStore.get().watchaUserId;
-			if (existing) return existing;
-			const created = randomUUID();
-			await settingsStore.update({ watchaUserId: created });
-			return created;
-		})();
-		return watchaUserIdPromise;
-	};
 	registerSystemStack({
 		agentManager,
 		appLogger,
@@ -3329,7 +3315,6 @@ function registerIpc() {
 		remoteModelCatalogForProject,
 		remotePiConfig,
 		remotePiModelCatalog,
-		resolveWatchaUserId,
 		tokendanceCatalogStore,
 		tokendancePricingStore,
 	});
@@ -3545,7 +3530,7 @@ app
 		});
 		// 提示词商店官方模板 / 内置技能热更新：与内置扩展同一套「resources 只读 → userData 覆盖层」机制。
 		// 覆盖层供查询侧（XuePromptManager / SkillManager）叠加解析：远端新增/修改的模板与技能免发版生效。
-		const { promptStoreUpdater, skillStoreUpdater } = startResourceStores({ getSettings: () => settingsStore.get() });
+		const { promptStoreUpdater, skillStoreUpdater } = startResourceStores();
 		// 提示词库双通道（db 远程拉取 + Go xue-index 检索）与三个 Go 数据面 sidecar
 		// （session-index 正文搜索 / file-index 文件检索 / session-store 会话数据面）连同预热与退出清理
 		// 整体搬到 startup/sidecars.ts；`assign` 只回填本文件里的模块级槽位，不复制第二份实例。

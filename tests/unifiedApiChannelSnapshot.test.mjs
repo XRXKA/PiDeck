@@ -95,9 +95,12 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 // browser:stage-html-preview 接收已读取的 HTML 内容，返回隔离浏览器的快照地址。
 // 2026-12-02：原生全屏查询与状态推送入场（868→870）；撤掉全屏标题栏拖拽区，避免 Tab 点击丢失。
 // 仅新增 appWindowIsFullScreen / appWindowFullScreenChanged，无旧通道删除或改值，前缀数不变。
-const CHANNEL_TOTAL = 870;
+// 2026-12-10：切断与原仓库的联系（fork 去镜像化，870→867）：下线 configWatchaAccess /
+// configWatchaOpenAlipay（打赏入口删除）与 configFetchMirrorHealth（镜像体检随镜像源一起退役）；
+// config 前缀仍存在，前缀数仍 96。
+const CHANNEL_TOTAL = 867;
 const PREFIX_COUNT = 96;
-const CHANNEL_DIGEST = "26c060507b2955bec09ac59628e612c6af369105382efd67fcbc4a6f243d2c3c";
+const CHANNEL_DIGEST = "8bdf365791023534cfe6a196f7d3966348820346cf6d8bb2f31827c9e8038922";
 // agentEventTags：Agent 内部事件标签（emit 的 sourceChannel），不是 IPC 通道，不进 preload。
 const EVENT_TAG_TOTAL = 8;
 const EVENT_TAG_DIGEST = "aab959e88353903d214ac0276ccbdc0c90a31240dabc6469b6174a902c76d44b";

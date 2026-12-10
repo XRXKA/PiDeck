@@ -107,7 +107,7 @@ pi --version
 ```
 
 #### 步骤二：下载并运行 PiDeck 客户端
-从 [GitHub Releases](https://github.com/ayuayue/PiDeck/releases) 下载适合操作系统的安装包：
+从 [GitHub Releases](https://github.com/XRXKA/PiDeck/releases) 下载适合操作系统的安装包：
 - **Windows**：推荐下载 `PiDeck-Setup-x.x.x.exe`（支持自动静默检查更新）或绿色免安装便携版 `PiDeck-x.x.x.zip`。
 - **macOS**：
   - Apple Silicon 芯片（M1/M2/M3/M4）：下载 `PiDeck-x.x.x-arm64.dmg`。
@@ -464,7 +464,7 @@ src/
 #### 快速启动本地源码
 ```bash
 # 克隆仓库
-git clone https://github.com/ayuayue/PiDeck.git
+git clone https://github.com/XRXKA/PiDeck.git
 cd PiDeck
 
 # 安装依赖
@@ -537,7 +537,7 @@ Extension 是基于 Node.js/TypeScript 编写的具备真实钩子能力的逻�
 
 内置扩展出了 Bug，难道必须等重新发版发安装包吗？
 PiDeck 实现了优雅的**热更新机制**：
-1. 主进程通过 AtomGit / GitHub API 读取最新清单 `extensions-manifest.json`。
+1. 主进程通过 GitHub API 读取最新清单 `extensions-manifest.json`。
 2. 逐文件比对 SHA-256 哈希值。
 3. 当检测到更新时，将新文件原子写入 `<userData>/builtin-extensions/` 覆盖层，并自动携带打包好的 `node_modules` 运行时依赖。
 4. 下次启动或重启会话时，PiDeck 会优先加载覆盖层扩展，实现零版本发布的秒级 Bug 修复！
@@ -584,7 +584,7 @@ PiDeck 实现了优雅的**热更新机制**：
 ### 5.3 从 Issue 到 PR 的完整标准流程
 
 1. **在 GitHub 上 Fork 仓库**：
-   - 将 `https://github.com/ayuayue/PiDeck` Fork 到你的个人账号。
+   - 将 `https://github.com/XRXKA/PiDeck` Fork 到你的个人账号。
 2. **检出开发分支**：
    - 基于主仓库的 `main`（或进行中的开发分支）拉出你的功能分支：
      ```bash

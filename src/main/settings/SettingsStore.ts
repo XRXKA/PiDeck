@@ -372,10 +372,8 @@ Gitmoji 对应关系：
 	// pi-ai 模型目录自动更新：后台检查（与应用更新同一轮，2h 一次）发现新版本即自动拉取覆盖层，
 	// 默认开；与设置页手动「更新到最新」同一链路（manifest 校验 + 上一版备份，可还原）。
 	catalogAutoUpdate: true,
-	// 更新源：默认国内 AtomGit 源（第一首选）；用户可切 GitHub 官方源（见 updateSources.ts）
-	updateSource: "atomgit",
-	// 自定义镜像前缀（保留向下兼容字段），空串 = 未填
-	customUpdateSourceUrl: "",
+	// 更新源：只走 GitHub 官方 Release；旧配置里的历史值在读取时归一化为 "github"
+	updateSource: "github",
 
 	// ── Agent 后端：默认 pi（经典后端），用户可在设置中切换为 dsh ──
 	// defaultAgentBackendManual=false 时由 resolveAutoAgentBackend 按安装情况自动选择：
@@ -438,29 +436,6 @@ Gitmoji 对应关系：
 	terminalConfirmClose: "running",
 	terminalStartupCommand: "",
 };
-
-/**
- * updateSource 一次性迁移（v0.7.5 默认源 github → atomgit）：
- *
- * 背景：v0.7.5 把更新源默认值从 "github" 改为 "atomgit"（国内加速源第一首选），
- * 但设置对象是整体持久化的——旧用户 settings.json 里已写死 "github"，
- * spread 合并后仍会盖掉新默认值，永远享受不到 AtomGit 镜像。
- *
- * 规则（一次性，尊重用户后续选择）：
- * - 已迁移过（标记位 true）→ 不再改动，用户显式保存的 "github" 永远生效；
- * - 从未持久化过更新源（旧字段缺省，新装用户）→ 直接用新默认 atomgit，无需迁移；
- * - 持久化过 "github" 且未迁移 → 补迁移为 "atomgit" 并写标记，此后用户改回 github 不再干预。
- *
- * 纯函数直接改传入对象并返回是否发生了迁移：SettingsStore 依赖 electron，
- * node --test 无法直接 import 该模块，抽成纯函数才能做行为级单测。
- */
-export function migrateUpdateSourceToAtomgit(settings: { updateSource?: unknown; updateSourceAtomgitMigrated?: unknown }): boolean {
-	if (settings.updateSourceAtomgitMigrated === true) return false;
-	if (settings.updateSource !== "github") return false;
-	settings.updateSource = "atomgit";
-	settings.updateSourceAtomgitMigrated = true;
-	return true;
-}
 
 /** 供应商卡片自定义顺序的落盘上限：只防脏数组无限膨胀，正常配置远低于此值 */
 const MAX_PROVIDER_ORDER_ENTRIES = 200;
@@ -618,11 +593,9 @@ export class SettingsStore {
 			if (persistedMonoFont === "commit-mono") {
 				this.settings.fontFamilyMono = "system-mono";
 			}
-			// 兼容迁移：更新源默认 github → atomgit（一次性，写标记后尊重用户显式选择）。
-			if (migrateUpdateSourceToAtomgit(this.settings)) {
-				// 迁移后立即落盘：防止后续任一次保存把未迁移状态写回（与宽度迁移同策略）
-				void this.save().catch(() => undefined);
-			}
+			// 更新源已收成 GitHub 官方：旧 settings.json 里的历史镜像值统一归一化，
+			// 避免磁盘上的已删除枚举项在内存里漂移（读取侧另有 normalizeUpdateSource 兜底）。
+			this.settings.updateSource = "github";
 			// 忙碌时投递行为来自旧 JSON 时可能是任意值；回落默认，避免发送链路带着坏语义。
 			this.settings.busySendDelivery = parseBusySendDelivery(this.settings.busySendDelivery);
 			// 会话状态显示位置同理：旧 JSON 缺字段或坏值回落默认。
@@ -1015,15 +988,11 @@ export class SettingsStore {
 			if (baseDelayMs === undefined) delete safePatch.acpTurnRetryBaseDelayMs;
 			else safePatch.acpTurnRetryBaseDelayMs = baseDelayMs;
 		}
-		// 更新源 id 归一化（只允许已知枚举：atomgit 第一首选，github 官方；其余历史值回退 atomgit）。
+		// 更新源 id 归一化：只允许 GitHub 官方；旧配置里的历史值（如 atomgit）一律回退 "github"。
 		if ("updateSource" in safePatch) {
 			const candidate = safePatch.updateSource;
-			const known = typeof candidate === "string" && (candidate === "atomgit" || candidate === "github");
-			if (known) safePatch.updateSource = candidate;
+			if (candidate === "github") safePatch.updateSource = candidate;
 			else delete safePatch.updateSource;
-		}
-		if ("customUpdateSourceUrl" in safePatch && typeof safePatch.customUpdateSourceUrl !== "string") {
-			delete safePatch.customUpdateSourceUrl;
 		}
 		// lastUsedModel 只接受 { provider, modelId } 双字符串（渲染层发送时才写，入参不可信）。
 		// 值相同（含非法被丢弃后无变更）直接早退：发送每条消息都会调用，避免高频无效写盘与审计刷屏。

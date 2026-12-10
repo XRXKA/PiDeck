@@ -29,10 +29,10 @@ import type { LogoStyle } from "../shared/types/settings";
  */
 
 /** 打包版 AUMID：安装包、快捷方式、通知归属都认它，改动会让既有固定项与通知归属失效。 */
-export const PACKAGED_APP_USER_MODEL_ID = "com.ayuayue.pi-desktop";
+export const PACKAGED_APP_USER_MODEL_ID = "com.xrxka.pi-desktop";
 
 /** dev 通道 AUMID 前缀：与正式版分开，避免通知中心归属混淆（与 dev userData 隔离同思路）。 */
-const DEV_APP_USER_MODEL_ID_PREFIX = "com.ayuayue.pi-desktop-dev";
+const DEV_APP_USER_MODEL_ID_PREFIX = "com.xrxka.pi-desktop-dev";
 
 /** 图标落盘子目录（相对 userData）与文件名前缀。 */
 const TASKBAR_LOGO_DIR = "logos";

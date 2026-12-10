@@ -1,7 +1,7 @@
 /**
- * 宿主插件包的统一挑选与预算：GitHub tar 与 AtomGit 文件列表共用同一份口径。
+ * 宿主插件包的统一挑选与预算：GitHub tar 与本地目录共用同一份口径。
  *
- * 输入是**已去掉仓库容器前缀**的相对路径（GitHub 的 `<repo>-<ref>/`、AtomGit 的包根由调用方先剥）。
+ * 输入是**已去掉仓库容器前缀**的相对路径（GitHub 的 `<repo>-<ref>/` 由调用方先剥）。
  * 这里只做纯数据判断：找 `pideck-plugin.json` 所在的包根（取最浅的一层，多层同深即歧义）、
  * 只保留包根下的文件、施加与 `.pideck-plugin` 归档一致的逐文件/整包预算。
  * 不读网络、不落盘、不校验 manifest 内容——信任判定仍归 `HostPluginManager.installFiles`。

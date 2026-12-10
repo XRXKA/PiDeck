@@ -3,7 +3,7 @@ import type { ChannelSwitchSnapshot, UpdateChannelInfo } from "../../../shared/t
 
 /**
  * 当前更新通道与应用版本（update:get-channel 初拉；通道编译期决定，运行期不变）。
- * AppUpdateCard 徽章与切换按钮方向、任务 9 的 UpdateSourceSetting 置灰共用。
+ * AppUpdateCard 徽章与切换按钮方向共用。
  */
 export const updateChannelInfoAtom = atom<UpdateChannelInfo | null>(null);
 

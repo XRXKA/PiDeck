@@ -53,17 +53,17 @@ test("the prerelease GitHub provider falls back to the merged latest manifest an
 	const executor = {
 		async request(options) {
 			paths.push(options.path);
-			if (options.path.endsWith("releases.atom")) return `<feed><entry><title>Beta</title><link href="https://github.com/ayuayue/PiDeck/releases/tag/v${version}"/><content>Beta changes</content></entry></feed>`;
+			if (options.path.endsWith("releases.atom")) return `<feed><entry><title>Beta</title><link href="https://github.com/XRXKA/PiDeck/releases/tag/v${version}"/><content>Beta changes</content></entry></feed>`;
 			if (options.path.endsWith("/beta-mac.yml")) throw new HttpError(404, "Not Found");
 			if (options.path.endsWith("/latest-mac.yml")) return manifest;
 			throw new Error(`Unexpected update request: ${options.path}`);
 		},
 	};
 	const updater = { allowPrerelease: true, currentVersion: new SemVer("0.12.0-beta.1"), fullChangelog: false };
-	const provider = new GitHubProvider({ provider: "github", owner: "ayuayue", repo: "PiDeck" }, updater, { executor, platform: "darwin" });
+	const provider = new GitHubProvider({ provider: "github", owner: "XRXKA", repo: "PiDeck" }, updater, { executor, platform: "darwin" });
 	const result = await provider.getLatestVersion();
 	assert.equal(result.version, version);
-	assert.deepEqual(paths.slice(1), [`/ayuayue/PiDeck/releases/download/v${version}/beta-mac.yml`, `/ayuayue/PiDeck/releases/download/v${version}/latest-mac.yml`]);
+	assert.deepEqual(paths.slice(1), [`/XRXKA/PiDeck/releases/download/v${version}/beta-mac.yml`, `/XRXKA/PiDeck/releases/download/v${version}/latest-mac.yml`]);
 	const files = provider.resolveFiles(result);
 	assert.deepEqual(
 		MacUpdater.filterFilesForArch(files, false).map((file) => file.info.url),

@@ -47,20 +47,19 @@ function commitFile(dir, name, content, message) {
 }
 
 test("sync args default to dev → main on origin and can be overridden", () => {
-	assert.deepEqual(parseSyncArgs([]), { source: "dev", target: "main", remote: "origin", message: "", dryRun: false, pushAtomgit: true });
-	const custom = parseSyncArgs(["--source", "feature", "--target", "release", "--remote", "upstream", "--message", "自定义", "--no-atomgit", "--dry-run"]);
+	assert.deepEqual(parseSyncArgs([]), { source: "dev", target: "main", remote: "origin", message: "", dryRun: false });
+	const custom = parseSyncArgs(["--source", "feature", "--target", "release", "--remote", "upstream", "--message", "自定义", "--dry-run"]);
 	assert.equal(custom.source, "feature");
 	assert.equal(custom.target, "release");
 	assert.equal(custom.remote, "upstream");
 	assert.equal(custom.message, "自定义");
-	assert.equal(custom.pushAtomgit, false);
 	assert.equal(custom.dryRun, true);
 	// 缺值的选项回落到默认值，不产生 undefined
 	assert.equal(parseSyncArgs(["--source"]).source, "dev");
 });
 
 test("merge message lists the incoming commits", () => {
-	const subjects = ["a2042f13 fix(config): 恢复新建 Skill/提示词入口", "f457cfa5 chore(dev): git push 自动镜像到 AtomGit"];
+	const subjects = ["a2042f13 fix(config): 恢复新建 Skill/提示词入口", "f457cfa5 chore(dev): 清理构建脚本"];
 	const message = buildMergeMessage({ source: "dev", target: "main", subjects });
 	const lines = message.split("\n");
 	assert.equal(lines[0], "Merge branch 'dev' into main: 2 个提交");
@@ -101,12 +100,11 @@ test("sync never rewrites history and never resolves conflicts silently", () => 
 	assert.doesNotMatch(script, /push[\s\S]{0,40}?"--force"/);
 });
 
-test("sync pushes origin first, then AtomGit as a hook-independent fallback", () => {
+test("sync pushes origin only (no mirror fallback)", () => {
 	assert.match(script, /"push",\s*options\.remote,\s*options\.target/);
-	assert.match(script, /ATOMGIT_REMOTE = "atomgit"/);
-	assert.match(script, /"push",\s*ATOMGIT_REMOTE,\s*options\.target/);
-	// 没有 atomgit 远端时降级为只推 origin，而不是报错
-	assert.match(script, /hasRemote\(ATOMGIT_REMOTE\)/);
+	// 仓库只跟踪自己的 fork：不再有第二个推送目标，也没有远端探测分支
+	assert.equal(script.match(/"push",\s*[^,]+,\s*options\.target/g)?.length, 1);
+	assert.doesNotMatch(script, /ATOMGIT|hasRemote\(/);
 	// 已是同一提交时不重复推送（幂等）
 	assert.match(script, /已是最新，无需推送/);
 });
@@ -121,8 +119,7 @@ test("sync is wired as an npm script and self-documents dry-run", () => {
 });
 
 /**
- * 回归（2026-10-21 实发版撞上）：本地 main 落后 origin/main（star-history 机器人每 12 小时
- * 自动往 main 提交）时，脚本原先只在「落后/领先」判断里读过远端，合并仍以旧本地 main 为基底，
+ * 回归（2026-10-21 实发版撞上）：本地 main 落后 origin/main（远端有网页端直推的提交）时，脚本原先只在「落后/领先」判断里读过远端，合并仍以旧本地 main 为基底，
  * 结果 push 被判定 non-fast-forward 直接失败。这里用真实裸仓库跑一遍完整同步流程，
  * 锁住「先把 target 对齐远端，再并入 source」这个顺序。
  */
@@ -141,7 +138,7 @@ test("sync fast-forwards a stale local target before merging, so the push is a c
 	commitFile(repo, "dev.txt", "dev\n", "feat: dev work");
 	gitIn(repo, "push", "origin", "dev");
 
-	// 模拟 star-history 机器人：从另一个克隆直推 main，本地 main 就此落后一个提交
+	// 模拟协作者从网页/另一个克隆直推 main，本地 main 就此落后一个提交
 	const bot = join(root, "bot");
 	gitIn(root, "clone", bare, bot);
 	configureIdentity(bot);
@@ -152,7 +149,7 @@ test("sync fast-forwards a stale local target before merging, so the push is a c
 	assert.notEqual(gitIn(repo, "rev-parse", "main"), gitIn(repo, "rev-parse", "origin/main"));
 
 	// CI=true 会让脚本走「拒绝在流水线里推 main」的护栏，这里显式清空
-	const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/sync-main.mjs", import.meta.url)), "--source", "dev", "--target", "main", "--no-atomgit"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
+	const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/sync-main.mjs", import.meta.url)), "--source", "dev", "--target", "main"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
 	const output = `${result.stdout}${result.stderr}`;
 	assert.equal(result.status, 0, `同步应以 0 退出（落后远端的本地 main 已被对齐），实际：${output}`);
 
@@ -201,7 +198,7 @@ test("sync aborts instead of rewriting history when the local target has diverge
 	const botSha = gitIn(bot, "rev-parse", "HEAD");
 	gitIn(repo, "fetch", "origin");
 
-	const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/sync-main.mjs", import.meta.url)), "--source", "dev", "--target", "main", "--no-atomgit"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
+	const result = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/sync-main.mjs", import.meta.url)), "--source", "dev", "--target", "main"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
 	const output = `${result.stdout}${result.stderr}`;
 	assert.equal(result.status, 1, `分叉时应当中止（退出 1），实际：${output}`);
 	assert.match(output, /已分叉/);
