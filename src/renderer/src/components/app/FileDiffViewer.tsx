@@ -5,14 +5,10 @@ import { t } from "../../i18n";
 import { ArrowLeft, Maximize, Minimize2, RefreshCw, Rows2, SquareSplitHorizontal, X, Eye, FileCode, Loader2, TriangleAlert, WrapText, ExternalLink } from "lucide-react";
 import { Button } from "../ui-shadcn/button";
 import { cn } from "../../lib/utils";
-import { MarkdownStream } from "../session/MarkdownStream";
-import { FileLinkBaseProvider, useFileLinkContext } from "../session/FileLinkBase";
+import { useFileLinkContext } from "../session/FileLinkBase";
+import { MarkdownPreviewWithOutline } from "./preview/MarkdownPreviewWithOutline";
 import { isAbsoluteFilePath, isFilePathInsideRoot, parentDirectoryOf, resolveFileLinkPath } from "../../utils/filePathLinks";
 import { ConfirmDialog } from "../ui-shadcn/ConfirmDialog";
-import { defaultUrlTransform } from "../session/MarkdownLinkCore";
-import { UNTRUSTED_MARKDOWN_REHYPE_PLUGINS } from "../session/markdownSanitize";
-import rehypeKatex from "rehype-katex";
-import { remarkGfmNoSingleTilde, remarkRecoverBoldAutolinks } from "../../utils/markdownPlugins";
 import { imageMimeOrBinary } from "../../utils/imageMime";
 import { base64ToBytes } from "../../utils/base64Bytes";
 import { getBinaryPreviewKind, getMediaMimeForPath } from "../../utils/binaryPreview";
@@ -45,13 +41,6 @@ async function contentRevision(text: string): Promise<string> {
 }
 
 type ViewMode = "view" | "diff";
-
-// md 预览的插件列表必须提为模块级常量：内联数组/箭头函数在 FileDiffViewer 每次
-// 重新渲染时生成新引用，MarkdownStream 的 memo（浅比较）随即失效 → 整篇重新
-// 走 marked+shiki 解析（分屏下与会话流式渲染抢主线程，2027-02 卡顿实测根因之一）。
-const FILE_PREVIEW_REMARK_PLUGINS = [remarkGfmNoSingleTilde, remarkRecoverBoldAutolinks];
-// 文件预览同样渲染不可信内容（模型写的 .md 就可能是当前打开的文件）：复用统一净化序列，KaTeX 产物在 sanitize 之后生成
-const FILE_PREVIEW_REHYPE_PLUGINS = [...UNTRUSTED_MARKDOWN_REHYPE_PLUGINS, rehypeKatex];
 
 export function FileDiffViewer(props: {
 	active?: boolean;
@@ -731,16 +720,17 @@ export function FileDiffViewer(props: {
 								<img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`} alt={fileName} />
 							</div>
 						)}
-						{/* Markdown 预览：仅 view 模式且 preview 启用（静态渲染，与会话正文同一 Streamdown 引擎）。
-						   排版复用会话正文的 .markdown-body 体系，预览专属增量（阅读宽度/任务列表/kbd 等）
-						   由 markdown-preview-chrome utility 提供（tailwind.css @utility，不再自建 parallel 样式）。 */}
+						{/* Markdown 预览：仅 view 模式且 preview 启用（含可折叠侧边目录，与正文同用 Streamdown）。 */}
 						{!isDiffMode && preview && isMarkdown && (
-							// scroll-ok: text —— 单一文本块（pre / markdown 正文），没有行列表可切，虚拟化无从下手。
-							<div className="markdown-body markdown-preview-chrome h-full overflow-y-auto px-6 py-6 text-body text-text-primary font-sans">
-								<FileLinkBaseProvider baseDir={markdownPreviewBaseDir} projectId={props.fileTarget?.projectId ?? fileLinkContext.scope?.projectId} projectRoot={markdownPreviewProjectRoot} remoteRoot={fileLinkContext.remoteRoot} sessionId={fileLinkContext.sessionId}>
-									<MarkdownStream text={content} onOpenExternal={openPreviewExternal} remarkPlugins={FILE_PREVIEW_REMARK_PLUGINS} rehypePlugins={FILE_PREVIEW_REHYPE_PLUGINS} urlTransform={defaultUrlTransform} />
-								</FileLinkBaseProvider>
-							</div>
+							<MarkdownPreviewWithOutline
+								content={content}
+								onOpenExternal={openPreviewExternal}
+								baseDir={markdownPreviewBaseDir}
+								projectId={props.fileTarget?.projectId ?? fileLinkContext.scope?.projectId}
+								projectRoot={markdownPreviewProjectRoot}
+								remoteRoot={fileLinkContext.remoteRoot}
+								sessionId={fileLinkContext.sessionId}
+							/>
 						)}
 						{!isDiffMode && preview && isHtml && <HtmlPreview content={content} onOpenExternal={openPreviewExternal} />}
 						{/* view 模式、非预览：常规编辑器（CodeMirror 6）；有专属预览的二进制/表格文件不挂编辑器 */}

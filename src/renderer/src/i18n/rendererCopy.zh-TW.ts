@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 1fdebba4ffc4d4500e7945f7d2c181acb95ddf15d5b43370dcf2529565ffda9f（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: f529898697baf02416294b204573e47e8d6f20b6d4d09e99382d9c8695ff5e0d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -3093,6 +3093,12 @@ export const zhTW: Record<TranslationKey, string> = {
 	"editor.writeBlockedEncrypted": "已阻止儲存：磁碟上的現有內容無法安全地作為 UTF-8 文本讀取（{size}），可能是二進位制、其它編碼或加密內容。為避免覆蓋原檔案，本次未寫入。請先檢查檔案格式；如使用加密軟體，請聯絡管理員核對 PiDeck 的訪問權限。",
 	"editor.preview": "預覽",
 	"editor.source": "原始碼",
+	"editor.outline": "目錄",
+	"editor.outlineHide": "收起目錄",
+	"editor.outlineShow": "顯示目錄",
+	"editor.outlineAll": "全部",
+	"editor.outlineLevelTitle": "僅顯示至 H{level} 標題",
+	"editor.outlineEmptyAtLevel": "當前層級下暫無標題",
 	"editor.wordWrap": "自動換行",
 	"editor.wordWrapOn": "自動換行：開（點選改為橫向滾動）",
 	"editor.wordWrapOff": "自動換行：關（點選改為折行）",
