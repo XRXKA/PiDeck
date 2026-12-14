@@ -977,3 +977,32 @@ test("download rejection is a download error", async (t) => {
 	assert.equal(snapshot.app.download.errorKind, "download");
 	assert.match(snapshot.app.download.error, /disk full/);
 });
+
+test("No published versions on GitHub is treated silently as up-to-date on both reject and error event", async (t) => {
+	const { service, updater, logs } = createAutomaticService();
+	stopAfter(t, service);
+	updater.checkImpl = async () => {
+		updater.emitError("No published versions on GitHub");
+		const err = new Error("No published versions on GitHub");
+		err.code = "ERR_UPDATER_NO_PUBLISHED_VERSIONS";
+		throw err;
+	};
+	await service.checkNow();
+	const snapshot = service.getSnapshot();
+	assert.equal(snapshot.app.hasUpdate, false);
+	assert.equal(snapshot.app.latestVersion, "0.7.3-beta");
+	assert.equal(snapshot.app.download.phase, "idle");
+	assert.equal(snapshot.app.download.error, undefined);
+	assert.equal(logs.filter((entry) => entry.level === "warn").length, 0);
+});
+
+test("No published versions on GitHub does not overwrite an already downloaded ready update", async (t) => {
+	const { service, updater } = createAutomaticService();
+	stopAfter(t, service);
+	updater.emitAvailable("0.7.4");
+	updater.emitDownloaded("0.7.4");
+	updater.emitError("No published versions on GitHub");
+	const snapshot = service.getSnapshot();
+	assert.equal(snapshot.app.download.phase, "ready");
+	assert.equal(snapshot.app.download.version, "0.7.4");
+});

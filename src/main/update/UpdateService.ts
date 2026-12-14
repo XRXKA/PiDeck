@@ -20,6 +20,7 @@ import type { SettingsStore } from "../settings/SettingsStore";
 import type { AutoUpdaterLike } from "./autoUpdaterTypes";
 import type { ManualReleaseCheckResult } from "./macManualUpdate";
 import { ManualUpdateDelivery, type ManualUpdateDeliveryDeps } from "./manualUpdateDelivery";
+import { isNoPublishedVersionsError, toUpdateErrorMessage as toErrorMessage } from "./updateErrorUtils";
 
 export type AppCheckResult = { latestVersion: string; hasUpdate: boolean };
 
@@ -78,16 +79,6 @@ export const DEFAULT_START_DELAY_MS = 10 * 1000;
 export const DEFAULT_JITTER_MAX_MS = 30 * 1000;
 /** 安装器接管前 Electron 应退出；超时说明 quitAndInstall 未能完成退出流程。 */
 export const DEFAULT_INSTALL_EXIT_TIMEOUT_MS = 60 * 1000;
-
-function toErrorMessage(error: unknown): string {
-	if (error instanceof Error) return error.message;
-	// 跨 realm 的 Error（如测试 VM / 某些插件边界）不满足 instanceof，仍优先保留 message。
-	if (typeof error === "object" && error !== null && "message" in error) {
-		const message = error.message;
-		if (typeof message === "string") return message;
-	}
-	return String(error);
-}
 
 function emptyDownloadState(): AppUpdateDownloadState {
 	return { phase: "idle" };
@@ -156,11 +147,16 @@ export class UpdateService {
 			const [appResult, piResult, catalogResult] = await Promise.allSettled([this.checkApp(), this.checkPi(), this.checkCatalog()]);
 			if (appResult.status === "fulfilled") this.lastApp = appResult.value;
 			if (appResult.status === "rejected") {
-				const error = toErrorMessage(appResult.reason);
-				// electron-updater 通常也会发 error 事件，但直接 reject 时仍要有可见状态。
-				if (this.manualDelivery) this.manualDelivery.setCheckError(error);
-				else if (this.download.phase !== "ready") this.setDownloadError(error);
-				void this.deps.log?.("warn", "App update check failed", { error });
+				if (!this.manualDelivery && isNoPublishedVersionsError(appResult.reason)) {
+					void this.deps.log?.("info", "No published versions on GitHub; treating as up-to-date", { source: "checkNow" });
+					this.markUpToDate();
+				} else {
+					const error = toErrorMessage(appResult.reason);
+					// electron-updater 通常也会发 error 事件，但直接 reject 时仍要有可见状态。
+					if (this.manualDelivery) this.manualDelivery.setCheckError(error);
+					else if (this.download.phase !== "ready") this.setDownloadError(error);
+					void this.deps.log?.("warn", "App update check failed", { error });
+				}
 			}
 			if (piResult.status === "fulfilled") this.lastPi = piResult.value;
 			if (piResult.status === "rejected") {
@@ -399,12 +395,14 @@ export class UpdateService {
 			},
 			onUpdateNotAvailable: () => {
 				// 已下载版本优先于下一轮检查结果，避免 ready 状态被无更新事件覆盖。
-				if (this.download.phase === "ready" || this.isInstallInProgress()) return;
-				this.lastApp = { latestVersion: this.deps.getCurrentVersion(), hasUpdate: false };
-				this.download = emptyDownloadState();
-				this.pushSnapshot();
+				this.markUpToDate();
 			},
 			onError: (error) => {
+				if (isNoPublishedVersionsError(error)) {
+					void this.deps.log?.("info", "No published versions on GitHub; treating as up-to-date", { source: "autoUpdater" });
+					this.markUpToDate();
+					return;
+				}
 				// quitAndInstall 已开始时，迟到的检查事件不能覆盖「正在退出安装」状态。
 				if (this.isInstallInProgress()) {
 					void this.deps.log?.("warn", "Auto updater emitted an error while installation was starting", { error });
@@ -568,6 +566,14 @@ export class UpdateService {
 		// 正在下包才叫下载失败；检查阶段（含手动交付只查不装）是检查失败。
 		const errorKind = preferredKind ?? (this.download.phase === "downloading" ? "download" : "check");
 		this.download = { ...this.download, phase: "error", error, errorKind };
+		this.pushSnapshot();
+	}
+
+	/** 视作当前无更新：重置 checking 为 idle（保留 ready 与 installing 状态）。 */
+	private markUpToDate(): void {
+		if (this.download.phase === "ready" || this.isInstallInProgress()) return;
+		this.lastApp = { latestVersion: this.deps.getCurrentVersion(), hasUpdate: false };
+		this.download = emptyDownloadState();
 		this.pushSnapshot();
 	}
 
