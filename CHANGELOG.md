@@ -1,3 +1,15 @@
+## v0.14.4 (Unreleased)
+
+PiDeck 0.14.4 is an independent build of this repository: the DSH backend and anonymous usage reporting are gone, and update checks, links and release tooling point only at this project.
+
+### ✨ Improvements
+- **DSH backend and anonymous usage reporting removed** — `AgentBackend` is now `pi | acp | imagegen | videogen`; every `dsh:*` IPC channel, setting, dependency, test and doc page is gone, and a stale config value falls back to pi instead of failing.
+- **Project identity and update channel consolidated** — app id, author, publisher, updater feed and announcement links now resolve only to this repository; the AtomGit mirror, the update-source picker and the old donation flow are removed, and an old `updateSource` value normalizes to GitHub.
+
+### 🐛 Fixes
+- **pi agent directory honors `PI_CODING_AGENT_DIR`** — settings, skills, prompts, extensions and sessions resolve the same profile directory pi itself uses, instead of a hardcoded `~/.pi/agent`.
+- **A broken built-in extension no longer aborts startup** — `pi-deck-retry-no-body.ts` carried a stray comment terminator, so pi rejected the file and exited 1 on first start; the file is fixed and a new test parses every bundled extension source, so a syntax slip fails the suite instead of a launch.
+
 ## v0.14.2 (2026-12-02)
 
 PiDeck 0.14.2 protects local files and unsaved work, adds a Google Antigravity ACP preset and native form questions, fixes missed cloud-sync edits and scheduled runs, and improves sidebar controls and HTML previews.

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
+import ts from "typescript";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
 
@@ -24,6 +25,26 @@ function sameArgs(actual, expected) {
 	// vm 沙箱数组与主 realm deepStrictEqual 可能因原型不同失败
 	assert.equal(JSON.stringify([...actual]), JSON.stringify(expected));
 }
+
+/**
+ * 内置扩展随应用直接喂给 pi（jiti 严格解析）。测试沙箱走 ts.transpileModule，对语法错误
+ * 容错不报，于是「多出一个块注释结束符」「括号没闭合」这类错误能一路通过 typecheck（resources/ 不在
+ * tsconfig 的 include 里）、单测和清单校验，直到用户启动时 pi 报 Failed to load extension、
+ * 首次启动直接 exit 1。这里用 TS 自己的解析器把每个扩展文件过一遍语法。
+ */
+test("built-in extension sources parse without syntax errors", () => {
+	const dir = join("resources", "extensions");
+	const names = readdirSync(dir).filter((name) => name.endsWith(".ts"));
+	assert.ok(names.length > 0, `no extension sources found under ${dir}`);
+	const problems = [];
+	for (const name of names) {
+		const source = ts.createSourceFile(name, readFileSync(join(dir, name), "utf8"), ts.ScriptTarget.Latest, true);
+		for (const diagnostic of source.parseDiagnostics ?? []) {
+			problems.push(`${name}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`);
+		}
+	}
+	assert.deepEqual(problems, [], `pi would reject these extension files:\n${problems.join("\n")}`);
+});
 
 test("appendBuiltInExtensionArgs adds repeated --extension flags", () => {
 	const { appendBuiltInExtensionArgs } = loadBuiltInExtensionsModule();

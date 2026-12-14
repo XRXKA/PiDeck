@@ -251,7 +251,6 @@ const NON_RETRYABLE_SERVER_STATUS_PATTERN = new RegExp(
  * 若原文已含这些锚点（如 `429: {...中文...}`、`503: {...}`），pi 本就会重试，
  * 扩展不应再插手——否则只是给错误气泡多加一段无意义后缀。
  */
- */
 const ALREADY_RETRYABLE_SIGNALS: RegExp[] = [
 	/\b(?:429|500|502|503|504|524)\b/,
 	/rate.?limit|too many requests/i,
