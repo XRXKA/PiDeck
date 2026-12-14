@@ -1,6 +1,6 @@
 {
   "name": "pideck",
-  "version": "0.14.2",
+  "version": "0.14.4",
   "packageManager": "npm@11.6.2",
   "engines": {
     "npm": "^11.6.2"

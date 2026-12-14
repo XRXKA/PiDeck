@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "1.0.0",
-  "bundleSha256": "f88ead43f1e6cfd225fe655cea4791deeb586494798084c1ddc0ab42ed9c75ae",
+  "bundleSha256": "45a6d8726bc02432e45117e48530419037bd50e2d0afd93f1be83cf38cbb40f0",
   "fileCount": 15,
   "files": [
     {
@@ -26,8 +26,8 @@
     },
     {
       "name": "pideck/references/web-api/actions.md",
-      "sha256": "afbcf89f2e9afd1f345fe08f7fab8c926bd85b9afc8cd5f081b77b3371680c73",
-      "bytes": 7201
+      "sha256": "978957ad1ec6b88f0a0aa647cc34f412d8fab9ca932daf5fa45bcdec017f8d24",
+      "bytes": 7154
     },
     {
       "name": "pideck/references/web-api/boundaries.md",
@@ -36,8 +36,8 @@
     },
     {
       "name": "pideck/references/web-api/collaboration.md",
-      "sha256": "012bf452fb1ea2e27ccee6eb4cd3b489830f519874fe4686b8ca222e128d2225",
-      "bytes": 21326
+      "sha256": "a080c5099079d3fd39da158aef5b88f3cbca4da687671e4d46a773b99fc199e0",
+      "bytes": 21317
     },
     {
       "name": "pideck/references/web-api/connect.md",
@@ -46,8 +46,8 @@
     },
     {
       "name": "pideck/references/web-api/endpoints.md",
-      "sha256": "4392f9f49807dbe74bd918a2c24e51cfe813a63146f4808efeaf813f6a952013",
-      "bytes": 12471
+      "sha256": "5018112efc7c7298b09a81506da2f27d702d68172f7b390a0da0ef7c953d1770",
+      "bytes": 11334
     },
     {
       "name": "pideck/references/web-api/maintenance.md",
@@ -71,8 +71,8 @@
     },
     {
       "name": "pideck/SKILL.md",
-      "sha256": "c810a45e5cb54f3b3385d5c55e6f9fa9fb94aa9911d9d19b8519e36ce765f6b4",
-      "bytes": 3364
+      "sha256": "28562c0df52966dd9e1e1f262827f1a595e62b02e3f34125fb0dd8fc4bc3ca7c",
+      "bytes": 3357
     },
     {
       "name": "pideck/verify-dtt.mjs",
