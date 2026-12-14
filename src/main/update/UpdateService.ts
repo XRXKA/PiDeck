@@ -20,7 +20,7 @@ import type { SettingsStore } from "../settings/SettingsStore";
 import type { AutoUpdaterLike } from "./autoUpdaterTypes";
 import type { ManualReleaseCheckResult } from "./macManualUpdate";
 import { ManualUpdateDelivery, type ManualUpdateDeliveryDeps } from "./manualUpdateDelivery";
-import { isNoPublishedVersionsError, toUpdateErrorMessage as toErrorMessage } from "./updateErrorUtils";
+import { isSilentUpdateCheckError, toUpdateErrorMessage as toErrorMessage } from "./updateErrorUtils";
 
 export type AppCheckResult = { latestVersion: string; hasUpdate: boolean };
 
@@ -147,9 +147,8 @@ export class UpdateService {
 			const [appResult, piResult, catalogResult] = await Promise.allSettled([this.checkApp(), this.checkPi(), this.checkCatalog()]);
 			if (appResult.status === "fulfilled") this.lastApp = appResult.value;
 			if (appResult.status === "rejected") {
-				if (!this.manualDelivery && isNoPublishedVersionsError(appResult.reason)) {
-					void this.deps.log?.("info", "No published versions on GitHub; treating as up-to-date", { source: "checkNow" });
-					this.markUpToDate();
+				if (!this.manualDelivery && isSilentUpdateCheckError(appResult.reason)) {
+					this.markUpToDate({ source: "checkNow", reason: toErrorMessage(appResult.reason) });
 				} else {
 					const error = toErrorMessage(appResult.reason);
 					// electron-updater 通常也会发 error 事件，但直接 reject 时仍要有可见状态。
@@ -398,9 +397,8 @@ export class UpdateService {
 				this.markUpToDate();
 			},
 			onError: (error) => {
-				if (isNoPublishedVersionsError(error)) {
-					void this.deps.log?.("info", "No published versions on GitHub; treating as up-to-date", { source: "autoUpdater" });
-					this.markUpToDate();
+				if (isSilentUpdateCheckError(error)) {
+					this.markUpToDate({ source: "autoUpdater", reason: error });
 					return;
 				}
 				// quitAndInstall 已开始时，迟到的检查事件不能覆盖「正在退出安装」状态。
@@ -570,7 +568,8 @@ export class UpdateService {
 	}
 
 	/** 视作当前无更新：重置 checking 为 idle（保留 ready 与 installing 状态）。 */
-	private markUpToDate(): void {
+	private markUpToDate(silentLog?: { source: "checkNow" | "autoUpdater"; reason: string }): void {
+		if (silentLog) void this.deps.log?.("info", "App update check skipped or no published versions; treating as up-to-date", silentLog);
 		if (this.download.phase === "ready" || this.isInstallInProgress()) return;
 		this.lastApp = { latestVersion: this.deps.getCurrentVersion(), hasUpdate: false };
 		this.download = emptyDownloadState();

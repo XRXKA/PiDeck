@@ -13,13 +13,14 @@ export function toUpdateErrorMessage(error: unknown): string {
 }
 
 /**
- * 识别 electron-updater 的「仓库暂无已发布版本」错误（本地/Fork 无正式 Release 时常见）。
- * 既匹配字符串（onError 回调只传 message），也匹配 Error.code（checkForUpdates reject 保留原对象）。
+ * 识别可静默处理的检查错误，避免本地开发/无上游发布时弹出「检查更新失败」：
+ * 1. `No published versions on GitHub` / `ERR_UPDATER_NO_PUBLISHED_VERSIONS`（仓库暂无正式 Release）
+ * 2. `更新检查未激活`（开发模式下 electron-updater 未开启 forceDevUpdateConfig，checkForUpdates 返回 null）
  */
-export function isNoPublishedVersionsError(error: unknown): boolean {
+export function isSilentUpdateCheckError(error: unknown): boolean {
 	if (typeof error === "object" && error !== null && "code" in error && error.code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS") {
 		return true;
 	}
 	const message = typeof error === "string" ? error : toUpdateErrorMessage(error);
-	return /No published versions on GitHub/i.test(message) || /ERR_UPDATER_NO_PUBLISHED_VERSIONS/i.test(message);
+	return /No published versions on GitHub/i.test(message) || /ERR_UPDATER_NO_PUBLISHED_VERSIONS/i.test(message) || message.includes("更新检查未激活");
 }

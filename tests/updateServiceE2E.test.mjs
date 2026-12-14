@@ -1006,3 +1006,17 @@ test("No published versions on GitHub does not overwrite an already downloaded r
 	assert.equal(snapshot.app.download.phase, "ready");
 	assert.equal(snapshot.app.download.version, "0.7.4");
 });
+
+test("dev mode unactivated update check error is treated silently as up-to-date", async (t) => {
+	const { service, updater, logs } = createAutomaticService();
+	stopAfter(t, service);
+	updater.checkImpl = async () => {
+		throw new Error("更新检查未激活：开发模式下默认不检查，请在设置中选择镜像更新源后重试");
+	};
+	await service.checkNow();
+	const snapshot = service.getSnapshot();
+	assert.equal(snapshot.app.hasUpdate, false);
+	assert.equal(snapshot.app.download.phase, "idle");
+	assert.equal(snapshot.app.download.error, undefined);
+	assert.equal(logs.filter((entry) => entry.level === "warn").length, 0);
+});
