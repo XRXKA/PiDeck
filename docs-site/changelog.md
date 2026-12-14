@@ -10,6 +10,13 @@ description: PiDeck 每个版本的发布记录：新功能、问题修复与体
 - [中文 CHANGELOG](https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.zh-CN.md)
 - [English CHANGELOG](https://github.com/XRXKA/PiDeck/blob/main/CHANGELOG.md)
 
+## v0.14.4 (Unreleased)
+
+- ✨ **移除 DSH 后端与匿名使用统计**
+- ✨ **项目身份与更新通道统一**
+- ✨ **pi agent 目录按 `PI_CODING_AGENT_DIR` 解析**
+- ✨ **内置扩展语法错误不再导致启动失败**
+
 ## v0.14.2
 
 发布时间：2026-12-02

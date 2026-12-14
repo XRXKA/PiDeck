@@ -66,7 +66,7 @@ function scriptStep(label, scriptPath, args = []) {
 function releaseSteps() {
 	const steps = [
 		scriptStep("版本/CHANGELOG/README 一致性", join(ROOT, "scripts/check-release-consistency.mjs")),
-		scriptStep("README 亮点区块已同步", join(ROOT, "scripts/sync-release-notes.js"), ["--check"]),
+		scriptStep("发布说明已同步（docs-site/README，README 可选）", join(ROOT, "scripts/sync-release-notes.js"), ["--check"]),
 		scriptStep("pi-ai 模型目录清单", join(ROOT, "scripts/generate-pi-ai-catalog.mjs"), ["--check"]),
 		scriptStep("内置扩展清单", join(ROOT, "scripts/generate-extensions-manifest.mjs"), ["--check"]),
 		scriptStep("提示词库清单", join(ROOT, "scripts/generate-content-manifests.mjs"), ["--domain", "prompts", "--check"]),

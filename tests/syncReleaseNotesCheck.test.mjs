@@ -1,6 +1,6 @@
 /**
  * scripts/sync-release-notes.js 的 --check 支撑函数单测：
- * computeReadmeUpdate（README 亮点区块定位/同步判定）与 computeDocsSiteUpdate
+ * computeReadmeUpdate（README 亮点区块定位/同步判定/可选文件跳过）与 computeDocsSiteUpdate
  * （插入/同版本替换/v0.6.6 去重）。全部走临时文件/内容注入，不碰真实 README 与 docs-site，
  * 也不依赖仓库当前同步状态。
  */
@@ -37,14 +37,31 @@ test("computeReadmeUpdate：区块滞后时 changed=true，内容按新区块替
 	}
 });
 
-test("computeReadmeUpdate：找不到亮点区块时 ok=false（--check 判红）", () => {
+test("computeReadmeUpdate：找不到亮点区块按跳过处理（skipped/no-block，不判红）", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pideck-notes-"));
 	try {
 		const file = join(dir, "README.md");
 		writeFileSync(file, "# PiDeck\n\n没有区块\n", "utf8");
 		const result = computeReadmeUpdate(file, newBlock);
 		assert.equal(result.ok, false);
+		assert.equal(result.skipped, true);
+		assert.equal(result.reason, "no-block");
 		assert.equal(result.changed, false);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("computeReadmeUpdate：文件不存在时按跳过处理，不抛 ENOENT（本仓库已删 README.en.md）", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pideck-notes-"));
+	try {
+		const missing = join(dir, "README.en.md");
+		const result = computeReadmeUpdate(missing, newBlock);
+		assert.equal(result.ok, false);
+		assert.equal(result.skipped, true);
+		assert.equal(result.reason, "missing");
+		assert.equal(result.changed, false);
+		assert.equal(result.newContent, null);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -109,4 +126,16 @@ test("computeDocsSiteUpdate：v0.6.6 历史重复只保留第一份，且绝不�
 test("computeDocsSiteUpdate：找不到任何版本头时 ok=false", () => {
 	const result = computeDocsSiteUpdate(docsData("v0.9.0"), "# 没有版本段的文件\n");
 	assert.equal(result.ok, false);
+});
+
+test("computeDocsSiteUpdate：版本没有日期（Unreleased）时不写空的「发布时间：」行", () => {
+	const content = ["## v0.8.0", "发布时间：2026-10-01", "- 🚀 **旧**", "", "## v0.7.9", ""].join("\n");
+	const result = computeDocsSiteUpdate({ version: "v0.9.0 (Unreleased)", date: "", majorFeatures: ["功能 A"], improvements: [] }, content);
+	assert.equal(result.ok, true);
+	const lines = result.newContent.split("\n");
+	assert.equal(lines[0], "## v0.9.0 (Unreleased)");
+	assert.ok(!lines.some((line) => /^发布时间：\s*$/.test(line)), "不得留下悬空的「发布时间：」标签");
+	assert.ok(!/\n\n\n/.test(result.newContent), "不得插入多余空行");
+	// 幂等：重跑收敛
+	assert.equal(computeDocsSiteUpdate({ version: "v0.9.0 (Unreleased)", date: "", majorFeatures: ["功能 A"], improvements: [] }, result.newContent).changed, false);
 });

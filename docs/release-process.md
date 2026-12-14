@@ -7,7 +7,7 @@
 
 ## 发版前检查
 
-1. 核对 `README.md` / `README.en.md` 功能与安装说明仍准确。
+1. 核对 `README.md` 功能与安装说明仍准确（本仓库只维护 `README.md`，`README.en.md` 已删；两者缺失都不算失败）。
 2. 架构级变更（如 session-first 切换）先发 pre-release 观察，再标正式版。
 3. 打正式版 tag 前，确认候选提交对应的 `CI / Linux unit tests (remote/SSH)` job 已成功（`conclusion=success`）。Windows 的 `preflight` 和核心 E2E 会跳过部分 Linux 专属行为，不能替代该门禁；Release 构建成功也不代表独立 CI 已通过。失败时先读该 job 的日志，按 `docs/ci-linux-known-failures.md` 的同版本 Node/Linux 命令复现，修复后再发布。
 
@@ -33,7 +33,9 @@
 ## 发布说明同步（scripts/sync-release-notes.js，不手改 README 亮点区块）
 
 - `node scripts/sync-release-notes.js` 预览 → `--apply` 应用，自动同步 README.md / README.en.md / docs-site/changelog.md 三处亮点（README 取 🚀 前 12 + ✨/🐛 前 4，docs-site 取 🚀 前 15 + ✨ 前 4）；`--check` 只判同步不写盘（preflight 内置调用，也可单独跑）。
-- 脚本不更新 README 顶部版本徽章（shields.io badge），需手动改为当前版本。
+- README 是可选目标：文件不存在或没有亮点区块时打一行 `⏭️ 跳过`、不判红（本仓库 `README.en.md` 已删、`README.md` 只剩项目简介），`--check` 的退出码只由 docs-site/changelog.md 决定。
+- 版本头没有日期（`(Unreleased)`）时，docs-site 条目不会写空的「发布时间：」行。
+- 脚本不更新 README 顶部版本徽章（shields.io badge）；本仓库 README 已不挂徽章，`check-release-consistency.mjs` 对缺失徽章只提醒不拦。
 - `--apply` 后检查 `git diff`：脚本只清理重复的 v0.6.6 条目，历史条目不允许丢失（2026-08 曾因无条件删除逻辑误删唯一一份 v0.6.6 条目，已修复）。
 
 ## 版本与提交
