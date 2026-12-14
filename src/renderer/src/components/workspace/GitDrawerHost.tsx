@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BranchDiffResult, CommitDetail, CommitEntry, GitAheadBehind, GitBranchInfo, GitChangedFile, GitDiscardResource, GitGenerateCommitMessageResult, GitRecoveryListing, GitRepoInfo, GitResourceGroups, GitResourceGroupType, ProjectFileTarget } from "../../../../shared/types";
 import { GitPanel } from "../app/GitPanel";
+import { AllReposHiddenNotice, GitRepoVisibilityBar, useGitRepoVisibility } from "./GitRepoVisibilityBar";
 import { LocalGitRecoverySection } from "./LocalGitRecoverySection";
 import { useGitRepoScope } from "../../hooks/useGitRepoScope";
 import { t } from "../../i18n";
@@ -114,6 +115,10 @@ function repoLabel(repo: GitRepoInfo): string {
 	return repo.name;
 }
 
+function localRepoKey(repo: GitRepoInfo): string {
+	return repo.relativePath;
+}
+
 /**
  * 两份「按仓库路径分桶的分支信息」内容是否一致。
  *
@@ -140,6 +145,7 @@ function sameBranchInfoMap(current: Record<string, GitBranchInfo>, next: Record<
 export function GitDrawerHost(props: GitDrawerHostProps) {
 	const { projectId, gitApi, fallbackGitInfo, fallbackSwitchBranch, fallbackCreateBranch, onOpenCommitFileDiff, onOpenWorkspaceFileDiff, onOpenFile, gitCapabilities } = props;
 	const scope = useGitRepoScope({ projectId, listRepos: gitApi.listRepos });
+	const { hiddenKeys, visibleRepos, toggleRepo, showAll } = useGitRepoVisibility(`local:${projectId}`, scope.repos, localRepoKey);
 	const [gitInfoByRepoPath, setGitInfoByRepoPath] = useState<Record<string, GitBranchInfo>>({});
 	const singleRepo = scope.repos.length === 1 ? scope.repos[0] : undefined;
 	const needsScopedBranchInfo = scope.hasMultipleRepos || singleRepo?.relativePath !== "";
@@ -215,16 +221,16 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 			setHistoryRepoPath(undefined);
 			return;
 		}
-		// Graph/Compare 全局只挂一份：记住上次选中的仓，仓库列表变化时落到仍存在的路径。
+		// Graph/Compare 全局只挂一份：记住上次选中的仓，仓库列表变化时落到仍存在的可见仓。
 		let stored: string | null = null;
 		try {
 			stored = localStorage.getItem(`pideck:git-panel:${projectId}:history-repo`);
 		} catch {
 			stored = null;
 		}
-		const match = scope.repos.find((repo) => repo.relativePath === stored) ?? scope.repos.find((repo) => repo.relativePath === historyRepoPathRef.current) ?? scope.repos[0];
+		const match = visibleRepos.find((repo) => repo.relativePath === stored) ?? visibleRepos.find((repo) => repo.relativePath === historyRepoPathRef.current) ?? visibleRepos[0];
 		setHistoryRepoPath(match?.relativePath);
-	}, [projectId, scope.hasMultipleRepos, scope.repos]);
+	}, [projectId, scope.hasMultipleRepos, visibleRepos]);
 
 	const selectHistoryRepo = useCallback(
 		(path: string) => {
@@ -253,7 +259,7 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 				layout={layout}
 				gitCapabilities={gitCapabilities}
 				historyRepoPath={layout === "historyOnly" ? historyRepoPath : undefined}
-				historyRepoOptions={layout === "historyOnly" ? scope.repos.map((item) => ({ value: item.relativePath, label: repoLabel(item) })) : undefined}
+				historyRepoOptions={layout === "historyOnly" ? visibleRepos.map((item) => ({ value: item.relativePath, label: repoLabel(item) })) : undefined}
 				onSelectHistoryRepo={layout === "historyOnly" ? selectHistoryRepo : undefined}
 				commitLog={scopedApi.commitLog}
 				commitCount={scopedApi.commitCount}
@@ -310,16 +316,22 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 	};
 
 	if (scope.hasMultipleRepos) {
-		const historyRepo = scope.repos.find((repo) => repo.relativePath === historyRepoPath) ?? scope.repos[0];
+		const historyRepo = visibleRepos.find((repo) => repo.relativePath === historyRepoPath) ?? visibleRepos[0];
+		const visibilityItems = scope.repos.map((repo) => ({ key: repo.relativePath, label: repoLabel(repo) }));
 		return (
 			<div className="git-panel flex h-full min-h-0 flex-col overflow-hidden">
+				<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} onToggle={toggleRepo} onShowAll={showAll} />
 				{/* scroll-ok: bounded —— 行数有硬上限（受控分页 / 上限常量 / 固定枚举），不随数据无限增长。 */}
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-					{scope.repos.map((repo) => (
-						<section key={repo.relativePath} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
-							{renderPanel(repo, repoLabel(repo), "changesOnly")}
-						</section>
-					))}
+					{visibleRepos.length === 0 ? (
+						<AllReposHiddenNotice onShowAll={showAll} />
+					) : (
+						visibleRepos.map((repo) => (
+							<section key={repo.relativePath} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
+								{renderPanel(repo, repoLabel(repo), "changesOnly")}
+							</section>
+						))
+					)}
 				</div>
 				{/* 不预留固定高度：折叠时只占两行标题，避免截图里大块空白。 */}
 				<div className="shrink-0 overflow-hidden border-t border-[var(--git-panel-border)]">{historyRepo && renderPanel(historyRepo, undefined, "historyOnly")}</div>

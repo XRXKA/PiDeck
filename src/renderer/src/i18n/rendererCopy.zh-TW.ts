@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: f529898697baf02416294b204573e47e8d6f20b6d4d09e99382d9c8695ff5e0d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: f2fbb7a858349eda94a9e8e98edd4be75141467c32337c4121462cb95ea44dc6（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -859,6 +859,10 @@ export const zhTW: Record<TranslationKey, string> = {
 	"git.sourceControl": "原始碼管理",
 	"git.repository": "倉庫",
 	"git.switchRepository": "切換倉庫",
+	"git.reposFilter": "顯示倉庫",
+	"git.reposVisibleCount": "倉庫 ({visible}/{total})",
+	"git.reposShowAll": "顯示全部",
+	"git.reposAllHidden": "當前已隱藏所有 Git 倉庫",
 	"git.repositoryRoot": "{name}（根倉庫）",
 	"git.changes": "更改",
 	"git.mergeChanges": "合併更改",

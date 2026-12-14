@@ -9,6 +9,7 @@ import { remoteGitErrorText } from "../../utils/gitErrorPresentation";
 import { gitCapabilityReasonKey } from "../../utils/remoteGitCapabilityView";
 import { showNotice } from "../../utils/notice";
 import { GitPanel } from "../app/GitPanel";
+import { AllReposHiddenNotice, GitRepoVisibilityBar, useGitRepoVisibility } from "./GitRepoVisibilityBar";
 import type { ProjectServiceCapabilityReasons, ProjectServices } from "../../services/projectServiceContracts";
 import { RemoteGitRecoverySection } from "./RemoteGitRecoverySection";
 import { RemoteGitTrustGate } from "./RemoteGitTrustGate";
@@ -16,6 +17,8 @@ import { createRemoteGitPanelBridge } from "./remoteGitPanelBridge";
 
 const EMPTY_BRANCHES: GitBranchInfo = { current: null, branches: [] };
 type RemoteGitPanelView = ProjectServices["capabilities"]["git"];
+const EMPTY_REMOTE_REPOS: readonly { path: string; name: string }[] = [];
+const remoteRepoKey = (repo: { path: string }) => repo.path;
 
 /** 中间栏 Diff 标签的尾注：与本机 Git Diff 同一套（文件名 + 分组 / 短 hash）。 */
 function diffLabel(displayPath: string, suffix: string): string {
@@ -208,16 +211,18 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 	const git = services.capabilities.git;
 	const blocked = services.capabilities.blocked;
 	const { repos, truncated, reload: reloadRepos } = useRemoteGitRepos(project, git.repos);
+	const allRepos = repos ?? EMPTY_REMOTE_REPOS;
+	const { hiddenKeys, visibleRepos, toggleRepo, showAll } = useGitRepoVisibility(`remote:${project.id}`, allRepos, remoteRepoKey);
 	const [historyRepoPath, setHistoryRepoPath] = useState<string | undefined>(() => readStoredHistoryRepo(project.id) ?? undefined);
 	const historyRepoPathRef = useRef(historyRepoPath);
 	historyRepoPathRef.current = historyRepoPath;
 
 	useEffect(() => {
 		if (repos === undefined) return;
-		// 记住上次选中的仓；仓库列表变化时落到仍存在的路径，否则回第一个。
-		const match = repos.find((repo) => repo.path === readStoredHistoryRepo(project.id)) ?? repos.find((repo) => repo.path === historyRepoPathRef.current) ?? repos[0];
+		// 记住上次选中的仓；仓库列表变化时落到仍存在的可见路径，否则回第一个可见仓。
+		const match = visibleRepos.find((repo) => repo.path === readStoredHistoryRepo(project.id)) ?? visibleRepos.find((repo) => repo.path === historyRepoPathRef.current) ?? visibleRepos[0];
 		setHistoryRepoPath(match?.path);
-	}, [project.id, repos]);
+	}, [project.id, repos, visibleRepos]);
 
 	const selectHistoryRepo = useCallback(
 		(path: string) => {
@@ -230,8 +235,9 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 	// 多个仓、或只有嵌套仓（没有根仓）时并排：根仓缺席时“项目根”不是可用作用域。
 	const multiRepo = repos !== undefined && (repos.length > 1 || (repos.length > 0 && !repos.some((repo) => repo.path === "")));
 	const trustBlocked = gitCapabilityReasonKey(blocked["git.read"] ?? "") === "remoteGit.trustRequired";
-	const historyRepo = multiRepo ? (repos?.find((repo) => repo.path === historyRepoPath) ?? repos?.[0]) : undefined;
-	const repoOptions = useMemo(() => (repos ?? []).map((repo) => ({ value: repo.path, label: repo.path === "" ? t("remoteGit.repoScopeRoot") : repo.name })), [repos]);
+	const historyRepo = multiRepo ? (visibleRepos.find((repo) => repo.path === historyRepoPath) ?? visibleRepos[0]) : undefined;
+	const repoOptions = useMemo(() => visibleRepos.map((repo) => ({ value: repo.path, label: repo.path === "" ? t("remoteGit.repoScopeRoot") : repo.name })), [visibleRepos]);
+	const visibilityItems = useMemo(() => allRepos.map((repo) => ({ key: repo.path, label: repo.path === "" ? t("remoteGit.repoScopeRoot") : repo.name })), [allRepos]);
 
 	if (trustBlocked) {
 		return (
@@ -281,13 +287,18 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 	return (
 		<div data-testid="remote-git-panel" data-project-id={project.id} className="git-panel relative flex min-h-0 flex-1 flex-col overflow-hidden text-foreground" aria-label={t("git.sourceControl")}>
 			{truncatedNote}
+			<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} onToggle={toggleRepo} onShowAll={showAll} />
 			{/* scroll-ok: bounded —— 仓库数由发现上限封顶（50），不随数据无限增长 */}
 			<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-				{(repos ?? []).map((repo) => (
-					<section key={repo.path} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
-						<RemoteRepoPanel project={project} services={services} repoPath={repo.path} layout="changesOnly" label={repo.path === "" ? t("remoteGit.repoScopeRoot") : repo.name} git={git} blocked={blocked} onOpenFile={onOpenFile} onShowDiff={onShowDiff} onReposChanged={reloadRepos} />
-					</section>
-				))}
+				{visibleRepos.length === 0 ? (
+					<AllReposHiddenNotice onShowAll={showAll} />
+				) : (
+					visibleRepos.map((repo) => (
+						<section key={repo.path} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
+							<RemoteRepoPanel project={project} services={services} repoPath={repo.path} layout="changesOnly" label={repo.path === "" ? t("remoteGit.repoScopeRoot") : repo.name} git={git} blocked={blocked} onOpenFile={onOpenFile} onShowDiff={onShowDiff} onReposChanged={reloadRepos} />
+						</section>
+					))
+				)}
 			</div>
 			{/* 不预留固定高度：折叠时只占两行标题，避免截图里大块空白。 */}
 			<div className="shrink-0 overflow-hidden border-t border-[var(--git-panel-border)]">
