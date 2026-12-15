@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: f2fbb7a858349eda94a9e8e98edd4be75141467c32337c4121462cb95ea44dc6（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: 46c30b0d25dac7b5cca498220c97c701b7d908b3171eb3b6fa6f1f314574671d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -3130,6 +3130,10 @@ export const zhTW: Record<TranslationKey, string> = {
 	"editor.openWithSystem": "用系統程式開啟",
 	"editor.openWithSystemHint": "在本機的 Word / WPS / Excel 裡開啟並編輯這個檔案（PiDeck 內的預覽是隻讀的）",
 	"editor.openWithSystemUnavailable": "當前環境無法調起系統程式，請手動開啟檔案",
+	"editor.openInBeyondCompare": "使用 Beyond Compare 開啟",
+	"editor.beyondCompareNotFound": "未檢測到已安裝的 Beyond Compare，請先安裝或將其加入系統 PATH",
+	"editor.beyondCompareUnavailable": "當前環境不支援呼叫 Beyond Compare",
+	"editor.beyondCompareFailed": "開啟 Beyond Compare 失敗：{error}",
 	"editor.editInOfficeApp": "用 Office/WPS 編輯",
 	"editor.mediaUnsupported": "無法內建播放此格式，請用系統程式開啟",
 	"editor.previewFailed": "預覽失敗：{error}",

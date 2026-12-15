@@ -107,3 +107,10 @@ export type ProjectFileStatResult = { availability: "present"; exists: true; isD
 export type ProjectPathState = { target: ProjectFileTarget; exists: boolean; isDirectory: boolean };
 
 export type ProjectPathsExistResult = Op<ProjectPathState[]>;
+
+export type BeyondCompareDiffInput = {
+	fileName: string;
+	originalContent: string;
+	modifiedContent: string;
+	localRightPath?: string;
+};

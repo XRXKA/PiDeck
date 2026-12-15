@@ -118,6 +118,7 @@ export function createWorkspacePreview(): Pick<PiDesktopApi, "projects" | "proje
 			// 预览模式没有主进程：公共目录页返回稳定码，不伪造空目录。
 			directoryPage: async () => ({ ok: false as const, code: "UNSUPPORTED_PROJECT_LOCATION", outcome: "rejected" as const }),
 			open: async () => undefined,
+			openInBeyondCompare: async () => undefined,
 			searchContent: async () => null,
 			// 公共搜索页同样没有后端：返回稳定码，不伪造空结果冒充“搜过了”。
 			searchPage: async () => ({ ok: false as const, code: "UNSUPPORTED_PROJECT_LOCATION", outcome: "rejected" as const }),

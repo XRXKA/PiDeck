@@ -72,8 +72,8 @@ export function useWorkbenchSurfaces(input: WorkbenchSurfacesInput): WorkbenchSu
 	const hasGitDiff = Boolean(gitDiff && gitDiff.projectId === activeProjectId);
 	const hasContent = hasGitDiff || Boolean(activeTabId);
 
-	const [simpleContentExpanded, setSimpleContentExpanded] = useState(false);
-	useEffect(() => setSimpleContentExpanded(false), [activeTabId, gitDiff?.filePath, simpleMode]);
+	const [simpleContentExpanded, setSimpleContentExpanded] = useState(() => Boolean(gitDiff?.filePath));
+	useEffect(() => setSimpleContentExpanded(Boolean(gitDiff?.filePath)), [activeTabId, gitDiff?.filePath, simpleMode]);
 	const layout: WorkspaceContentOpenMode = simpleMode ? (simpleContentExpanded ? "maximize" : "split") : hasGitDiff ? gitDiffDisplayMode : editorMode;
 
 	const [front, setFront] = useState<"session" | "content">("content");

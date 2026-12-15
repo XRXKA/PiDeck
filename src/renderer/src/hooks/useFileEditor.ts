@@ -217,12 +217,12 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	}, []);
 
 	/**
-	 * 在中间栏展示一份 Git Diff。本机与远端同一条出口：布局取设置里的 workspaceContentOpenMode，
-	 * 不再由调用方自带 displayMode（远端曾把 diff 塞进抽屉里一小块，与本机两种位置）。
+	 * 在中间栏展示一份 Git Diff。本机与远端同一条出口：打开源代码管理文件 Diff 时自动占满中间栏，
+	 * 布局仍保留右上角切换按钮可手动恢复分栏；关闭 Diff 后恢复设置里的默认布局。
 	 */
 	const showGitDiff = useCallback(
 		(diff: GitDrawerDiff) => {
-			const mode = contentOpenModeRef.current;
+			const mode: WorkspaceContentOpenMode = "maximize";
 			// 简洁模式保留文件列表；标签模式打开 Git 时收起已保存的文件。
 			if (!preserveTabsForGitRef.current) {
 				dismissCleanEditorTabs();

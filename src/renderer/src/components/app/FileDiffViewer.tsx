@@ -33,6 +33,7 @@ import { updateInstallPreflightTasksAtom } from "../../atoms/update-install-pref
 import { HtmlPreview, openPreviewExternal } from "./preview/HtmlPreview";
 import { OpenHtmlInBrowserButton } from "./preview/OpenHtmlInBrowserButton";
 import { fileLoadErrorMessage } from "./fileLoadErrorMessage";
+import { BeyondCompareButton } from "./beyondCompareOpen";
 
 /** 内容指纹（与主进程 localTextRevision 同一算法）：保存时带上它做乐观锁。 */
 async function contentRevision(text: string): Promise<string> {
@@ -625,6 +626,7 @@ export function FileDiffViewer(props: {
 								<ExternalLink size={15} />
 							</Button>
 						))}
+					{isDiffMode && !loading && !error && <BeyondCompareButton fileName={fileName} filePath={props.filePath} originalContent={original} modifiedContent={content} isRemote={Boolean(fileLinkContext.remoteRoot)} />}
 					{isDiffMode && !loading && !error && displayMode !== "drawer" && (
 						<Button variant="ghost" size="icon-sm" title={sideBySide ? t("app.showSingle") : t("app.showSplit")} onClick={() => setSideBySide(!sideBySide)}>
 							{/* 图标随模式变化：分栏时显示「单栏」图标（点击合并），单栏时显示「分栏」图标（点击分栏），

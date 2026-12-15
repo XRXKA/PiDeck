@@ -8,6 +8,7 @@ import { stageBrowserHtmlSnapshot } from "../browser/browserHtmlSnapshots";
 import { detectFileManager, openFileManagerAt } from "../files/FileManager";
 import { expandHomeForFileAccess } from "../fs/homePathExpansion";
 import { openSystemPath } from "../fs/openPath";
+import { openDiffInBeyondCompare } from "../editors/beyondCompare";
 import type { SettingsStore } from "../settings/SettingsStore";
 import { parseWslUncPath, toWindowsHostPath } from "../wsl/WslPaths";
 
@@ -65,5 +66,22 @@ export function registerFilesSystemIpc({ settingsStore, openExternalUrl }: Files
 
 	ipcMain.handle(ipcChannels.browserOpenExternal, async (_event, url: string) => {
 		await openExternalUrl(url, true);
+	});
+
+	ipcMain.handle(ipcChannels.filesOpenInBeyondCompare, async (_event, input: unknown) => {
+		if (typeof input !== "object" || input === null) throw new Error("Invalid Beyond Compare payload");
+		const payload = input as Record<string, unknown>;
+		if (typeof payload.fileName !== "string" || payload.fileName.length > 1024) throw new Error("Invalid file name");
+		if (typeof payload.originalContent !== "string" || typeof payload.modifiedContent !== "string") throw new Error("Invalid diff content");
+		if (payload.originalContent.length > 32 * 1024 * 1024 || payload.modifiedContent.length > 32 * 1024 * 1024) {
+			throw new Error("Diff content too large");
+		}
+		const localRightPath = typeof payload.localRightPath === "string" && payload.localRightPath.length <= 32_768 ? payload.localRightPath : undefined;
+		await openDiffInBeyondCompare({
+			fileName: payload.fileName,
+			originalContent: payload.originalContent,
+			modifiedContent: payload.modifiedContent,
+			localRightPath,
+		});
 	});
 }

@@ -99,9 +99,9 @@ test("file view and git diff open into workbench modes, not drawer overlays", ()
 test("both Git diff entry points use the workbench reading surface", () => {
 	assert.match(fileEditor, /dismissWorkbenchContent/);
 	assert.match(fileEditor, /closeGitDiff:\s*dismissWorkbenchContent/);
-	// 本机与远端共用同一个中间栏入口：位置/布局只在 showGitDiff 里决定，远端面板不再自带 displayMode。
+	// 本机与远端共用同一个中间栏入口：打开 Git Diff 时自动占满中间栏（maximize），远端面板不再自带 displayMode。
 	const sharedEntry = fileEditor.slice(fileEditor.indexOf("const showGitDiff = useCallback"), fileEditor.indexOf("const dismissWorkbenchContent"));
-	assert.match(sharedEntry, /contentOpenModeRef\.current/);
+	assert.match(sharedEntry, /"maximize"/);
 	assert.match(sharedEntry, /setGitDiffDisplayMode\(mode\)/);
 	const openWorkspace = fileEditor.slice(fileEditor.indexOf("const openWorkspaceFileDiffFn"), fileEditor.indexOf("const openCommitFileDiffFn"));
 	assert.match(openWorkspace, /showGitDiff\(\{/);
