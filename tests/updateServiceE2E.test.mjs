@@ -1020,3 +1020,17 @@ test("dev mode unactivated update check error is treated silently as up-to-date"
 	assert.equal(snapshot.app.download.error, undefined);
 	assert.equal(logs.filter((entry) => entry.level === "warn").length, 0);
 });
+
+test("missing latest.yml in release artifacts is treated silently as up-to-date", async (t) => {
+	const { service, updater, logs } = createAutomaticService();
+	stopAfter(t, service);
+	updater.checkImpl = async () => {
+		throw new Error("Cannot find latest.yml in the latest release artifacts (https://github.com/XRXKA/PiDeck/releases/download/v0.14.4/latest.yml): HttpError: 404");
+	};
+	await service.checkNow();
+	const snapshot = service.getSnapshot();
+	assert.equal(snapshot.app.hasUpdate, false);
+	assert.equal(snapshot.app.download.phase, "idle");
+	assert.equal(snapshot.app.download.error, undefined);
+	assert.equal(logs.filter((entry) => entry.level === "warn").length, 0);
+});
