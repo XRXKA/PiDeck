@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 46c30b0d25dac7b5cca498220c97c701b7d908b3171eb3b6fa6f1f314574671d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: 800643003745f8b9f04dcab0225fd2630e0395ef853556bc9ea378887efb121e（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -859,10 +859,11 @@ export const zhTW: Record<TranslationKey, string> = {
 	"git.sourceControl": "原始碼管理",
 	"git.repository": "倉庫",
 	"git.switchRepository": "切換倉庫",
-	"git.reposFilter": "顯示倉庫",
+	"git.reposFilter": "按倉庫篩選",
+	"git.issueFilterAll": "全部 Issue",
 	"git.reposVisibleCount": "倉庫 ({visible}/{total})",
 	"git.reposShowAll": "顯示全部",
-	"git.reposAllHidden": "當前已隱藏所有 Git 倉庫",
+	"git.reposAllHidden": "當前篩選下沒有可顯示的 Git 倉庫",
 	"git.repositoryRoot": "{name}（根倉庫）",
 	"git.changes": "更改",
 	"git.mergeChanges": "合併更改",
@@ -871,6 +872,13 @@ export const zhTW: Record<TranslationKey, string> = {
 	"git.sourceControlGraph": "原始碼管理圖",
 	"git.compareChanges": "比較更改",
 	"git.commit": "提交",
+	"git.showCommitBox": "展開提交輸入框",
+	"git.hideCommitBox": "收起提交輸入框",
+	"git.toolbarCustomize": "自定義顯示按鈕",
+	"git.toolbarBtnBranch": "分支切換",
+	"git.toolbarBtnCommitBox": "提交輸入框",
+	"git.toolbarBtnViewMode": "列表/樹狀檢視",
+	"git.toolbarBtnCollapseExpand": "摺疊/展開目錄",
 	"git.smartCommitTitle": "提交更改",
 	"git.smartCommitPrompt": "沒有可提交的暫存更改。是否暫存所有更改並直接提交？",
 	"git.smartCommitYes": "是",

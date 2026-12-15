@@ -400,11 +400,14 @@ describe("Git panel VS Code Source Control contract", () => {
 		assert.match(i18n, /"git\.discardUntrackedConfirmMessage"/);
 	});
 	test("provides a right-click paste menu on the commit input", () => {
+		const commitBox = readFileSync("src/renderer/src/components/app/git/GitCommitComposerBox.tsx", "utf8");
 		// textarea 外包 ContextMenu，单一“粘贴”项走 i18n
-		assert.match(panel, /<ContextMenu>/);
-		assert.match(panel, /<ContextMenuTrigger asChild>/);
-		assert.match(panel, /t\("common\.paste"\)/);
+		assert.match(commitBox, /<ContextMenu>/);
+		assert.match(commitBox, /<ContextMenuTrigger asChild>/);
+		assert.match(commitBox, /t\("common\.paste"\)/);
 		assert.match(panel, /pasteCommitClipboard/);
+		assert.match(panel, /useState\(false\)/);
+		assert.match(panel, /data-testid="git-toggle-commit-box"/);
 		// 粘贴：有 HTML 时先转纯文本（textarea 只能纯文本），无 HTML 降级纯文本
 		assert.match(panel, /htmlToPlainText\(html\)/);
 		assert.doesNotMatch(panel, /pasteAsPlainText|pasteAsIs/);

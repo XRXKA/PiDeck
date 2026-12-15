@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BranchDiffResult, CommitDetail, CommitEntry, GitAheadBehind, GitBranchInfo, GitChangedFile, GitDiscardResource, GitGenerateCommitMessageResult, GitRecoveryListing, GitRepoInfo, GitResourceGroups, GitResourceGroupType, ProjectFileTarget } from "../../../../shared/types";
 import { GitPanel } from "../app/GitPanel";
 import { AllReposHiddenNotice, GitRepoVisibilityBar, useGitRepoVisibility } from "./GitRepoVisibilityBar";
+import { extractRepoIssueKey } from "./gitRepoVisibility";
 import { LocalGitRecoverySection } from "./LocalGitRecoverySection";
 import { useGitRepoScope } from "../../hooks/useGitRepoScope";
 import { t } from "../../i18n";
@@ -145,8 +146,17 @@ function sameBranchInfoMap(current: Record<string, GitBranchInfo>, next: Record<
 export function GitDrawerHost(props: GitDrawerHostProps) {
 	const { projectId, gitApi, fallbackGitInfo, fallbackSwitchBranch, fallbackCreateBranch, onOpenCommitFileDiff, onOpenWorkspaceFileDiff, onOpenFile, gitCapabilities } = props;
 	const scope = useGitRepoScope({ projectId, listRepos: gitApi.listRepos });
-	const { hiddenKeys, visibleRepos, toggleRepo, showAll } = useGitRepoVisibility(`local:${projectId}`, scope.repos, localRepoKey);
 	const [gitInfoByRepoPath, setGitInfoByRepoPath] = useState<Record<string, GitBranchInfo>>({});
+	const resolveRepoIssue = useCallback(
+		(repo: GitRepoInfo) =>
+			extractRepoIssueKey({
+				key: repo.relativePath,
+				label: repo.name,
+				branch: gitInfoByRepoPath[repo.relativePath]?.current,
+			}),
+		[gitInfoByRepoPath],
+	);
+	const { hiddenKeys, selectedIssue, issues, visibleRepos, toggleRepo, selectIssue, showAll } = useGitRepoVisibility(`local:${projectId}`, scope.repos, localRepoKey, resolveRepoIssue);
 	const singleRepo = scope.repos.length === 1 ? scope.repos[0] : undefined;
 	const needsScopedBranchInfo = scope.hasMultipleRepos || singleRepo?.relativePath !== "";
 
@@ -317,20 +327,29 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 
 	if (scope.hasMultipleRepos) {
 		const historyRepo = visibleRepos.find((repo) => repo.relativePath === historyRepoPath) ?? visibleRepos[0];
-		const visibilityItems = scope.repos.map((repo) => ({ key: repo.relativePath, label: repoLabel(repo) }));
+		const visibilityItems = scope.repos.map((repo) => ({
+			key: repo.relativePath,
+			label: repoLabel(repo),
+			issueKey: resolveRepoIssue(repo),
+		}));
 		return (
 			<div className="git-panel flex h-full min-h-0 flex-col overflow-hidden">
-				<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} onToggle={toggleRepo} onShowAll={showAll} />
+				<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} issues={issues} selectedIssue={selectedIssue} onSelectIssue={selectIssue} onToggle={toggleRepo} onShowAll={showAll} />
 				{/* scroll-ok: bounded —— 行数有硬上限（受控分页 / 上限常量 / 固定枚举），不随数据无限增长。 */}
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
 					{visibleRepos.length === 0 ? (
 						<AllReposHiddenNotice onShowAll={showAll} />
 					) : (
-						visibleRepos.map((repo) => (
-							<section key={repo.relativePath} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
-								{renderPanel(repo, repoLabel(repo), "changesOnly")}
-							</section>
-						))
+						visibleRepos.map((repo) => {
+							const issueKey = resolveRepoIssue(repo);
+							const baseLabel = repoLabel(repo);
+							const displayLabel = issueKey && !baseLabel.toUpperCase().includes(issueKey) ? `${baseLabel} · ${issueKey}` : baseLabel;
+							return (
+								<section key={repo.relativePath} className="shrink-0 border-b border-[var(--git-panel-border)] last:border-b-0">
+									{renderPanel(repo, displayLabel, "changesOnly")}
+								</section>
+							);
+						})
 					)}
 				</div>
 				{/* 不预留固定高度：折叠时只占两行标题，避免截图里大块空白。 */}

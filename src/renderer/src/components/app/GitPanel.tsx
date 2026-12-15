@@ -1,12 +1,11 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAtom, useSetAtom } from "jotai";
-import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCircle2, ChevronDown, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, FileCode2, FolderGit2, GitBranch, List, ListTree, Loader2, Plus, RefreshCw, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCircle2, ChevronDown, ChevronsDownUp, ChevronsUpDown, FileCode2, FolderGit2, GitBranch, GitCommitHorizontal, List, ListTree, Loader2, Plus, RefreshCw, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "../ui-shadcn/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../ui-shadcn/alert-dialog";
 import { LOCAL_GIT_AUTO_REFRESH, useGitAutoRefresh, type GitAutoRefreshCapabilities } from "../../hooks/git/useGitAutoRefresh";
 import { createGitOperationGate } from "../../utils/gitOperationGate";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../ui-shadcn/context-menu";
 import { ConfirmDialog } from "./AppParts";
 import { showNotice, dismissNotice } from "../../utils/notice";
 import { commitGenNoticeText, commitGenToastId, COMMIT_GEN_TIMEOUT_MS, gitErrorToastId, showCommitGenProgressToast } from "./git/gitPanelToasts";
@@ -23,7 +22,9 @@ import { SourceControlGraph } from "./git/GitGraph";
 import { CompareChanges, type CompareChangesResult } from "./git/GitCompareChanges";
 import { Input } from "../ui-shadcn/input";
 import { Progress } from "../ui-shadcn/progress";
-import { Textarea } from "../ui-shadcn/textarea";
+import { GitCommitMessageInput } from "./git/GitCommitComposerBox";
+import { GitToolbarVisibilityMenu } from "./git/GitToolbarVisibilityMenu";
+import { gitHiddenToolbarButtonsAtom, isGitToolbarButtonVisible } from "./git/gitToolbarVisibility";
 import type { ProjectGitCapabilities, ProjectServiceCapabilityReasons } from "../../services/projectServiceContracts";
 import { localGitOperationErrorText } from "../../utils/gitErrorPresentation";
 import { normalizeGitCapabilities, SHARED_GIT_BANNER_ITEM_IDS } from "../../utils/remoteGitCapabilityView";
@@ -234,6 +235,15 @@ export function GitPanel(props: GitPanelProps) {
 		pasteIntoCommitInput(html ? htmlToPlainText(html) : readClipboardText());
 	};
 	const [committing, setCommitting] = useState(false);
+	const [commitBoxOpen, setCommitBoxOpen] = useState(false);
+	const toggleCommitBox = () =>
+		setCommitBoxOpen((open) => {
+			const next = !open;
+			if (next) requestAnimationFrame(() => commitInputRef.current?.focus());
+			return next;
+		});
+	const [hiddenToolbarButtons] = useAtom(gitHiddenToolbarButtonsAtom);
+	const showToolbarBtn = (id: Parameters<typeof isGitToolbarButtonVisible>[1]) => isGitToolbarButtonVisible(hiddenToolbarButtons, id);
 	const [pushing, setPushing] = useState(false);
 	const [pulling, setPulling] = useState(false);
 	const [mutating, setMutating] = useState(false);
@@ -601,49 +611,70 @@ export function GitPanel(props: GitPanelProps) {
 	// 用 size-7 会把顶部栏撑到 40px，fitPaneHeights 少算 4px 后最后一个 pane 底部会被 overflow 裁掉。
 	const changesViewToolbar = (
 		<div role="group" aria-label={t("git.changesViewActions")} className="flex shrink-0 items-center gap-0.5">
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-sm"
-				className="size-6"
-				aria-pressed={changesViewMode === "tree"}
-				title={changesViewMode === "tree" ? t("git.viewModeFlat") : t("git.viewModeTree")}
-				aria-label={changesViewMode === "tree" ? t("git.viewModeFlat") : t("git.viewModeTree")}
-				onClick={toggleChangesViewMode}
-			>
-				{/* 图标表示当前视图（与 aria-pressed 同义），title 表示点击后的动作 */}
-				{changesViewMode === "tree" ? <ListTree size={14} /> : <List size={14} />}
-			</Button>
-			<Button type="button" variant="ghost" size="icon-sm" className="size-6" title={t("drawer.collapseAllDirs")} aria-label={t("drawer.collapseAllDirs")} disabled={!canCollapseChangeDirs || allChangeDirsCollapsed} onClick={collapseAllChangeDirs}>
-				<ChevronsDownUp size={14} />
-			</Button>
-			<Button type="button" variant="ghost" size="icon-sm" className="size-6" title={t("drawer.expandAllDirs")} aria-label={t("drawer.expandAllDirs")} disabled={!canCollapseChangeDirs || allChangeDirsExpanded} onClick={expandAllChangeDirs}>
-				<ChevronsUpDown size={14} />
-			</Button>
+			{showToolbarBtn("viewMode") && (
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					className="size-6"
+					aria-pressed={changesViewMode === "tree"}
+					title={changesViewMode === "tree" ? t("git.viewModeFlat") : t("git.viewModeTree")}
+					aria-label={changesViewMode === "tree" ? t("git.viewModeFlat") : t("git.viewModeTree")}
+					onClick={toggleChangesViewMode}
+				>
+					{/* 图标表示当前视图（与 aria-pressed 同义），title 表示点击后的动作 */}
+					{changesViewMode === "tree" ? <ListTree size={14} /> : <List size={14} />}
+				</Button>
+			)}
+			{showToolbarBtn("collapseExpand") && (
+				<>
+					<Button type="button" variant="ghost" size="icon-sm" className="size-6" title={t("drawer.collapseAllDirs")} aria-label={t("drawer.collapseAllDirs")} disabled={!canCollapseChangeDirs || allChangeDirsCollapsed} onClick={collapseAllChangeDirs}>
+						<ChevronsDownUp size={14} />
+					</Button>
+					<Button type="button" variant="ghost" size="icon-sm" className="size-6" title={t("drawer.expandAllDirs")} aria-label={t("drawer.expandAllDirs")} disabled={!canCollapseChangeDirs || allChangeDirsExpanded} onClick={expandAllChangeDirs}>
+						<ChevronsUpDown size={14} />
+					</Button>
+				</>
+			)}
 		</div>
 	);
 
 	const repoSyncToolbar = (
 		<div role="group" aria-label={t("git.repoSyncActions")} className="flex shrink-0 items-center gap-0.5">
 			{loading && <Loader2 size={14} className="animate-pideck-spin" aria-label={t("common.loading")} />}
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-sm"
-				className="size-6"
-				title={t("common.refresh")}
-				aria-label={t("common.refresh")}
-				disabled={!gitCapabilities.read}
-				onClick={() => {
-					// 读能力关闭时连 status 都不发：按钮置灰 + 这里再挡一次（外部触发同样受约束）。
-					if (!gitCapabilitiesRef.current.read) return;
-					// 非 silent refresh 成功后会顺带 refreshAheadBehind，不必再单独 fetch
-					void refresh();
-				}}
-			>
-				<RefreshCw size={14} />
-			</Button>
-			{props.push && (
+			{showToolbarBtn("refresh") && (
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					className="size-6"
+					title={t("common.refresh")}
+					aria-label={t("common.refresh")}
+					disabled={!gitCapabilities.read}
+					onClick={() => {
+						if (!gitCapabilitiesRef.current.read) return;
+						void refresh();
+					}}
+				>
+					<RefreshCw size={14} />
+				</Button>
+			)}
+			{showToolbarBtn("commitBox") && !gitNotInstalled && !notAGitRepo && (
+				<Button
+					type="button"
+					variant={commitBoxOpen ? "secondary" : "ghost"}
+					size="icon-sm"
+					className="size-6"
+					title={commitBoxOpen ? t("git.hideCommitBox") : t("git.showCommitBox")}
+					aria-label={commitBoxOpen ? t("git.hideCommitBox") : t("git.showCommitBox")}
+					aria-expanded={commitBoxOpen}
+					data-testid="git-toggle-commit-box"
+					onClick={toggleCommitBox}
+				>
+					<GitCommitHorizontal size={14} />
+				</Button>
+			)}
+			{showToolbarBtn("push") && props.push && (
 				<div className="relative inline-flex items-center">
 					<Button
 						type="button"
@@ -657,10 +688,7 @@ export function GitPanel(props: GitPanelProps) {
 					>
 						{pushing ? <Loader2 size={14} className="animate-pideck-spin" /> : <ArrowUpFromLine size={14} />}
 					</Button>
-					{/* 领先角标：本地上游提交数，提示需要推送。
-              背景用 --color-info 而非 --color-accent：accent 暗色反转为近白（#fafafa），
-              与固定 text-white 组合会白底白字不可读；但暗色 info 也是亮蓝 #60a5fa，
-              白字对比不足（~2.3:1），文字同样走 --color-text-inverse（暗色近黑）。 */}
+					{/* 领先角标：使用 --color-info 与 --color-text-inverse 保证明暗主题下可读。 */}
 					{!pushing && aheadBehind && aheadBehind.ahead > 0 && (
 						<span className="pointer-events-none absolute -top-1 -right-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--color-info)] px-0.5 text-[9px] leading-none font-semibold text-[var(--color-text-inverse)] tabular-nums" aria-label={t("git.pushAhead", { count: aheadBehind.ahead })}>
 							{aheadBehind.ahead}
@@ -668,7 +696,7 @@ export function GitPanel(props: GitPanelProps) {
 					)}
 				</div>
 			)}
-			{props.pull && (
+			{showToolbarBtn("pull") && props.pull && (
 				<div className="relative inline-flex items-center">
 					<Button
 						type="button"
@@ -693,6 +721,7 @@ export function GitPanel(props: GitPanelProps) {
 					)}
 				</div>
 			)}
+			<GitToolbarVisibilityMenu />
 		</div>
 	);
 
@@ -711,33 +740,31 @@ export function GitPanel(props: GitPanelProps) {
 								<span className="min-w-0 truncate">{props.repositoryLabel}</span>
 							</div>
 						)}
-						<Button
-							ref={branchTriggerRef}
-							type="button"
-							variant="ghost"
-							size="xs"
-							className={`inline-flex h-6 items-center gap-0.5 rounded-sm border-0 bg-transparent px-1 text-left text-micro text-[var(--git-panel-fg)] shadow-none hover:bg-[var(--git-panel-hover)]${layout === "changesOnly" ? " max-w-[26%] shrink min-w-0" : " max-w-[9rem] min-w-0"}`}
-							onClick={() => {
-								// 分支切换是写：能力关闭时连下拉都不打开（列表本身也需要 refs 读）。
-								if (!gitCapabilitiesRef.current.branchWrite) return;
-								if (!branchOpen) updateBranchDropdownPosition();
-								setBranchOpen((v) => !v);
-							}}
-							title={
-								props.currentBranch
-									? t("app.branchCurrent", {
-											branch: props.currentBranch,
-											count: props.branches.length,
-										})
-									: undefined
-							}
-						>
-							<GitBranch size={12} className="shrink-0 text-muted-foreground" />
-							<span className="git-branch-label min-w-0 flex-1 truncate">{props.currentBranch || t("app.branchNone")}</span>
-							{/* 多仓变更行已经很挤，数字角标会把按钮撑回宽胶囊；单仓仍显示分支数。 */}
-							{layout !== "changesOnly" && props.branches.length > 0 && <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-micro font-medium tabular-nums text-muted-foreground">{props.branches.length}</span>}
-							<ChevronDown size={12} className={`shrink-0 text-muted-foreground transition-transform duration-fast${branchOpen ? " rotate-180" : ""}`} />
-						</Button>
+						{showToolbarBtn("branch") && (
+							<Button
+								ref={branchTriggerRef}
+								type="button"
+								variant="ghost"
+								size={layout === "changesOnly" ? "icon-sm" : "xs"}
+								className={layout === "changesOnly" ? "size-6 shrink-0" : "inline-flex h-6 max-w-[9rem] min-w-0 items-center gap-0.5 rounded-sm border-0 bg-transparent px-1 text-left text-micro text-[var(--git-panel-fg)] shadow-none hover:bg-[var(--git-panel-hover)]"}
+								onClick={() => {
+									if (!gitCapabilitiesRef.current.branchWrite) return;
+									if (!branchOpen) updateBranchDropdownPosition();
+									setBranchOpen((v) => !v);
+								}}
+								aria-label={props.currentBranch ? t("app.branchCurrent", { branch: props.currentBranch, count: props.branches.length }) : t("app.branchNone")}
+								title={props.currentBranch ? t("app.branchCurrent", { branch: props.currentBranch, count: props.branches.length }) : t("app.branchNone")}
+							>
+								<GitBranch size={layout === "changesOnly" ? 14 : 12} className="shrink-0 text-muted-foreground" />
+								{layout !== "changesOnly" && (
+									<>
+										<span className="git-branch-label min-w-0 flex-1 truncate">{props.currentBranch || t("app.branchNone")}</span>
+										{props.branches.length > 0 && <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-micro font-medium tabular-nums text-muted-foreground">{props.branches.length}</span>}
+										<ChevronDown size={12} className={`shrink-0 text-muted-foreground transition-transform duration-fast${branchOpen ? " rotate-180" : ""}`} />
+									</>
+								)}
+							</Button>
+						)}
 						{notAGitRepo && (
 							<Button type="button" variant="ghost" size="icon-sm" className="inline-grid size-6 place-items-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground" title={t("git.initInBranchBar")} disabled={initializing} onClick={() => void doInitRepo()}>
 								{initializing ? <Loader2 size={14} className="animate-pideck-spin" /> : <Plus size={14} />}
@@ -759,8 +786,7 @@ export function GitPanel(props: GitPanelProps) {
 											disabled={!gitCapabilities.branchWrite}
 											onClick={() => {
 												setBranchOpen(false);
-												// 脏工作区切分支确认（Wave 5）：git checkout 默认把未提交改动
-												// 携带到目标分支（carry），用户通常不预期这个行为。干净区直接切。
+												// 脏工作区切分支先弹窗确认，防止携带未提交改动到目标分支。
 												if (branch === props.currentBranch) return;
 												if (total > 0) {
 													setPendingBranchSwitch(branch);
@@ -820,7 +846,7 @@ export function GitPanel(props: GitPanelProps) {
 								</div>,
 								document.body,
 							)}
-						{/* 顶部仓库/分支栏只放「作用在仓库上」的操作：同步组所有布局都在这里；多仓没有「更改」标题栏，视图组并进来后用竖线分组。 */}
+						{/* 顶部仓库/分支栏放仓库级操作；多仓合并视图组并用竖线分组。 */}
 						<div className="ml-auto flex shrink-0 items-center gap-0.5">
 							{layout === "changesOnly" && (
 								<>
@@ -857,37 +883,11 @@ export function GitPanel(props: GitPanelProps) {
 											{initializing ? <Loader2 size={14} className="animate-pideck-spin" /> : t("git.initRepo")}
 										</Button>
 									</div>
-								) : (
+								) : commitBoxOpen ? (
 									<div className="flex shrink-0 flex-col gap-2 border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] px-2.5 pt-2 pb-1.5">
-										<ContextMenu>
-											<ContextMenuTrigger asChild>
-												<Textarea
-													ref={commitInputRef}
-													className="git-scm-input min-h-14 max-h-[100px] w-full resize-y rounded-sm border border-[var(--git-input-border)] bg-[var(--git-input-bg)] px-2 py-1 text-control leading-[20px] text-[var(--git-panel-fg)] outline-none placeholder:text-[var(--git-desc-fg)]"
-													placeholder={t("git.commitPlaceholder", {
-														branch: props.currentBranch ?? "HEAD",
-													})}
-													value={commitMessage}
-													onChange={(event) => setCommitMessage(event.target.value)}
-													onKeyDown={(event) => {
-														if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-															event.preventDefault();
-															void doCommit();
-														}
-													}}
-													rows={3}
-												/>
-											</ContextMenuTrigger>
-											<ContextMenuContent alignOffset={-6}>
-												<ContextMenuItem onSelect={pasteCommitClipboard}>
-													<ClipboardPaste size={13} strokeWidth={2} aria-hidden="true" />
-													{t("common.paste")}
-												</ContextMenuItem>
-											</ContextMenuContent>
-										</ContextMenu>
+										<GitCommitMessageInput inputRef={commitInputRef} currentBranch={props.currentBranch} value={commitMessage} onChange={setCommitMessage} onSubmit={() => void doCommit()} onPaste={pasteCommitClipboard} />
 										<div className="flex items-stretch gap-1.5">
-											{/* AI 摘要钮与「提交」同组同高（32px）：outline 白卡与上方提交框同语言，
-											早前 ghost 裸图标与实心主按钮并排显得割裂（用户反馈不统一） */}
+											{/* AI 摘要钮与「提交」同组同高（32px）：outline 白卡与上方提交框同语言 */}
 											<Button
 												type="button"
 												variant="outline"
@@ -906,7 +906,7 @@ export function GitPanel(props: GitPanelProps) {
 										</div>
 										{commitGenLoading && <Progress value={commitGenProgress} className="h-1" aria-label={t("git.generateCommitMessageProgress")} />}
 									</div>
-								)}
+								) : null}
 
 								{error && <GitInlineErrorNotice variant="changes" message={error} className="flex min-h-[22px] shrink-0 items-center gap-1 px-2.5 text-control text-[var(--git-conflict)]" icon={<TriangleAlert size={13} aria-hidden="true" className="shrink-0" />} />}
 								{!loading && total === 0 && !error && (
