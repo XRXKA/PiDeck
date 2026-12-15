@@ -3,6 +3,7 @@ import type { RemoteGitRepo } from "../../../shared/types/git";
 import type { RemoteProject } from "../../../shared/types/project";
 import { useProjectServices } from "./useProjectServices";
 import { repositoryListingToSelector } from "../utils/remoteGitRepos";
+import { useRepoFocusRefresh } from "./git/useRepoFocusRefresh";
 
 type RemoteGitReposState = { repos?: RemoteGitRepo[]; truncated: boolean };
 
@@ -36,12 +37,14 @@ export function useRemoteGitRepos(project: RemoteProject, enabled: boolean) {
 			if (generation === active.current) setState({ truncated: false });
 		}
 	}, [services, enabled]);
+	const { refreshing, markScanned, manualRefresh } = useRepoFocusRefresh(reload, enabled);
 	useEffect(() => {
 		setState({ truncated: false });
+		markScanned();
 		void reload();
 		return () => {
 			active.current += 1;
 		};
-	}, [services.generation, reload]);
-	return { repos: state.repos, truncated: state.truncated, reload };
+	}, [services.generation, reload, markScanned]);
+	return { repos: state.repos, truncated: state.truncated, reload: manualRefresh, refreshing };
 }

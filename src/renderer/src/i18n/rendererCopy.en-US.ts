@@ -858,6 +858,7 @@ export const enUS: Record<TranslationKey, string> = {
 	"git.issueFilterAll": "All issues",
 	"git.reposVisibleCount": "Repositories ({visible}/{total})",
 	"git.reposShowAll": "Show all",
+	"git.refreshRepos": "Refresh repositories",
 	"git.reposAllHidden": "No visible Git repositories for current filter",
 	"git.repositoryRoot": "{name} (root)",
 	"git.changes": "Changes",

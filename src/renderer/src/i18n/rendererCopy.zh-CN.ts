@@ -856,6 +856,7 @@ export const zhCN = {
 	"git.issueFilterAll": "全部 Issue",
 	"git.reposVisibleCount": "仓库 ({visible}/{total})",
 	"git.reposShowAll": "显示全部",
+	"git.refreshRepos": "刷新仓库列表",
 	"git.reposAllHidden": "当前筛选下没有可显示的 Git 仓库",
 	"git.repositoryRoot": "{name}（根仓库）",
 	"git.changes": "更改",

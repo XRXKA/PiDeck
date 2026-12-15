@@ -325,16 +325,17 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 		);
 	};
 
+	const visibilityItems = scope.repos.map((repo) => ({
+		key: repo.relativePath,
+		label: repoLabel(repo),
+		issueKey: resolveRepoIssue(repo),
+	}));
+
 	if (scope.hasMultipleRepos) {
 		const historyRepo = visibleRepos.find((repo) => repo.relativePath === historyRepoPath) ?? visibleRepos[0];
-		const visibilityItems = scope.repos.map((repo) => ({
-			key: repo.relativePath,
-			label: repoLabel(repo),
-			issueKey: resolveRepoIssue(repo),
-		}));
 		return (
 			<div className="git-panel flex h-full min-h-0 flex-col overflow-hidden">
-				<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} issues={issues} selectedIssue={selectedIssue} onSelectIssue={selectIssue} onToggle={toggleRepo} onShowAll={showAll} />
+				<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} issues={issues} selectedIssue={selectedIssue} onSelectIssue={selectIssue} onToggle={toggleRepo} onShowAll={showAll} onRefresh={() => void scope.refreshRepos()} refreshing={scope.refreshingRepos} />
 				{/* scroll-ok: bounded —— 行数有硬上限（受控分页 / 上限常量 / 固定枚举），不随数据无限增长。 */}
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
 					{visibleRepos.length === 0 ? (
@@ -360,6 +361,7 @@ export function GitDrawerHost(props: GitDrawerHostProps) {
 
 	return (
 		<div className="git-panel flex h-full min-h-0 flex-col overflow-hidden">
+			<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} onToggle={toggleRepo} onShowAll={showAll} onRefresh={() => void scope.refreshRepos()} refreshing={scope.refreshingRepos} />
 			<div className="min-h-0 flex-1">{renderPanel(singleRepo)}</div>
 		</div>
 	);

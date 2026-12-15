@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitRepoInfo } from "../../../shared/types";
 import { reposForProject } from "../utils/gitRepoScope";
+import { useRepoFocusRefresh } from "./git/useRepoFocusRefresh";
 
 export type UseGitRepoScopeInput = {
 	projectId: string | undefined;
@@ -34,9 +35,12 @@ export function useGitRepoScope(input: UseGitRepoScopeInput) {
 		}
 	}, [projectId, listRepos]);
 
+	const { refreshing: refreshingRepos, markScanned, manualRefresh } = useRepoFocusRefresh(refreshRepos, Boolean(projectId));
+
 	useEffect(() => {
+		markScanned();
 		void refreshRepos();
-	}, [refreshRepos]);
+	}, [refreshRepos, markScanned]);
 
 	// 项目切换瞬间列表还是上一项目的（listRepos 未回）：按 projectId 过滤后再下发，
 	// 否则面板会带着旧 target 调 Git IPC，撞 GIT_PROJECT_TARGET_MISMATCH。
@@ -45,6 +49,7 @@ export function useGitRepoScope(input: UseGitRepoScopeInput) {
 	return {
 		repos,
 		hasMultipleRepos: repos.length > 1,
-		refreshRepos,
+		refreshRepos: manualRefresh,
+		refreshingRepos,
 	};
 }

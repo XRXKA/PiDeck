@@ -212,7 +212,7 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 	const services = useProjectServices(project);
 	const git = services.capabilities.git;
 	const blocked = services.capabilities.blocked;
-	const { repos, truncated, reload: reloadRepos } = useRemoteGitRepos(project, git.repos);
+	const { repos, truncated, reload: reloadRepos, refreshing } = useRemoteGitRepos(project, git.repos);
 	const allRepos = repos ?? EMPTY_REMOTE_REPOS;
 	const { hiddenKeys, selectedIssue, issues, visibleRepos, toggleRepo, selectIssue, showAll } = useGitRepoVisibility(`remote:${project.id}`, allRepos, remoteRepoKey, remoteRepoIssueKey);
 	const [historyRepoPath, setHistoryRepoPath] = useState<string | undefined>(() => readStoredHistoryRepo(project.id) ?? undefined);
@@ -262,6 +262,7 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 		return (
 			<div data-testid="remote-git-panel" data-project-id={project.id} className="git-panel relative flex min-h-0 flex-1 flex-col overflow-hidden text-foreground" aria-label={t("git.sourceControl")}>
 				{truncatedNote}
+				{git.repos && <GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} onToggle={toggleRepo} onShowAll={showAll} onRefresh={() => void reloadRepos()} refreshing={refreshing} />}
 				<RemoteRepoPanel
 					project={project}
 					services={services}
@@ -289,7 +290,7 @@ export function RemoteGitPanel({ project, onOpenFile, onShowDiff }: { project: R
 	return (
 		<div data-testid="remote-git-panel" data-project-id={project.id} className="git-panel relative flex min-h-0 flex-1 flex-col overflow-hidden text-foreground" aria-label={t("git.sourceControl")}>
 			{truncatedNote}
-			<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} issues={issues} selectedIssue={selectedIssue} onSelectIssue={selectIssue} onToggle={toggleRepo} onShowAll={showAll} />
+			<GitRepoVisibilityBar items={visibilityItems} hiddenKeys={hiddenKeys} issues={issues} selectedIssue={selectedIssue} onSelectIssue={selectIssue} onToggle={toggleRepo} onShowAll={showAll} onRefresh={() => void reloadRepos()} refreshing={refreshing} />
 			{/* scroll-ok: bounded —— 仓库数由发现上限封顶（50），不随数据无限增长 */}
 			<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
 				{visibleRepos.length === 0 ? (
