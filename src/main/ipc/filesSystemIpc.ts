@@ -2,22 +2,26 @@ import { app, dialog, ipcMain } from "electron";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { FileManagerInfo } from "../../shared/types/project";
+import { isRemoteProject } from "../../shared/projectLocation";
 import { ipcChannels } from "../../shared/ipc";
 import { MAX_BROWSER_HTML_PREVIEW_BYTES } from "../../shared/htmlPreview";
 import { stageBrowserHtmlSnapshot } from "../browser/browserHtmlSnapshots";
 import { detectFileManager, openFileManagerAt } from "../files/FileManager";
+import { resolveLocalProjectFileTarget } from "../files/projectFileTarget";
 import { expandHomeForFileAccess } from "../fs/homePathExpansion";
 import { openSystemPath } from "../fs/openPath";
 import { openDiffInBeyondCompare } from "../editors/beyondCompare";
+import type { ProjectStore } from "../projects/ProjectStore";
 import type { SettingsStore } from "../settings/SettingsStore";
 import { parseWslUncPath, toWindowsHostPath } from "../wsl/WslPaths";
 
 export type FilesSystemIpcDeps = {
 	settingsStore: SettingsStore;
 	openExternalUrl: (url: string, forceSystem?: boolean) => Promise<void>;
+	projectStore?: ProjectStore;
 };
 
-export function registerFilesSystemIpc({ settingsStore, openExternalUrl }: FilesSystemIpcDeps): void {
+export function registerFilesSystemIpc({ settingsStore, openExternalUrl, projectStore }: FilesSystemIpcDeps): void {
 	const toWindowsPath = (path: string): string => {
 		if (!path || process.platform !== "win32") return path;
 		const unc = parseWslUncPath(path);
@@ -76,7 +80,16 @@ export function registerFilesSystemIpc({ settingsStore, openExternalUrl }: Files
 		if (payload.originalContent.length > 32 * 1024 * 1024 || payload.modifiedContent.length > 32 * 1024 * 1024) {
 			throw new Error("Diff content too large");
 		}
-		const localRightPath = typeof payload.localRightPath === "string" && payload.localRightPath.length <= 32_768 ? payload.localRightPath : undefined;
+		let localRightPath = typeof payload.localRightPath === "string" && payload.localRightPath.length <= 32_768 ? payload.localRightPath : undefined;
+		if (!localRightPath && projectStore && typeof payload.fileTarget === "object" && payload.fileTarget !== null) {
+			const rawTarget = payload.fileTarget as Record<string, unknown>;
+			if (typeof rawTarget.projectId === "string" && typeof rawTarget.relativePath === "string") {
+				const project = projectStore.get(rawTarget.projectId);
+				if (project && !isRemoteProject(project)) {
+					localRightPath = resolveLocalProjectFileTarget(project.path, rawTarget.relativePath);
+				}
+			}
+		}
 		await openDiffInBeyondCompare({
 			fileName: payload.fileName,
 			originalContent: payload.originalContent,

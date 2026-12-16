@@ -15,6 +15,7 @@ import type { WebRemoteSettings } from "./webRemoteSettings";
 export { WEB_REMOTE_CLOUDFLARED_PROTOCOLS, type WebRemoteCloudflaredProtocol, type WebRemoteSettings } from "./webRemoteSettings";
 
 export type SendShortcutMode = "enter-send" | "ctrl-enter-send" | "shift-enter-send";
+export type GitDiffOpenTool = "builtin" | "beyond-compare";
 /** TPS 展示口径：流式生成速度 / 含首 token 等待的单次模型调用速度。 */
 export type TpsDisplayMode = "streaming" | "endToEnd";
 
@@ -218,11 +219,7 @@ export type AppSettings = WebRemoteSettings & {
 	sessionTabOpenMode: SessionTabOpenMode;
 	/** 草稿本作用域：project=每个项目一份（默认）；global=所有项目共用一份。 */
 	scratchPadScope: ScratchPadScopeMode;
-	/**
-	 * 是否在首轮 agent 成功结束后，用当前 pi 模型异步生成会话标题。
-	 * 默认开启，让侧栏自动获得可读标题；会额外消耗一次模型调用和少量 token（设置说明已写明）。
-	 * 设置只在新建或重启 Agent 进程时注入，关闭不影响已有会话的主 agent。
-	 */
+	/** 首轮 agent 成功结束后是否异步生成会话标题（默认开启）。 */
 	autoSessionTitle: boolean;
 	/**
 	 * Agent 忙碌时发送消息的默认投递行为。
@@ -243,6 +240,8 @@ export type AppSettings = WebRemoteSettings & {
 	quickMessages: string[];
 	/** 是否启用会话右侧的 Git 源代码管理入口与面板，默认开启以保持升级前行为。 */
 	enableGitManagement: boolean;
+	/** 点击源代码管理列出的文件变化时，使用内置对比还是 Beyond Compare 打开。 */
+	gitDiffOpenTool: GitDiffOpenTool;
 	/** Git 提交摘要生成提示词模板，{diff} 会被替换为实际 diff 内容 */
 	gitCommitMessagePrompt: string;
 	/** Git 提交摘要使用的 pi provider；为空时生成前提示用户配置 */
@@ -1055,6 +1054,7 @@ export function createDefaultAppSettings(): AppSettings {
 		// 这里保留字段只为满足 AppSettings 类型，内容不再被读取。
 		quickMessages: [],
 		enableGitManagement: true,
+		gitDiffOpenTool: "builtin",
 		gitCommitMessagePrompt: "请根据以下 git diff 生成一条中文 git commit message。\n\n变更描述：\n{diff}\n\nGitmoji 对应关系：\n✨ feat - 新功能\n🐛 fix - Bug 修复\n📚 docs - 文档更新\n💎 style - 代码格式\n♻️ refactor - 重构\n🧪 test - 测试\n🔧 chore - 构建/工具",
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",

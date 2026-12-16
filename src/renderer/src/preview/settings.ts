@@ -45,6 +45,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		// 遗留字段：快捷消息已改存独立配置文件（预览模式没有真实文件，见下方 quickMessages 预览桩）
 		quickMessages: [],
 		enableGitManagement: true,
+		gitDiffOpenTool: "builtin",
 		gitCommitMessagePrompt: "",
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",

@@ -69,3 +69,31 @@ test("openDiffInBeyondCompare throws BEYOND_COMPARE_NOT_FOUND when not installed
 		(error) => error instanceof Error && error.message === BEYOND_COMPARE_NOT_FOUND_CODE,
 	);
 });
+
+test("openDiffInBeyondCompare passes localRightPath directly when file exists on disk", async () => {
+	const tempRoot = mkdtempSync(join(tmpdir(), "pideck-bcomp-local-"));
+	try {
+		const realRight = join(tempRoot, "real-file.ts");
+		let launched = null;
+		await openDiffInBeyondCompare(
+			{
+				fileName: "real-file.ts",
+				originalContent: "old",
+				modifiedContent: "new",
+				localRightPath: realRight,
+			},
+			{
+				tempRoot,
+				findExecutable: async () => "C:\\Program Files\\Beyond Compare 4\\BCompare.exe",
+				checkFile: async (p) => p === realRight,
+				launch: (exe, args) => {
+					launched = { exe, args };
+				},
+			},
+		);
+		assert.ok(launched);
+		assert.equal(launched.args[1], realRight);
+	} finally {
+		rmSync(tempRoot, { recursive: true, force: true });
+	}
+});

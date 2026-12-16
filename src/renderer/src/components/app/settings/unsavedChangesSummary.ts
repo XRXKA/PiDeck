@@ -64,6 +64,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "busySendDelivery", tab: "common", itemKey: "settings.busySendDelivery" },
 	{ field: "linkOpenMode", tab: "common", itemKey: "settings.linkOpenMode" },
 	{ field: "workspaceContentOpenMode", tab: "common", itemKey: "settings.workspaceContentOpenMode" },
+	{ field: "gitDiffOpenTool", tab: "git", itemKey: "settings.gitDiffOpenTool" },
 	{ field: "expandInterimDuringStream", tab: "common", itemKey: "settings.expandInterimDuringStream" },
 	{ field: "processGroupDisplay", tab: "common", itemKey: "settings.processGroupDisplay" },
 	// 快捷消息不在这里：它存在独立配置文件、改完即时落盘，不属于本弹框的草案（见 QuickMessagesSetting）

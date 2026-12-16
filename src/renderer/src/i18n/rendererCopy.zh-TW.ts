@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 905df5e4ec3713f629f072e4410f07f00aa63414d1e84883a8c4e5445d3ef311（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: f1857bde9c2cf9776ec79ee8dc33c0706a6f04090a2fdfe2e35ffb43df38d396（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -4897,6 +4897,10 @@ export const zhTW: Record<TranslationKey, string> = {
 	"settings.git": "Git",
 	"settings.gitManagement": "Git 原始碼管理",
 	"settings.gitManagementDesc": "在會話右側顯示 Git 管理入口，用於暫存、提交、檢視提交圖和比較分支。",
+	"settings.gitDiffOpenTool": "檔案對比工具",
+	"settings.gitDiffOpenToolDesc": "點選原始碼管理中列出的檔案更改時，使用內建檔案對比或呼叫已安裝的 Beyond Compare 開啟。",
+	"settings.gitDiffOpenToolBuiltin": "內建檔案對比",
+	"settings.gitDiffOpenToolBeyondCompare": "Beyond Compare",
 	"settings.gitCommitMessagePrompt": "Git 提交摘要提示詞",
 	"settings.gitCommitMessagePromptDesc": "AI 生成 Git 提交摘要的提示詞模板，{diff} 會被替換為實際變更內容。",
 	"settings.gitCommitMessageModel": "Git 摘要模型",

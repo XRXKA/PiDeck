@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import type { BusySendDelivery } from "../../../shared/busySendDelivery";
 import type { AgentBackend } from "../../../shared/types";
-import { APP_DISPLAY_NAME_DEFAULT, type LogoStyle } from "../../../shared/types/settings";
+import { APP_DISPLAY_NAME_DEFAULT, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
 import type { QuickMessagesSnapshot } from "../../../shared/types/quickMessages";
 import type { ReplyActionsSnapshot } from "../../../shared/types/replyActions";
 import { isModuleHidden } from "../../../shared/hiddenModules";
@@ -109,6 +109,9 @@ export const defaultAgentBackendAtom = atom<AgentBackend>("pi");
  * 启动默认值）统一从这里取，后续若要加钳制只需改这一处。
  */
 export const effectiveAgentBackendAtom = atom<AgentBackend>((get) => get(defaultAgentBackendAtom));
+
+/** 点击源代码管理列出的文件变化时使用的对比工具（builtin | beyond-compare）。 */
+export const gitDiffOpenToolAtom = atom<GitDiffOpenTool>("builtin");
 
 /**
  * 用户隐藏的功能模块（设置项 hiddenModules 的渲染层快照，清单见 shared/hiddenModules.ts）。

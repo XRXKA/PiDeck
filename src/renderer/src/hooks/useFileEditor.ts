@@ -1,8 +1,9 @@
 import { projectFileKey } from "../utils/fileTreeLazy";
 import { t as i18nT } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSetAtom } from "jotai";
-import { activeEditorFileAtom } from "../atoms/app-ui-atoms";
+import { useSetAtom, useAtomValue } from "jotai";
+import { activeEditorFileAtom, gitDiffOpenToolAtom } from "../atoms/app-ui-atoms";
+import { openDiffWithBeyondCompare } from "../components/app/beyondCompareAction";
 import type { AgentTab, CommitEntry, GitChangedFile, GitResourceGroupType, Project, ProjectFileAccessScope, ProjectFileTarget } from "../../../shared/types";
 import type { WorkspaceContentOpenMode } from "../../../shared/types/settings";
 import type { DrawerPanel, SessionModifiedFile } from "../components/app/AppParts";
@@ -43,6 +44,7 @@ export interface GitDrawerDiff {
 	originalContent: string;
 	modifiedContent: string;
 	label: string;
+	isCommitDiff?: boolean;
 }
 
 export interface UseFileEditorInput {
@@ -150,6 +152,9 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	contentOpenModeRef.current = contentOpenMode;
 
 	// ---- 中间栏内容布局（split | maximize）----
+	const gitDiffOpenTool = useAtomValue(gitDiffOpenToolAtom);
+	const gitDiffOpenToolRef = useRef(gitDiffOpenTool);
+	gitDiffOpenToolRef.current = gitDiffOpenTool;
 	const [editorMode, setEditorMode] = useState<WorkspaceContentOpenMode>(contentOpenMode);
 	const editorModeRef = useRef<WorkspaceContentOpenMode>(contentOpenMode);
 	const toggleEditorMode = useCallback(() => {
@@ -471,6 +476,17 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 					showToast(t("git.workspaceDiffUnavailable"));
 					return;
 				}
+				const fileName = diff.displayPath.split(/[/\\]/).pop() ?? diff.displayPath;
+				if (gitDiffOpenToolRef.current === "beyond-compare") {
+					openDiffWithBeyondCompare({
+						fileName,
+						filePath: diff.path,
+						fileTarget: diff.target,
+						originalContent: diff.originalContent,
+						modifiedContent: diff.modifiedContent,
+					});
+					return;
+				}
 				const groupLabel = group === "index" ? t("git.stagedChanges") : group === "merge" ? t("git.mergeChanges") : t("git.changes");
 				showGitDiff({
 					projectId,
@@ -478,7 +494,7 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 					filePath: diff.path,
 					originalContent: diff.originalContent,
 					modifiedContent: diff.modifiedContent,
-					label: `${diff.displayPath.split(/[/\\]/).pop() ?? diff.displayPath} (${groupLabel})`,
+					label: `${fileName} (${groupLabel})`,
 				});
 			} catch (error) {
 				if (activeProjectIdRef.current === projectId && request === gitDiffRequestSequenceRef.current) {
@@ -501,13 +517,24 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 					showToast(t("git.fileDiffUnavailable"));
 					return;
 				}
+				const fileName = diff.displayPath.split(/[/\\]/).pop() ?? diff.displayPath;
+				if (gitDiffOpenToolRef.current === "beyond-compare") {
+					openDiffWithBeyondCompare({
+						fileName,
+						filePath: diff.path,
+						originalContent: diff.originalContent,
+						modifiedContent: diff.modifiedContent,
+					});
+					return;
+				}
 				showGitDiff({
 					projectId,
 					target: diff.target,
 					filePath: diff.path,
 					originalContent: diff.originalContent,
 					modifiedContent: diff.modifiedContent,
-					label: `${diff.displayPath.split(/[/\\]/).pop() ?? diff.displayPath} (${commit.shortHash})`,
+					label: `${fileName} (${commit.shortHash})`,
+					isCommitDiff: true,
 				});
 			} catch (error) {
 				if (activeProjectIdRef.current === projectId && request === gitDiffRequestSequenceRef.current) {

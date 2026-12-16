@@ -76,6 +76,7 @@ export function FileDiffViewer(props: {
 	originalContent?: string;
 	/** Session-recorded modified content, preferred over disk read for historical sessions. */
 	modifiedContent?: string;
+	isCommitDiff?: boolean;
 	/** 读取文件的 Git HEAD 原始内容，供差异模式左侧基准列使用。 */
 	readOriginalContent?: (target?: ProjectFileTarget) => Promise<string>;
 	saveContent?: (path: string | ProjectFileTarget, content: string, scope?: ProjectFileAccessScope, expectedRevision?: string) => Promise<void>;
@@ -626,7 +627,7 @@ export function FileDiffViewer(props: {
 								<ExternalLink size={15} />
 							</Button>
 						))}
-					{isDiffMode && !loading && !error && <BeyondCompareButton fileName={fileName} filePath={props.filePath} originalContent={original} modifiedContent={content} isRemote={Boolean(fileLinkContext.remoteRoot)} />}
+					{isDiffMode && !loading && !error && <BeyondCompareButton fileName={fileName} filePath={props.filePath} fileTarget={props.isCommitDiff ? undefined : props.fileTarget} originalContent={original} modifiedContent={content} isRemote={Boolean(fileLinkContext.remoteRoot)} />}
 					{isDiffMode && !loading && !error && displayMode !== "drawer" && (
 						<Button variant="ghost" size="icon-sm" title={sideBySide ? t("app.showSingle") : t("app.showSplit")} onClick={() => setSideBySide(!sideBySide)}>
 							{/* 图标随模式变化：分栏时显示「单栏」图标（点击合并），单栏时显示「分栏」图标（点击分栏），

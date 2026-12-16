@@ -310,7 +310,7 @@ describe("Git panel VS Code Source Control contract", () => {
 		assert.match(graph, /props\.onOpenCommitFileDiff\(commit, file\)/);
 		assert.match(app, /api\.git\.commitFileDiff/);
 		assert.match(app, /showGitDiff\(\{/);
-		assert.match(app, /label: `\$\{diff\.displayPath\.split[\s\S]*?\$\{commit\.shortHash\}/);
+		assert.match(app, /label: `\$\{(?:diff\.displayPath\.split[\s\S]*?|fileName)\} \(\$\{commit\.shortHash\}\)`/);
 		assert.match(app, /WorkbenchContent/);
 		assert.match(preload, /gitCommitFileDiff/);
 		assert.match(gitIpc, /gitCommitFileDiff/);

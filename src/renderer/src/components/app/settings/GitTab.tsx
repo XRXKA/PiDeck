@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef, useState } from "react";
-import type { AppSettings, AvailableModel, GitExecutableInfo, ModelListReport } from "../../../../../shared/types";
+import type { AppSettings, AvailableModel, GitDiffOpenTool, GitExecutableInfo, ModelListReport } from "../../../../../shared/types";
 import { t } from "../../../i18n";
 import { desktopApi } from "../../../desktopApi";
 import { Button } from "../../ui-shadcn/button";
 import { Input } from "../../ui-shadcn/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui-shadcn/select";
 import { ModelPicker } from "../../session/ComposerComponents";
 import { SettingsSection } from "./SettingsStorageTab";
 import { SettingRow, SettingSwitchRow, SettingTextarea, DirtyMarker, SettingsModelPickerControl } from "./SettingRows";
@@ -111,6 +112,25 @@ export const GitTab = memo(function GitTab(props: GitTabProps) {
 			<SettingSwitchRow anchor="git-management" title={t("settings.gitManagement")} description={t("settings.gitManagementDesc")} checked={draft.enableGitManagement} onChange={(checked) => updateDraft({ enableGitManagement: checked })} />
 			{draft.enableGitManagement && (
 				<>
+					<SettingRow
+						title={
+							<>
+								<span>{t("settings.gitDiffOpenTool")}</span>
+								<DirtyMarker dirty={isDirty("gitDiffOpenTool")} label={t("settings.gitDiffOpenTool")} />
+							</>
+						}
+						description={t("settings.gitDiffOpenToolDesc")}
+					>
+						<Select value={draft.gitDiffOpenTool ?? "builtin"} onValueChange={(value) => updateDraft({ gitDiffOpenTool: value as GitDiffOpenTool })}>
+							<SelectTrigger className="w-52">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="builtin">{t("settings.gitDiffOpenToolBuiltin")}</SelectItem>
+								<SelectItem value="beyond-compare">{t("settings.gitDiffOpenToolBeyondCompare")}</SelectItem>
+							</SelectContent>
+						</Select>
+					</SettingRow>
 					<SettingRow
 						title={
 							<>

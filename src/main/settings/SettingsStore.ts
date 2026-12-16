@@ -175,8 +175,7 @@ const defaultSettings: AppSettings = {
 	sidebarRecentPageSize: DEFAULT_RECENT_PAGE_SIZE,
 	// 新项目默认追加到末尾：历史行为，改成 top 时新添加的项目插到列表最前
 	newProjectPosition: "bottom",
-	// 默认开启：标题由当前 pi 模型异步生成，侧栏不再全是「新会话」；
-	// 会额外消耗一次模型调用和少量 token，设置说明已写明，用户可随时关闭。
+	// 默认开启：标题由当前 pi 模型异步生成（会额外消耗一次模型调用和少量 token，用户可随时关闭）。
 	autoSessionTitle: true,
 	// 忙碌时发送默认「插入当前回合」（对齐 pi 历史行为），用户可在常用设置→会话中改回。
 	busySendDelivery: "steer",
@@ -186,6 +185,7 @@ const defaultSettings: AppSettings = {
 	// 旧数据（升级前用户改过的条目）仍会在读取时原样保留，供首次迁移作种子。
 	quickMessages: [],
 	enableGitManagement: true,
+	gitDiffOpenTool: "builtin",
 	gitCommitMessagePrompt: `请根据以下 git diff 生成一条中文 git commit message。
 
 变更描述：

@@ -23,6 +23,7 @@ type GitDiffLike = {
 	originalContent: string;
 	modifiedContent: string;
 	label: string;
+	isCommitDiff?: boolean;
 };
 
 export type WorkbenchContentProps = {
@@ -99,6 +100,7 @@ export function WorkbenchContent(props: WorkbenchContentProps) {
 					onToggleMode={props.onToggleGitDiffMode}
 					originalContent={props.gitDiff.originalContent}
 					modifiedContent={props.gitDiff.modifiedContent}
+					isCommitDiff={props.gitDiff.isCommitDiff}
 					onClose={props.onCloseGitDiff}
 					readContent={props.readContent}
 					theme={props.theme}

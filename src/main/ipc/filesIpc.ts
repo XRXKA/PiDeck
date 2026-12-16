@@ -106,7 +106,7 @@ function parseOptionalMaxBytes(value: unknown): number | undefined {
 }
 
 export function registerFilesIpc({ fileSystemService, projectStore, settingsStore, getFileIndexService, appLogger, openExternalUrl, remoteFiles, remoteEntries, wslHelperPool, checkIgnore }: FilesIpcDeps): void {
-	registerFilesSystemIpc({ settingsStore, openExternalUrl });
+	registerFilesSystemIpc({ settingsStore, openExternalUrl, projectStore });
 	/**
 	 * 公共写面的统一信封（P1-1）：成功 `opOk`，失败用稳定码 + 由闭集推出的 `outcome`。
 	 * 不再把 Error 抛给 renderer 去猜码——`unknown` 在结构上就传得下去，不靠 message 反推。

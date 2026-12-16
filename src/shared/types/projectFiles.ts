@@ -113,4 +113,5 @@ export type BeyondCompareDiffInput = {
 	originalContent: string;
 	modifiedContent: string;
 	localRightPath?: string;
+	fileTarget?: ProjectFileTarget;
 };
