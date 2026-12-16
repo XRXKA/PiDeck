@@ -32,6 +32,9 @@ test("合成期打上 is-composing，ghost 不压在 preedit 上", () => {
 	assert.match(editorSource, /dom\.classList\.add\("is-composing"\)/);
 	assert.match(editorSource, /dom\.classList\.remove\("is-composing"\)/);
 	assert.match(css, /\.tiptap-composer-host\.is-composing \.composer-ghost \{\s*\n\s*display: none;/);
+	assert.match(css, /\.tiptap-composer-host:has\(\.ProseMirror\.is-composing\) \.composer-ghost \{\s*\n\s*display: none;/);
+	assert.match(composerSource, /onCompositionStart=\{\(\) => setComposing\(true\)\}/);
+	assert.match(composerSource, /props\.suggestion && !composing/);
 });
 
 test("草稿收敛看门狗：合成中不写草稿，并复位卡住的 composing 标记", () => {

@@ -1497,6 +1497,9 @@
 .composer .tiptap-composer-host.is-composing .composer-ghost {
   display: none;
 }
+.composer .tiptap-composer-host:has(.ProseMirror.is-composing) .composer-ghost {
+  display: none;
+}
 /* ============ 行内引用 chip（输入框 + 消息气泡通用） ============
    2026-09 定稿外观：无边框、4px 圆角、13px/500、gap 2px、baseline 对齐，
    且底色与文字、图标同源（类型色浅底 + 同色文字），

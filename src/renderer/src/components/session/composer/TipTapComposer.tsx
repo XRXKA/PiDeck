@@ -4,7 +4,7 @@
  * 右键粘贴菜单（纯文本粘贴 / 原样粘贴）。
  */
 
-import { forwardRef, useRef } from "react";
+import { forwardRef, useRef, useState } from "react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { ClipboardPaste } from "lucide-react";
 import type { ComposerEditorProps } from "./types";
@@ -31,6 +31,7 @@ function insertClipboard(editor: Editor) {
 }
 
 export const TipTapComposer = forwardRef<HTMLDivElement, TipTapComposerProps>(function TipTapComposer(props, ref) {
+	const [composing, setComposing] = useState(false);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const setHostRef = (node: HTMLDivElement | null) => {
 		hostRef.current = node;
@@ -51,10 +52,15 @@ export const TipTapComposer = forwardRef<HTMLDivElement, TipTapComposerProps>(fu
 					// overflow-hidden：把滚动关进 ProseMirror；否则 EditorContent 中间层
 					// 不传高度约束时，内容会直接撑出 composer-box。
 					// relative：输入预测的 ghost 文案以绝对定位怼齐 ProseMirror 的 padding。
-					className="tiptap-composer-host relative flex min-w-0 flex-1 flex-col overflow-hidden"
+					className={`tiptap-composer-host relative flex min-w-0 flex-1 flex-col overflow-hidden${composing ? " is-composing" : ""}`}
 					data-placeholder={props.placeholder}
+					onCompositionStart={() => setComposing(true)}
+					onCompositionEnd={() => setComposing(false)}
 					onFocus={props.onFocus}
-					onBlur={props.onBlur}
+					onBlur={(event) => {
+						setComposing(false);
+						props.onBlur?.(event);
+					}}
 				>
 					<EditorContent editor={editor} className="tiptap-composer-surface flex min-w-0 flex-1 flex-col overflow-hidden" />
 					{
@@ -64,7 +70,8 @@ export const TipTapComposer = forwardRef<HTMLDivElement, TipTapComposerProps>(fu
 						// 颜色必须走 text-text-faint（主题最浅文字档）：正文色继承自 .rich-input，
 						// 写成 text-tertiary（少了 text- 前缀）是无效 utility，会退化成正文原色——
 						// 2026-10 用户反馈「预测的文字不是灰色、太重」，就是这个类没生效。
-						props.suggestion ? (
+						// 中文输入法合成期间（拼音未上屏）必须隐藏，避免与 preedit 叠在一起。
+						props.suggestion && !composing ? (
 							<div className="composer-ghost pointer-events-none absolute inset-x-3 top-[10px] flex items-start gap-2 text-text-faint" style={{ fontSize: "var(--font-size-input)", lineHeight: "var(--line-height-input)" }} aria-hidden="true">
 								<span className="min-w-0 truncate">{props.suggestion}</span>
 								{/* 键帽比文案深一档：ghost 句子要「轻」，但 Tab 提示必须读得清（faint 再叠 opacity 会糊）。 */}
