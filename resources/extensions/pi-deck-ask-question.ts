@@ -626,7 +626,8 @@ export default function (pi: ExtensionAPI) {
 				"Do NOT call ask_question; if you do, it returns an explanation instead of a real answer.",
 			]
 			: [
-				"IMPORTANT RULE: Whenever you need ANY input from the user (a choice, confirmation, text, or multi-line content), you MUST use the ask_question tool. Do NOT write questions in plain text — that forces the user to type free-form replies and breaks the desktop UI interaction flow.",
+				"For immediate interactive choices, confirmations, or short inputs, prefer the ask_question tool instead of plain-text questions.",
+				"EXCEPTION — Do NOT call ask_question when: (1) the user must perform slow, asynchronous, or external actions before replying (e.g. hardware/device verification, manual deployment testing, or workflows/skills that instruct you to stop and wait for the user's next message); OR (2) multiple independent tasks/issues are being handled with separate confirmations/reviews (e.g. creating an MR for one issue while modifying another) — handle them separately instead of blocking or chaining them inside ask_question. In these cases, write the status/checklist in plain text and end your turn (if Goal Mode is active, also output GOAL_BLOCKED: <reason>).",
 				"Pass all questions in ONE questions array per call, never split related questions into repeated calls.",
 				"Types: select = pick from options (strings or {label, value?, description?}; a custom free-text input is always shown); multi_select = pick multiple, returns an array; confirm = yes/no (e.g. destructive or irreversible actions); input = short text; editor = multi-line content like code.",
 			],

@@ -2325,3 +2325,12 @@ test("多选判据复查：单选文案、词序、分句双重否定与 online 
 		assert.equal(await resolvedType(tool, { questions: [pick({ checkboxLabel: "选中多个" })] }), "THROW");
 	});
 });
+
+test("promptGuidelines 对耗时外部/真机验证与多任务独立确认场景放宽约束，允许纯文本结束回合等待", () => {
+	const tool = registerTool();
+	const joined = (tool.promptGuidelines ?? []).join("\n");
+	assert.doesNotMatch(joined, /MUST use the ask_question tool/);
+	assert.match(joined, /Do NOT call ask_question/);
+	assert.match(joined, /multiple independent tasks\/issues/);
+	assert.match(joined, /GOAL_BLOCKED/);
+});
