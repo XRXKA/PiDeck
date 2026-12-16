@@ -34,6 +34,16 @@ export function isComposerTipTapAtVisualEdge(editor: Editor, dir: "up" | "down")
 	return view.endOfTextblock(dir);
 }
 
+/** 将光标移动到编辑器文档最前（关闭 ↑ 回溯历史时使用）。 */
+export function moveComposerTipTapCaretToStart(editor: Editor): void {
+	const view = editor.view;
+	const startSelection = TextSelection.atStart(view.state.doc);
+	if (view.state.selection.from === startSelection.from && view.state.selection.to === startSelection.to) {
+		return;
+	}
+	view.dispatch(view.state.tr.setSelection(startSelection));
+}
+
 /**
  * 把 DOM 里的真实插入点同步进 PM state。
  *

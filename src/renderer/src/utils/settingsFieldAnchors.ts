@@ -250,6 +250,12 @@ const SETTINGS_ROW_ANCHORS = [
 	},
 	{
 		tab: "common",
+		slug: "common-composer-history-arrow-up",
+		labelKey: "settings.composerHistoryArrowUp",
+		keywords: ["方向键", "上键", "历史消息", "上一次输入", "回溯", "光标", "arrow up", "history", "recall"],
+	},
+	{
+		tab: "common",
 		slug: "common-default-agent-backend",
 		labelKey: "settings.defaultAgentBackend",
 		keywords: ["默认后端", "pi", "acp", "backend", "默认 agent"],

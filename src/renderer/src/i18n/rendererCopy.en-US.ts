@@ -5741,6 +5741,8 @@ export const enUS: Record<TranslationKey, string> = {
 	"settings.renderCrashedHelp": "You can close this dialog and continue. Please share the console error so we can fix it.",
 	"settings.sendShortcut.ctrl": "Ctrl/⌘ + Enter sends, Enter inserts a newline",
 	"settings.inputShortcut": "Send shortcut",
+	"settings.composerHistoryArrowUp": "Up arrow recalls input history",
+	"settings.composerHistoryArrowUpDesc": "When enabled, pressing ArrowUp on the first line of the composer recalls previous messages; when disabled, moves the cursor to the start of the input.",
 	"settings.sendShortcut.enter": "Enter sends, Ctrl/Shift+Enter inserts a newline",
 	"settings.sendShortcut.shift": "Shift + Enter sends, Enter inserts a newline",
 	"settings.defaultAgentBackend": "Default Agent Backend",

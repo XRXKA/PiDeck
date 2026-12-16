@@ -46,6 +46,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		quickMessages: [],
 		enableGitManagement: true,
 		gitDiffOpenTool: "builtin",
+		composerHistoryArrowUp: true,
 		gitCommitMessagePrompt: "",
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",

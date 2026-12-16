@@ -113,6 +113,9 @@ export const effectiveAgentBackendAtom = atom<AgentBackend>((get) => get(default
 /** 点击源代码管理列出的文件变化时使用的对比工具（builtin | beyond-compare）。 */
 export const gitDiffOpenToolAtom = atom<GitDiffOpenTool>("builtin");
 
+/** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
+export const composerHistoryArrowUpAtom = atom<boolean>(true);
+
 /**
  * 用户隐藏的功能模块（设置项 hiddenModules 的渲染层快照，清单见 shared/hiddenModules.ts）。
  * App 在 settings 变化时写入；不持有 settings props 的消费方（ConfigModal、

@@ -242,19 +242,16 @@ export type AppSettings = WebRemoteSettings & {
 	enableGitManagement: boolean;
 	/** 点击源代码管理列出的文件变化时，使用内置对比还是 Beyond Compare 打开。 */
 	gitDiffOpenTool: GitDiffOpenTool;
+	/** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
+	composerHistoryArrowUp: boolean;
 	/** Git 提交摘要生成提示词模板，{diff} 会被替换为实际 diff 内容 */
 	gitCommitMessagePrompt: string;
 	/** Git 提交摘要使用的 pi provider；为空时生成前提示用户配置 */
 	gitCommitMessageProvider: string;
 	/** Git 提交摘要使用的模型 ID；为空时生成前提示用户配置 */
 	gitCommitMessageModel: string;
-	/**
-	 * Git 可执行文件绝对路径（如 C:\Program Files\Git\cmd\git.exe）。
-	 * 为空表示自动解析：优先 PATH 中的 git，回退到各平台已知安装位置。
-	 * 用户显式配置后，所有 git 子进程（含 worktree）都使用该路径。
-	 */
+	/** Git 可执行文件绝对路径（如 C:\Program Files\Git\cmd\git.exe），为空则自动解析。 */
 	gitExecutablePath: string;
-	/**
 	/** 关闭窗口时隐藏到系统托盘而不是退出 */
 	closeToTray: boolean;
 	/**
@@ -1055,6 +1052,7 @@ export function createDefaultAppSettings(): AppSettings {
 		quickMessages: [],
 		enableGitManagement: true,
 		gitDiffOpenTool: "builtin",
+		composerHistoryArrowUp: true,
 		gitCommitMessagePrompt: "请根据以下 git diff 生成一条中文 git commit message。\n\n变更描述：\n{diff}\n\nGitmoji 对应关系：\n✨ feat - 新功能\n🐛 fix - Bug 修复\n📚 docs - 文档更新\n💎 style - 代码格式\n♻️ refactor - 重构\n🧪 test - 测试\n🔧 chore - 构建/工具",
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",

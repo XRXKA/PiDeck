@@ -235,6 +235,14 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 						</SelectContent>
 					</Select>
 				</SettingRow>
+				<SettingSwitchRow
+					anchor="common-composer-history-arrow-up"
+					title={t("settings.composerHistoryArrowUp")}
+					description={t("settings.composerHistoryArrowUpDesc")}
+					checked={draft.composerHistoryArrowUp ?? true}
+					dirty={isDirty("composerHistoryArrowUp")}
+					onChange={(checked) => updateDraft({ composerHistoryArrowUp: checked })}
+				/>
 				<SettingRow
 					anchor="common-default-agent-backend"
 					title={

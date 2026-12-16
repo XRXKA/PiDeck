@@ -13,6 +13,7 @@ import {
 	turnFlowSettingsAtom,
 	defaultAgentBackendAtom,
 	gitDiffOpenToolAtom,
+	composerHistoryArrowUpAtom,
 	effectiveAgentBackendAtom,
 	busySendDeliveryAtom,
 	scrollToLatestOnSendAtom,
@@ -627,10 +628,12 @@ export function App() {
 	// 新建会话默认后端同步给根级组件（并行问询 AskPanel 等不持有 settings props）。
 	const setDefaultAgentBackend = useSetAtom(defaultAgentBackendAtom);
 	const setGitDiffOpenTool = useSetAtom(gitDiffOpenToolAtom);
+	const setComposerHistoryArrowUp = useSetAtom(composerHistoryArrowUpAtom);
 	useEffect(() => {
 		setDefaultAgentBackend(settings.defaultAgentBackend);
 		setGitDiffOpenTool(settings.gitDiffOpenTool ?? "builtin");
-	}, [settings.defaultAgentBackend, settings.gitDiffOpenTool, setDefaultAgentBackend, setGitDiffOpenTool]);
+		setComposerHistoryArrowUp(settings.composerHistoryArrowUp ?? true);
+	}, [settings.defaultAgentBackend, settings.gitDiffOpenTool, settings.composerHistoryArrowUp, setDefaultAgentBackend, setGitDiffOpenTool, setComposerHistoryArrowUp]);
 	// 派生出「有效」后端：所有新建会话入口统一读这个值，避免各处各自解析设置项。
 	const effectiveAgentBackend = useAtomValue(effectiveAgentBackendAtom);
 

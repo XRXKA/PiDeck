@@ -4,7 +4,7 @@
  * 不依赖 RichInput，不向 controller 暴露 TipTap 类型。
  */
 
-import { getTipTapComposerCaretCoords, isComposerTipTapAtVisualEdge, posToPlainOffset, resolveComposerTipTapEditor } from "./tiptap/caretBridge";
+import { getTipTapComposerCaretCoords, isComposerTipTapAtVisualEdge, moveComposerTipTapCaretToStart, posToPlainOffset, resolveComposerTipTapEditor } from "./tiptap/caretBridge";
 
 export function getComposerCaretCoords(root: HTMLElement, plainOffset: number): { top: number; left: number } {
 	const editor = resolveComposerTipTapEditor(root);
@@ -87,4 +87,16 @@ export function getComposerSelectionRange(root: HTMLElement): { from: number; to
 		from: posToPlainOffset(editor, from),
 		to: posToPlainOffset(editor, to),
 	};
+}
+
+/** 将光标移至输入框最前（成功定位编辑器时返回 true）。 */
+export function moveComposerCaretToStart(root: HTMLElement | null): boolean {
+	const editor = resolveComposerTipTapEditor(root);
+	if (!editor || editor.isDestroyed) return false;
+	try {
+		moveComposerTipTapCaretToStart(editor);
+		return true;
+	} catch {
+		return false;
+	}
 }

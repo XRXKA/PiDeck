@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: f1857bde9c2cf9776ec79ee8dc33c0706a6f04090a2fdfe2e35ffb43df38d396（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: fee0e471bd1e1681c9bd56b4c2d2ba40a82c2b4ee8befed6a29b32ac40ea30cb（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -5720,6 +5720,8 @@ export const zhTW: Record<TranslationKey, string> = {
 	"settings.renderCrashedHelp": "可以先關閉設定彈框繼續使用。請把控制台錯誤反饋給我們，便於定位。",
 	"settings.sendShortcut.ctrl": "Ctrl/⌘ + Enter 傳送，Enter 換行",
 	"settings.inputShortcut": "傳送快捷鍵",
+	"settings.composerHistoryArrowUp": "上方向鍵顯示歷史輸入",
+	"settings.composerHistoryArrowUpDesc": "開啟後，在輸入框首行按 ↑ 方向鍵會回溯上一次輸入的訊息；關閉後僅將游標移動至輸入框最前。",
 	"settings.sendShortcut.enter": "Enter 傳送，Ctrl/Shift+Enter 換行",
 	"settings.sendShortcut.shift": "Shift + Enter 傳送，Enter 換行",
 	"settings.defaultAgentBackend": "預設 Agent 後端",

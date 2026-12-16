@@ -1,14 +1,14 @@
-import { useStore } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { useCallback, useRef } from "react";
 import type { ComposerAgentMode } from "../../../../../shared/types";
 import { PASTE_FILE_MAX_BYTES } from "../../../../../shared/types/pasteFile";
 import { resolveBusySendDelivery } from "../../../../../shared/busySendDelivery";
 import { isRendererVirtualSessionId } from "../../../../../shared/rendererVirtualSessionId";
-import { busySendDeliveryAtom, sessionDraftByIdAtom, type PastedTextFile } from "../../../atoms";
+import { busySendDeliveryAtom, composerHistoryArrowUpAtom, sessionDraftByIdAtom, type PastedTextFile } from "../../../atoms";
 import { applySuggestion, clearSuggestionTrigger, detectTrigger, type SuggestionItem } from "../../../components/app/AppUtils";
 import { formatFilePathRef } from "../../../components/session/composer/chips";
 import type { ComposerCaretRequest } from "../../../components/session/composer/types";
-import { getComposerCaretBlockEdge, getComposerCaretOffset, getComposerSelectionRange, isComposerAtVisualEdge } from "../../../components/session/composer/caretCoords";
+import { getComposerCaretBlockEdge, getComposerCaretOffset, getComposerSelectionRange, isComposerAtVisualEdge, moveComposerCaretToStart } from "../../../components/session/composer/caretCoords";
 import { resolveInsertCaret } from "../../../components/session/composer/insertCaret";
 import { flushComposerTipTapDraft } from "../../../components/session/composer/tiptap/caretBridge";
 import { getComposerEnterIntent, isComposingKeyboardEvent, isPlanModeSendKey, resolveComposerHistoryIntent } from "../../../composerBehavior";
@@ -59,6 +59,7 @@ export interface ComposerSendInteractionOptions {
 }
 
 export function useComposerSendInteraction(options: ComposerSendInteractionOptions) {
+	const composerHistoryArrowUp = useAtomValue(composerHistoryArrowUpAtom);
 	const {
 		sessionId,
 		draft,
@@ -290,8 +291,15 @@ export function useComposerSendInteraction(options: ComposerSendInteractionOptio
 				historyLength: history.length,
 				modifier: event.shiftKey || event.ctrlKey || event.altKey || event.metaKey,
 				hasSelection: liveSelection.from !== liveSelection.to,
+				historyEnabled: composerHistoryArrowUp,
 			});
 
+			if (navIntent === "move-to-start") {
+				event.preventDefault();
+				moveComposerCaretToStart(editorRef.current);
+				setCursor(0);
+				return;
+			}
 			if (navIntent === "recall-older") {
 				event.preventDefault();
 				const nextIndex = historyIndex < 0 ? 0 : Math.min(historyIndex + 1, history.length - 1);

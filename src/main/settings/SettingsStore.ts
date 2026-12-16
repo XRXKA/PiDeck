@@ -186,6 +186,7 @@ const defaultSettings: AppSettings = {
 	quickMessages: [],
 	enableGitManagement: true,
 	gitDiffOpenTool: "builtin",
+	composerHistoryArrowUp: true,
 	gitCommitMessagePrompt: `请根据以下 git diff 生成一条中文 git commit message。
 
 变更描述：
@@ -511,16 +512,10 @@ export class SettingsStore {
 			this.settings.themePalette = appearance.themePalette;
 			delete this.settings.themeSkin;
 			// 新增布尔开关按旧 settings.json 的缺省/脏数据回落，避免字符串值让 UI 或 pi env 误判。
-			if (typeof this.settings.autoSessionTitle !== "boolean") {
-				this.settings.autoSessionTitle = defaultSettings.autoSessionTitle;
-			}
-			// 侧栏分组标题栏冻结开关同理：旧配置缺字段/脏值回落 false（默认关闭 = 历史行为）。
-			if (typeof this.settings.sidebarStickyGroupHeaders !== "boolean") {
-				this.settings.sidebarStickyGroupHeaders = defaultSettings.sidebarStickyGroupHeaders;
-			}
-			// 侧栏滚动条开关同理：旧配置缺字段/脏值回落 true（显示 = 可拖动，避免长列表只能滚轮）。
-			if (typeof this.settings.sidebarShowScrollbar !== "boolean") {
-				this.settings.sidebarShowScrollbar = defaultSettings.sidebarShowScrollbar;
+			for (const key of ["autoSessionTitle", "sidebarStickyGroupHeaders", "sidebarShowScrollbar", "composerHistoryArrowUp", "codeBlockWordWrap", "reduceMotion"] as const) {
+				if (typeof this.settings[key] !== "boolean") {
+					this.settings[key] = Boolean(defaultSettings[key]);
+				}
 			}
 			// 会话列表展开步长：非数字/越界夹回可用区间，0 保留（= 一次展开全部）。
 			this.settings.sidebarSessionPageSize = normalizeSidebarPageSize(this.settings.sidebarSessionPageSize, DEFAULT_SESSION_PAGE_SIZE);
@@ -529,14 +524,6 @@ export class SettingsStore {
 			// 新项目插入位置只认两个枚举；缺字段/脏值回落 bottom（历史行为）。
 			if (this.settings.newProjectPosition !== "top" && this.settings.newProjectPosition !== "bottom") {
 				this.settings.newProjectPosition = defaultSettings.newProjectPosition;
-			}
-			// 代码块换行开关同理：旧配置缺字段/脏值回落 false（默认横滚 = 历史行为）。
-			if (typeof this.settings.codeBlockWordWrap !== "boolean") {
-				this.settings.codeBlockWordWrap = defaultSettings.codeBlockWordWrap;
-			}
-			// 减弱动效开关同理：旧配置缺字段/脏值回落 false（默认不降级 = 历史观感）。
-			if (typeof this.settings.reduceMotion !== "boolean") {
-				this.settings.reduceMotion = defaultSettings.reduceMotion;
 			}
 			// 公告通知开关同理：旧配置缺字段回落 true（默认开启），脏数据（字符串等）也回落。
 			if (typeof this.settings.announcementNotificationEnabled !== "boolean") {
@@ -807,25 +794,11 @@ export class SettingsStore {
 				delete safePatch.customTheme;
 			}
 		}
-		// IPC 入参不可信：自动标题开关只接受布尔值，非法值保持原有设置。
-		if ("autoSessionTitle" in safePatch && typeof safePatch.autoSessionTitle !== "boolean") {
-			delete safePatch.autoSessionTitle;
-		}
-		// 代码块换行开关：只接受布尔值，脏值不落盘（渲染层按 dataset 读，字符串会误判为开）。
-		if ("codeBlockWordWrap" in safePatch && typeof safePatch.codeBlockWordWrap !== "boolean") {
-			delete safePatch.codeBlockWordWrap;
-		}
-		// 减弱动效开关：只接受布尔值，脏值不落盘（dataset 读 "true"/"false" 会误判为开）。
-		if ("reduceMotion" in safePatch && typeof safePatch.reduceMotion !== "boolean") {
-			delete safePatch.reduceMotion;
-		}
-		// 侧栏分组标题栏冻结开关同理：只接受布尔值，脏值不落盘。
-		if ("sidebarStickyGroupHeaders" in safePatch && typeof safePatch.sidebarStickyGroupHeaders !== "boolean") {
-			delete safePatch.sidebarStickyGroupHeaders;
-		}
-		// 侧栏滚动条开关同理：只接受布尔值，脏值不落盘（“false”字符串会被误判为开）。
-		if ("sidebarShowScrollbar" in safePatch && typeof safePatch.sidebarShowScrollbar !== "boolean") {
-			delete safePatch.sidebarShowScrollbar;
+		// IPC 入参不可信：布尔开关只接受布尔值，脏值不落盘（避免字符串误判为开）。
+		for (const key of ["autoSessionTitle", "codeBlockWordWrap", "reduceMotion", "composerHistoryArrowUp", "sidebarStickyGroupHeaders", "sidebarShowScrollbar"] as const) {
+			if (key in safePatch && typeof safePatch[key] !== "boolean") {
+				delete safePatch[key];
+			}
 		}
 		// 会话列表展开步长：只接受有限数字并夹到 0…500（0 = 全部）；其余脏值不落盘。
 		if ("sidebarSessionPageSize" in safePatch) {

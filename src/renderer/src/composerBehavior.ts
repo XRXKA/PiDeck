@@ -438,8 +438,8 @@ export function resolveComposerHistoryDraft(params: { activeAgentId: string | nu
 	return livePromptByAgent[activeAgentId] ?? renderedPrompt;
 }
 
-/** 历史导航按键的处置结果：三种接管方式 + 放行。 */
-export type ComposerHistoryNavIntent = "recall-older" | "recall-newer" | "restore-draft" | "release";
+/** 历史导航按键的处置结果：三种接管方式 + 光标移至最前 + 放行。 */
+export type ComposerHistoryNavIntent = "recall-older" | "recall-newer" | "restore-draft" | "move-to-start" | "release";
 
 export type ComposerHistoryKeyState = {
 	/** KeyboardEvent.key。 */
@@ -459,6 +459,8 @@ export type ComposerHistoryKeyState = {
 	modifier: boolean;
 	/** 非折叠选区（选中了文本）。 */
 	hasSelection: boolean;
+	/** 是否启用 ↑ 方向键回溯历史输入（默认 true；为 false 时首行按 ↑ 仅把光标移至输入框最前）。 */
+	historyEnabled?: boolean;
 };
 
 /**
@@ -487,6 +489,7 @@ export function resolveComposerHistoryIntent(state: ComposerHistoryKeyState): Co
 
 	if (state.key === "ArrowUp") {
 		if (!state.atFirstBlock || !state.atVisualTop) return "release";
+		if (state.historyEnabled === false) return "move-to-start";
 		return state.historyLength > 0 ? "recall-older" : "release";
 	}
 

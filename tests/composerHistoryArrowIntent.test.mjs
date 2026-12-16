@@ -94,6 +94,16 @@ test("unrelated keys are released", () => {
 	assert.equal(resolveComposerHistoryIntent(stateWith({ key: "a" })), "release");
 });
 
+test("ArrowUp moves caret to start when historyEnabled is false", () => {
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, historyLength: 3 })), "move-to-start");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, historyLength: 0 })), "move-to-start");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, atVisualTop: false })), "release");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, atFirstBlock: false })), "release");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, modifier: true })), "release");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ historyEnabled: false, hasSelection: true })), "release");
+	assert.equal(resolveComposerHistoryIntent(stateWith({ key: "ArrowDown", historyEnabled: false })), "release");
+});
+
 test("caret block edge comes from ProseMirror state instead of the draft string", () => {
 	// 用真实 prosemirror-model 造 state：位置运算与运行时同源，不手算 before/after。
 	const { Schema } = createRequire(import.meta.url)("@tiptap/pm/model");

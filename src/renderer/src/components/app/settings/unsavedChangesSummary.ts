@@ -60,6 +60,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "autoSessionTitle", tab: "common", itemKey: "settings.autoSessionTitle" },
 	{ field: "tpsDisplayMode", tab: "common", itemKey: "settings.tpsDisplayMode" },
 	{ field: "sendShortcut", tab: "common", itemKey: "settings.inputShortcut" },
+	{ field: "composerHistoryArrowUp", tab: "common", itemKey: "settings.composerHistoryArrowUp" },
 	{ field: "defaultAgentBackend", tab: "common", itemKey: "settings.defaultAgentBackend" },
 	{ field: "busySendDelivery", tab: "common", itemKey: "settings.busySendDelivery" },
 	{ field: "linkOpenMode", tab: "common", itemKey: "settings.linkOpenMode" },

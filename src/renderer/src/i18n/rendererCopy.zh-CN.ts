@@ -5713,6 +5713,8 @@ export const zhCN = {
 	"settings.renderCrashedHelp": "可以先关闭设置弹框继续使用。请把控制台错误反馈给我们，便于定位。",
 	"settings.sendShortcut.ctrl": "Ctrl/⌘ + Enter 发送，Enter 换行",
 	"settings.inputShortcut": "发送快捷键",
+	"settings.composerHistoryArrowUp": "上方向键显示历史输入",
+	"settings.composerHistoryArrowUpDesc": "开启后，在输入框首行按 ↑ 方向键会回溯上一次输入的消息；关闭后仅将光标移动至输入框最前。",
 	"settings.sendShortcut.enter": "Enter 发送，Ctrl/Shift+Enter 换行",
 	"settings.sendShortcut.shift": "Shift + Enter 发送，Enter 换行",
 	"settings.defaultAgentBackend": "默认 Agent 后端",
