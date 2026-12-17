@@ -6,6 +6,7 @@ import { ipcChannels } from "../../shared/ipc";
 import { APP_DISPLAY_NAME_MAX_LENGTH, CUSTOM_LOGO_DATA_URL_MAX_LENGTH } from "../../shared/types/settings";
 import { DEFAULT_IMAGE_GEN_OUTPUT_FORMAT, DEFAULT_IMAGE_GEN_SIZE, DEFAULT_IMAGE_GEN_WATERMARK, parseImageGenOutputFormat, parseImageGenSize, parseImageGenWatermark } from "../../shared/imageGenParams";
 import { DEFAULT_RECENT_PAGE_SIZE, DEFAULT_SESSION_PAGE_SIZE, normalizeSidebarPageSize } from "../../shared/sidebarPaging";
+import { createDefaultFileOpenToolByType, FILE_OPEN_TYPE_CATEGORIES, type FileOpenToolByType } from "../../shared/fileOpenTool";
 import { createDefaultExternalEditorSettings, createDefaultSoundAlertSettings, DEFAULT_PET_SCALE, DEFAULT_TOAST_DURATION_MS, TOAST_DURATION_STICKY_MS, normalizeSoundAlertSettings, type AppSettings, type TerminalConfirmCloseMode, type TerminalCursorStyle, type TerminalThemeId } from "../../shared/types";
 import { normalizePinnedSessionIds } from "../../shared/pinnedSessions";
 import { normalizeSessionSortMode } from "../../shared/sessionSort";
@@ -186,6 +187,9 @@ const defaultSettings: AppSettings = {
 	quickMessages: [],
 	enableGitManagement: true,
 	gitDiffOpenTool: "builtin",
+	fileOpenTool: "builtin",
+	fileOpenToolByType: createDefaultFileOpenToolByType(),
+	fileTabOpenMode: "permanent",
 	composerHistoryArrowUp: true,
 	gitCommitMessagePrompt: `请根据以下 git diff 生成一条中文 git commit message。
 
@@ -259,7 +263,7 @@ Gitmoji 对应关系：
 	webLiteCompatEnabled: false,
 	rpcTimeout: 600_000,
 	linkOpenMode: "external",
-	workspaceContentOpenMode: "split",
+	workspaceContentOpenMode: "maximize",
 	contentMaxWidth: 1800,
 	// 内容区宽度默认 80%：轻微留白兼顾阅读舒适（1826px 面板 → 内容 1461px）；
 	// 分屏窄栏时由容器查询自动收敛，详见 foundation.css --chat-content-pct。
@@ -517,6 +521,9 @@ export class SettingsStore {
 					this.settings[key] = Boolean(defaultSettings[key]);
 				}
 			}
+			if (this.settings.fileOpenTool !== "builtin" && this.settings.fileOpenTool !== "system") this.settings.fileOpenTool = defaultSettings.fileOpenTool;
+			if (this.settings.fileTabOpenMode !== "permanent" && this.settings.fileTabOpenMode !== "preview") this.settings.fileTabOpenMode = defaultSettings.fileTabOpenMode;
+			this.settings.fileOpenToolByType = normalizeFileOpenToolByType(this.settings.fileOpenToolByType, this.settings.fileOpenTool);
 			// 会话列表展开步长：非数字/越界夹回可用区间，0 保留（= 一次展开全部）。
 			this.settings.sidebarSessionPageSize = normalizeSidebarPageSize(this.settings.sidebarSessionPageSize, DEFAULT_SESSION_PAGE_SIZE);
 			// 活动页「最近会话」步长同理。
@@ -798,6 +805,15 @@ export class SettingsStore {
 		for (const key of ["autoSessionTitle", "codeBlockWordWrap", "reduceMotion", "composerHistoryArrowUp", "sidebarStickyGroupHeaders", "sidebarShowScrollbar"] as const) {
 			if (key in safePatch && typeof safePatch[key] !== "boolean") {
 				delete safePatch[key];
+			}
+		}
+		if ("fileOpenTool" in safePatch && safePatch.fileOpenTool !== "builtin" && safePatch.fileOpenTool !== "system") delete safePatch.fileOpenTool;
+		if ("fileTabOpenMode" in safePatch && safePatch.fileTabOpenMode !== "permanent" && safePatch.fileTabOpenMode !== "preview") delete safePatch.fileTabOpenMode;
+		if ("fileOpenToolByType" in safePatch) {
+			if (!safePatch.fileOpenToolByType || typeof safePatch.fileOpenToolByType !== "object") {
+				delete safePatch.fileOpenToolByType;
+			} else {
+				safePatch.fileOpenToolByType = normalizeFileOpenToolByType(safePatch.fileOpenToolByType, this.settings.fileOpenTool);
 			}
 		}
 		// 会话列表展开步长：只接受有限数字并夹到 0…500（0 = 全部）；其余脏值不落盘。
@@ -1367,6 +1383,16 @@ export class SettingsStore {
 		this.settings.installationType = installationType;
 		await this.save();
 	}
+}
+
+function normalizeFileOpenToolByType(raw: unknown, fallback: "builtin" | "system" = "builtin"): FileOpenToolByType {
+	const defaults = createDefaultFileOpenToolByType();
+	const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+	for (const category of FILE_OPEN_TYPE_CATEGORIES) {
+		const value = source[category];
+		defaults[category] = value === "system" || value === "builtin" ? value : fallback;
+	}
+	return defaults;
 }
 
 /**

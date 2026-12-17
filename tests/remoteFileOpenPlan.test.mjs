@@ -34,9 +34,9 @@ test("一次调用决定去中间栏还是面板内，切走时收掉面板内�
 	assert.deepEqual(calls, [
 		// 先收掉面板内预览，再交给宿主（否则上一次的兜底预览还挂着，像「点开没反应」）
 		{ inline: null },
-		{ target: { projectId: "p1", relativePath: "src/a.ts" }, openMode: "preview" },
+		{ target: { projectId: "p1", relativePath: "src/a.ts" }, openMode: undefined },
 		{ inline: null },
-		{ target: { projectId: "p1", relativePath: "docs/a.png" }, openMode: "preview" },
+		{ target: { projectId: "p1", relativePath: "docs/a.png" }, openMode: undefined },
 		// 双击常驻语义原样转发
 		{ inline: null },
 		{ target: { projectId: "p1", relativePath: "README.md" }, openMode: "permanent" },

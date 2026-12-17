@@ -70,6 +70,8 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 		if (!focused) return;
 		return desktopApi.app.onShortcutTriggered((id) => {
 			if (id !== "findInSession") return;
+			const target = document.activeElement;
+			if (target instanceof HTMLElement && target.closest(".monaco-editor, .cm-editor")) return;
 			requestSessionFind(sessionId);
 		});
 	}, [focused, requestSessionFind, sessionId]);

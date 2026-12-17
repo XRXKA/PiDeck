@@ -41,10 +41,10 @@ const stubs = {
 	"../../utils/imageMime": { imageMimeForPath: () => undefined },
 	"./RemoteImagePreview": { RemoteImagePreview: () => null },
 	"../../i18n": { t: (key) => key },
-	"../app/CodeMirrorEditor": {
-		CodeMirrorEditor: (props) => {
+	"../app/MonacoEditor": {
+		MonacoEditor: (props) => {
 			editorProps.push(props);
-			return h("div", { "data-codemirror": "1" });
+			return h("div", { "data-monaco": "1" });
 		},
 	},
 	"../ui-shadcn/button": {

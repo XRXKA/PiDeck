@@ -19,9 +19,13 @@ export const activeWorkspacePageAtom = atom((get) => get(workspacePageTabStateAt
 /** The Settings page owns its drafts even while hidden behind another tab. */
 export const settingsDirtyForWindowCloseAtom = atom(false);
 
+/** 每次打开/切换工作区页面（含设置）时递增，通知中间栏让出最大化文件/Diff 视图。 */
+export const workspacePageRevealNonceAtom = atom(0);
+
 /** 打开/激活页面 Tab（侧栏入口与 Tab 点击共用）。 */
 export const openWorkspacePageAtom = atom(null, (_get, set, pageId: WorkspacePageId) => {
 	set(workspacePageTabStateAtom, (state) => openWorkspacePage(state, pageId));
+	set(workspacePageRevealNonceAtom, (n) => n + 1);
 });
 
 /** 切回会话：页面 Tab 保留，只失活。 */

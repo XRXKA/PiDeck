@@ -25,7 +25,13 @@
     "paths": {
       "@/*": ["src/renderer/src/*"],
       "@shared/*": ["src/shared/*"],
-      "@renderer/*": ["src/renderer/src/*"]
+      "@renderer/*": ["src/renderer/src/*"],
+      "@markra/shared/i18n": ["vendor/markra/shared/src/i18n/index.ts"],
+      "@markra/shared": ["vendor/markra/shared/src/index.ts"],
+      "@markra/markdown": ["vendor/markra/markdown/src/index.ts"],
+      "@markra/editor/codemirror": ["vendor/markra/editor/src/codemirror/index.ts"],
+      "@markra/editor": ["vendor/markra/editor/src/index.ts"],
+      "@markra/editor-react": ["vendor/markra/editor-react/src/index.ts"]
     }
   },
   "include": [

@@ -24,6 +24,9 @@ export function BinaryFilePreview(props: {
 	/** 与 readContent/readBase64 一致：项目内文件可传相对 target，由 scope 限制根目录。 */
 	filePath: string | ProjectFileTarget;
 	fileAccessScope?: ProjectFileAccessScope;
+	readOnly?: boolean;
+	theme?: "light" | "dark";
+	onDirtyChange?: (dirty: boolean) => void;
 }) {
 	const [state, setState] = useState<PreviewState>({ status: "loading" });
 	const scopeProjectId = props.fileAccessScope?.projectId;
@@ -87,5 +90,15 @@ export function BinaryFilePreview(props: {
 			</span>
 		</div>
 	);
-	return <Suspense fallback={fallback}>{props.kind === "docx" ? <DocxPreview bytes={state.bytes} /> : props.kind === "spreadsheet" ? <SheetPreview bytes={state.bytes} /> : props.kind === "archive" ? <ArchivePreview bytes={state.bytes} /> : null}</Suspense>;
+	return (
+		<Suspense fallback={fallback}>
+			{props.kind === "docx" ? (
+				<DocxPreview bytes={state.bytes} filePath={props.filePath} fileAccessScope={props.fileAccessScope} readOnly={props.readOnly} theme={props.theme} onDirtyChange={props.onDirtyChange} />
+			) : props.kind === "spreadsheet" ? (
+				<SheetPreview bytes={state.bytes} />
+			) : props.kind === "archive" ? (
+				<ArchivePreview bytes={state.bytes} />
+			) : null}
+		</Suspense>
+	);
 }

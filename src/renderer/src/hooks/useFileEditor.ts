@@ -2,7 +2,8 @@ import { projectFileKey } from "../utils/fileTreeLazy";
 import { t as i18nT } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSetAtom, useAtomValue } from "jotai";
-import { activeEditorFileAtom, gitDiffOpenToolAtom } from "../atoms/app-ui-atoms";
+import { activeEditorFileAtom, fileOpenToolAtom, fileOpenToolByTypeAtom, fileTabOpenModeAtom, gitDiffOpenToolAtom } from "../atoms/app-ui-atoms";
+import { resolveFileOpenTool } from "../../../shared/fileOpenTool";
 import { openDiffWithBeyondCompare } from "../components/app/beyondCompareAction";
 import type { AgentTab, CommitEntry, GitChangedFile, GitResourceGroupType, Project, ProjectFileAccessScope, ProjectFileTarget } from "../../../shared/types";
 import type { WorkspaceContentOpenMode } from "../../../shared/types/settings";
@@ -155,6 +156,14 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	const gitDiffOpenTool = useAtomValue(gitDiffOpenToolAtom);
 	const gitDiffOpenToolRef = useRef(gitDiffOpenTool);
 	gitDiffOpenToolRef.current = gitDiffOpenTool;
+	const fileOpenTool = useAtomValue(fileOpenToolAtom);
+	const fileOpenToolRef = useRef(fileOpenTool);
+	fileOpenToolRef.current = fileOpenTool;
+	const fileOpenToolByType = useAtomValue(fileOpenToolByTypeAtom);
+	const fileOpenToolByTypeRef = useRef(fileOpenToolByType);
+	fileOpenToolByTypeRef.current = fileOpenToolByType;
+	const fileTabOpenModeRef = useRef(useAtomValue(fileTabOpenModeAtom));
+	fileTabOpenModeRef.current = useAtomValue(fileTabOpenModeAtom);
 	const [editorMode, setEditorMode] = useState<WorkspaceContentOpenMode>(contentOpenMode);
 	const editorModeRef = useRef<WorkspaceContentOpenMode>(contentOpenMode);
 	const toggleEditorMode = useCallback(() => {
@@ -433,19 +442,24 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	);
 
 	const viewFilePath = useCallback(
-		(path: string | ProjectFileTarget, openMode: EditorTabOpenMode = "preview", initialLine?: number, fileAccessScope?: ProjectFileAccessScope, readOnly = false) => {
+		(path: string | ProjectFileTarget, openMode?: EditorTabOpenMode, initialLine?: number, fileAccessScope?: ProjectFileAccessScope, readOnly = false) => {
+			const isRemoteProject = Boolean(activeProject && "locator" in activeProject && activeProject.locator.kind === "ssh");
+			const targetPath = typeof path === "string" ? path : path.relativePath;
+			if (!isRemoteProject && resolveFileOpenTool(targetPath, fileOpenToolByTypeRef.current, fileOpenToolRef.current) === "system") {
+				openFilePath(path);
+				return;
+			}
 			// 只清 Git Diff，保留已有文件 tab——否则预览/多 tab 无法成立
 			dismissGitDiffOnly();
-			// readOnly 用 allowSave=false 表达：FileDiffViewer 只在该值为真时才挂保存与自动保存，
-			// 因此项目外文件确认后的「只读查看」不会变成「可写任意路径」。
-			openEditorTab(path, "view", undefined, undefined, !readOnly, undefined, undefined, false, openMode, initialLine, fileAccessScope);
+			const resolvedOpenMode = openMode ?? fileTabOpenModeRef.current ?? "permanent";
+			openEditorTab(path, "view", undefined, undefined, !readOnly, undefined, undefined, false, resolvedOpenMode, initialLine, fileAccessScope);
 			const mode = contentOpenModeRef.current;
 			editorModeRef.current = mode;
 			setEditorMode(mode);
 			// 阅读面进中间栏；抽屉保持文件树导航，不再切到 editor 面板
 			prevDrawerPanelRef.current = drawer;
 		},
-		[drawer, openEditorTab, dismissGitDiffOnly],
+		[activeProject, drawer, openEditorTab, openFilePath, dismissGitDiffOnly],
 	);
 
 	const diffFilePath = useCallback(

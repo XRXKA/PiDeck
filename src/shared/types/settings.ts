@@ -14,14 +14,12 @@ import type { WebRemoteSettings } from "./webRemoteSettings";
 // 外网访问族的字段与枚举在独立子契约里（settings.ts 是存量巨文件，只准降不准升）。
 export { WEB_REMOTE_CLOUDFLARED_PROTOCOLS, type WebRemoteCloudflaredProtocol, type WebRemoteSettings } from "./webRemoteSettings";
 
+import { createDefaultFileOpenToolByType, type FileOpenTool, type FileOpenToolByType } from "../fileOpenTool";
+export { type FileOpenTool, type FileOpenToolByType, type FileOpenTypeCategory } from "../fileOpenTool";
 export type SendShortcutMode = "enter-send" | "ctrl-enter-send" | "shift-enter-send";
 export type GitDiffOpenTool = "builtin" | "beyond-compare";
-/** TPS 展示口径：流式生成速度 / 含首 token 等待的单次模型调用速度。 */
 export type TpsDisplayMode = "streaming" | "endToEnd";
-
-/** 新项目插入位置：队首（top）/ 末尾（bottom，历史行为）。 */
 export type ProjectInsertPosition = "top" | "bottom";
-
 export type AppThemeMode = "system" | "light" | "dark" | "schedule";
 /** 主题色预设：data-accent 属性驱动 foundation.css 的 accent/logo 变量 */
 export type AppAccentMode = "default" | "green" | "blue" | "purple" | "amber" | "rose";
@@ -95,6 +93,7 @@ export type WebNetworkAddress = {
 };
 /** 文件/Git Diff 在中间栏的默认打开方式：分屏与会话并排，或占满中间栏 */
 export type WorkspaceContentOpenMode = "split" | "maximize";
+export type FileTabOpenMode = "permanent" | "preview";
 /** 会话 Tab 打开模式：preview=单击为临时预览（发消息后自动晋升常驻），permanent=单击即常驻共存 */
 export type SessionTabOpenMode = "preview" | "permanent";
 /** 草稿本作用域：project=每个项目一份（默认，列表同时可读写全局草稿）；global=所有项目共用一份。 */
@@ -230,18 +229,17 @@ export type AppSettings = WebRemoteSettings & {
 	busySendDelivery: BusySendDelivery;
 	/** TPS 默认流式；仅切换展示，两个数值都由运行时计算，无需重启。 */
 	tpsDisplayMode: TpsDisplayMode;
-	/**
-	 * **遗留字段**：输入框底栏「快捷消息」的条目曾存在这里。
-	 * 现已改为独立配置文件 userData/quick-messages.json（主进程 QuickMessageStore，读写都操作该文件），
-	 * 出厂清单在随包资源 resources/quick-messages.default.json。
-	 * 保留此字段只为升级时作「首次迁移种子」：用户升级后已改过的条目不能丢；
-	 * 渲染层不再读写它（改走 quickMessages:get / quickMessages:save）。
-	 */
+	/** 遗留字段（仅作首次迁移种子）：现已迁至 userData/quick-messages.json，渲染层不再读写。 */
 	quickMessages: string[];
 	/** 是否启用会话右侧的 Git 源代码管理入口与面板，默认开启以保持升级前行为。 */
 	enableGitManagement: boolean;
 	/** 点击源代码管理列出的文件变化时，使用内置对比还是 Beyond Compare 打开。 */
 	gitDiffOpenTool: GitDiffOpenTool;
+	/** 在文件面板点击文件时，默认打开方式（兜底）。 */
+	fileOpenTool: FileOpenTool;
+	/** 按文件类型设置打开方式（内置应用 / 系统应用）。 */
+	fileOpenToolByType: FileOpenToolByType;
+	fileTabOpenMode: FileTabOpenMode;
 	/** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
 	composerHistoryArrowUp: boolean;
 	/** Git 提交摘要生成提示词模板，{diff} 会被替换为实际 diff 内容 */
@@ -1052,6 +1050,9 @@ export function createDefaultAppSettings(): AppSettings {
 		quickMessages: [],
 		enableGitManagement: true,
 		gitDiffOpenTool: "builtin",
+		fileOpenTool: "builtin",
+		fileOpenToolByType: createDefaultFileOpenToolByType(),
+		fileTabOpenMode: "permanent",
 		composerHistoryArrowUp: true,
 		gitCommitMessagePrompt: "请根据以下 git diff 生成一条中文 git commit message。\n\n变更描述：\n{diff}\n\nGitmoji 对应关系：\n✨ feat - 新功能\n🐛 fix - Bug 修复\n📚 docs - 文档更新\n💎 style - 代码格式\n♻️ refactor - 重构\n🧪 test - 测试\n🔧 chore - 构建/工具",
 		gitCommitMessageProvider: "",
@@ -1103,7 +1104,7 @@ export function createDefaultAppSettings(): AppSettings {
 		webLiteCompatEnabled: false,
 		rpcTimeout: 600_000,
 		linkOpenMode: "external",
-		workspaceContentOpenMode: "split",
+		workspaceContentOpenMode: "maximize",
 		contentMaxWidth: 1800,
 		chatContentWidthPct: 80,
 		sessionStatusPlacement: "composer",

@@ -259,6 +259,26 @@ export function useProjectFileTreeController({ setFiles, activeProjectId, servic
 		if (activeProjectId) saveExpandedDirs(activeProjectId, new Set());
 	}, [activeProjectId, saveExpandedDirs]);
 
+	const revealDirectory = useCallback(
+		async (relativeDir: string) => {
+			const controller = controllerRef.current;
+			if (!controller || !activeProjectId || !isLocalProjectId(activeProjectId)) return;
+			const segments = relativeDir.split("/").filter(Boolean);
+			if (segments.length === 0) return;
+			const ancestors: string[] = [];
+			let current = "";
+			for (const segment of segments) {
+				current = current.length === 0 ? segment : `${current}/${segment}`;
+				ancestors.push(current);
+			}
+			const state = controller.getState();
+			if (ancestors.every((dir) => state.expanded.has(dir) && controller.hasLoaded(dir))) return;
+			await controller.hydrate(ancestors, false);
+			saveExpandedDirs(activeProjectId, new Set(controller.getState().expanded));
+		},
+		[activeProjectId, isLocalProjectId, saveExpandedDirs],
+	);
+
 	return {
 		expandedDirs,
 		refreshVisibleFiles,
@@ -266,5 +286,6 @@ export function useProjectFileTreeController({ setFiles, activeProjectId, servic
 		drillCompactChain,
 		toggleDirectory,
 		collapseAllDirectories,
+		revealDirectory,
 	};
 }

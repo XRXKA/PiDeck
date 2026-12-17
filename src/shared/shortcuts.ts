@@ -77,8 +77,8 @@ export const SHORTCUT_DEFS: readonly ShortcutDef[] = [
 		group: "general",
 		labelKey: "settings.shortcuts.openSearchLabel",
 		descriptionKey: "settings.shortcuts.openSearchDesc",
-		// Cmd/Ctrl+F 打开会话搜索命令面板（输入框聚焦时不触发，见 SidebarContent）
-		defaultAccelerator: { darwin: "Cmd+F", other: "Ctrl+F" },
+		// 避开 Ctrl/Cmd+F（保留给文件/文本内查找），跨会话搜索默认 Ctrl/Cmd+Alt+F
+		defaultAccelerator: { darwin: "Cmd+Alt+F", other: "Ctrl+Alt+F" },
 	},
 	{
 		id: "findInSession",
@@ -106,17 +106,15 @@ export const SHORTCUT_DEFS: readonly ShortcutDef[] = [
 		// 语义对齐 pi TUI 的模型循环（Ctrl+P / Shift+Ctrl+P），但 Ctrl+P 在 PiDeck 是命令面板，
 		// 加 Alt 让位；macOS 侧进一步避开 Cmd+M（系统惯例 = 最小化窗口）。
 		// 循环范围 = 模型选择器里的「收藏」，见 renderer/utils/preferenceCycle.ts。
-		defaultAccelerator: { darwin: "Cmd+Alt+M", other: "Ctrl+M" },
+		defaultAccelerator: { darwin: "Cmd+Alt+M", other: "Ctrl+Alt+M" },
 	},
 	{
 		id: "cycleThinking",
 		group: "general",
 		labelKey: "settings.shortcuts.cycleThinkingLabel",
 		descriptionKey: "settings.shortcuts.cycleThinkingDesc",
-		// 语义对齐 pi TUI 的思考档位循环（Shift+Tab），但 PiDeck 里 Shift+Tab 承担焦点导航
-		// （全局拦截会让对话框/设置页失去反向 Tab），因此默认走 Ctrl+T；macOS 避开 Cmd+T
-		// （新标签页惯例）改用 Cmd+Alt+T。
-		defaultAccelerator: { darwin: "Cmd+Alt+T", other: "Ctrl+T" },
+		// 语义对齐 pi TUI 的思考档位循环（Shift+Tab），统一使用 Ctrl/Cmd+Alt+T 避开编辑器 Ctrl+T
+		defaultAccelerator: { darwin: "Cmd+Alt+T", other: "Ctrl+Alt+T" },
 	},
 	{
 		id: "openQuickMessages",

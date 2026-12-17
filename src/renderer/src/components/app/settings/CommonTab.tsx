@@ -13,6 +13,7 @@ import { SettingApplyBadge, DirtyMarker, SettingBox, SettingRow, SettingSwitchRo
 import { VoiceTranscriptionSettingsSection } from "./VoiceTranscriptionSettingsSection";
 import { QuickTaskMenuSetting } from "./QuickTaskMenuSetting";
 import { QuickMessagesSetting } from "./QuickMessagesSetting";
+import { FileOpenToolSection } from "./FileOpenToolSection";
 import { ReplyActionsSetting } from "./ReplyActionsSetting";
 
 type CommonTabProps = {
@@ -49,6 +50,10 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 	const workspaceContentOpenModeOptions: SelectOption[] = [
 		{ value: "split", label: t("settings.workspaceContentOpenMode.split") },
 		{ value: "maximize", label: t("settings.workspaceContentOpenMode.maximize") },
+	];
+	const fileTabOpenModeOptions: SelectOption[] = [
+		{ value: "permanent", label: t("settings.fileTabOpenMode.permanent") },
+		{ value: "preview", label: t("settings.fileTabOpenMode.preview") },
 	];
 	const busySendDeliveryOptions: SelectOption[] = [
 		{ value: "steer", label: t("settings.busySendDeliverySteer") },
@@ -325,14 +330,7 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 					description={t("settings.workspaceContentOpenModeDesc")}
 					alignEnd={false}
 				>
-					<Select
-						value={draft.workspaceContentOpenMode ?? "split"}
-						onValueChange={(value) =>
-							updateDraft({
-								workspaceContentOpenMode: value as AppSettings["workspaceContentOpenMode"],
-							})
-						}
-					>
+					<Select value={draft.workspaceContentOpenMode ?? "maximize"} onValueChange={(value) => updateDraft({ workspaceContentOpenMode: value as AppSettings["workspaceContentOpenMode"] })}>
 						<SelectTrigger className="w-full">
 							<SelectValue />
 						</SelectTrigger>
@@ -345,6 +343,31 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 						</SelectContent>
 					</Select>
 				</SettingRow>
+				<SettingRow
+					anchor="common-file-tab-open-mode"
+					title={
+						<>
+							<span>{t("settings.fileTabOpenMode")}</span>
+							<DirtyMarker dirty={isDirty("fileTabOpenMode")} label={t("settings.fileTabOpenMode")} />
+						</>
+					}
+					description={t("settings.fileTabOpenModeDesc")}
+					alignEnd={false}
+				>
+					<Select value={draft.fileTabOpenMode ?? "permanent"} onValueChange={(value) => updateDraft({ fileTabOpenMode: value as AppSettings["fileTabOpenMode"] })}>
+						<SelectTrigger className="w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{fileTabOpenModeOptions.map((option) => (
+								<SelectItem key={option.value} value={option.value}>
+									{option.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</SettingRow>
+				<FileOpenToolSection draft={draft} updateDraft={updateDraft} isDirty={isDirty} />
 				{/* 流式对话设置：中间过程与本轮修改文件的默认展示行为。 */}
 				<SettingSwitchRow anchor="common-expand-interim-during-stream" title={t("settings.expandInterimDuringStream")} description={t("settings.expandInterimDuringStreamDesc")} checked={draft.expandInterimDuringStream} onChange={(checked) => updateDraft({ expandInterimDuringStream: checked })} />
 				{/* 过程组显示：开启后连续思考/工具调用合并成过程组，关闭则保持平铺显示 */}

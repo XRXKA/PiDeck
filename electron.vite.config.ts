@@ -161,6 +161,12 @@ export default defineConfig({
         { find: "@", replacement: resolve("src/renderer/src") },
         { find: "@renderer", replacement: resolve("src/renderer/src") },
         { find: "@shared", replacement: resolve("src/shared") },
+        { find: /^@markra\/shared\/i18n$/, replacement: resolve("vendor/markra/shared/src/i18n/index.ts") },
+        { find: /^@markra\/shared$/, replacement: resolve("vendor/markra/shared/src/index.ts") },
+        { find: /^@markra\/markdown$/, replacement: resolve("vendor/markra/markdown/src/index.ts") },
+        { find: /^@markra\/editor\/codemirror$/, replacement: resolve("vendor/markra/editor/src/codemirror/index.ts") },
+        { find: /^@markra\/editor$/, replacement: resolve("vendor/markra/editor/src/index.ts") },
+        { find: /^@markra\/editor-react$/, replacement: resolve("vendor/markra/editor-react/src/index.ts") },
         // 必须精确匹配裸 `shiki`：字符串前缀会把 `shiki/core` / `shiki/wasm` 一并改写，
         // @pierre/diffs 的 worker 与引擎入口会解析到不存在的 bundle.ts/core。
         { find: /^shiki$/, replacement: resolve("src/renderer/src/shiki/bundle.ts") },

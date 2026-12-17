@@ -1,5 +1,6 @@
 import { ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { readFile, stat } from "node:fs/promises";
+import { registerFilesBinaryWriteIpc } from "./filesBinaryWriteIpc";
 import { relative } from "node:path";
 import { projectLocatorFromLegacy } from "../../shared/locationAdapters";
 import { isRemoteProject } from "../../shared/projectLocation";
@@ -627,9 +628,6 @@ export function registerFilesIpc({ fileSystemService, projectStore, settingsStor
 	ipcMain.handle(ipcChannels.filesReadBase64, async (event, path: unknown, maxBytes?: unknown, scope?: unknown) => {
 		const input = parseFilePathInput(path);
 		const limit = parseOptionalMaxBytes(maxBytes);
-		// 二进制预览（图片/PDF 等）读为 base64 由渲染层转 Blob URL 显示。粘贴图片等场景传
-		// maxBytes 预检；未传时（文件抽屉预览）强制默认上限，两种都先 stat 拦截——base64 +
-		// IPC 过桥会放大约 1.33 倍且两侧各持一份，不能无界读。
 		const effectiveMaxBytes = limit ?? MAX_BINARY_PREVIEW_BYTES;
 		if (typeof input !== "string") {
 			if (scope !== undefined) throw new Error("INVALID_PROJECT_FILE_ACCESS_SCOPE");
@@ -653,6 +651,7 @@ export function registerFilesIpc({ fileSystemService, projectStore, settingsStor
 			throw error;
 		}
 	});
+	registerFilesBinaryWriteIpc({ maxBytes: MAX_BINARY_PREVIEW_BYTES, projectStore, appLogger, parseFilePathInput, remoteTextTarget, resolveProjectReadBoundary, resolveReadablePath });
 
 	ipcMain.handle(
 		ipcChannels.filesCreate,

@@ -19,7 +19,7 @@ const surfaces = readFileSync("src/renderer/src/styles/surfaces.css", "utf8");
 test("settings expose workspace content open mode; split orientation removed", () => {
 	assert.match(settings, /WorkspaceContentOpenMode = "split" \| "maximize"/);
 	assert.match(settings, /workspaceContentOpenMode: WorkspaceContentOpenMode/);
-	assert.match(store, /workspaceContentOpenMode: "split"/);
+	assert.match(store, /workspaceContentOpenMode: "maximize"/);
 	// workspaceContentOpenMode 设置项位于常用设置 tab（CommonTab，自 SettingsModal 拆分）
 	assert.match(commonTab, /workspaceContentOpenMode/);
 	assert.match(zh, /"settings\.workspaceContentOpenMode"/);

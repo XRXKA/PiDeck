@@ -1,0 +1,92 @@
+/*
+ * Markra 编辑器 PiDeck + Monaco Editor 主题对齐层：
+ * - 画布/正文/边框/悬停/激活态继承 PiDeck 当前色板变量（支持 light/dark 与全部 palette）
+ * - 代码块与语法高亮对齐 Monaco Editor（VS Code dark-plus / light-plus）
+ */
+
+.markdown-paper[data-theme="light"],
+.markdown-paper[data-theme="dark"] {
+	--bg-primary: var(--color-bg-page, var(--color-bg-panel));
+	--bg-secondary: var(--color-bg-muted);
+	--bg-hover: var(--color-bg-hover);
+	--bg-active: var(--color-bg-active);
+	--text-primary: var(--color-text-primary);
+	--text-heading: var(--color-text-primary);
+	--text-secondary: var(--color-text-secondary);
+	--text-md-char: var(--color-text-tertiary);
+	--border-default: var(--color-border-default);
+	--border-strong: var(--color-border-strong);
+	--accent: var(--color-accent);
+	--accent-soft: var(--color-accent-soft);
+	--accent-hover: var(--color-accent-strong, var(--color-accent));
+
+	--editor-paper-bg: var(--bg-primary);
+	--editor-text-primary: var(--text-primary);
+	--editor-text-heading: var(--text-heading);
+	--editor-text-secondary: var(--text-secondary);
+	--editor-border: var(--border-default);
+	--editor-border-strong: var(--border-strong);
+	--editor-bg-secondary: var(--bg-secondary);
+	--editor-code-font-family: "Cascadia Code", "Fira Code", Consolas, "DejaVu Sans Mono", Menlo, monospace;
+}
+
+.markdown-paper[data-theme="light"] {
+	--bg-code: #ffffff;
+	--editor-code-bg: #ffffff;
+	--editor-code-text: #000000;
+	--editor-code-line-bg: #f3f3f3;
+	--editor-inline-code-bg: rgba(0, 0, 0, 0.055);
+	--editor-inline-code-text: #a31515;
+	--editor-code-control-bg: rgba(255, 255, 255, 0.92);
+	--link-color: #006ab1;
+	--editor-link-color: #006ab1;
+	--editor-hl-keyword: #0000ff;
+	--editor-hl-string: #a31515;
+	--editor-hl-number: #098658;
+	--editor-hl-title: #795e26;
+	--editor-hl-type: #267f99;
+	--editor-hl-meta: #af00db;
+	--editor-hl-symbol: #001080;
+	--editor-hl-deletion: #cd3131;
+}
+
+.markdown-paper[data-theme="dark"] {
+	--bg-code: #1e1e1e;
+	--editor-code-bg: #1e1e1e;
+	--editor-code-text: #d4d4d4;
+	--editor-code-line-bg: #252526;
+	--editor-inline-code-bg: rgba(255, 255, 255, 0.08);
+	--editor-inline-code-text: #ce9178;
+	--editor-code-control-bg: rgba(30, 30, 30, 0.92);
+	--link-color: #4daafc;
+	--editor-link-color: #4daafc;
+	--editor-hl-keyword: #569cd6;
+	--editor-hl-string: #ce9178;
+	--editor-hl-number: #b5cea8;
+	--editor-hl-title: #dcdcaa;
+	--editor-hl-type: #4ec9b0;
+	--editor-hl-meta: #c586c0;
+	--editor-hl-symbol: #9cdcfe;
+	--editor-hl-deletion: #f44747;
+}
+
+.markdown-paper .cm-content {
+	font-size: var(--editor-body-font-size, 16px);
+	line-height: 1.7;
+}
+
+.markdown-paper[data-theme="light"],
+.markdown-paper[data-theme="dark"] {
+	--editor-h1-font-size: calc(var(--editor-body-font-size, 16px) * 1.75);
+	--editor-h1-font-size-compact: var(--editor-h1-font-size);
+	--editor-h2-font-size: calc(var(--editor-body-font-size, 16px) * 1.4);
+	--editor-h2-font-size-compact: var(--editor-h2-font-size);
+	--editor-h3-font-size: calc(var(--editor-body-font-size, 16px) * 1.2);
+	--editor-h4-font-size: calc(var(--editor-body-font-size, 16px) * 1.1);
+}
+
+.markdown-paper .cm-selectionBackground,
+.markdown-paper.cm-focused .cm-selectionBackground,
+.markdown-paper ::selection {
+	background: var(--color-selection-bg, var(--accent-soft));
+}

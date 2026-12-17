@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: fee0e471bd1e1681c9bd56b4c2d2ba40a82c2b4ee8befed6a29b32ac40ea30cb（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: 9bc0de165e03e0a3aec691e7653fa8c6c275ae69e7e0796954b745b90cd4bebd（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -3125,6 +3125,16 @@ export const zhTW: Record<TranslationKey, string> = {
 	"editor.attachSelectionRange": "引用選中內容（第 {range} 行）",
 	"editor.reload": "重新載入",
 	"editor.reloadHint": "從磁碟重新讀取這個檔案（AI 或外部工具改動後用它重新整理）",
+	"editor.search": "搜尋檔案內容 (Ctrl+F)",
+	"editor.searchPlaceholder": "在文件中查詢...",
+	"editor.searchPrev": "上一個匹配 (Shift+Enter)",
+	"editor.searchNext": "下一個匹配 (Enter)",
+	"editor.highlightSelection": "高亮選中文本（或取消已有高亮）",
+	"editor.clearHighlights": "清除所有閱讀高亮",
+	"editor.zoomControls": "縮放控制",
+	"editor.zoomIn": "放大檢視",
+	"editor.zoomOut": "縮小檢視",
+	"editor.zoomReset": "重置縮放為 100%",
 	"editor.reloadDirtyTitle": "重新載入會丟棄未儲存的修改？",
 	"editor.reloadDirtyBody": "{file} 有未儲存的修改，重新載入會丟棄它們。",
 	"editor.reloadDirtyConfirm": "丟棄並重新載入",
@@ -3132,6 +3142,7 @@ export const zhTW: Record<TranslationKey, string> = {
 	"editor.diffTooLargeDetail": "舊檔案 {old} 行，新檔案 {new} 行，請使用 git diff 檢視",
 	"editor.dirtyCloseTitle": "關閉未儲存的檔案？",
 	"editor.dirtyCloseMessage": "{file} 有未儲存的更改，關閉後將丟失。仍要關閉嗎？",
+	"editor.saved": "已儲存",
 	"editor.saveFailedBanner": "儲存失敗：{error}",
 	"editor.remoteWriteTooLarge": "遠端檔案寫入上限為 8 MiB，本次未寫入。更大的檔案請用外部編輯器開啟，或拆分後再改。",
 	"editor.pdfPreview": "PDF 預覽",
@@ -4001,6 +4012,7 @@ export const zhTW: Record<TranslationKey, string> = {
 	"drawer.closePanel": "關閉面板",
 	"drawer.collapsePanel": "摺疊面板",
 	"drawer.collapseAllDirs": "收起全部目錄",
+	"drawer.revealActiveFile": "定位當前編輯檔案",
 	"drawer.expandAllDirs": "展開全部目錄",
 	"drawer.sourceControl": "原始碼管理",
 	"drawer.rpcLog": "RPC 日誌",
@@ -5522,6 +5534,20 @@ export const zhTW: Record<TranslationKey, string> = {
 	"settings.workspaceContentOpenModeDesc": "從檔案樹或 Git 開啟內容時，預設在中間欄分屏，或佔滿中間欄。",
 	"settings.workspaceContentOpenMode.split": "預設分屏",
 	"settings.workspaceContentOpenMode.maximize": "預設佔滿中間欄",
+	"settings.fileTabOpenMode": "檔案標籤頁模式",
+	"settings.fileTabOpenModeDesc": "設定從檔案樹或搜尋結果中單擊檔案時，開啟為常駐標籤頁還是臨時預覽標籤頁。",
+	"settings.fileTabOpenMode.permanent": "常駐標籤頁（預設）",
+	"settings.fileTabOpenMode.preview": "臨時預覽（單擊替換，雙擊常駐）",
+	"settings.fileOpenTool": "檔案開啟方式",
+	"settings.fileOpenToolDesc": "按檔案型別選擇點選本地檔案時的預設開啟方式。",
+	"settings.fileOpenTool.builtin": "內建應用",
+	"settings.fileOpenTool.system": "系統應用",
+	"settings.fileOpenTool.type.markdown": "Markdown (.md / .mdx)",
+	"settings.fileOpenTool.type.pdf": "PDF (.pdf)",
+	"settings.fileOpenTool.type.office": "Office 文件 (.docx / .xlsx / .pptx)",
+	"settings.fileOpenTool.type.image": "圖片與媒體 (.png / .svg / .mp4)",
+	"settings.fileOpenTool.type.code": "程式碼與文本 (.ts / .json / .txt)",
+	"settings.fileOpenTool.type.other": "其它檔案型別",
 	"settings.maxEditorFileSize": "編輯器最大檔案大小 (MB)",
 	"settings.maxEditorFileSizeDesc": "超過此大小的檔案不載入編輯器，防止編輯器卡死。預設 5MB",
 	"settings.localWebHint": "本機預覽地址；區域網訪問請替換為本機 IP",

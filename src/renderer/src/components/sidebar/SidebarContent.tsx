@@ -232,7 +232,7 @@ export function SidebarContent(props: SidebarContentProps) {
 	// 生效快捷键绑定（用户设置可改），kbd 提示跟随真实键位；设置保存后自动刷新
 	const { bindings: shortcutBindings, platform } = useShortcutBindings();
 	const newSessionKbd = shortcutBindings ? formatAccelerator(shortcutBindings.openNewSession, platform) : "Ctrl+N";
-	const searchKbd = shortcutBindings ? formatAccelerator(shortcutBindings.openSearch, platform) : "Ctrl+F";
+	const searchKbd = shortcutBindings ? formatAccelerator(shortcutBindings.openSearch, platform) : "Ctrl+Alt+F";
 
 	// 全局快捷键：新建会话（打开引导页）与搜索（打开命令面板）由主进程
 	// before-input-event 匹配（键位可设置页自定义）后广播 appShortcutTriggered；
@@ -242,7 +242,7 @@ export function SidebarContent(props: SidebarContentProps) {
 		return desktopApi.app.onShortcutTriggered((id) => {
 			if (id !== "openNewSession" && id !== "openSearch") return;
 			const target = document.activeElement;
-			if (target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) {
+			if (target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.closest(".monaco-editor, .cm-editor"))) {
 				return;
 			}
 			if (id === "openNewSession") {

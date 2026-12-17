@@ -498,6 +498,8 @@ export function useSessionPreferenceController(options: {
 	useEffect(() => {
 		return desktopApi.app.onShortcutTriggered((id) => {
 			if (id !== "cycleModel" && id !== "cycleThinking") return;
+			const target = document.activeElement;
+			if (target instanceof HTMLElement && target.closest(".monaco-editor, .cm-editor")) return;
 			// 只由聚焦栏响应：分屏时两个会话栏各挂一份 controller，不能让两栏都切一遍
 			if (store.get(currentSessionIdAtom) !== sessionId) return;
 			if (!catalogReady || !favoritesLoaded) {

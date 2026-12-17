@@ -174,8 +174,8 @@ export const ipcChannels = {
 	filesMove: "files:move",
 	/** 单源移动到目标全路径（一次写）：跨目录改名不再退化成 move + rename 两步。 */
 	filesMoveTo: "files:move-to",
-	/** 读取文件返回 base64 编码的数据 URL，用于图片等二进制文件 */
 	filesReadBase64: "files:read-base64",
+	filesWriteBase64: "files:write-base64",
 	/** 粘贴大文本转文件：新写入一律落 userData/paste-files/（项目路径仅做登记校验） */
 	pasteFilesWrite: "paste-files:write",
 	/** 移除粘贴文件 chip 时同步删除落盘文件（仅限 paste 目录内路径） */

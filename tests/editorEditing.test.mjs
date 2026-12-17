@@ -7,7 +7,7 @@ test("FileDiffViewer: view mode is editable, diff mode is read-only render", () 
 	const viewer = readFileSync("src/renderer/src/components/app/FileDiffViewer.tsx", "utf8");
 	// view 模式：有 saveContent 时可编辑（源码即编辑），无独立编辑按钮；
 	// 项目外文件（allowSave=false → saveContent 缺失）必须真的只读，不能“能打字但永不保存”。
-	assert.match(viewer, /<CodeMirrorEditor/);
+	assert.match(viewer, /<MonacoEditor/);
 	assert.match(viewer, /const readOnlyView = !isDiffMode && !props\.saveContent/);
 	assert.match(viewer, /readOnly=\{readOnlyView\}/);
 	assert.doesNotMatch(viewer, /readOnly=\{false\}/);
@@ -96,10 +96,11 @@ test("editors bind Ctrl+/ comment toggle and JSON lint", () => {
 
 test("FileDiffViewer: markdown preview reuses .markdown-body + markdown-preview-chrome, no parallel legacy classes", () => {
 	const viewer = readFileSync("src/renderer/src/components/app/FileDiffViewer.tsx", "utf8");
+	const mdPreview = readFileSync("src/renderer/src/components/app/preview/MarkdownPreviewWithOutline.tsx", "utf8");
 	const surfaces = readFileSync("src/renderer/src/styles/surfaces.css", "utf8");
 	const tailwind = readFileSync("src/renderer/src/styles/tailwind.css", "utf8");
 	// 预览容器挂 markdown-body（与会话正文同一排版体系）+ markdown-preview-chrome（预览增量）
-	assert.match(viewer, /markdown-body markdown-preview-chrome/);
+	assert.match(mdPreview, /markdown-body markdown-preview-chrome/);
 	// 预览专属增量注册在 tailwind.css 的 @utility（新架构），不允许回落到 legacy surfaces.css 手写类
 	assert.match(tailwind, /@utility markdown-preview-chrome/);
 	assert.doesNotMatch(surfaces, /\.file-diff-preview/);
@@ -107,7 +108,8 @@ test("FileDiffViewer: markdown preview reuses .markdown-body + markdown-preview-
 	assert.doesNotMatch(viewer, /className="file-diff-preview"/);
 	// issue #535：相对图片/相对链接以「被预览 md 所在目录」为基准，不再沿用会话 cwd
 	assert.match(viewer, /parentDirectoryOf\(props\.filePath\)/);
-	assert.match(viewer, /<FileLinkBaseProvider baseDir=\{markdownPreviewBaseDir\}[\s\S]{0,400}?<MarkdownStream/);
+	assert.match(viewer, /<MarkraMarkdownEditor[\s\S]{0,400}?onOpenExternal=\{openPreviewExternal\}/);
+	assert.match(mdPreview, /<FileLinkBaseProvider[\s\S]{0,400}?<MarkdownStream/);
 });
 
 test("FileDiffViewer: image/PDF get inline preview via base64 Blob URL", () => {

@@ -1,0 +1,24 @@
+/*
+ * PiDeck 内置 Word 编辑器（@docx-editor.dev/react）融合样式：
+ * 1. 隐藏 DocxEditor 自带的重复文件名标题栏（保留菜单栏与格式工具栏），与 PiDeck 顶部文件栏自然融为一体；
+ * 2. 将默认后备字体指向微软雅黑（Microsoft YaHei）。
+ */
+
+.docx-editor-pideck {
+	--docx-default-font: "Microsoft YaHei", "微软雅黑", sans-serif;
+}
+
+.docx-editor-pideck .docx-editor-shell__title-bar {
+	display: none !important;
+}
+
+.docx-editor-pideck .docx-editor__title-region {
+	padding-top: 2px;
+	padding-bottom: 2px;
+	border-bottom-color: var(--color-border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.docx-editor-pideck .docx-editor__menu-bar {
+	padding-top: 2px;
+	padding-bottom: 2px;
+}

@@ -48,7 +48,7 @@ export function useCommandPalette({ activeProjectId, currentSessionId, activeAge
 		return api.app.onShortcutTriggered((id) => {
 			if (id !== "openCommandPalette") return;
 			const target = document.activeElement;
-			if (target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) {
+			if (target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.closest(".monaco-editor, .cm-editor"))) {
 				return;
 			}
 			openCommandPalette();

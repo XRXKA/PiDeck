@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { cn } from "../../lib/utils";
 import { RemoteProjectPanel } from "../session/RemoteProjectPanel";
 import { isRemoteProject } from "../../../../shared/projectLocation";
 import { projectSupportsContentSearch } from "../../utils/fileSearchCapability";
@@ -86,6 +88,7 @@ export interface DrawerFilesPort {
 	expandedDirs: Set<string>;
 	onToggleDirectory: (dir: string) => void;
 	onCollapseAllDirectories: () => void;
+	onRevealDirectory?: (relativeDir: string) => Promise<void> | void;
 	setFileMenu: (menu: DrawerFileMenu | null) => void;
 	refreshFiles: (projectId: string | undefined) => void | Promise<void>;
 	showToast?: (message: string, duration?: number) => void;
@@ -135,15 +138,98 @@ export function DrawerSurface(props: DrawerSurfaceProps) {
 	const fileDrawerProject = files.activeProject !== undefined && files.activeProject.id === git.activeProjectId ? files.activeProject : files.projects?.find((project) => project.id === git.activeProjectId);
 	const contentSearchSupported = projectSupportsContentSearch(fileDrawerProject);
 
+	// 缓存已打开过的文件与源代码管理面板（按当前项目隔离），切换时仅切显隐不销毁重建，避免反复重跑 Git/文件树查询导致卡顿。
+	const [mountedFilesProject, setMountedFilesProject] = useState<string | undefined>(undefined);
+	const [mountedGitProject, setMountedGitProject] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		if (drawer === "files" && !drawerCollapsed) setMountedFilesProject(git.activeProjectId ?? "__none__");
+		if (drawer === "git" && !drawerCollapsed && git.activeProjectId) setMountedGitProject(git.activeProjectId);
+	}, [drawer, drawerCollapsed, git.activeProjectId]);
+
+	const activeFilesKey = git.activeProjectId ?? "__none__";
+	const isFilesActive = drawer === "files" && !drawerCollapsed;
+	const showFilesHost = isFilesActive || mountedFilesProject === activeFilesKey;
+	const isGitActive = git.enableGitManagement && drawer === "git" && !drawerCollapsed && Boolean(git.activeProjectId);
+	const showGitHost = git.enableGitManagement && Boolean(git.activeProjectId) && (isGitActive || mountedGitProject === git.activeProjectId);
+	const isRemoteFiles = Boolean(files.activeProject && isRemoteProject(files.activeProject));
+
 	return (
 		<>
+			{showFilesHost && isRemoteFiles && files.activeProject ? (
+				<div className={cn("drawer-content-frame flex min-h-0 flex-1 flex-col overflow-hidden", !isFilesActive && "hidden")} aria-hidden={!isFilesActive || undefined}>
+					<RemoteProjectPanel projectId={files.activeProject.id} projectName={files.activeProject.name} onViewFile={files.viewFilePath} onOpenFile={(target) => files.viewFilePath(target, "permanent")} />
+				</div>
+			) : showFilesHost ? (
+				<div className={cn("drawer-content-frame overflow-y-auto overscroll-contain [scrollbar-gutter:stable]", !isFilesActive && "hidden")} aria-hidden={!isFilesActive || undefined}>
+					<DrawerContent
+						panel="files"
+						visible={isFilesActive}
+						project={undefined}
+						projectId={git.activeProjectId}
+						contentSearchSupported={contentSearchSupported}
+						files={files.files}
+						fileTreeContentRevision={files.fileTreeContentRevision}
+						sessions={files.sessions}
+						sessionsLoading={files.sessionHistoryLoading}
+						expandedDirs={files.expandedDirs}
+						onToggleDirectory={files.onToggleDirectory}
+						onCollapseAllDirectories={files.onCollapseAllDirectories}
+						onRevealDirectory={files.onRevealDirectory}
+						onClose={chrome.onCloseDrawer}
+						onFileContextMenu={(node, x, y) => files.setFileMenu({ node, x, y })}
+						onRefreshFiles={() => {
+							files.refreshFiles(git.activeProjectId);
+						}}
+						onOpenFolder={() => {
+							const p = files.projects.find((p) => p.id === git.activeProjectId);
+							if (p?.path) {
+								void files.api.files.open(p.path).catch((error: unknown) => {
+									files.showToast?.(t("app.openFileFailed", { error: error instanceof Error ? error.message : String(error) }), 4000);
+								});
+							}
+						}}
+						projectRoot={files.projectRoot}
+						onDropFiles={files.onDropFiles}
+						onPasteFiles={files.onPasteFiles}
+						onMoveFiles={files.onMoveFiles}
+						onRefreshSessions={() => {
+							const projectId = files.sessionsProjectId ?? git.activeProjectId;
+							if (projectId) void files.refreshProjectSessions(projectId, true);
+						}}
+						onOpenSession={(session) => void files.runOpenSidebarSession(files.sessionsProjectId ?? git.activeProjectId ?? "", session)}
+						onRenameSession={async () => {}}
+						onCopySession={async () => {}}
+						onExportSession={async () => {}}
+						onDeleteSession={async () => {}}
+						onViewFile={files.viewFilePath}
+						onOpenFile={files.openFilePath}
+					/>
+				</div>
+			) : null}
+
+			{showGitHost && git.activeProjectId ? (
+				<div className={cn("drawer-content-frame flex min-h-0 flex-1 flex-col overflow-hidden", !isGitActive && "hidden")} aria-hidden={!isGitActive || undefined}>
+					<div className="git-drawer-stack">
+						<div className="git-drawer-source">
+							<ProjectGitDrawer
+								project={files.activeProject}
+								projectId={git.activeProjectId}
+								gitApi={git.gitApi}
+								fallbackGitInfo={git.gitInfo}
+								fallbackSwitchBranch={git.switchBranch}
+								fallbackCreateBranch={git.createBranch}
+								onOpenCommitFileDiff={git.openCommitFileDiff}
+								onOpenWorkspaceFileDiff={git.openWorkspaceFileDiff}
+								onShowGitDiff={git.showGitDiff}
+								onOpenFile={files.openEditorTab}
+							/>
+						</div>
+					</div>
+				</div>
+			) : null}
+
 			{/* 工具面板共享抽屉开关；草稿本保留自身编辑工具行。 */}
-			{drawer === "files" && !drawerCollapsed && files.activeProject && isRemoteProject(files.activeProject) ? (
-				// 远端项目没有本机文件系统可列：文件抽屉改由远端面板承接（主机连接/root 状态/目录浏览）。
-				// 远端文件点开与本地同一条主路径：进中间栏阅读面（预览/常驻 + contentOpenMode），
-				// 抽屉只做目录导航；行右键「在编辑器中打开」按常驻 tab 开。
-				<RemoteProjectPanel projectId={files.activeProject.id} projectName={files.activeProject.name} onViewFile={files.viewFilePath} onOpenFile={(target) => files.viewFilePath(target, "permanent")} />
-			) : drawer === "sideTask" && !drawerCollapsed ? (
+			{drawer === "sideTask" && !drawerCollapsed ? (
 				<SideTaskPanel controller={sideTask.controller} paneServices={sideTask.paneServices} />
 			) : drawer === "scratchPad" && !drawerCollapsed ? (
 				<ScratchPadDrawer controller={scratchPad} />
@@ -167,26 +253,7 @@ export function DrawerSurface(props: DrawerSurfaceProps) {
 				// 实时日志面板（临时面板）：与消息区并排，边看日志边发消息；
 				// agentId 缺省（未打开）时不渲染，避免绑定到空 agent 的订阅。
 				<div className="drawer-content-frame flex min-h-0 flex-1 flex-col overflow-hidden">{rpcLog.agentId ? <RpcLogPanel agentId={rpcLog.agentId} loadHistory={rpcLog.loadHistory} getLogging={rpcLog.getLogging} setLogging={rpcLog.setLogging} onClose={rpcLog.onClose} /> : null}</div>
-			) : git.enableGitManagement && drawer === "git" && !drawerCollapsed && git.activeProjectId ? (
-				<div className="drawer-content-frame flex min-h-0 flex-1 flex-col overflow-hidden">
-					<div className="git-drawer-stack">
-						<div className="git-drawer-source">
-							<ProjectGitDrawer
-								project={files.activeProject}
-								projectId={git.activeProjectId}
-								gitApi={git.gitApi}
-								fallbackGitInfo={git.gitInfo}
-								fallbackSwitchBranch={git.switchBranch}
-								fallbackCreateBranch={git.createBranch}
-								onOpenCommitFileDiff={git.openCommitFileDiff}
-								onOpenWorkspaceFileDiff={git.openWorkspaceFileDiff}
-								onShowGitDiff={git.showGitDiff}
-								onOpenFile={files.openEditorTab}
-							/>
-						</div>
-					</div>
-				</div>
-			) : drawer && drawer !== "browser" && drawer !== "git" && drawer !== "trajectory" && drawer !== "rpcLog" ? (
+			) : drawer && drawer !== "files" && drawer !== "browser" && drawer !== "git" && drawer !== "trajectory" && drawer !== "rpcLog" ? (
 				// scroll-ok: bounded —— 行数有硬上限（受控分页 / 上限常量 / 固定枚举），不随数据无限增长。
 				<LazyWrapper
 					// 滚动层上移到这里：files/sessions 面板自身不再滚动（见 timeline.css
@@ -218,6 +285,7 @@ export function DrawerSurface(props: DrawerSurfaceProps) {
 				>
 					<DrawerContent
 						panel={drawer}
+						visible={!drawerCollapsed}
 						project={drawer === "sessions" ? files.sessionsProject : undefined}
 						projectId={git.activeProjectId}
 						contentSearchSupported={contentSearchSupported}
@@ -232,6 +300,7 @@ export function DrawerSurface(props: DrawerSurfaceProps) {
 						expandedDirs={files.expandedDirs}
 						onToggleDirectory={files.onToggleDirectory}
 						onCollapseAllDirectories={files.onCollapseAllDirectories}
+						onRevealDirectory={files.onRevealDirectory}
 						onClose={chrome.onCloseDrawer}
 						onFileContextMenu={(node, x, y) => files.setFileMenu({ node, x, y })}
 						onRefreshFiles={() => {

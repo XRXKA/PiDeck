@@ -320,6 +320,8 @@ const SETTINGS_ROW_ANCHORS = [
 		labelKey: "settings.closeToTray",
 		keywords: ["托盘", "关闭到托盘", "tray", "最小化到托盘", "后台运行"],
 	},
+	{ tab: "common", slug: "common-file-open-tool", labelKey: "settings.fileOpenTool", keywords: ["文件打开方式", "系统应用", "外部程序", "文件类型", "markdown", "pdf", "office", "file open", "system app"] },
+	{ tab: "common", slug: "common-file-tab-open-mode", labelKey: "settings.fileTabOpenMode", keywords: ["常驻", "临时", "预览标签", "文件标签", "file tab", "permanent", "preview"] },
 	{
 		tab: "common",
 		slug: "common-single-instance",

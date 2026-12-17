@@ -47,19 +47,17 @@ test("HTML preview 的链接经宿主出口打开，而不放宽沙箱", () => {
 	assert.match(previewSource, /export function openPreviewExternal\(url: string, forceSystem\?: boolean\): void \{\n\tvoid desktopApi\.app\.openExternal\(url, forceSystem\)\.catch\(/, "外链出口必须带 catch：shell.openExternal 失败不能变成未处理 rejection");
 	// 调用方：FileDiffViewer 不得把预览逻辑再搬回自己身上（行数门禁），且 markdown 预览不再传空 handler
 	assert.match(source, /import \{ HtmlPreview, openPreviewExternal \} from "\.\/preview\/HtmlPreview"/);
-	assert.match(source, /<MarkdownStream text=\{content\} onOpenExternal=\{openPreviewExternal\}/);
+	assert.match(source, /<MarkraMarkdownEditor[\s\S]{0,300}?onOpenExternal=\{openPreviewExternal\}/);
 	assert.doesNotMatch(source, /noopOpenExternal/);
 	assert.doesNotMatch(source, /function HtmlPreview\(/, "HtmlPreview 已在 preview\/HtmlPreview.tsx，不要再搬回 FileDiffViewer");
 });
 
-test("CodeMirror 编辑器保持懒加载：主 chunk 不得静态拉进 CodeMirror 6 全家桶", () => {
-	// CodeMirrorEditor 静态链（@codemirror/view|state|commands|autocomplete|search|lint）
-	// 经 WorkbenchContent → App 进入主 chunk，启动即解析；必须走 lazy 分包。
-	assert.match(source, /const CodeMirrorEditor = lazy\(\(\) => import\("\.\/CodeMirrorEditor"\)/, "CodeMirrorEditor 必须懒加载");
-	assert.doesNotMatch(source, /import \{ CodeMirrorEditor \} from/, "禁止静态 import 复活");
+test("Monaco 编辑器保持懒加载：主 chunk 不得静态拉进 monaco-editor", () => {
+	assert.match(source, /const MonacoEditor = lazy\(\(\) => import\("\.\/MonacoEditor"\)/, "MonacoEditor 必须懒加载");
+	assert.doesNotMatch(source, /import \{ MonacoEditor \} from/, "禁止静态 import 复活");
 	// 用法处必须包 Suspense，首次加载有占位而不是白屏
-	const usage = source.indexOf("<CodeMirrorEditor value=");
-	assert.ok(usage > 0, "CodeMirrorEditor 用法应可被发现");
+	const usage = source.indexOf("<MonacoEditor");
+	assert.ok(usage > 0, "MonacoEditor 用法应可被发现");
 	const before = source.slice(Math.max(0, usage - 800), usage);
 	assert.match(before, /<Suspense/, "用法必须包在 Suspense 内");
 });

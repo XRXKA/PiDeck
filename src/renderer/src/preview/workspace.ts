@@ -132,6 +132,7 @@ export function createWorkspacePreview(): Pick<PiDesktopApi, "projects" | "proje
 			// 预览模式无主进程：只能证明“不可用”，不能伪装成路径不存在。
 			stat: async () => ({ availability: "unavailable" as const, exists: false, isDirectory: false, code: "REMOTE_FEATURE_DISABLED" }),
 			readBase64: async () => "",
+			writeBase64: async () => {},
 			create: async () => opOk("/mock/created"),
 			writeContent: async () => undefined,
 			delete: async () => opOk(undefined),

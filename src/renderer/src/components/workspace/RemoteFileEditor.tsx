@@ -7,7 +7,7 @@ import { RemoteImagePreview } from "./RemoteImagePreview";
 import { t } from "../../i18n";
 // CodeMirror 静态链（DrawerSurface → RemoteProjectPanel → 本文件）会把它拉进主 chunk：
 // 抽屉默认收起，编辑器却随启动解析。与 FileDiffViewer 同款懒加载，首次打开远端文件才拉取。
-const CodeMirrorEditor = lazy(() => import("../app/CodeMirrorEditor").then((m) => ({ default: m.CodeMirrorEditor })));
+const MonacoEditor = lazy(() => import("../app/MonacoEditor").then((m) => ({ default: m.MonacoEditor })));
 import { Button } from "../ui-shadcn/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui-shadcn/dialog";
 
@@ -157,7 +157,7 @@ function RemoteTextFileEditor(props: { services: ProjectServices; path: string; 
 							</div>
 						}
 					>
-						<CodeMirrorEditor key={draft.rejectedEdits ?? 0} value={draft.content} lineSeparator={draft.savedContent.includes("\r\n") ? "\r\n" : "\n"} onChange={change} language={props.path.split(".").at(-1)} readOnly={remoteFileEditorReadOnly(canWrite, draft.phase)} />
+						<MonacoEditor key={draft.rejectedEdits ?? 0} value={draft.content} lineSeparator={draft.savedContent.includes("\r\n") ? "\r\n" : "\n"} onChange={change} language={props.path.split(".").at(-1)} readOnly={remoteFileEditorReadOnly(canWrite, draft.phase)} />
 					</Suspense>
 				</div>
 			) : null}

@@ -108,6 +108,8 @@ export const workspaceApi = {
 		stat: (path: string | ProjectFileTarget, scope?: ProjectFileAccessScope) => ipcRenderer.invoke(ipcChannels.filesStat, path, scope) as Promise<import("../../shared/types/projectFiles").ProjectFileStatResult>,
 		/** 读取二进制文件为 base64；scope 存在时主进程限制到对应 ProjectStore 根目录。 */
 		readBase64: (path: string | ProjectFileTarget, maxBytes?: number, scope?: ProjectFileAccessScope) => ipcRenderer.invoke(ipcChannels.filesReadBase64, path, maxBytes, scope) as Promise<string>,
+		/** 写回二进制文件（base64）；scope 存在时主进程校验写入路径。 */
+		writeBase64: (path: string | ProjectFileTarget, base64: string, scope?: ProjectFileAccessScope) => ipcRenderer.invoke(ipcChannels.filesWriteBase64, path, base64, scope) as Promise<void>,
 		/** 保存项目来源文件时复用读取 scope，主进程据此校验真实写入路径。 */
 		writeContent: (path: string | ProjectFileTarget, content: string, scope?: ProjectFileAccessScope, expectedRevision?: string) => ipcRenderer.invoke(ipcChannels.filesWriteContent, path, content, scope, expectedRevision) as Promise<void>,
 		/** 远端目标的删除进回收站，返回 trashId 收据；本机删除没有收据（undefined）。 */

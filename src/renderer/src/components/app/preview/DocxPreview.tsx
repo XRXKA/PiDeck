@@ -1,100 +1,188 @@
-import { useEffect, useRef, useState } from "react";
-import { renderAsync } from "docx-preview";
-import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DocxEditor, defineFontResolver, useDocumentOutline, useNavigationPane, type DocxEditorRef, type FontConfigurationFragment } from "@docx-editor.dev/react";
+import zhCN from "@docx-editor.dev/i18n/zh-CN";
+import "@docx-editor.dev/react/styles.css";
+import "../../../styles/docx-pideck.css";
+import type { ProjectFileAccessScope, ProjectFileTarget } from "../../../../../shared/types";
 import { t } from "../../../i18n";
+import { cn } from "../../../lib/utils";
+import { bytesToBase64 } from "../../../utils/base64Bytes";
+import { setEditorFindHandler } from "../../../utils/editorFindBridge";
+import { showNotice } from "../../../utils/notice";
+import { buildNumberedOutlineLabels } from "./docxOutlineNumbering";
+
+const DEFAULT_DOCX_FONT_FAMILY = "Microsoft YaHei";
+const SUPPORTED_WINDOWS_FAMILIES = ["Microsoft YaHei", "微软雅黑", "SimSun", "宋体", "SimHei", "黑体", "KaiTi", "楷体", "FangSong", "仿宋", "Calibri", "Arial", "Times New Roman", "Consolas"] as const;
+
+const KNOWN_FAMILY_SET = new Set(SUPPORTED_WINDOWS_FAMILIES.map((name) => name.toLowerCase()));
 
 /**
- * Word（.docx）只读预览：docx-preview 解析 OOXML 后直接构建 DOM 节点。
- *
- * 安全边界：文档内容不可信——渲染后剥掉所有外链 href、只保留 data:/blob: 图片，
- * 并拦截点击，预览区永远不会导航或加载第三方资源。旧版 .doc（OLE 二进制）不在支持范围。
+ * 默认字体使用微软雅黑；当文档引用了本机不存在的字体（如 HuaweiSans）时，
+ * 统一映射到微软雅黑替换，避免字体告警条打断阅读。
  */
-export default function DocxPreview(props: { bytes: Uint8Array }) {
-	const bodyRef = useRef<HTMLDivElement>(null);
-	const styleRef = useRef<HTMLDivElement>(null);
-	const [rendering, setRendering] = useState(true);
-	const [error, setError] = useState<string | null>(null);
+const msYaHeiFontResolver = defineFontResolver((request): FontConfigurationFragment => {
+	const substitutions = (request.faces ?? [])
+		.filter((face) => !KNOWN_FAMILY_SET.has(face.family.toLowerCase()))
+		.map((face) => ({
+			from: face,
+			to: { family: DEFAULT_DOCX_FONT_FAMILY, weight: face.weight, style: face.style },
+			match: "metric" as const,
+		}));
 
-	useEffect(() => {
-		const body = bodyRef.current;
-		const styleHost = styleRef.current;
-		if (!body || !styleHost) return;
-		let cancelled = false;
-		setRendering(true);
-		setError(null);
-		body.innerHTML = "";
-		styleHost.innerHTML = "";
-		void (async () => {
-			try {
-				// 传副本：解析器会保留数据引用，避免与其他预览共用同一视图。
-				await renderAsync(props.bytes.slice(), body, styleHost, {
-					inWrapper: true,
-					breakPages: true,
-					ignoreLastRenderedPageBreak: false,
-					renderHeaders: true,
-					renderFooters: true,
-					renderFootnotes: false,
-					renderEndnotes: false,
-					renderComments: false,
-					renderChanges: false,
-					useBase64URL: true,
-				});
-				if (cancelled) {
-					body.innerHTML = "";
-					styleHost.innerHTML = "";
-					return;
-				}
-				sanitizeRenderedDocx(body);
-				setRendering(false);
-			} catch (e) {
-				if (cancelled) return;
-				setError(e instanceof Error ? e.message : String(e));
-				setRendering(false);
-			}
-		})();
-		return () => {
-			cancelled = true;
-			body.innerHTML = "";
-			styleHost.innerHTML = "";
-		};
-	}, [props.bytes]);
+	return {
+		supportedFamilies: SUPPORTED_WINDOWS_FAMILIES,
+		sources: [],
+		substitutions,
+		defaultFont: { family: DEFAULT_DOCX_FONT_FAMILY, sizeHalfPoints: 22 },
+	} as FontConfigurationFragment;
+});
+
+function NumberedNavigationHeadings() {
+	const { tab } = useNavigationPane();
+	const { items, selectedBlockId, goTo, isEmpty } = useDocumentOutline();
+	const [filter, setFilter] = useState("");
+	const labels = useMemo(() => buildNumberedOutlineLabels(items), [items]);
+
+	if (tab !== "headings") return null;
+
+	const needle = filter.trim().toLowerCase();
+	const visible = items.map((item, idx) => ({ item, label: labels[idx] })).filter(({ label }) => !needle || label.toLowerCase().includes(needle));
 
 	return (
-		<div
-			className="relative flex h-full w-full flex-col overflow-hidden bg-muted/40"
-			onClickCapture={(event) => {
-				if ((event.target as HTMLElement).closest("a")) event.preventDefault();
-			}}
-		>
-			{/* docx-preview 把生成的页面样式写进这个容器，正文节点写进 body 容器 */}
-			<div ref={styleRef} hidden />
-			{/* scroll-ok: text —— docx-preview 自管内部滚动，正文是渲染后的文档，没有可切分的行列表。 */}
-			<div ref={bodyRef} className="h-full w-full overflow-auto" />
-			{rendering && !error && (
-				<div className="absolute inset-0 grid place-items-center bg-background/60">
-					<span className="inline-flex items-center gap-2 text-caption text-muted-foreground">
-						<Loader2 size={14} className="animate-pideck-spin" aria-hidden="true" />
-						{t("common.loading")}
-					</span>
-				</div>
-			)}
-			{error && <div className="absolute inset-0 grid place-items-center p-6 text-center text-caption text-destructive">{t("editor.previewFailed", { error })}</div>}
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 py-2">
+			<input
+				type="text"
+				value={filter}
+				onChange={(event) => setFilter(event.target.value)}
+				placeholder={t("editor.searchPlaceholder")}
+				aria-label={t("editor.searchPlaceholder")}
+				className="mb-2 h-7 w-full shrink-0 rounded border border-border bg-bg-input px-2 text-caption text-text-primary outline-none placeholder:text-muted-foreground"
+			/>
+			<div className="min-h-0 flex-1 overflow-y-auto">
+				{isEmpty ? (
+					<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
+				) : visible.length === 0 ? (
+					<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
+				) : (
+					<ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+						{visible.map(({ item, label }) => {
+							const active = selectedBlockId === item.heading.blockId;
+							return (
+								<li key={item.heading.blockId}>
+									<button
+										type="button"
+										title={label}
+										onClick={() => goTo(item.heading.blockId)}
+										style={{ paddingLeft: `${8 + Math.max(0, item.depth) * 12}px` }}
+										className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", active ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}
+									>
+										{label}
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+				)}
+			</div>
 		</div>
 	);
 }
 
-function sanitizeRenderedDocx(root: HTMLElement): void {
-	root.querySelectorAll("a[href]").forEach((anchor) => {
-		// 保留原地址给悬停提示，但去掉可导航属性（含 target）。
-		anchor.setAttribute("title", anchor.getAttribute("href") ?? "");
-		anchor.removeAttribute("href");
-		anchor.removeAttribute("target");
-		anchor.removeAttribute("rel");
-	});
-	root.querySelectorAll("img").forEach((img) => {
-		const src = img.getAttribute("src") ?? "";
-		if (!/^(?:data:|blob:)/i.test(src)) img.removeAttribute("src");
-		img.setAttribute("loading", "lazy");
-		img.setAttribute("referrerpolicy", "no-referrer");
-	});
+/**
+ * Word（.docx）内置编辑器（基于 @docx-editor.dev/react）：
+ * - 隐藏重复标题行，与 PiDeck 顶部操作栏融合
+ * - 自带带层级编号的大纲目录（Headings）与文内搜索（Find / Ctrl+F）导航面板
+ * - 默认字体及缺失字体统一使用微软雅黑替换，支持 Ctrl+S / 工具栏保存写回磁盘
+ */
+export default function DocxPreview(props: { bytes: Uint8Array; filePath?: string | ProjectFileTarget; fileAccessScope?: ProjectFileAccessScope; readOnly?: boolean; theme?: "light" | "dark"; onDirtyChange?: (dirty: boolean) => void }) {
+	const editorRef = useRef<DocxEditorRef | null>(null);
+	const hostRef = useRef<HTMLDivElement | null>(null);
+	const [navOpen, setNavOpen] = useState(true);
+	const [navTab, setNavTab] = useState<"headings" | "find" | "goto">("headings");
+	const [saving, setSaving] = useState(false);
+
+	const title = useMemo(() => {
+		if (!props.filePath) return "document.docx";
+		const raw = typeof props.filePath === "string" ? props.filePath : props.filePath.relativePath;
+		return raw.split(/[/\\]/).pop() || "document.docx";
+	}, [props.filePath]);
+
+	const handleSave = useCallback(async () => {
+		if (props.readOnly || !props.filePath || saving) return;
+		const writeBinary = window.piDesktop?.files?.writeBase64;
+		if (!writeBinary || !editorRef.current) return;
+		setSaving(true);
+		try {
+			const buffer = await editorRef.current.save();
+			if (!buffer) return;
+			const base64 = bytesToBase64(new Uint8Array(buffer));
+			await writeBinary(props.filePath, base64, props.fileAccessScope);
+			props.onDirtyChange?.(false);
+			showNotice(t("editor.saved"), 2000);
+		} catch (error) {
+			showNotice(t("editor.saveFailedBanner", { error: error instanceof Error ? error.message : String(error) }), 4000, "error");
+		} finally {
+			setSaving(false);
+		}
+	}, [props.readOnly, props.filePath, props.fileAccessScope, props.onDirtyChange, saving]);
+
+	useEffect(() => {
+		const unregister = setEditorFindHandler(() => {
+			if (!hostRef.current?.isConnected) return false;
+			setNavTab("find");
+			setNavOpen(true);
+			return true;
+		});
+		return unregister;
+	}, []);
+
+	useEffect(() => {
+		if (props.readOnly) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+			const el = hostRef.current;
+			if (!el || !el.isConnected) return;
+			event.preventDefault();
+			event.stopPropagation();
+			void handleSave();
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		return () => window.removeEventListener("keydown", onKeyDown, true);
+	}, [props.readOnly, handleSave]);
+
+	return (
+		<div ref={hostRef} className="docx-editor-pideck relative h-full w-full overflow-hidden">
+			<DocxEditor
+				ref={editorRef}
+				document={props.bytes}
+				fonts={msYaHeiFontResolver}
+				localFonts="detect"
+				fontNotice={false}
+				mode={props.readOnly ? "view" : "edit"}
+				colorMode={props.theme ?? "dark"}
+				i18n={zhCN}
+				title={title}
+				menu={{ reportIssue: false }}
+				navigation={{
+					open: navOpen,
+					onOpenChange: setNavOpen,
+					tab: navTab,
+					onTabChange: (tab) => {
+						if (tab === "headings" || tab === "find" || tab === "goto") setNavTab(tab);
+					},
+					children: (
+						<>
+							<DocxEditor.Navigation.Header />
+							<DocxEditor.Navigation.Tabs />
+							<NumberedNavigationHeadings />
+							<DocxEditor.Navigation.Find />
+							<DocxEditor.Navigation.GoTo />
+						</>
+					),
+				}}
+				onChange={() => props.onDirtyChange?.(true)}
+				onSave={props.readOnly ? undefined : () => void handleSave()}
+			/>
+		</div>
+	);
 }

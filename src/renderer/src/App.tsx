@@ -9,11 +9,9 @@ import { copyTextWithCopiedNotice } from "./utils/clipboardNotice";
 import { normalizeLegacySettings } from "./utils/legacyBackend";
 import { buildSettingsCommands, type PaletteCommand } from "./utils/commandPaletteCommands";
 import { desktopApi as api, isLanWeb, missingElectronPreload } from "./desktopApi";
+import { useSyncUiSettingsAtoms } from "./hooks/app/useSyncUiSettingsAtoms";
 import {
 	turnFlowSettingsAtom,
-	defaultAgentBackendAtom,
-	gitDiffOpenToolAtom,
-	composerHistoryArrowUpAtom,
 	effectiveAgentBackendAtom,
 	busySendDeliveryAtom,
 	scrollToLatestOnSendAtom,
@@ -33,6 +31,7 @@ import {
 	activeWorkspacePageAtom,
 	openWorkspacePageIdsAtom,
 	openWorkspacePageAtom,
+	workspacePageRevealNonceAtom,
 	deactivateWorkspacePageAtom,
 	closeWorkspacePageAtom,
 	bumpNewTurnCollapseTickAtom,
@@ -251,6 +250,7 @@ export function App() {
 	const openWorkspacePageIds = useAtomValue(openWorkspacePageIdsAtom);
 	const activeWorkspacePage = useAtomValue(activeWorkspacePageAtom);
 	const openWorkspacePage = useSetAtom(openWorkspacePageAtom);
+	const workspacePageRevealNonce = useAtomValue(workspacePageRevealNonceAtom);
 	const deactivateWorkspacePage = useSetAtom(deactivateWorkspacePageAtom);
 	const closeWorkspacePage = useSetAtom(closeWorkspacePageAtom);
 	// 设置页的「关闭请求」出口：页面内持有内存草稿，Tab 栏的关闭叉必须先问它（未保存确认），
@@ -625,15 +625,8 @@ export function App() {
 		});
 	}, [settings.expandInterimDuringStream, settings.processGroupDisplay, setTurnFlowSettings]);
 
-	// 新建会话默认后端同步给根级组件（并行问询 AskPanel 等不持有 settings props）。
-	const setDefaultAgentBackend = useSetAtom(defaultAgentBackendAtom);
-	const setGitDiffOpenTool = useSetAtom(gitDiffOpenToolAtom);
-	const setComposerHistoryArrowUp = useSetAtom(composerHistoryArrowUpAtom);
-	useEffect(() => {
-		setDefaultAgentBackend(settings.defaultAgentBackend);
-		setGitDiffOpenTool(settings.gitDiffOpenTool ?? "builtin");
-		setComposerHistoryArrowUp(settings.composerHistoryArrowUp ?? true);
-	}, [settings.defaultAgentBackend, settings.gitDiffOpenTool, settings.composerHistoryArrowUp, setDefaultAgentBackend, setGitDiffOpenTool, setComposerHistoryArrowUp]);
+	// 新建会话默认后端与文件/编辑器行为同步给根级 atom 快照。
+	useSyncUiSettingsAtoms(settings);
 	// 派生出「有效」后端：所有新建会话入口统一读这个值，避免各处各自解析设置项。
 	const effectiveAgentBackend = useAtomValue(effectiveAgentBackendAtom);
 
@@ -788,7 +781,7 @@ export function App() {
 	const localFileTreeProject = activeProject !== undefined && isLocalProject(activeProject) ? activeProject : undefined;
 	const localFileTreeServices = useProjectServices(localFileTreeProject);
 	const isLocalProjectId = useCallback((projectId: string) => projects.some((project) => project.id === projectId && isLocalProject(project)), [projects]);
-	const { expandedDirs, refreshVisibleFiles, restoreExpandedDirs, drillCompactChain, toggleDirectory, collapseAllDirectories } = useProjectFileTreeController({
+	const { expandedDirs, refreshVisibleFiles, restoreExpandedDirs, drillCompactChain, toggleDirectory, collapseAllDirectories, revealDirectory } = useProjectFileTreeController({
 		setFiles,
 		activeProjectId,
 		services: localFileTreeServices,
@@ -1884,7 +1877,9 @@ export function App() {
 	}, []);
 
 	useWindowFullScreenFlag();
-
+	useEffect(() => {
+		if (workspacePageRevealNonce > 0) workbench.revealSession();
+	}, [workspacePageRevealNonce]);
 	const selectWorkbenchTab = (id: string) => {
 		workbench.revealContent();
 		if (id.startsWith("git-diff:")) return;
@@ -2070,6 +2065,7 @@ export function App() {
 		expandedDirs,
 		onToggleDirectory: toggleDirectory,
 		onCollapseAllDirectories: collapseAllDirectories,
+		onRevealDirectory: revealDirectory,
 		setFileMenu: fileTreeTransfer.setFileMenu,
 		refreshFiles: refreshVisibleFiles,
 		showToast,

@@ -16,23 +16,19 @@ test("diff 视图按 wordWrap 切换 overflow，且进入依赖数组", () => {
 	assert.match(source, /\}, \[props\.viewMode, props\.wordWrap, theme, plan\]\);/);
 });
 
-test("编辑器换行走 Compartment 热切换，不重建实例", () => {
-	const source = read("src/renderer/src/components/app/CodeMirrorEditor.tsx");
-	assert.match(source, /new Compartment\(\)/);
-	assert.match(source, /wrapCompartment\.of\(wordWrap \? EditorView\.lineWrapping : \[\]\)/);
-	assert.match(source, /wrapCompartment\.reconfigure\(wordWrap \? EditorView\.lineWrapping : \[\]\)/);
-	// 重建依赖必须仍只有语言/只读/换行符；wordWrap 一旦混进去，切开关就会清空撤销栈
-	assert.match(source, /\}, \[language, readOnly, lineSeparator\]\);/);
-	assert.doesNotMatch(source, /\}, \[language, readOnly, lineSeparator, wordWrap\]\);/);
-	// 默认开启，保持编辑器原有观感
-	assert.match(source, /wordWrap = true \}/);
+test("编辑器换行走热切换，不重建实例", () => {
+	const monacoSource = read("src/renderer/src/components/app/MonacoEditor.tsx");
+	assert.match(monacoSource, /updateOptions\(\{[\s\S]*wordWrap:\s*wordWrap \? "on" : "off"/);
+	assert.match(monacoSource, /\}, \[language, readOnly, lineSeparator\]\);/);
+	assert.doesNotMatch(monacoSource, /\}, \[language, readOnly, lineSeparator, wordWrap\]\);/);
+	assert.match(monacoSource, /wordWrap = true,/);
 });
 
 test("面板按视图给默认值，并把偏好存进 localStorage", () => {
 	const source = read("src/renderer/src/components/app/FileDiffViewer.tsx");
 	assert.match(source, /const FILE_WORD_WRAP_KEY = "pideck\.filePreview\.wordWrap";/);
 	assert.match(source, /const wordWrap = wordWrapPref \?\? !isDiffMode;/);
-	assert.match(source, /<CodeMirrorEditor[^>]*wordWrap=\{wordWrap\}/);
+	assert.match(source, /<MonacoEditor[^>]*wordWrap=\{wordWrap\}/);
 	assert.match(source, /<CodeDiffView[^>]*wordWrap=\{wordWrap\}/);
 });
 

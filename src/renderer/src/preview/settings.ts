@@ -1,3 +1,4 @@
+import { createDefaultFileOpenToolByType } from "../../../shared/fileOpenTool";
 import type { PiDesktopApi } from "../../../preload";
 import { createDefaultExternalEditorSettings, createDefaultSecurityConfig, createDefaultSoundAlertSettings, DEFAULT_PET_SCALE, DEFAULT_TOAST_DURATION_MS, emptyRemoteAccessState } from "../../../shared/types";
 import { SESSION_TAB_MAX_WIDTH_DEFAULT } from "../../../shared/sessionTabWidth";
@@ -46,6 +47,9 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		quickMessages: [],
 		enableGitManagement: true,
 		gitDiffOpenTool: "builtin",
+		fileOpenTool: "builtin",
+		fileOpenToolByType: createDefaultFileOpenToolByType(),
+		fileTabOpenMode: "permanent",
 		composerHistoryArrowUp: true,
 		gitCommitMessagePrompt: "",
 		gitCommitMessageProvider: "",
@@ -97,7 +101,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		webServiceRequiresAuth: true,
 		rpcTimeout: 600_000,
 		linkOpenMode: "external",
-		workspaceContentOpenMode: "split",
+		workspaceContentOpenMode: "maximize",
 		contentMaxWidth: 1800,
 		chatContentWidthPct: 80,
 		sessionStatusPlacement: "composer",

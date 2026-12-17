@@ -15,15 +15,10 @@ import { getBinaryPreviewKind, getMediaMimeForPath } from "../../utils/binaryPre
 import { BinaryFilePreview } from "./preview/BinaryFilePreview";
 import CsvPreview from "./preview/CsvPreview";
 import MediaPreview from "./preview/MediaPreview";
-// CodeMirrorEditor 静态链上挂着整个 CodeMirror 6 全家桶（view/state/commands/
-// autocomplete/search/lint/lang-json），经 WorkbenchContent 静态 import 进主 chunk，
-// App 启动即解析。与 CodeDiffView 同款懒加载：首次打开编辑器才拉 chunk。
 /** 预览面板自动换行的本机偏好键（值 "wrap" / "scroll"）。 */
 const FILE_WORD_WRAP_KEY = "pideck.filePreview.wordWrap";
-
-const CodeMirrorEditor = lazy(() => import("./CodeMirrorEditor").then((m) => ({ default: m.CodeMirrorEditor })));
-// CodeDiffView 静态链上挂着 @pierre/diffs + shiki（WASM 重库），懒加载后这些模块
-// 移出首屏初始 chunk（约 -500KB 解析量），仅在用户打开 diff 时才拉取。
+const MonacoEditor = lazy(() => import("./MonacoEditor").then((m) => ({ default: m.MonacoEditor })));
+const MarkraMarkdownEditor = lazy(() => import("./MarkraMarkdownEditor").then((m) => ({ default: m.MarkraMarkdownEditor })));
 const CodeDiffView = lazy(() => import("./CodeDiffView").then((m) => ({ default: m.CodeDiffView })));
 import { formatFilePathRef } from "../session/composer/chips";
 import { showNotice } from "../../utils/notice";
@@ -34,6 +29,17 @@ import { HtmlPreview, openPreviewExternal } from "./preview/HtmlPreview";
 import { OpenHtmlInBrowserButton } from "./preview/OpenHtmlInBrowserButton";
 import { fileLoadErrorMessage } from "./fileLoadErrorMessage";
 import { BeyondCompareButton } from "./beyondCompareOpen";
+import { FileViewerActionControls } from "./preview/FileViewerActionControls";
+import { requestEditorFind } from "../../utils/editorFindBridge";
+import { requestEditorClearHighlights, requestEditorToggleHighlight } from "../../utils/editorHighlightBridge";
+
+/** 编辑器/Diff 懒加载占位（与 CodeMirror / CodeDiffView 共用）。 */
+const ViewerLoadingFallback = () => (
+	<div style={{ height: "100%", display: "grid", placeItems: "center" }} className="flex items-center justify-center gap-2 text-caption text-foreground/50">
+		<Loader2 size={14} className="animate-pideck-spin" aria-hidden="true" />
+		{t("common.loading")}
+	</div>
+);
 
 /** 内容指纹（与主进程 localTextRevision 同一算法）：保存时带上它做乐观锁。 */
 async function contentRevision(text: string): Promise<string> {
@@ -107,6 +113,9 @@ export function FileDiffViewer(props: {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [sideBySide, setSideBySide] = useState(props.displayMode !== "drawer");
+	const [viewerZoom, setViewerZoom] = useState(100);
+	const [mdSearchOpen, setMdSearchOpen] = useState(false);
+	const [hlCount, setHlCount] = useState(0);
 	// issue #535：Markdown 预览里的相对图片/相对链接要以**被预览文件所在目录**为基准。
 	// 不覆写就是 App 层兜底的「会话 cwd / 项目根」——跨目录读文档时相对图全部 404。
 	// 安全等级不动：文件在项目内且基准也在项目内时仍然带上 projectRoot，越出项目就不再
@@ -609,6 +618,20 @@ export function FileDiffViewer(props: {
 							{preview ? <FileCode size={15} /> : <Eye size={15} />}
 						</Button>
 					)}
+					{!isDiffMode && !loading && !error && (
+						<FileViewerActionControls
+							canSearch={(preview && isMarkdown) || (!preview && !dedicatedPreview)}
+							searchActive={preview && isMarkdown ? mdSearchOpen : false}
+							onSearch={() => (preview && isMarkdown ? setMdSearchOpen((open) => !open) : void requestEditorFind())}
+							canZoom={(preview && isMarkdown) || (!preview && !dedicatedPreview) || isImage || (preview && isSvg)}
+							zoomPercent={viewerZoom}
+							onZoomChange={setViewerZoom}
+							canHighlight={(preview && isMarkdown) || (!preview && !dedicatedPreview)}
+							userHighlightCount={hlCount}
+							onToggleSelectionHighlight={() => setHlCount((c) => requestEditorToggleHighlight() ?? c)}
+							onClearHighlights={() => setHlCount((c) => requestEditorClearHighlights() ?? c)}
+						/>
+					)}
 					{isHtml && !isDiffMode && !loading && !error && props.onOpenInBrowser && <OpenHtmlInBrowserButton content={content} fileName={fileName} onOpen={props.onOpenInBrowser} />}
 					{!loading && !error && !dedicatedPreview && (
 						<Button variant="ghost" size="icon-sm" title={wordWrap ? t("editor.wordWrapOff") : t("editor.wordWrapOn")} aria-label={t("editor.wordWrap")} aria-pressed={wordWrap} className={cn(wordWrap && "text-foreground")} onClick={toggleWordWrap}>
@@ -649,29 +672,9 @@ export function FileDiffViewer(props: {
 					</Button>
 				</div>
 			</div>
-			{reloadConfirmOpen && (
-				<ConfirmDialog
-					title={t("editor.reloadDirtyTitle")}
-					message={t("editor.reloadDirtyBody", { file: fileName })}
-					confirmLabel={t("editor.reloadDirtyConfirm")}
-					onCancel={() => setReloadConfirmOpen(false)}
-					onConfirm={() => {
-						setReloadConfirmOpen(false);
-						setReloadNonce((current) => current + 1);
-					}}
-				/>
-			)}
+			{reloadConfirmOpen && <ConfirmDialog title={t("editor.reloadDirtyTitle")} message={t("editor.reloadDirtyBody", { file: fileName })} confirmLabel={t("editor.reloadDirtyConfirm")} onCancel={() => setReloadConfirmOpen(false)} onConfirm={() => (setReloadConfirmOpen(false), setReloadNonce((c) => c + 1))} />}
 			{readOnlyView && unlockConfirmOpen && props.onRequestEditable && (
-				<ConfirmDialog
-					title={t("editor.unlockEditTitle")}
-					message={t("editor.unlockEditBody", { path: props.filePath })}
-					confirmLabel={t("editor.unlockEditConfirm")}
-					onCancel={() => setUnlockConfirmOpen(false)}
-					onConfirm={() => {
-						setUnlockConfirmOpen(false);
-						props.onRequestEditable?.();
-					}}
-				/>
+				<ConfirmDialog title={t("editor.unlockEditTitle")} message={t("editor.unlockEditBody", { path: props.filePath })} confirmLabel={t("editor.unlockEditConfirm")} onCancel={() => setUnlockConfirmOpen(false)} onConfirm={() => (setUnlockConfirmOpen(false), props.onRequestEditable?.())} />
 			)}
 			{saveError && (
 				<div role="alert" className="flex shrink-0 items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-caption text-destructive">
@@ -700,7 +703,7 @@ export function FileDiffViewer(props: {
 						{/* 图片预览：Blob URL（base64 经主进程读取，dev/prod 一致） */}
 						{!isDiffMode && isImage && mediaUrl && (
 							<div className="file-diff-media-preview">
-								<img src={mediaUrl} alt={fileName} />
+								<img src={mediaUrl} alt={fileName} style={viewerZoom !== 100 ? { transform: `scale(${viewerZoom / 100})`, transformOrigin: "center" } : undefined} />
 							</div>
 						)}
 						{/* PDF 预览：Blob URL + Chromium 内置 PDF viewer */}
@@ -716,69 +719,55 @@ export function FileDiffViewer(props: {
 						{/* CSV/TSV：解析成二维表格（引号感知，行/列上限内截断） */}
 						{!isDiffMode && preview && isCsv && <CsvPreview key={`${props.filePath}:${reloadNonce}`} content={content} onChange={readOnlyView ? undefined : handleEditorChange} />}
 						{/* Office/压缩包：自带读盘 + lazy 解析器，父层不再读第二遍 */}
-						{!isDiffMode && officePreviewKind && <BinaryFilePreview key={`${props.filePath}:${reloadNonce}`} kind={officePreviewKind} filePath={fileAccessPath} fileAccessScope={props.fileAccessScope} />}
+						{!isDiffMode && officePreviewKind && <BinaryFilePreview key={`${props.filePath}:${reloadNonce}`} kind={officePreviewKind} filePath={fileAccessPath} fileAccessScope={props.fileAccessScope} readOnly={readOnlyView} theme={props.theme} onDirtyChange={setDirty} />}
 						{/* SVG 预览：文本内容直接编码为 data URL（无 Blob 生命周期管理） */}
 						{!isDiffMode && preview && isSvg && (
 							<div className="file-diff-media-preview">
-								<img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`} alt={fileName} />
+								<img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}`} alt={fileName} style={viewerZoom !== 100 ? { transform: `scale(${viewerZoom / 100})`, transformOrigin: "center" } : undefined} />
 							</div>
 						)}
-						{/* Markdown 预览：仅 view 模式且 preview 启用（含可折叠侧边目录，与正文同用 Streamdown）。 */}
+						{/* Markdown 实时预览与核心编辑器（Markra）：支持实时渲染、编辑保存、分级大纲与选中搜索。 */}
 						{!isDiffMode && preview && isMarkdown && (
-							<MarkdownPreviewWithOutline
-								content={content}
-								onOpenExternal={openPreviewExternal}
-								baseDir={markdownPreviewBaseDir}
-								projectId={props.fileTarget?.projectId ?? fileLinkContext.scope?.projectId}
-								projectRoot={markdownPreviewProjectRoot}
-								remoteRoot={fileLinkContext.remoteRoot}
-								sessionId={fileLinkContext.sessionId}
-							/>
+							<Suspense fallback={<ViewerLoadingFallback />}>
+								<MarkraMarkdownEditor
+									value={content}
+									filePath={props.filePath}
+									readOnly={readOnlyView}
+									theme={props.theme}
+									zoomPercent={viewerZoom}
+									onZoomChange={setViewerZoom}
+									onChange={handleEditorChange}
+									onOpenExternal={openPreviewExternal}
+									searchOpen={mdSearchOpen}
+									onSearchOpenChange={setMdSearchOpen}
+									onUserHighlightCountChange={setHlCount}
+								/>
+							</Suspense>
 						)}
 						{!isDiffMode && preview && isHtml && <HtmlPreview content={content} onOpenExternal={openPreviewExternal} />}
 						{/* view 模式、非预览：常规编辑器（CodeMirror 6）；有专属预览的二进制/表格文件不挂编辑器 */}
 						{!isDiffMode && !preview && !dedicatedPreview && (
 							<div style={{ height: "100%", flexDirection: "column" }}>
-								{/* lazy 边界：首次打开编辑器才拉取 CodeMirror chunk，期间轻量占位 */}
-								<Suspense
-									fallback={
-										<div
-											style={{
-												height: "100%",
-												display: "grid",
-												placeItems: "center",
-											}}
-											className="flex items-center justify-center gap-2 text-caption text-foreground/50"
-										>
-											<Loader2 size={14} className="animate-pideck-spin" aria-hidden="true" />
-											{t("common.loading")}
-										</div>
-									}
-								>
-									<CodeMirrorEditor value={content} lineSeparator={lineSeparatorRef.current} language={language} readOnly={readOnlyView} initialLine={props.initialLine} wordWrap={wordWrap} onChange={handleEditorChange} onAttachSelection={handleAttachSelection} />
+								<Suspense fallback={<ViewerLoadingFallback />}>
+									<MonacoEditor
+										value={content}
+										lineSeparator={lineSeparatorRef.current}
+										language={language}
+										readOnly={readOnlyView}
+										initialLine={props.initialLine}
+										wordWrap={wordWrap}
+										zoomPercent={viewerZoom}
+										onZoomChange={setViewerZoom}
+										theme={props.theme}
+										onChange={handleEditorChange}
+										onAttachSelection={handleAttachSelection}
+									/>
 								</Suspense>
 							</div>
 						)}
-						{/* diff 模式：只读差异对比（分栏 / 单栏由 sideBySide 切换），
-						   与编辑器不同时渲染，key 切换强制重建避免状态串台 */}
 						{isDiffMode && (
 							<div style={{ height: "100%", flexDirection: "column" }}>
-								{/* lazy 边界：首次进入 diff 需要拉取 @pierre/diffs + shiki chunk，期间显示轻量占位 */}
-								<Suspense
-									fallback={
-										<div
-											style={{
-												height: "100%",
-												display: "grid",
-												placeItems: "center",
-											}}
-											className="flex items-center justify-center gap-2 text-caption text-foreground/50"
-										>
-											<Loader2 size={14} className="animate-pideck-spin" aria-hidden="true" />
-											{t("common.loading")}
-										</div>
-									}
-								>
+								<Suspense fallback={<ViewerLoadingFallback />}>
 									<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
 								</Suspense>
 							</div>

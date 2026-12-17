@@ -2,11 +2,12 @@ import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import type { BusySendDelivery } from "../../../shared/busySendDelivery";
 import type { AgentBackend } from "../../../shared/types";
-import { APP_DISPLAY_NAME_DEFAULT, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
+import { createDefaultFileOpenToolByType } from "../../../shared/fileOpenTool";
+import { APP_DISPLAY_NAME_DEFAULT, type FileOpenTool, type FileOpenToolByType, type FileTabOpenMode, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
 import type { QuickMessagesSnapshot } from "../../../shared/types/quickMessages";
 import type { ReplyActionsSnapshot } from "../../../shared/types/replyActions";
 import { isModuleHidden } from "../../../shared/hiddenModules";
-import { activeWorkspacePageAtom, closeWorkspacePageAtom, openWorkspacePageAtom, workspacePageTabStateAtom } from "./workspace-page-atoms";
+import { activeWorkspacePageAtom, closeWorkspacePageAtom, openWorkspacePageAtom, workspacePageRevealNonceAtom, workspacePageTabStateAtom } from "./workspace-page-atoms";
 import type { SettingsFieldAnchorSlug } from "../utils/settingsFieldAnchors";
 import { defaultExpandedSidebarProjects, readExpandedSidebarProjects } from "../utils/sidebarExpandedProjects";
 import { DEFAULT_SIDEBAR_NAV_TAB, readSidebarNavTab, type SidebarNavTab } from "../utils/sidebarNavTab";
@@ -93,6 +94,7 @@ export const settingsFocusAtom = atom<SettingsFocusTarget | null>(null);
 export const openSettingsAtom = atom(null, (_get, set, target?: SettingsFocusTarget) => {
 	set(settingsFocusAtom, target ?? null);
 	set(settingsOpenAtom, true);
+	set(workspacePageRevealNonceAtom, (n) => n + 1);
 });
 
 /**
@@ -112,6 +114,15 @@ export const effectiveAgentBackendAtom = atom<AgentBackend>((get) => get(default
 
 /** 点击源代码管理列出的文件变化时使用的对比工具（builtin | beyond-compare）。 */
 export const gitDiffOpenToolAtom = atom<GitDiffOpenTool>("builtin");
+
+/** 在文件面板点击文件时的打开方式（builtin | system）。 */
+export const fileOpenToolAtom = atom<FileOpenTool>("builtin");
+
+/** 按文件类型设置打开方式（builtin | system）。 */
+export const fileOpenToolByTypeAtom = atom<FileOpenToolByType>(createDefaultFileOpenToolByType());
+
+/** 从文件面板点击打开文件时，标签页默认打开模式（permanent | preview）。 */
+export const fileTabOpenModeAtom = atom<FileTabOpenMode>("permanent");
 
 /** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
 export const composerHistoryArrowUpAtom = atom<boolean>(true);

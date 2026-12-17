@@ -27,7 +27,7 @@ export function remoteFileOpenHost(input: { hasWorkbench: boolean }): RemoteFile
  * 兜底预览还挂着，看起来就是「点开没反应」。
  */
 export function openRemoteFile(input: { target: RemoteFileTarget; openMode?: RemoteFileOpenMode; onViewFile?: RemoteFileOpenHandler; setInline: (relativePath: string | null) => void }): void {
-	const { target, openMode = "preview", onViewFile, setInline } = input;
+	const { target, openMode, onViewFile, setInline } = input;
 	if (remoteFileOpenHost({ hasWorkbench: onViewFile !== undefined }) === "inline") {
 		setInline(target.relativePath);
 		return;

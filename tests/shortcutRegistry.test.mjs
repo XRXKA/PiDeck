@@ -185,11 +185,11 @@ test("resolveShortcutBindings：覆盖 ∪ 默认；非法覆盖回退默认；�
 	assert.deepEqual(plain(bindings), {
 		openSettings: "Ctrl+K",
 		openNewSession: "Ctrl+N",
-		openSearch: "Ctrl+F",
+		openSearch: "Ctrl+Alt+F",
 		findInSession: "Ctrl+Shift+F",
 		openCommandPalette: "Ctrl+P",
-		cycleModel: "Ctrl+M",
-		cycleThinking: "Ctrl+T",
+		cycleModel: "Ctrl+Alt+M",
+		cycleThinking: "Ctrl+Alt+T",
 		openQuickMessages: "Ctrl+Shift+M",
 		toggleVoiceRecording: "F9",
 		cycleSessionTabs: "Ctrl+Tab",
@@ -230,11 +230,11 @@ test("平台默认键列表完整（覆盖表之外不丢键）", () => {
 	assert.deepEqual(plain(s.resolveShortcutBindings({}, "win32")), {
 		openSettings: "Ctrl+Alt+S",
 		openNewSession: "Ctrl+N",
-		openSearch: "Ctrl+F",
+		openSearch: "Ctrl+Alt+F",
 		findInSession: "Ctrl+Shift+F",
 		openCommandPalette: "Ctrl+P",
-		cycleModel: "Ctrl+M",
-		cycleThinking: "Ctrl+T",
+		cycleModel: "Ctrl+Alt+M",
+		cycleThinking: "Ctrl+Alt+T",
 		// 快捷消息：Ctrl+M 已被模型循环占用，必须带 Shift 避让
 		openQuickMessages: "Ctrl+Shift+M",
 		toggleVoiceRecording: "F9",
@@ -250,7 +250,7 @@ test("平台默认键列表完整（覆盖表之外不丢键）", () => {
 	assert.deepEqual(plain(mac.resolveShortcutBindings({}, "darwin")), {
 		openSettings: "Cmd+,",
 		openNewSession: "Cmd+N",
-		openSearch: "Cmd+F",
+		openSearch: "Cmd+Alt+F",
 		findInSession: "Cmd+Shift+F",
 		openCommandPalette: "Cmd+P",
 		// macOS 避开 Cmd+M（最小化窗口）与 Cmd+T（新标签页惯例）

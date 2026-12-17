@@ -65,6 +65,8 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "busySendDelivery", tab: "common", itemKey: "settings.busySendDelivery" },
 	{ field: "linkOpenMode", tab: "common", itemKey: "settings.linkOpenMode" },
 	{ field: "workspaceContentOpenMode", tab: "common", itemKey: "settings.workspaceContentOpenMode" },
+	{ field: "fileTabOpenMode", tab: "common", itemKey: "settings.fileTabOpenMode" },
+	{ field: "fileOpenToolByType", tab: "common", itemKey: "settings.fileOpenTool" },
 	{ field: "gitDiffOpenTool", tab: "git", itemKey: "settings.gitDiffOpenTool" },
 	{ field: "expandInterimDuringStream", tab: "common", itemKey: "settings.expandInterimDuringStream" },
 	{ field: "processGroupDisplay", tab: "common", itemKey: "settings.processGroupDisplay" },

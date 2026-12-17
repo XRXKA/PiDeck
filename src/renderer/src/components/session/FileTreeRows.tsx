@@ -137,6 +137,7 @@ const FileRow = memo(function FileRow(props: FileTreeRowProps) {
 		<div className="file-node">
 			<button
 				type="button"
+				data-active-file={isActiveFile ? "true" : undefined}
 				className={cn("file", FILE_ROW_BUTTON_CLASS, isActiveFile && "bg-accent text-accent-foreground hover:bg-accent active:bg-accent")}
 				style={rowStyle}
 				title={gitStatusLabel ? `${node.relativePath}\n${typeLabel} · ${gitStatusLabel}` : `${node.relativePath}\n${typeLabel}`}

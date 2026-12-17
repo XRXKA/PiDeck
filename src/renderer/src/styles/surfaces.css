@@ -2615,6 +2615,26 @@ div.fixed.inset-0.z-50 {
   background: var(--color-bg-panel);
 }
 
+/* Markdown 预览搜索匹配与阅读高亮标记 */
+.markdown-body mark[data-pideck-search-match] {
+  background: rgba(250, 204, 21, 0.42);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.markdown-body mark[data-pideck-search-match][data-pideck-search-active="true"] {
+  background: rgba(249, 115, 22, 0.65);
+  outline: 1px solid rgba(234, 88, 12, 0.85);
+}
+.markdown-body mark[data-pideck-user-highlight],
+.cm-editor .cm-pideck-user-highlight,
+.monaco-editor .cm-pideck-user-highlight {
+  background: rgba(163, 230, 53, 0.38);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 /* sonner 全局 toast：卡片外观由 notice.ts 经 toast.custom 渲染的自定义卡片（NoticeToastCard）承担，
    这里只保留 toaster 层的两条基础修复（命中测试、自定义卡片宽度，详见下方） */
 /* Radix Dialog 模态打开时会给 body 设 pointer-events:none（react-remove-scroll），

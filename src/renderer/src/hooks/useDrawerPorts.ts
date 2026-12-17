@@ -29,6 +29,7 @@ type FilesPortInput = Pick<
 	| "expandedDirs"
 	| "onToggleDirectory"
 	| "onCollapseAllDirectories"
+	| "onRevealDirectory"
 	| "setFileMenu"
 	| "refreshFiles"
 	| "showToast"
@@ -130,6 +131,7 @@ export function useDrawerPorts(input: UseDrawerPortsInput) {
 			expandedDirs: input.expandedDirs,
 			onToggleDirectory: input.onToggleDirectory,
 			onCollapseAllDirectories: input.onCollapseAllDirectories,
+			onRevealDirectory: input.onRevealDirectory,
 			setFileMenu: input.setFileMenu,
 			refreshFiles: input.refreshFiles,
 			showToast: input.showToast,

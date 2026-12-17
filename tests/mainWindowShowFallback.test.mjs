@@ -74,6 +74,6 @@ test("workbench viewer: editor mode toggles split/maximize; CodeMirror stays syn
 	// 加载态仍保留给文件内容异步读取（loading state → file-diff-loading，内含 Loader2 spinner）
 	const viewer = readFileSync("src/renderer/src/components/app/FileDiffViewer.tsx", "utf8");
 	assert.match(viewer, /\{loading && \(\n\t*\t*<div className="file-diff-loading">/);
-	assert.match(viewer, /<CodeMirrorEditor/);
+	assert.match(viewer, /<MonacoEditor/);
 	assert.match(viewer, /<CodeDiffView/);
 });
