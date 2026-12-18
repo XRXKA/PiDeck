@@ -1,12 +1,17 @@
 import { app } from "electron";
+import { MobileArchives } from "../web/MobileArchives";
 import { isLocalProject } from "../../shared/projectLocation";
 import { agentEventTags } from "../../shared/ipc";
 import type { SessionRecord } from "../../shared/types";
 import { createSessionModelPreference } from "../../shared/modelDisplayName";
 import { acpMessagePage } from "../acp/acpMessagePage";
+import { acpSessionNamespaces } from "../acp/acpSessionNamespace";
+import { isAcpEntryVisible } from "../../shared/acpSessionVisibility";
 import { runForScatteredSubtreeFiles } from "../sessions/sessionSubtreeFiles";
 import { findSessionMatches } from "../sessions/sessionFindMatches";
-import { refreshModelList, fetchModelList } from "../pi/modelListCache";
+import { refreshModelList, fetchModelList, getCachedModelList } from "../pi/modelListCache";
+import { fillDraftLaunchPreferences, resolveLaunchDefaultOptions } from "../sessions/launchDefaults";
+import type { AgentBackend, ResolvedLaunchDefaults, SessionModelPreference } from "../../shared/types";
 import { placeNewProject } from "../projects/newProjectPlacement";
 import { removeProjectWithSessions } from "../projects/projectRemoval";
 import { resolveProjectWslIdentity } from "../wsl/WslProjectEnvironment";
@@ -26,6 +31,8 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		settingsStore,
 		appLogger,
 		agentManager,
+		dshAgentManager,
+		dshHost,
 		projectStore,
 		sessionScanner,
 		piLocator,
@@ -50,6 +57,48 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		wechatServiceRef,
 	} = ctx;
 
+	const readWebLaunchDefaults = (): ResolvedLaunchDefaults => {
+		const settings = configManager.getSettingsConfig();
+		const models = configManager.getModelsConfig();
+		return resolveLaunchDefaultOptions({
+			settings,
+			models,
+			catalogModels: getCachedModelList() ?? undefined,
+			lastUsedModel: settingsStore.get().lastUsedModel,
+		});
+	};
+
+	const fillWebDraftPreferences = async (input: { backend?: "dsh" | "acp"; model?: SessionModelPreference; thinkingLevel?: string }) => {
+		const explicit = {
+			...(input.model ? { model: input.model } : {}),
+			...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
+		};
+		try {
+			const settings = configManager.getSettingsConfig();
+			const models = configManager.getModelsConfig();
+			return fillDraftLaunchPreferences({
+				...input,
+				settings,
+				models,
+				catalogModels: getCachedModelList() ?? undefined,
+				defaults: resolveLaunchDefaultOptions({ settings, models, catalogModels: getCachedModelList() ?? undefined, lastUsedModel: settingsStore.get().lastUsedModel, backend: input.backend }),
+			});
+		} catch {
+			return explicit;
+		}
+	};
+
+	const launchDefaultsForClient = async (backend?: AgentBackend): Promise<ResolvedLaunchDefaults> => {
+		try {
+			const defaults = readWebLaunchDefaults();
+			if (backend === "acp" || backend === "imagegen" || backend === "videogen") return {};
+			if (backend === "dsh") return defaults.thinkingLevel ? { thinkingLevel: defaults.thinkingLevel } : {};
+			return defaults;
+		} catch {
+			return {};
+		}
+	};
+
 	return {
 		// 令牌持久化回写：manager 内自动生成/轮换/手动修改后落盘，重启沿用同一令牌。
 		persistToken: (state) => {
@@ -63,25 +112,34 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		subscribePiEvents: (handler) => agentManager.addLocalEventListener((agentId, event) => handler(agentId, event as never)),
 		// agentId → sessionId 路由：pi 事件只有 agentId，SSE 连接按 session 订阅。
 		getSessionIdForAgent: (agentId) => getSessionRuntimeCoordinator().getSessionId(agentId),
+		// 非 pi 后端（DSH）的通道事件：正文/思考/工具卡不在 pi 事件流里。只订 DSH 网关，
+		// 不能订 compositeAgentGateway（它把 pi 的 agents:text-stream 一并转发，会与上面
+		// 的 pi 事件源重复推帧）。agents:state 是数组无 agentId，天然被过滤。
+		subscribeAgentChannelEvents: (handler) =>
+			dshAgentManager.onOutput((channel, payload) => {
+				const agentId = payload && typeof payload === "object" && "agentId" in payload ? (payload as { agentId?: unknown }).agentId : undefined;
+				if (typeof agentId !== "string") return;
+				handler(agentId, channel, payload);
+			}),
 		// ACP 后端的实时流：会话正文在 agents:message 投影快照里（全量替换），
 		// 回合终态只在 agents:runtime-state 里（settleAcpTurn 在工具-only 回合不写任何标记）。
-		// 只订各自的 manager，不订聚合网关（否则会把 pi 帧重复翻译一遍）。
+		// 同 DSH 只订各自的 manager，不订聚合网关（否则会把 pi 帧重复翻译一遍）。
 		subscribeAcpChannelEvents: (handler) =>
 			getAcpAgentManager()?.onOutput((channel, payload) => {
 				const agentId = payload && typeof payload === "object" && "agentId" in payload ? (payload as { agentId?: unknown }).agentId : undefined;
 				if (typeof agentId !== "string") return;
 				handler(agentId, channel, payload);
 			}) ?? (() => {}),
-		// ACP 工具清单（只给 id/name，command/args/env 不外发）：Web 端后端选择器的 ACP 入口。
-		// 未开启 ACP 或没有启用的工具时返回空数组，Web 端就不展示 ACP 选项。
 		// EasyTier 托管配置下载：手机端「导入配置」用；未配置时返回空串（路由 404）
 		getEasyTierConfigToml: () => getRemoteAccessManager()?.buildEasyTierConfigToml() ?? "",
 		listAcpTools: () => {
 			const settings = settingsStore.get();
 			if (settings.acpEnabled !== true) return [];
-			return (settings.acpTools ?? []).filter((tool) => tool.enabled).map((tool) => ({ id: tool.id, name: tool.name }));
+			return (getAcpAgentManager()?.localTools.available() ?? settings.acpTools ?? []).filter((tool) => tool.enabled).map(({ id, name, protocol }) => ({ id, name, protocol }));
 		},
 		// 宿主版本号：/api/state 的 version 投影，Web 端侧栏底栏展示。
+		mobileArchives: new MobileArchives(ctx),
+		getAgentStore: ctx.getAgentProfileStore,
 		getAppVersion: () => app.getVersion(),
 		listProjects: () => projectStore.list().filter(isLocalProject),
 		createProject: async (path) => placeNewProject(projectStore, await projectStore.add(path, undefined, settingsStore.get().wslEnabled ? "wsl" : "windows"), settingsStore.get()),
@@ -101,13 +159,15 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 			return (await sessionScannerForProject(project)).list(project?.path);
 		},
 		listCatalogSessions: async (projectId) => {
+			const showDiscoveredAcp = settingsStore.get().acpShowDiscoveredSessions === true;
+			const visibleAcp = (record: SessionRecord) => isAcpEntryVisible(record, showDiscoveredAcp);
 			// 与桌面 sessionsListCatalog 同规则：重发/编辑 fork 化后被替换的旧会话
 			// （supersededBy 已打标）从列表隐藏，否则 Web 端会出现「两个重复的会话」。
 			if (!projectId) {
 				return getSessionCatalog()
 					.listEntries()
 					.map((entry) => getSessionCatalog().getRecord(entry.id))
-					.filter((record): record is SessionRecord => Boolean(record) && !record?.supersededBy);
+					.filter((record): record is SessionRecord => record !== undefined && !record.supersededBy && visibleAcp(record));
 			}
 			const project = projectStore.get(projectId);
 			if (!project) throw new Error(mainCopy("project.notFound"));
@@ -123,7 +183,7 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 			const summaries = await scanner.list(projectPath);
 			const scanned = await getSessionCatalog().mergeScanned(projectId, summaries, wsl !== undefined ? { wslDistro: wsl.distro, wslUser: wsl.user } : {});
 			// 同上：supersededBy 隐藏规则与桌面列表一致（mergeScanned 可能重新接上被打标的旧会话）
-			const records = scanned.filter((record) => !record.supersededBy);
+			const records = scanned.filter((record) => !record.supersededBy && visibleAcp(record));
 			const bindings = getSessionRuntimeCoordinator().attachCatalogRuntimes(records);
 			for (const binding of bindings) {
 				const tab = agentManager.list().find((candidate) => candidate.id === binding.agentId);
@@ -135,8 +195,8 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 			const project = projectStore.get(input.projectId);
 			if (!project) throw new Error(mainCopy("project.notFound"));
 			const projectWsl = resolveProjectWslIdentity(project, settingsStore.get());
-			// 后端白名单（渲染层输入不可信）：只认 acp，其余按 pi；acp 必须带工具 id。
-			const backend = input.backend === "acp" ? "acp" : undefined;
+			// 后端白名单（渲染层输入不可信）：只认 dsh/acp，其余按 pi；acp 必须带工具 id。
+			const backend = input.backend === "dsh" ? "dsh" : input.backend === "acp" ? "acp" : undefined;
 			const acpToolId = backend === "acp" && typeof input.acpToolId === "string" ? input.acpToolId : undefined;
 			// ACP 的模型/思考由 agent CLI 自持（session/config options），PiDeck 的 models.json
 			// 对它无意义：与桌面 IPC（sessionIpc createDraft 的 nonPiBackend 分支）同规，不写偏好。
@@ -150,17 +210,21 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 				...(projectWsl !== undefined ? { wslDistro: projectWsl.distro, wslUser: projectWsl.user } : {}),
 				backend,
 				acpToolId,
-				model: !acp && input.model ? createSessionModelPreference(input.model.provider, input.model.modelId, input.model.modelName) : undefined,
-				thinkingLevel: acp ? undefined : input.thinkingLevel,
+				...(await fillWebDraftPreferences({
+					backend,
+					model: !acp && input.model ? createSessionModelPreference(input.model.provider, input.model.modelId, input.model.modelName) : undefined,
+					thinkingLevel: acp ? undefined : input.thinkingLevel,
+				})),
 			});
 			// standby 补热：与桌面 IPC（sessionIpc createDraft）同款——Web 建草稿即「马上要开聊」，
 			// 趁用户输入空窗后台预热 pi 进程；首条消息经 activateRuntime 认领实现秒级启动。
 			// fire-and-forget；ensure 幂等且受 standbyRuntimeEnabled 设置闸。
-			if (draft.backend !== "acp") agentManager.ensureStandbyAgent(draft.projectId);
+			if (draft.backend !== "dsh" && draft.backend !== "acp") agentManager.ensureStandbyAgent(draft.projectId);
 			// Web 建的草稿不是渲染进程发的：不广播侧栏就一直看不到这一行（issue #436 同类缺口）。
 			notifyCatalogRefreshed([draft.projectId]);
 			return draft;
 		},
+		resolveLaunchDefaults: launchDefaultsForClient,
 		createAnonymousSession,
 		updateSessionRecord: async (sessionId, patch) => {
 			const entry = getSessionCatalog().get(sessionId);
@@ -203,6 +267,19 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 				const leftover = await runForScatteredSubtreeFiles({ catalog: getSessionCatalog(), sessionId, parentFilePath: entry.filePath, environment: entry.environment, run: (filePath) => sessionScanner.delete(filePath) });
 				if (leftover.length > 0) void appLogger.warn("session", "Catalog session delete left scattered subtree files", { sessionId, failures: leftover });
 			}
+			// DSH 没有 session.delete：与 pi 端同语义删除——把 host 会话目录移入系统回收站
+			// （可恢复；trashPath 失败时抛错由 IPC 呈现，拒绝静默硬删；目录已不在=幂等成功）。
+			// cwd 取项目目录（DSH workspace 编码同源）；项目被移除过则扫 sessions 树兑底。
+			if (entry.backend === "dsh" && entry.dshSessionId) {
+				const project = projectStore.get(entry.projectId);
+				await dshHost.deleteSession(entry.dshSessionId, project?.path ?? "");
+				// 记下墓碑：host 目录已移出 sessions 树，避免刷新把残留索引/回收站路径再导回侧栏。
+				await getSessionCatalog().rememberDismissedDshSession(entry.dshSessionId);
+			}
+			if (entry.backend === "acp" && entry.acpSessionId) {
+				const namespace = entry.acpOrigin?.namespace ?? acpSessionNamespaces(settingsStore.get().acpTools ?? []).get(entry.acpToolId ?? entry.agentPreset ?? "");
+				if (namespace) await getSessionCatalog().rememberDismissedAcpSession({ namespace, acpSessionId: entry.acpSessionId });
+			}
 			await getSessionCatalog().removeWithDescendants(sessionId);
 			// 删除成功后才广播：渲染层收到事件会立刻重拉列表，早发会把刚删的行再拉回来一次。
 			// 缺这一句 = 通过 Web API 删会话后桌面端留下幽灵行（issue #436）。
@@ -221,6 +298,12 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		readSessionReferenceMessages: (sessionId) => readCatalogSessionReferenceMessages(sessionId),
 		readSessionMessages: async (sessionId) => {
 			const entry = getSessionCatalog().get(sessionId);
+			// DSH 会话没有 pi 会话文件：读 host 历史事件流的一页（有界），
+			// 与分页路径同源；未挂载 DSH 后端时返回空窗口。
+			if (entry?.backend === "dsh" && entry.dshSessionId && dshAgentManager) {
+				const page = await dshAgentManager.readHistoryPage(entry.dshSessionId, undefined, { maxMessages: 1000 });
+				return { messages: page.messages, total: page.total, windowStart: 0, truncated: false };
+			}
 			// ACP 会话同样没有 pi 会话文件：历史来自运行时投影 / 内存快照 / deck 侧归档
 			// （readMessagesWithArchive 异步读口）。没有 acpSessionId（草稿）或归档为空时
 			// 退化成空窗口，与分页接口同源（acpMessagePage 按轮次切片）。
@@ -236,6 +319,11 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		},
 		readSessionMessagePage: async (sessionId, before, pageSize) => {
 			const entry = getSessionCatalog().get(sessionId);
+			// DSH 会话没有 pi 会话文件：历史浏览走 host 的 session.history 事件流翻页
+			// （游标 = 事件 seq），与 pi 的磁盘分页同形状（messages/total/nextBefore）。
+			if (entry?.backend === "dsh" && entry.dshSessionId && dshAgentManager) {
+				return dshAgentManager.readHistoryPage(entry.dshSessionId, before, { turnCount: pageSize });
+			}
 			// ACP 分页：归档/投影消息按轮次切片（与桌面 IPC sessions:catalog-read-message-page 同源）。
 			if (entry?.backend === "acp" && entry.acpSessionId) {
 				return acpMessagePage(await getAcpAgentManager().readMessagesWithArchive(entry.acpSessionId), before, pageSize);
@@ -245,11 +333,27 @@ export function createWebSurfaceDeps(ctx: WebServiceContext) {
 		},
 		// 会话内全文检索（Web 搜索弹层）：与桌面 IPC sessions:search-in-session 同源口径——
 		// 入参是 SessionRecord.id，后端身份一律从 catalog 解析（Web 端传不了路径）；pi 走
-		// session-index sidecar（索引未就绪 → null，前端回退本地已加载搜索），ACP 走运行时
-		// 投影后本地词元匹配。命中 id 是 JSONL 行 id，与 Web 消息 id 同源可直接锚定。
+		// session-index sidecar（索引未就绪 → null，前端回退本地已加载搜索），DSH 走 host
+		// 历史投影后本地词元匹配。命中 id 是 JSONL 行 id，与 Web 消息 id 同源可直接锚定。
 		searchSessionMessages: async (sessionId, query) => {
 			const entry = getSessionCatalog().get(sessionId);
 			if (!entry) return null;
+			if (entry.backend === "dsh") {
+				const dshSessionId = entry.dshSessionId;
+				const searcher = dshSessionId ? dshAgentManager : null;
+				if (!dshSessionId || !searcher) return null;
+				try {
+					const found = await searcher.searchSessionMessages(dshSessionId, query);
+					if (found.hitCount === 0) return { sessions: [], totalHitSessions: 0, truncated: false };
+					return {
+						sessions: [{ filePath: `dsh:${dshSessionId}`, updatedAtMs: entry.updatedAt, matches: found.matches, hitCount: found.hitCount }],
+						totalHitSessions: 1,
+						truncated: found.hitCount > found.matches.length,
+					};
+				} catch {
+					return null;
+				}
+			}
 			// ACP：没有 pi JSONL，历史来自运行时投影 / 内存快照 / deck 侧归档（异步读口）。
 			// 匹配规则与桌面 IPC 的 ACP 分支同源（findSessionMatches），命中 id 是投影消息 id。
 			if (entry.backend === "acp") {

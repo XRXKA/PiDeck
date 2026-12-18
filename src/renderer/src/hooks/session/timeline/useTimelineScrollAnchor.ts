@@ -5,9 +5,19 @@ import { TIMELINE_WINDOW_EXPAND_STEP } from "../../../components/session/timelin
 import type { ChatMessage } from "../../../../../shared/types";
 import type { SessionScrollAnchor } from "../../../atoms";
 import { ROOT_ROW_SELECTOR, type VisibleTimelineRow } from "../../timeline/useVisibleTimelineRows";
-import { followBrowsePinAfterUserScroll, pickVisibleRootRow, type BrowsePin } from "../../timeline/browsePin";
+import { canCaptureBrowsePin, pickVisibleRootRow, type BrowsePin } from "../../timeline/browsePin";
 import { isProgrammaticScrollActive, type ProgrammaticScrollGuard } from "../../timeline/programmaticScrollGuard";
 import type { SendScrollPositioner } from "../../timeline/sendScroll";
+
+/**
+ * 回底结算窗口：底部是「持续成立的不变量」，不是一次性位置。
+ *
+ * 打开会话时先按已加载的全部轮回底，随后首屏分页会把行集合收到首页（实测 18 行 → 8 行，
+ * 总高 57403 → 33775），内容一变矮，那一次贴底就作废了。窗口内几何每变一次就重新贴回去，
+ * 连续稳定几帧后提前退出；超时仍不在底部才判定失败，退回旧行为（退出跟底 + 露出回底按钮）。
+ */
+const BOTTOM_RESTORE_SETTLE_MS = 500;
+const BOTTOM_RESTORE_STABLE_FRAMES = 3;
 
 export interface TimelineScrollAnchorOptions {
 	messages: ChatMessage[];
@@ -43,7 +53,6 @@ export interface TimelineScrollAnchorOptions {
 	windowExpandableRef: RefObject<boolean>;
 	/** 视口内行快照的读取器（主 hook 与浏览钉共用同一份）。 */
 	readVisibleRowsRef: RefObject<() => VisibleTimelineRow[]>;
-	measurePinnedRowTop: (timeline: HTMLElement, messageId: string) => number | null;
 	/** 浏览钉行查找归主 hook（它也用同一份实现处理扩窗/翻页）。 */
 	findBrowsePin: (timeline: HTMLElement | null, visibleRows?: readonly VisibleTimelineRow[]) => BrowsePin | null;
 	isTimelineAtBottom: (scrollTop: number, scrollHeight: number, clientHeight: number) => boolean;
@@ -99,7 +108,6 @@ export function useTimelineScrollAnchor(options: TimelineScrollAnchorOptions): T
 		settleScrollCancelRef,
 		windowExpandableRef,
 		readVisibleRowsRef,
-		measurePinnedRowTop,
 		findBrowsePin,
 		isTimelineAtBottom,
 		timelineViewportTop,
@@ -238,15 +246,9 @@ export function useTimelineScrollAnchor(options: TimelineScrollAnchorOptions): T
 		const visibleRows = timeline && !isTimelineAtBottom(timeline.scrollTop, timeline.scrollHeight, timeline.clientHeight) ? readVisibleRowsRef.current() : [];
 		scrollVisibleRowsRef.current = visibleRows;
 		currentAnchorRef.current = computeCurrentAnchor(visibleRows);
-		// restoreAt / 扩窗补偿派发的 scroll：只更新冻住那一行的 expected，不改钉到新的第一可见行。
-		if (!isProgrammaticScrollActive(programmaticScrollGuardRef.current, performance.now()) && !autoScrollRef.current) {
-			if (browsePinFrozenRef.current && browsePinRef.current) {
-				const pinnedTimeline = timelineRef.current;
-				const top = pinnedTimeline ? measurePinnedRowTop(pinnedTimeline, browsePinRef.current.messageId) : null;
-				browsePinRef.current = followBrowsePinAfterUserScroll(browsePinRef.current, top);
-			} else {
-				browsePinRef.current = findBrowsePin(timelineRef.current, visibleRows);
-			}
+		// 加载期间的布局补偿同样会发 scroll。只有真实输入解除冻结，才能改写阅读位置。
+		if (canCaptureBrowsePin(browsePinFrozenRef.current, autoScrollRef.current, isProgrammaticScrollActive(programmaticScrollGuardRef.current, performance.now()))) {
+			browsePinRef.current = findBrowsePin(timeline, visibleRows);
 		}
 		if (scrollAnchorFrameRef.current != null) return;
 		scrollAnchorFrameRef.current = requestAnimationFrame(() => {
@@ -265,7 +267,7 @@ export function useTimelineScrollAnchor(options: TimelineScrollAnchorOptions): T
 				persistCurrentAnchor(sessionId);
 			}, 250);
 		});
-	}, [autoScrollRef, browsePinFrozenRef, browsePinRef, computeCurrentAnchor, findBrowsePin, isTimelineAtBottom, legacyOwnerKey, measurePinnedRowTop, ownerKeyRef, persistCurrentAnchor, programmaticScrollGuardRef, readVisibleRowsRef, timelineRef]);
+	}, [autoScrollRef, browsePinFrozenRef, browsePinRef, computeCurrentAnchor, findBrowsePin, isTimelineAtBottom, legacyOwnerKey, ownerKeyRef, persistCurrentAnchor, programmaticScrollGuardRef, readVisibleRowsRef, timelineRef]);
 
 	/** 旧实现中新增 run 开始的「取消完结动画并立即跟随」逻辑已随服务完结定位一起删除。
 	 *  保留同名为 no-op，防调用处崩溃；所有自动滚动只在发送那一刻。 */
@@ -360,27 +362,73 @@ export function useTimelineScrollAnchor(options: TimelineScrollAnchorOptions): T
 			const frame = requestAnimationFrame(() => {
 				const timeline = timelineRef.current;
 				if (!timeline || ownerKeyRef.current !== requestOwnerKey) return;
-				markProgrammaticScroll();
-				const api = scrollerScrollApiRef.current;
-				if (api?.scrollToBottom) {
-					void api.scrollToBottom({ animation: "instant" });
-				} else {
-					timeline.scrollTo({ top: timeline.scrollHeight, behavior: "instant" });
-				}
+				const pinToBottom = () => {
+					markProgrammaticScroll();
+					const api = scrollerScrollApiRef.current;
+					if (api?.scrollToBottom) {
+						void api.scrollToBottom({ animation: "instant" });
+						return;
+					}
+					const current = timelineRef.current;
+					current?.scrollTo({ top: current.scrollHeight, behavior: "instant" });
+				};
+				pinToBottom();
 				// 先发起恢复再完成；提前 complete 会让 effect cleanup 取消本帧。
 				setRestorePhase("complete");
 				// 恢复被同帧内容变化/旧动画取消时，引擎可能已上报 following，DOM 却不在底部。
-				// 下一帧按真实几何对账；失败则退出跟底并露出回底按钮，避免无声卡在历史位置。
-				const verificationFrame = requestAnimationFrame(() => {
-					if (bottomRestoreVerificationRef.current === verificationFrame) bottomRestoreVerificationRef.current = undefined;
-					const current = timelineRef.current;
-					if (restoreRequest !== bottomRestoreRequestRef.current || !current || ownerKeyRef.current !== requestOwnerKey || !autoScrollRef.current) return;
-					if (!isTimelineAtBottom(current.scrollTop, current.scrollHeight, current.clientHeight)) {
-						autoScrollRef.current = false;
-						setAutoScroll(false);
-						setShowScrollToBottom(true);
-					}
-				});
+				// 下一帧按真实几何对账。
+				//
+				// 对账不能只看一帧：回底写完之后，首屏分页还会把行集合收到首页（实测整表 18 行 →
+				// 首页 8 行，总高 57403 → 33775），内容变矮 23.6k px，而贴底只写过一次 —— 视口就停在
+				// 底部之上 3782px，并且会被下一次打开当作阅读位置存成锚点（#679）。所以底部不是
+				// 「一次性位置」而是「持续成立的不变量」：几何稳定前每变一次就重新贴回去。
+				let verificationFrame: number;
+				// 钉底后的几何：下一帧若既没挪 scrollTop、总高也没变却仍不在底部，说明滚动 API
+				// 根本没生效（不是「布局还在收」），按旧契约立刻退出跟底并露出回底按钮。
+				let pinnedTop = timelineRef.current?.scrollTop ?? 0;
+				let pinnedHeight = timelineRef.current?.scrollHeight ?? 0;
+				const settle = (() => {
+					let stableFrames = 0;
+					const deadline = Date.now() + BOTTOM_RESTORE_SETTLE_MS;
+					return () => {
+						if (bottomRestoreVerificationRef.current === verificationFrame) bottomRestoreVerificationRef.current = undefined;
+						const current = timelineRef.current;
+						if (restoreRequest !== bottomRestoreRequestRef.current || !current || ownerKeyRef.current !== requestOwnerKey || !autoScrollRef.current) return;
+						const atBottom = isTimelineAtBottom(current.scrollTop, current.scrollHeight, current.clientHeight);
+						// 滚轮重锁容差是 16px；首次恢复不能把尚未显示的最后几像素算作到底。
+						if (atBottom && current.scrollHeight - current.scrollTop - current.clientHeight > 2) {
+							markProgrammaticScroll();
+							current.scrollTo({ top: current.scrollHeight, behavior: "instant" });
+						}
+						if (atBottom) {
+							stableFrames += 1;
+							if (stableFrames >= BOTTOM_RESTORE_STABLE_FRAMES) return;
+							pinnedTop = current.scrollTop;
+							pinnedHeight = current.scrollHeight;
+						} else if (current.scrollTop === pinnedTop && current.scrollHeight === pinnedHeight) {
+							// 贴底写进去但完全没动：滚动能力失效，交给用户。
+							autoScrollRef.current = false;
+							setAutoScroll(false);
+							setShowScrollToBottom(true);
+							return;
+						} else if (Date.now() > deadline) {
+							autoScrollRef.current = false;
+							setAutoScroll(false);
+							setShowScrollToBottom(true);
+							return;
+						} else {
+							// 几何变了（首屏分页收窄行集合 / 估值换成实测）→ 底部跟着走。
+							stableFrames = 0;
+							pinToBottom();
+							const after = timelineRef.current;
+							pinnedTop = after?.scrollTop ?? pinnedTop;
+							pinnedHeight = after?.scrollHeight ?? pinnedHeight;
+						}
+						verificationFrame = requestAnimationFrame(settle);
+						bottomRestoreVerificationRef.current = verificationFrame;
+					};
+				})();
+				verificationFrame = requestAnimationFrame(settle);
 				bottomRestoreVerificationRef.current = verificationFrame;
 			});
 			return () => cancelAnimationFrame(frame);

@@ -179,9 +179,8 @@ function parseAnnouncementMarkdown(filePath) {
  * @returns {{ items: object[], errors: string[] }} items 未排序（排序交给 buildFeed）。
  */
 function loadAnnouncementDir(dir) {
-	// 目录不存在或为空都是合法状态：fork 后可以一条公告都不发，feed 就是空数组。
 	if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-		return { items: [], errors: [] };
+		return { items: [], errors: [`公告目录不存在：${dir}（首次使用请先创建并放入 .md 文件）`] };
 	}
 	const errors = [];
 	const items = [];
@@ -199,8 +198,9 @@ function loadAnnouncementDir(dir) {
 		seenIds.add(item.id);
 		items.push(item);
 	}
-	// 空目录是合法状态：fork 后可以一条公告都不发，feed 就是空数组。
-	// 只有解析出错时才报错，避免「没有公告」把 CI 的 check:announcements 变成红灯。
+	if (items.length === 0 && errors.length === 0) {
+		errors.push(`目录下没有 .md 文件：${dir}`);
+	}
 	return { items, errors };
 }
 

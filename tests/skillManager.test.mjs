@@ -23,10 +23,7 @@ function loadSkillManagerModule({ trash = async () => {} } = {}) {
 			"../fs/trash": { trashPath: trash },
 			// 打开目录统一入口（issue #396）：本测试不触达打开路径，noop stub。
 			"../fs/openPath": { openSystemPath: async () => "" },
-			"./pideckSkillsPath": {
-				pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills"),
-				piGlobalSkillsDir: (home) => join(home, ".pi", "agent", "skills"),
-			},
+			"./pideckSkillsPath": { pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills") },
 		},
 	});
 	return load("src/main/skills/SkillManager.ts");
@@ -287,7 +284,7 @@ test("installTemplate copies the pideck router with every reference file", async
 		const written = readFileSync(target, "utf8");
 		assert.match(written, /name: pideck/);
 		// 路由入口必须指向 references 里的真实文件；只装 SKILL.md 时用户那边是死链。
-		for (const reference of ["references/image-gen.md", "references/usage-probe.md", "references/pideck-doctor.md", "references/web-api/connect.md", "references/web-api/actions.md", "references/web-api/maintenance.md"]) {
+		for (const reference of ["references/verify-result.mjs", "references/image-gen.md", "references/usage-probe.md", "references/pideck-doctor.md", "references/web-api/connect.md", "references/web-api/actions.md", "references/web-api/maintenance.md"]) {
 			assert.equal(existsSync(join(targetDir, reference)), true, `缺少安装的参考文件 ${reference}`);
 		}
 		assert.match(readFileSync(join(targetDir, "references", "web-api", "actions.md"), "utf8"), /\/api\/sessions\/<id>\/runtime/);

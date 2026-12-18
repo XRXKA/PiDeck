@@ -17,6 +17,7 @@ export type ConfigModalShellProps = {
 	hasDirty: boolean;
 	/** 保存经当前环境路由，导出/导入仍限本机。 */
 	targetKind: PiConfigTarget["kind"];
+	backendPane: "dsh" | "pi";
 	section: ConfigSection;
 	onSaveCurrent: () => void;
 	onExport: () => void;
@@ -28,21 +29,21 @@ export type ConfigModalShellProps = {
  * 独立模式的外壳：Dialog + 标题栏（保存/导出/导入/关闭）+ 内容。
  * 嵌入模式（ConfigPane）不经过这里——宿主设置窗口自带标题栏，只渲染内容。
  */
-export function ConfigModalShell({ open, onRequestClose, sizeClass, saving, hasDirty, targetKind, section, onSaveCurrent, onExport, onImport, children }: ConfigModalShellProps) {
+export function ConfigModalShell({ open, onRequestClose, sizeClass, saving, hasDirty, targetKind, backendPane, section, onSaveCurrent, onExport, onImport, children }: ConfigModalShellProps) {
 	return (
 		<Dialog open={open} onOpenChange={(next) => !next && onRequestClose()}>
 			<DialogContent showCloseButton={false} className={cn("flex flex-col gap-0 overflow-hidden p-0", sizeClass, "config-modal")}>
 				{/* 顶栏/侧栏控件与设置弹窗、会话顶栏统一到 sm / text-sm 密度 */}
-				<DialogHeader className="flex-row items-center justify-between px-4 py-2.5">
+				<DialogHeader className="flex-row items-center justify-between px-4 py-2">
 					<DialogTitle className="text-sm font-semibold tracking-tight">{t("config.title")}</DialogTitle>
-					<div className="flex items-center gap-1.5">
+					<div className="flex items-center gap-1">
 						{/* 顶部统一保存：各 tab 内部保存按钮可能被滚动藏住，这里常驻可见；
 						    有未保存修改时按钮带黄点标记；无修改也放开再次保存，不再禁用 */}
 						<Button variant="default" size="sm" onClick={onSaveCurrent} disabled={saving} title={hasDirty ? t("config.dirtyTooltip") : undefined}>
 							{hasDirty && <span className="size-2 rounded-full bg-warning" aria-hidden="true" />}
 							{saving ? t("common.saving") : t("common.save")}
 						</Button>
-						{section === "config" ? (
+						{backendPane === "pi" && section === "config" ? (
 							<>
 								<Button variant="outline" size="sm" onClick={onExport} disabled={targetKind !== "local"} title={targetKind === "local" ? undefined : t("config.target.exportLocalOnly")}>
 									{t("common.export")}

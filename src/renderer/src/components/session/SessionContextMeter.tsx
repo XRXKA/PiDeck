@@ -5,6 +5,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { tpsDisplayModeAtom } from "../../atoms/tps-atoms";
 import { t } from "../../i18n";
 import type { AgentRuntimeState } from "../../../../shared/types";
+import type { ProviderUsageSource } from "../../../../shared/types/providerUsage";
 import { compactUiState, resolveCompactUsagePercent } from "../../../../shared/compactFeedback";
 import type { SessionRuntimeTarget } from "../../../../shared/types";
 import { openSettingsAtom } from "../../atoms/app-ui-atoms";
@@ -14,13 +15,13 @@ import { buildSessionStatusDetail } from "./SurfaceComponents";
 import { formatPercent } from "./TimelineFormat";
 
 /**
- * composer 发送按钮旁的上下文占用圆环。
+ * composer 发送按钮旁的上下文占用圆环（移植自 dsh-web ContextMeter）。
  *
  * 形态：14px 圆环（2px 描边，strokeDasharray 按占用比例填充，从 12 点方向起笔），
  * 28px 圆形点击区；点击弹出占用面板：
  * - 标题「上下文已用 45%」+ ~used/window 数字 + 4px 占用条；
  * - 占用构成：三段（系统 / 工具 / 对话）。系统与工具是会话文件重放出的提示词装载
- *   （pi）的实测估算；对话优先取「总占用 − 系统 − 工具」
+ *   （pi）或 host 构成投影（DSH）的实测估算；对话优先取「总占用 − 系统 − 工具」
  *   差值（同源上报的 prompt 就是三段之和，差值自动包含 thinking/图片等），无数据时
  *   退回消息文本估算（contextMessageTokens，主进程算好）。两段都没有时退化成单段
  *   总占用条（旧会话/无装载测量值）。
@@ -38,14 +39,14 @@ import { formatPercent } from "./TimelineFormat";
  * - 命中率/输入输出行按数据存在性渲染，缺字段不占位。
  */
 
-/** 圆环几何：14px viewBox、2px 描边。 */
+/** 圆环几何：14px viewBox、2px 描边（dsh 逐字节移植）。 */
 const RADIUS = 5.5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** 两段图例色：对话=蓝、系统+工具=紫。 */
+/** 两段图例色：对话=蓝、系统+工具=紫（dsh ROWS 的 messages/tools 色系）。 */
 const COLOR_CONVERSATION = "var(--color-context-conversation, #2563eb)";
 const COLOR_SYSTEM_TOOLS = "var(--color-context-system-tools, rgb(167, 139, 250))";
-/** 三段图例色：系统=蓝灰、工具=紫、对话=蓝。 */
+/** host contextBreakdown 三段图例色（dsh-web ROWS 色系）：系统=蓝灰、工具=紫、对话=蓝。 */
 const COLOR_SYSTEM = "var(--color-context-system, #94a3b8)";
 const COLOR_TOOLS = "var(--color-context-tools, rgb(167, 139, 250))";
 
@@ -54,7 +55,7 @@ const COLOR_TOOLS = "var(--color-context-tools, rgb(167, 139, 250))";
  *  避免首帧 offsetWidth=0 时按旧宽度错位。 */
 const PANEL_WIDTH = 320;
 
-/** token 数紧凑格式化：<1K 原样，<1M 用 K，之后用 M；
+/** token 数紧凑格式化（dsh StatsLine 同款）：<1K 原样，<1M 用 K，之后用 M；
  *  ≥100 取整，其余保留一位小数。 */
 export function formatTokens(n: number): string {
 	const scaled = (v: number): string => (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
@@ -95,10 +96,10 @@ function formatBalance(balance: { value: number; currency?: string }): string {
 	return amount;
 }
 
-/** 由 runtime 状态计算占用：
+/** 由 runtime 状态计算占用（dsh contextOccupancy 同款语义）：
  *  缺任一字段视为无 capacity（null）；percent 保留原始精度、不封顶 100
- *  （可上报 >100%，如缓存超窗；pi CLI footer 同口径显示原始值）。
- *  当上报 percent ≤ 0 而 tokens 非 0（取整成 0 或尚未随 tokens 刷新）时，
+ *  （pi/dsh 可上报 >100%，如缓存超窗；pi CLI footer 同口径显示原始值）。
+ *  当上报 percent ≤ 0 而 tokens 非 0（pi/dsh 取整成 0 或尚未随 tokens 刷新）时，
  *  按 tokens/window 重算，避免「占用 0% 但 ~408 / 1M」这类自相矛盾的展示。 */
 export function contextOccupancy(state: Pick<AgentRuntimeState, "contextPercent" | "contextTokens" | "contextWindow"> | undefined): { percent: number; usedTokens?: number; contextWindow?: number } | null {
 	const usedTokens = state?.contextTokens ?? undefined;
@@ -114,13 +115,13 @@ export function contextOccupancy(state: Pick<AgentRuntimeState, "contextPercent"
 }
 
 /** 占用构成：
- *  - breakdown：host contextBreakdown 投影，系统/工具/对话三段直接可用（0 也是有效值）；
+ *  - breakdown：host contextBreakdown 投影（dsh），系统/工具/对话三段直接可用（0 也是有效值）；
  *  - estimate：无投影时的反推两段（对话 = 消息估算，系统+工具 = total − 对话，pi 路径）。
  *  返回 null 表示无估算数据（渲染单段条）。 */
 export type ContextSegments = { kind: "breakdown"; system: number; tools: number; conversation: number } | { kind: "estimate"; conversation: number; systemTools: number };
 
 export function contextSegments(state: Pick<AgentRuntimeState, "contextTokens" | "contextMessageTokens" | "contextSystemTokens" | "contextToolsTokens"> | undefined): ContextSegments | null {
-	// host contextBreakdown 投影优先：三段数值就是 token-meter 的构成估算
+	// DSH host contextBreakdown 投影优先：三段数值就是 token-meter 的构成估算（dsh-web 同源）
 	if (state?.contextSystemTokens != null && state?.contextToolsTokens != null) {
 		return {
 			kind: "breakdown",
@@ -158,6 +159,7 @@ export function SessionContextMeter(props: {
 		| "endToEndTps"
 		| "sessionTps"
 		| "sessionEndToEndTps"
+		| "dshSessionStats"
 		| "cacheRead"
 		| "cacheWrite"
 		| "cacheTotal"
@@ -173,6 +175,11 @@ export function SessionContextMeter(props: {
 	 * provider 配置解析端点、不依赖 agent 运行，未激活/未启动会话也可查用量。
 	 */
 	fallbackProvider?: string;
+	/**
+	 * 用量查询链路：DSH 会话传 "dsh"（$DSH_HOME 配置 + DSH 凭据库），ACP 工具传 "acp"（CLI 只读配额命令），缺省 pi。
+	 * 圆球面板与 pi/DSH/ACP 各自的用量链路对齐——DSH 侧配的探针不会因误走 pi 链路而查不到。
+	 */
+	backend?: ProviderUsageSource;
 }) {
 	const tpsMode = useAtomValue(tpsDisplayModeAtom);
 	const [open, setOpen] = useState(false);
@@ -197,7 +204,8 @@ export function SessionContextMeter(props: {
 	// provider-usage-atoms 缓存，本组件只决定「是否渲染」与「失败跳转」）。
 	// 用量查询不依赖 agent 运行：未激活/未启动会话用会话记录/默认 model 推导的
 	// provider 兜底（ComposerComponents 已按 liveState → record → defaultModel 顺序解析）。
-	const provider = props.state?.provider?.trim() || props.fallbackProvider?.trim() || undefined;
+	// ACP 会话的 state.provider 固定是字面量 "acp"，只有支持 CLI 配额查询的工具才经 fallbackProvider 传入 toolId。
+	const provider = props.backend === "acp" ? props.fallbackProvider?.trim() || undefined : props.state?.provider?.trim() || props.fallbackProvider?.trim() || undefined;
 	const openModelsSettings = useSetAtom(openSettingsAtom);
 	// 查不到用量 → 一键跳「设置 → 配置管理 → 模型」并定位该供应商（唯一配置入口）。
 	const onConfigureUsage = useCallback(() => {
@@ -237,7 +245,16 @@ export function SessionContextMeter(props: {
 		// 数据更新（占用/费用/压缩态变化）或尺寸变化时重新测量定位
 	}, [open, context?.percent, context?.usedTokens, context?.contextWindow, props.state?.cost, props.state?.cacheHitPercent, props.state?.cacheHitAveragePercent, props.state?.isCompacting, positionPanel]);
 
-	// 外点 / Escape 关闭（open 期间挂一个 document 监听）
+	useEffect(() => {
+		if (!open) return;
+		const panel = panelRef.current;
+		if (!panel || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(() => positionPanel());
+		observer.observe(panel);
+		return () => observer.disconnect();
+	}, [open, positionPanel]);
+
+	// 外点 / Escape 关闭（open 期间挂一个 document 监听，dsh Menu 同款模式）
 	useEffect(() => {
 		if (!open) return;
 		const onPointerDown = (e: PointerEvent): void => {
@@ -290,7 +307,7 @@ export function SessionContextMeter(props: {
 	const modelCalls = props.state?.modelCalls ?? [];
 	const firstTokenSamples = modelCalls.map((call) => call.firstTokenMs).filter((value): value is number => typeof value === "number");
 	const avgFirstToken = firstTokenSamples.length > 0 ? Math.round(firstTokenSamples.reduce((sum, value) => sum + value, 0) / firstTokenSamples.length) : undefined;
-	// host contextBreakdown 三段占用条（各自占 breakdownTotal 份额 × percent）
+	// host contextBreakdown 三段占用条（dsh-web 同宽算法：各自占 breakdownTotal 份额 × percent）
 	const breakdownSegments =
 		segments?.kind === "breakdown"
 			? (() => {
@@ -325,7 +342,7 @@ export function SessionContextMeter(props: {
 					<button
 						ref={triggerRef}
 						type="button"
-						className="grid size-7 flex-none place-items-center rounded-full text-text-tertiary transition-colors hover:bg-muted/60"
+						className="grid size-7 flex-none place-items-center rounded-full text-text-tertiary transition-[color,background-color,transform] duration-fast ease-out-quint hover:bg-muted/60 active:scale-90"
 						aria-label={reading}
 						aria-haspopup="dialog"
 						aria-expanded={open}
@@ -355,24 +372,24 @@ export function SessionContextMeter(props: {
 							visibility: placement === null ? "hidden" : "visible",
 						}}
 					>
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-1">
 							<span className="text-text-tertiary" title={t("sessionContext.usageHint")}>
 								{reading}
 							</span>
 							{available && figures !== undefined && <span className="ml-auto font-medium tabular-nums text-foreground">{figures}</span>}
 						</div>
 						{modelCalls.length > 0 && (
-							<div className="mt-1.5 flex items-center gap-1.5" title={t("sessionContext.modelCallsHint")}>
+							<div className="mt-1 flex items-center gap-1" title={t("sessionContext.modelCallsHint")}>
 								<span className="text-text-tertiary">{t("sessionContext.modelCalls", { count: modelCalls.length })}</span>
 								{avgFirstToken !== undefined && <span className="ml-auto tabular-nums text-foreground">{t("sessionContext.modelCallsFirstToken", { ms: avgFirstToken })}</span>}
 							</div>
 						)}
-						<div className="mt-2.5 h-1 overflow-hidden rounded-full bg-muted">
+						<div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
 							{segments === null ? (
-								// 无估算数据：单段总占用条（breakdown 缺失时的退化路径）
+								// 无估算数据：单段总占用条（dsh breakdown 缺失时的退化路径）
 								<div className="h-full rounded-full bg-text-tertiary" style={{ width: `${percent}%` }} />
 							) : segments.kind === "breakdown" ? (
-								// host contextBreakdown 三段（各自占 breakdownTotal 份额 × percent）
+								// host contextBreakdown 三段（dsh-web 同宽算法：各自占 breakdownTotal 份额 × percent）
 								<div className="flex h-full overflow-hidden rounded-full">
 									{breakdownSegments?.map((part) => (
 										<div key={part.key} className="h-full" style={{ width: `${part.width}%`, backgroundColor: part.color }} />
@@ -399,21 +416,21 @@ export function SessionContextMeter(props: {
 							)}
 						</div>
 						{available && segments !== null && (
-							<div className="mt-2 space-y-0.5">
+							<div className="mt-2 space-y-1">
 								{segments.kind === "breakdown" ? (
-									// host breakdown 三段图例（同序）：系统 / 工具 / 对话
+									// host breakdown 三段图例（dsh-web ROWS 同序）：系统 / 工具 / 对话
 									<>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_SYSTEM }} />
 											<span title={t("sessionContext.systemHint")}>{t("sessionContext.system")}</span>
 											<span className="ml-auto tabular-nums text-text-tertiary">~{formatTokens(segments.system)}</span>
 										</div>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_TOOLS }} />
 											<span title={t("sessionContext.toolsHint")}>{t("sessionContext.tools")}</span>
 											<span className="ml-auto tabular-nums text-text-tertiary">~{formatTokens(segments.tools)}</span>
 										</div>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_CONVERSATION }} />
 											<span title={t("sessionContext.conversationHint")}>{t("sessionContext.conversation")}</span>
 											<span className="ml-auto tabular-nums text-text-tertiary">~{formatTokens(segments.conversation)}</span>
@@ -421,12 +438,12 @@ export function SessionContextMeter(props: {
 									</>
 								) : (
 									<>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_CONVERSATION }} />
 											<span title={t("sessionContext.conversationEstimateHint")}>{t("sessionContext.conversation")}</span>
 											<span className="ml-auto tabular-nums text-text-tertiary">~{formatTokens(segments.conversation)}</span>
 										</div>
-										<div className="flex items-center gap-1.5">
+										<div className="flex items-center gap-1">
 											<span className="size-2 flex-none rounded-[2px]" style={{ backgroundColor: COLOR_SYSTEM_TOOLS }} />
 											<span title={t("sessionContext.systemToolsEstimateHint")}>{t("sessionContext.systemTools")}</span>
 											<span className="ml-auto tabular-nums text-text-tertiary">~{formatTokens(segments.systemTools)}</span>
@@ -436,9 +453,9 @@ export function SessionContextMeter(props: {
 							</div>
 						)}
 						{(panelDetailRows.length > 0 || detail.replyPerfRows.length > 0 || detail.sessionStatRows.length > 0) && (
-							<div className="mt-2 space-y-0.5 border-t border-border pt-2">
+							<div className="mt-2 space-y-1 border-t border-border pt-2">
 								{panelDetailRows.map((row) => (
-									<div key={row.label} title={row.hint} className={`flex items-baseline justify-between gap-4 px-0.5 py-0.5 text-caption leading-5${row.emphasis ? " mt-1 border-t border-border/70 pt-1.5" : ""}`}>
+									<div key={row.label} title={row.hint} className={`flex items-baseline justify-between gap-4 px-1 py-1 text-caption leading-5${row.emphasis ? " mt-1 border-t border-border/70 pt-1" : ""}`}>
 										<span className="shrink-0 text-text-secondary">{row.label}</span>
 										<span className="min-w-0 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-foreground">{row.value}</span>
 									</div>
@@ -446,10 +463,10 @@ export function SessionContextMeter(props: {
 							</div>
 						)}
 						{detail.replyPerfRows.length > 0 && (
-							<div className="mt-2.5 space-y-0.5 border-t border-border pt-2">
-								<div className="px-0.5 text-micro font-semibold uppercase tracking-wide text-text-tertiary">{t("ctx.detail.lastReply")}</div>
+							<div className="mt-2 space-y-1 border-t border-border pt-2">
+								<div className="px-1 text-micro font-semibold uppercase tracking-wide text-text-tertiary">{t("ctx.detail.lastReply")}</div>
 								{detail.replyPerfRows.map((row) => (
-									<div key={row.label} title={row.hint} className="flex items-baseline justify-between gap-4 px-0.5 py-0.5 text-caption leading-5">
+									<div key={row.label} title={row.hint} className="flex items-baseline justify-between gap-4 px-1 py-1 text-caption leading-5">
 										<span className="shrink-0 text-text-secondary">{row.label}</span>
 										<span className="min-w-0 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-foreground">{row.value}</span>
 									</div>
@@ -457,10 +474,10 @@ export function SessionContextMeter(props: {
 							</div>
 						)}
 						{detail.sessionStatRows.length > 0 && (
-							<div className="mt-2.5 space-y-0.5 border-t border-border pt-2">
-								<div className="px-0.5 text-micro font-semibold uppercase tracking-wide text-text-tertiary">{t("ctx.detail.sessionStats")}</div>
+							<div className="mt-2 space-y-1 border-t border-border pt-2">
+								<div className="px-1 text-micro font-semibold uppercase tracking-wide text-text-tertiary">{t("ctx.detail.sessionStats")}</div>
 								{detail.sessionStatRows.map((row) => (
-									<div key={row.label} title={row.hint} className="flex items-baseline justify-between gap-4 px-0.5 py-0.5 text-caption leading-5">
+									<div key={row.label} title={row.hint} className="flex items-baseline justify-between gap-4 px-1 py-1 text-caption leading-5">
 										<span className="shrink-0 text-text-secondary">{row.label}</span>
 										<span className="min-w-0 whitespace-nowrap text-right font-mono font-semibold tabular-nums text-foreground">{row.value}</span>
 									</div>
@@ -469,9 +486,10 @@ export function SessionContextMeter(props: {
 						)}
 						{provider && showUsage && (
 							// 用量区块：与模型选择器展开区共享 ProviderUsageDetails（同数据源同视觉）；
+							// backend 按会话后端透传（DSH 会话走 dsh 链路，pi 会话走 pi 链路）；
 							// 失败态「配置用量查询」按钮跳设置模型页并定位供应商。
-							<div className="mt-2.5" data-testid="session-context-usage">
-								<ProviderUsageDetails provider={provider} onConfigureUsage={onConfigureUsage} />
+							<div className="mt-2" data-testid="session-context-usage">
+								<ProviderUsageDetails provider={provider} backend={props.backend} onConfigureUsage={props.backend === "acp" ? undefined : onConfigureUsage} />
 							</div>
 						)}
 						{showCompact && (
@@ -487,7 +505,7 @@ export function SessionContextMeter(props: {
 									}
 									props.onCompact?.();
 								}}
-								className={`mt-2 flex h-7 w-full items-center justify-center gap-1.5 rounded-md border bg-transparent text-xs font-medium transition-colors disabled:cursor-default disabled:opacity-60 ${compactUrgency}`}
+								className={`mt-2 flex h-7 w-full items-center justify-center gap-1 rounded-md border bg-transparent text-xs font-medium transition-[color,background-color,border-color,transform] duration-fast ease-out-quint active:scale-[0.99] disabled:cursor-default disabled:opacity-60 ${compactUrgency}`}
 							>
 								<FoldVertical size={13} className={compactUi.compacting ? "animate-pideck-spin" : undefined} />
 								{compactUi.compacting ? t("sessionContext.compacting") : overflowRecovery ? t("sessionContext.compactOverflow") : compactUi.ready ? t("sessionContext.compact") : t("sessionContext.compactNotReady")}

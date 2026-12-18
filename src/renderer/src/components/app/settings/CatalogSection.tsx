@@ -7,6 +7,8 @@ import { Button } from "../../ui-shadcn/button";
 import { SettingsSection } from "./SettingsStorageTab";
 import { SettingSwitchRow } from "./SettingRows";
 import type { CatalogCheckResult, CatalogUpdateFailCode, CatalogUpdateResult, CatalogUpdateStatus } from "../../../../../shared/types/catalog";
+import type { UpdateSourceId } from "../../../../../shared/types/settings";
+import { normalizeCustomMirrorHost, UPDATE_SOURCE_MIRRORS } from "../../../../../shared/updateSources";
 
 type BusyKind = "check" | "update" | "restore" | "restore-prev" | null;
 
@@ -47,7 +49,7 @@ function sourceText(info: CatalogUpdateStatus["builtin"]): string {
  * 开关（autoUpdate 等）由设置页 tab 传入：后台检查发现新版本默认直接自动更新，
  * 关掉后退回「只提示、手动更新」的旧行为。
  */
-export function CatalogSection(props: { autoUpdate?: boolean; autoUpdateDirty?: boolean; onAutoUpdateChange?: (checked: boolean) => void }) {
+export function CatalogSection(props: { updateSource?: UpdateSourceId; customUpdateSourceUrl?: string; autoUpdate?: boolean; autoUpdateDirty?: boolean; onAutoUpdateChange?: (checked: boolean) => void }) {
 	const [status, setStatus] = useState<CatalogUpdateStatus | null>(null);
 	const [busy, setBusy] = useState<BusyKind>(null);
 	const [notice, setNotice] = useState<Notice>(null);
@@ -65,8 +67,14 @@ export function CatalogSection(props: { autoUpdate?: boolean; autoUpdateDirty?: 
 		// t() 读模块级 locale 且不订阅变化：locale 必须进依赖，否则切语言后这句提示停在旧语言。
 		[catalogSnapshot, getI18nLocale()],
 	);
-	// 目录更新源固定为 GitHub 官方：没有镜像可切，展示名直接取同一份 i18n。
-	const catalogSourceLabel = t("settings.updateSourceGithub");
+	// 当前目录更新源的展示名：与应用更新同源，直接复用同一份清单与 label。
+	const catalogSourceLabel = useMemo(() => {
+		const source = props.updateSource ?? "atomgit";
+		if (source === "github") return t("settings.updateSourceGithub");
+		if (source === "atomgit") return t("settings.updateSourceAtomGit");
+		const mirror = UPDATE_SOURCE_MIRRORS.find((m) => m.id === source);
+		return mirror ? mirror.host : t("settings.updateSourceAtomGit");
+	}, [props.updateSource, getI18nLocale()]);
 
 	const refresh = useCallback(() => {
 		desktopApi.catalog
@@ -101,14 +109,14 @@ export function CatalogSection(props: { autoUpdate?: boolean; autoUpdateDirty?: 
 	return (
 		<SettingsSection id="settings-section-dev-catalog" title={t("settings.catalogSectionTitle")} description={t("settings.catalogSectionDesc")}>
 			<div className="flex flex-col gap-2">
-				{/* 目录更新源：固定 GitHub 官方 */}
-				<div className="flex items-center gap-1.5 text-caption text-muted-foreground">
+				{/* 目录更新源：与应用更新同源，方便用户确认走的是哪个 GitHub 镜像 */}
+				<div className="flex items-center gap-1 text-caption text-muted-foreground">
 					<span>{t("settings.catalogUpdateSource")}</span>
 					<span className="font-medium text-foreground">{catalogSourceLabel}</span>
 				</div>
 				{/* 后台检查发现新版本：亮点 + 版本对比，提示用户点「更新」拉取最新目录 */}
 				{updateNotice ? (
-					<div className="flex items-center gap-1.5 text-caption font-medium text-[var(--color-accent)]">
+					<div className="flex items-center gap-1 text-caption font-medium text-[var(--color-accent)]">
 						<span className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
 						<span>{updateNotice}</span>
 					</div>

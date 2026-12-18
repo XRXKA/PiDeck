@@ -13,6 +13,7 @@ const path = require("node:path");
 const asar = require("@electron/asar");
 const { dirSize, replaceFileWithRetry, rmDir } = require("./after-pack-file-utils");
 const { assertLinuxNativeBaseline, assertNodePtyRuntimeArtifact, cleanNodePtyCompileTimeDirectories } = require("./after-pack-node-pty");
+const { verifyPackagedGoSidecars } = require("./go-sidecars");
 const { patchSharpIndexCjs } = require("./patch-sharp-index");
 
 /** 要保留的语言包列表（小写，无 .pak 后缀） */
@@ -158,6 +159,7 @@ exports.default = async function (context) {
 
 	// 本次打包的目标平台（交叉打包下与构建机不同），供 node-pty prebuild 过滤使用。
 	const CURRENT_PLATFORM = resolveTargetPlatform(context);
+	if (process.env.PIDECK_RELEASE_BUILD === "1") verifyPackagedGoSidecars(resourcesDir, CURRENT_PLATFORM);
 
 	// ====================================
 	// 1. Locale 精简
@@ -197,13 +199,10 @@ exports.default = async function (context) {
 	// ====================================
 	// 2. 根目录 Electron 基础设施清理
 	//    LICENSES.chromium.html 是 Chromium 全部开源协议文本，
-	//    对最终用户无实际用途（15MB）。chrome_*.pak 是 Chrome 的 UI 资源，
-	//    Electron 桌面应用不使用浏览器 UI，可安全删除。
+	//    对最终用户无实际用途（15MB）。
 	// ====================================
 	const rootCleanups = [
 		{ path: "LICENSES.chromium.html", desc: "Chromium 开源许可证大全" },
-		{ path: "chrome_100_percent.pak", desc: "Chrome 常规 DPI UI 资源" },
-		{ path: "chrome_200_percent.pak", desc: "Chrome 高DPI UI 资源" },
 		// DirectX Shader Compiler：Chromium 给 WebGPU/Dawn 用。PiDeck 不跑 WebGPU 页面，
 		// 删掉不影响 Chromium 常规渲染（ANGLE / d3dcompiler_47 / vulkan-1 / ffmpeg 必须留）。
 		{ path: "dxcompiler.dll", desc: "DirectX Shader Compiler（WebGPU，本应用不用）" },
@@ -212,6 +211,11 @@ exports.default = async function (context) {
 		{ path: "vk_swiftshader.dll", desc: "Vulkan 软件光栅器" },
 		{ path: "vk_swiftshader_icd.json", desc: "SwiftShader ICD 清单" },
 	];
+
+	// Windows 上 Chromium 启动时会按显示缩放加载 Electron 自带的对应资源包（#661）。
+	if (!CURRENT_PLATFORM.startsWith("win32-")) {
+		rootCleanups.push({ path: "chrome_100_percent.pak", desc: "Chrome 常规 DPI UI 资源" }, { path: "chrome_200_percent.pak", desc: "Chrome 高DPI UI 资源" });
+	}
 
 	for (const { path: filename, desc } of rootCleanups) {
 		const fullPath = path.join(appOutDir, filename);
@@ -303,7 +307,7 @@ exports.default = async function (context) {
 							}
 						} else if (["test", "tests", "spec", "__tests__", "__snapshots__", "__mocks__"].includes(entry.name)) {
 							// 只删除明确的测试目录。嵌套 node_modules 仍可能承载版本无法提升的生产依赖
-							// （例如 @img/sharp 的 libvips），删除它会让重打包后的 asar 缺模块。
+							// （例如 DSH attachment-local 的 sharp），删除它会让重打包后的 asar 缺模块。
 							try {
 								const testDirSize = await dirSize(full);
 								await rmDir(full);
@@ -357,7 +361,7 @@ exports.default = async function (context) {
 		// electron-builder 的 asarUnpack 是影子目录机制：asar 内保留完整副本，asar.unpacked 为镜像。
 		// require('@img/sharp-win32-x64/sharp.node') 解析命中 asar 内副本（虚拟路径），
 		// Electron dlopen 补丁会把 .node 复制到 %TEMP% 再加载，同目录 libvips DLL 不跟随 →
-		// ERR_DLOPEN_FAILED（打包版启动即退）。补丁改为 realpath 到 asar.unpacked 真实路径后再 require。
+		// ERR_DLOPEN_FAILED（DSH host 启动即退）。补丁改为 realpath 到 asar.unpacked 真实路径后再 require。
 		let sharpIndexPatched = false;
 		const extractSharpIndex = path.join(extractDir, "node_modules", "@img", "sharp-win32-x64", "index.cjs");
 		if (fs.existsSync(extractSharpIndex)) {

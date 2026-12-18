@@ -1,6 +1,6 @@
 /**
  * 设置 → 生视频。
- * 独立供应商，不属于 Agent 后端，不读写 pi models.json。视频是「提交-轮询-下载」
+ * 独立供应商，不属于 pi/dsh 任一后端，不读写 pi models.json。视频是「提交-轮询-下载」
  * 异步协议且各家字段不一致，因此供应商必须显式选协议族（protocol），提交体/查询体/
  * 产物解析全部按它分发；模型 id 只能手填（视频网关普遍没有 /models 列表接口）。
  * 保存走设置弹窗统一按钮（ref.save + onDirtyChange，与生图同一套脏标记流程）。
@@ -291,7 +291,7 @@ export const VideoGenSection = forwardRef<VideoGenSectionHandle, VideoGenSection
 									</SettingRow>
 									{/* 默认参数：composer 切到该供应商时预填；预设按协议族给，也允许手填自定义值 */}
 									<SettingRow title={<span>{t("config.videogen.defaultsResolution")}</span>} stacked>
-										<div className="flex flex-wrap gap-1.5">
+										<div className="flex flex-wrap gap-1">
 											{presetOptions(provider.protocol, "resolution").map((preset) => (
 												<Button key={preset} type="button" variant={provider.defaults?.resolution === preset ? "default" : "outline"} size="sm" className="h-7" onClick={() => updateDefault(provider.id, "resolution", provider.defaults?.resolution === preset ? undefined : preset)}>
 													{preset}
@@ -300,7 +300,7 @@ export const VideoGenSection = forwardRef<VideoGenSectionHandle, VideoGenSection
 										</div>
 									</SettingRow>
 									<SettingRow title={<span>{t("config.videogen.defaultsDuration")}</span>} stacked>
-										<div className="flex flex-wrap gap-1.5">
+										<div className="flex flex-wrap gap-1">
 											{VIDEO_GEN_DURATION_PRESETS.map((preset) => (
 												<Button key={preset} type="button" variant={provider.defaults?.duration === preset ? "default" : "outline"} size="sm" className="h-7" onClick={() => updateDefault(provider.id, "duration", provider.defaults?.duration === preset ? undefined : preset)}>
 													{preset}s
@@ -309,7 +309,7 @@ export const VideoGenSection = forwardRef<VideoGenSectionHandle, VideoGenSection
 										</div>
 									</SettingRow>
 									<SettingRow title={<span>{t("config.videogen.defaultsRatio")}</span>} stacked>
-										<div className="flex flex-wrap gap-1.5">
+										<div className="flex flex-wrap gap-1">
 											{presetOptions(provider.protocol, "ratio").map((preset) => (
 												<Button key={preset} type="button" variant={provider.defaults?.ratio === preset ? "default" : "outline"} size="sm" className="h-7" onClick={() => updateDefault(provider.id, "ratio", provider.defaults?.ratio === preset ? undefined : preset)}>
 													{preset}
@@ -322,7 +322,7 @@ export const VideoGenSection = forwardRef<VideoGenSectionHandle, VideoGenSection
 										<Input aria-label={t("config.videogen.priceNote")} value={provider.priceNote ?? ""} placeholder={t("config.videogen.priceNotePlaceholder")} onChange={(event) => updateProvider(provider.id, { priceNote: event.target.value })} />
 									</SettingRow>
 									<SettingRow title={<span>{t("config.videogen.models")}</span>}>
-										<div className="flex flex-wrap items-center justify-end gap-1.5">
+										<div className="flex flex-wrap items-center justify-end gap-1">
 											{/* 视频网关普遍没有 /models 列表接口，只提供手填（与生图差异点） */}
 											<Button type="button" variant="outline" size="sm" onClick={() => updateProvider(provider.id, { models: [...provider.models, ""] })}>
 												{t("config.videogen.addModel")}
@@ -330,9 +330,9 @@ export const VideoGenSection = forwardRef<VideoGenSectionHandle, VideoGenSection
 										</div>
 									</SettingRow>
 									{/* 模型清单本身占满整行（输入框要够宽才能看清 id），因此不套 SettingRow 的 260px 控件列 */}
-									<div className="grid gap-1.5 px-1 pb-2">
+									<div className="grid gap-1 px-1 pb-2">
 										{provider.models.map((modelId, index) => (
-											<div key={`${provider.id}-model-${index}`} className="flex items-center gap-1.5">
+											<div key={`${provider.id}-model-${index}`} className="flex items-center gap-1">
 												<Input
 													aria-label={t("config.videogen.modelId")}
 													value={modelId}

@@ -95,6 +95,22 @@ export function resolveSessionTimelineRestoreState(anchor: SessionScrollAnchor |
 	};
 }
 
+/**
+ * 恢复期是否必须放弃虚拟化、整表真实挂载（`VirtualRunList` 的 solid 档位）。
+ *
+ * solid 的唯一职责是「让按 id 查 DOM 的恢复路径找得到目标行」：锚点恢复用
+ * `querySelector('[data-message-id=…]')` 定位（useTimelineScrollAnchor 的 anchor 分支），
+ * 虚拟区外的行不在 DOM 里。所以只有**带锚点**的恢复需要它。
+ *
+ * 无锚点恢复（切走时在底部 / 从未阅读）只调 scrollToBottom、读 scrollHeight，不查行；
+ * 贴底保持由 useTimelineScrollAnchor 的 settle 循环负责（估值换实测后继续钉底）。
+ * 这条路径若也进 solid，每次切会话都会把整个会话（本次基准 40 轮）挂一遍再随
+ * restorePhase=complete 整棵卸载——纯 O(会话轮数) 的无谓分配（2026-12 内存排查）。
+ */
+export function timelineRestoreNeedsSolidMount(restorePhase: "pending" | "complete", anchor: SessionScrollAnchor | undefined): boolean {
+	return restorePhase !== "complete" && anchor !== undefined;
+}
+
 /** 顶部补偿决策（数据 prepend / turn 窗口扩大共用，2026-02 修复）：
  *  视口在顶部（≤阈值）时不补偿，保持原位让新加载/展开的内容直接出现在视口顶部——
  *  容器 overflow-anchor:none，插入内容不会自动调整滚动位置，补偿反而把新内容推出视口，
@@ -129,9 +145,9 @@ export function isUserFacingSessionStart(sendStatus: string | undefined): boolea
 	return sendStatus === "activating";
 }
 
-/** catalog 已确认无磁盘历史：空草稿、从未落文件的 pi 会话。
- * 预热会写 filePath，但草稿在真正开聊前仍算空——见控制器 sticky。 */
-export function isKnownEmptySessionRecord(record: Pick<SessionRecord, "status" | "filePath" | "messageCount" | "backend" | "locator"> | undefined): boolean {
+/** catalog 已确认无磁盘历史：空草稿、从未落文件的 pi 会话、尚无 host id 的新 DSH。
+ * 预热会写 filePath / dshSessionId，但草稿在真正开聊前仍算空——见控制器 sticky。 */
+export function isKnownEmptySessionRecord(record: Pick<SessionRecord, "status" | "filePath" | "messageCount" | "backend" | "dshSessionId" | "locator"> | undefined): boolean {
 	if (!record) return false;
 	if (record.status === "draft") return true;
 	if ((record.messageCount ?? 0) > 0) return false;
@@ -139,6 +155,7 @@ export function isKnownEmptySessionRecord(record: Pick<SessionRecord, "status" |
 	// SSH 的 messageCount=0 是未读取摘要，不是磁盘无历史；归档恢复的新记录没有内存缓存。
 	// 只要已有远端文件身份就必须读页。草稿仍由上面的 draft 分支保留空态。
 	if (record.locator?.kind === "ssh" && (record.locator.remoteSessionId || record.locator.remotePath)) return false;
+	if (record.backend === "dsh" && record.dshSessionId) return false;
 	// imagegen 会话历史独立存 ImageSessionStore，不体现在 filePath/messageCount：
 	// 已 promote 为 active 的生图会话不能判为空，否则重启后打开会跳过历史加载显示空引导页。
 	// 新建生图草稿仍为 draft，已在上面 return true，不受影响。
@@ -226,7 +243,7 @@ export function shouldSkipInitialDiskLoad(cachedEntry: { source: "disk" | "runti
  *     ready（历史/空会话）或 error（错误卡片），否则骨架屏永驻（Issue #350）。
  *   - loadState 已 settled 且缓存条目被 8-LRU 整体淘汰（undefined）→ 不得跳过，重读自愈
  *     （2026-12 回归修复）；条目仍在时以已有磁盘结论为准，不因 runtime 重写条目重读。
- *   - loadState 已是终态错误（读盘失败 / 文件缺失 / 后端不可用）→ 不得自动重读：错误态没有
+ *   - loadState 已是终态错误（读盘失败 / 文件缺失 / DSH 专态）→ 不得自动重读：错误态没有
  *     缓存条目，跳过条件会退化成「effect 每次重跑都读盘」，而 effect 依赖 loadStateStatus，
  *     形成 loading↔error 的读盘死循环（2026-11 现场：Windows 模式点开 WSL 路径会话，
  *     48 次/秒 IPC，页面一直闪）。错误由 UI 呈现并支持手动重试，自动恢复只靠重新挂载。

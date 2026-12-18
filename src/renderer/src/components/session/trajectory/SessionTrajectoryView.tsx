@@ -149,6 +149,8 @@ export function SessionTrajectoryView(props: {
 	sessionId: string;
 	messages: ChatMessage[];
 	processEvents?: SessionProcessEvent[];
+	/** 会话是否 DSH 后端（系统提示说明文案按后端区分）。 */
+	isDsh?: boolean;
 	/** 模型请求快照摘要（pi 会话；每个请求一行，可回读完整请求体）。 */
 	modelTraces?: TrajectoryModelTraceSummary[];
 	/** 事实覆盖范围（面板传入）：DEV 指标与「不可用」提示用。 */
@@ -163,10 +165,12 @@ export function SessionTrajectoryView(props: {
 	variant?: "page" | "drawer";
 }) {
 	const runtime = useAtomValue(sessionRuntimeBySessionIdAtomFamily(props.sessionId));
-	// 对外「N 轮」口径（统一轮次契约）：按发言权周期计（countUserTurns，与分页/缓存协议
-	// 同口径，开口即算一轮）。账本分组结构仍按 user 开轮（buildTrajectory），连发 user 时
-	// 组数可能略多于发言权轮数——账本是结构展示，对外计数统一走 countUserTurns。
-	const dialogueTurns = countUserTurns(props.messages);
+	// 对外「N 轮」口径（统一轮次契约）：DSH 会话用 host sessionStats（官方，与
+	// dsh-web 一致，含 goal 自动续跑轮）；pi 会话（及 DSH 投影未到时的兜底）按
+	// 发言权周期计（countUserTurns，与分页/缓存协议同口径，开口即算一轮）。
+	// 账本分组结构仍按 user 开轮（buildTrajectory），连发 user 时组数可能略多于
+	// 发言权轮数——账本是结构展示，对外计数统一走 countUserTurns。
+	const dialogueTurns = props.isDsh === true && runtime?.state?.dshSessionStats ? runtime.state.dshSessionStats.turns : countUserTurns(props.messages);
 	const [now, setNow] = useState(() => Date.now());
 	const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 	const [range, setRange] = useState<TrajectoryTimeRange | undefined>(undefined);
@@ -285,23 +289,23 @@ export function SessionTrajectoryView(props: {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col bg-background" data-session-view="trajectory">
-			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
+			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-1">
 				<div className="flex min-w-0 items-center gap-2 text-caption text-muted-foreground">
 					<Activity size={14} aria-hidden="true" />
 					<span>{t("session.trajectory.turns", { count: dialogueTurns })}</span>
 					<span aria-hidden="true">·</span>
 					<span>{t("session.trajectory.records", { count: visible.length })}</span>
-					<button type="button" className="rounded-sm px-1.5 text-caption text-primary hover:underline" onClick={toggleAllTurns}>
+					<button type="button" className="rounded-sm px-1 text-caption text-primary hover:underline" onClick={toggleAllTurns}>
 						{allFolded ? t("session.trajectory.unfoldAll") : t("session.trajectory.foldAll")}
 					</button>
 					{range ? (
-						<button type="button" className="rounded-sm px-1.5 text-caption text-primary hover:underline" onClick={() => setRange(undefined)}>
+						<button type="button" className="rounded-sm px-1 text-caption text-primary hover:underline" onClick={() => setRange(undefined)}>
 							{t("session.trajectory.clearRange")}
 						</button>
 					) : null}
 				</div>
 				{props.hasMoreMessages ? (
-					<button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 text-caption text-muted-foreground hover:text-foreground" disabled={props.isLoadingMoreMessages} onClick={props.onLoadMore}>
+					<button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1 text-caption text-muted-foreground hover:text-foreground" disabled={props.isLoadingMoreMessages} onClick={props.onLoadMore}>
 						{props.isLoadingMoreMessages ? <Loader2 size={11} className="animate-pideck-spin" aria-hidden="true" /> : null}
 						{props.isLoadingMoreMessages ? t("session.trajectory.loadingOlder") : t("session.trajectory.loadOlder")}
 					</button>
@@ -309,7 +313,7 @@ export function SessionTrajectoryView(props: {
 			</div>
 			<TrajectoryOverview records={model.records} domainStart={model.domainStart} domainEnd={model.domainEnd} range={range} selectedId={selected?.id} onSelect={setSelectedId} onRangeChange={setRange} />
 			{props.sourceSession ? (
-				<div className="flex shrink-0 items-center gap-1.5 border-b border-border/60 px-3 py-1 text-caption text-muted-foreground">
+				<div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1 text-caption text-muted-foreground">
 					<CornerUpLeft size={12} className="shrink-0" aria-hidden="true" />
 					<span className="shrink-0">{t("session.trajectory.sourceSession")}</span>
 					<button type="button" disabled={!props.onOpenSourceSession} className={`min-w-0 truncate font-medium ${props.onOpenSourceSession ? "text-primary hover:underline" : "cursor-default"}`} onClick={props.onOpenSourceSession} title={props.sourceSession.title}>
@@ -332,7 +336,7 @@ export function SessionTrajectoryView(props: {
 					onToggleTurn={toggleTurn}
 					onToggleGroup={toggleGroup}
 				/>
-				<TrajectoryInspector record={selected} runtimeState={runtime?.state} />
+				<TrajectoryInspector record={selected} runtimeState={runtime?.state} isDsh={props.isDsh} />
 			</div>
 		</div>
 	);
@@ -459,7 +463,7 @@ function TrajectoryOverview(props: { records: TrajectoryRecord[]; domainStart: n
 	return (
 		<div className="shrink-0 border-b border-border/60 px-3 py-2">
 			<div className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-2">
-				<div className="flex h-16 flex-col justify-between py-0.5 text-micro leading-none text-muted-foreground">
+				<div className="flex h-16 flex-col justify-between py-1 text-micro leading-none text-muted-foreground">
 					{LANE_ORDER.map((lane) => (
 						<span key={lane}>{laneLabel(lane)}</span>
 					))}
@@ -565,7 +569,7 @@ function TrajectoryLedger(props: {
 	}, [props.records]);
 
 	const row = (record: TrajectoryRecord) => (
-		<button type="button" className={`flex w-full items-start gap-2 px-3 py-1.5 text-left text-caption hover:bg-muted/50 ${record.id === props.selectedId ? "bg-muted" : ""}`} onClick={() => props.onSelect(record.id)}>
+		<button type="button" className={`flex w-full items-start gap-2 px-3 py-1 text-left text-caption hover:bg-muted/50 ${record.id === props.selectedId ? "bg-muted" : ""}`} onClick={() => props.onSelect(record.id)}>
 			<span className={`mt-1 size-1.5 shrink-0 rounded-full ${laneTone(record.lane)}`} />
 			<span className="w-20 shrink-0 font-medium text-foreground">{kindLabel(record)}</span>
 			<span className="min-w-0 flex-1 truncate text-muted-foreground">{record.summary || "—"}</span>
@@ -643,7 +647,7 @@ function TrajectoryLedger(props: {
 		}
 		if (item.kind === "group-fold") {
 			return (
-				<button type="button" className="w-full px-3 py-1.5 text-left text-caption text-muted-foreground hover:bg-muted/50" onClick={() => props.onToggleGroup(item.key)}>
+				<button type="button" className="w-full px-3 py-1 text-left text-caption text-muted-foreground hover:bg-muted/50" onClick={() => props.onToggleGroup(item.key)}>
 					{t("session.trajectory.groupFold", { steps: item.count, tools: item.toolCalls })}
 				</button>
 			);
@@ -728,7 +732,7 @@ function TrajectoryLedger(props: {
 }
 
 /**
- * 详情面板的复制控件：
+ * dsh-web 详情面板的复制控件（CodeBlock / JsonTree）：
  * 工具入参、结果、思考正文各自一块，点复制写整段。
  */
 function CopyableBlock(props: { label?: string; text: string }) {
@@ -745,7 +749,7 @@ function CopyableBlock(props: { label?: string; text: string }) {
 				{props.label ? <span className="text-micro font-medium tracking-wide text-muted-foreground uppercase">{props.label}</span> : <span />}
 				<button
 					type="button"
-					className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-micro text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+					className="inline-flex items-center gap-1 rounded-sm px-1 py-1 text-micro text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 					onClick={() => {
 						void onCopy();
 					}}
@@ -763,7 +767,7 @@ function CopyableBlock(props: { label?: string; text: string }) {
 
 /**
  * 系统提示词快照详情：全文 + 当前工具目录 + 相对上一份的变更。
- * 数据只来自会话事实（会话文件的 system 条目重放），
+ * 数据只来自会话事实（pi 的 system 条目重放 / dsh 的 system.message 与请求头），
  * 没有事实就不渲染（不再用 pi-system 模板冒充）。
  */
 function PromptSnapshotDetail(props: { prompt: SessionPromptSnapshot }) {
@@ -786,7 +790,7 @@ function PromptSnapshotDetail(props: { prompt: SessionPromptSnapshot }) {
 			{changes.length > 0 ? (
 				<ul className="mt-2 space-y-1 text-caption">
 					{changes.map(([label, names]) => (
-						<li key={label} className="flex gap-1.5">
+						<li key={label} className="flex gap-1">
 							<span className="shrink-0 text-muted-foreground">{label}</span>
 							<span className="min-w-0 font-mono text-micro wrap-break-word">{names.join(", ")}</span>
 						</li>
@@ -805,13 +809,19 @@ function PromptSnapshotDetail(props: { prompt: SessionPromptSnapshot }) {
 	);
 }
 
-function TrajectoryInspector(props: { record?: TrajectoryRecord; runtimeState?: AgentRuntimeState }) {
+function TrajectoryInspector(props: {
+	record?: TrajectoryRecord;
+	runtimeState?: AgentRuntimeState;
+	/** 会话是否 DSH 后端（系统提示说明文案按后端区分）。 */
+	isDsh?: boolean;
+}) {
 	const record = props.record;
 	const state = props.runtimeState;
 	const tpsMode = useAtomValue(tpsDisplayModeAtom);
+	const sessionStats = state?.dshSessionStats;
 	// 最近一次回复的模型：结算时记账的 perfModel*（切模型后仍归属发起这次回复的那个模型）。
 	const perfModelLabel = state?.perfModelId || state?.perfModelName ? formatModelRef({ provider: state.perfProvider ?? "", modelId: state.perfModelId ?? "", modelName: state.perfModelName }) : undefined;
-	const throughput = buildTpsDisplay(tpsMode, state?.tps, state?.endToEndTps, "reply", 1);
+	const throughput = buildTpsDisplay(tpsMode, sessionStats ? sessionStats.tokensPerSecond : state?.tps, sessionStats ? sessionStats.endToEndTokensPerSecond : state?.endToEndTps, sessionStats ? "session" : "reply", 1);
 	// modelRequest 检查器的完整请求体回读：按记录隔离，切换选中即清空。
 	const [traceView, setTraceView] = useState<{ traceId: string; status: "loading" | "loaded" | "missing"; payloadJson?: string } | undefined>(undefined);
 	useEffect(() => {
@@ -850,7 +860,7 @@ function TrajectoryInspector(props: { record?: TrajectoryRecord; runtimeState?: 
 			: undefined;
 		return (
 			<div className="flex h-full min-h-0 flex-col px-3 py-2">
-				<button type="button" className="mb-2 inline-flex w-fit items-center gap-1 rounded-sm px-1.5 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTraceView(undefined)}>
+				<button type="button" className="mb-2 inline-flex w-fit items-center gap-1 rounded-sm px-1 py-1 text-caption text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setTraceView(undefined)}>
 					<ArrowLeft size={12} />
 					{t("session.trajectory.backToRecord")}
 				</button>
@@ -868,11 +878,11 @@ function TrajectoryInspector(props: { record?: TrajectoryRecord; runtimeState?: 
 	// scroll-ok: bounded —— 单条记录的固定字段表（dl 网格，字段由 record 形状决定），行数不随会话增长。
 	return (
 		<div className="min-h-0 overflow-auto px-3 py-3">
-			<div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+			<div className="mb-2 flex items-center gap-1 text-sm font-medium">
 				{record.kind === "tool" ? <Wrench size={14} /> : record.kind === "modelRequest" ? <FileJson size={14} /> : <Hash size={14} />}
 				{record.kind === "tool" ? record.toolName : kindLabel(record)}
 			</div>
-			{record.kind === "systemPrompt" ? <p className="mb-2 text-caption text-muted-foreground">{t("session.trajectory.systemPromptHint")}</p> : null}
+			{record.kind === "systemPrompt" ? <p className="mb-2 text-caption text-muted-foreground">{props.isDsh ? t("session.trajectory.systemPromptHintDsh") : t("session.trajectory.systemPromptHint")}</p> : null}
 			{record.prompt ? <PromptSnapshotDetail prompt={record.prompt} /> : null}
 			<dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
 				{record.startedAt > 0 ? (
@@ -991,13 +1001,13 @@ function TrajectoryInspector(props: { record?: TrajectoryRecord; runtimeState?: 
 			{record.inputDetail ? <CopyableBlock label={t("session.trajectory.field.payload")} text={record.inputDetail} /> : null}
 			{record.outputDetail ? <CopyableBlock label={t("session.trajectory.field.result")} text={record.outputDetail} /> : null}{" "}
 			{record.kind === "modelRequest" && record.modelTrace?.agentId ? (
-				<button type="button" className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border/70 px-2 py-1.5 text-caption hover:bg-muted" onClick={openTrace}>
+				<button type="button" className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-md border border-border/70 px-2 py-1 text-caption hover:bg-muted" onClick={openTrace}>
 					<FileJson size={13} />
 					{t("session.trajectory.viewFullRequest")}
 				</button>
 			) : null}
 			{!record.prompt && !record.inputDetail && !record.outputDetail && (record.detail || record.text) ? <CopyableBlock text={record.detail || record.text || ""} /> : null}
-			{state && (state.ttftMs !== undefined || state.inputTokens !== undefined || state.totalMs !== undefined) ? (
+			{state && (state.ttftMs !== undefined || state.inputTokens !== undefined || state.totalMs !== undefined || state.dshSessionStats !== undefined) ? (
 				<div className="mt-4 border-t border-border/60 pt-3">
 					<div className="mb-1 flex items-center gap-1 text-caption font-medium">
 						<Clock size={12} />
@@ -1024,7 +1034,7 @@ function TrajectoryInspector(props: { record?: TrajectoryRecord; runtimeState?: 
 								<dd className="tabular-nums">{formatDuration(state.totalMs)}</dd>
 							</>
 						) : null}
-						{state.tps !== undefined || state.endToEndTps !== undefined || state.totalMs !== undefined ? (
+						{state.tps !== undefined || state.endToEndTps !== undefined || state.totalMs !== undefined || sessionStats !== undefined ? (
 							<>
 								<dt title={throughput.hint}>{throughput.label}</dt>
 								<dd className="tabular-nums">{throughput.value}</dd>

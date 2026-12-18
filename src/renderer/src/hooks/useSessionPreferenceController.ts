@@ -13,12 +13,14 @@ import { t } from "../i18n";
 import { SessionCommandFailure, requireSessionCommand, sessionCommandFailureToast, toSessionRuntimeTarget } from "../utils/sessionCommands";
 import { resolveComposerLiveModel } from "../utils/modelPendingDisplay";
 import { clampThinkingLevelToAllowed } from "../utils/thinkingDisplay";
+import { nextOverrideAfterModelClear, nextOverrideAfterModelPick, nextOverrideAfterThinkingPick } from "../utils/pendingAgentLaunch";
 import { modelKey, pickCycleModel, pickCycleThinkingLevel, resolveFavoriteCycleCandidates, type CycleDirection } from "../utils/preferenceCycle";
-import { WELCOME_MODEL_KEY, WELCOME_THINKING_KEY, readWelcomeThinkingPreference } from "../utils/chatSessionBootstrap";
+import { WELCOME_DSH_MODEL_KEY, WELCOME_MODEL_KEY, WELCOME_THINKING_KEY, readWelcomeThinkingPreference } from "../utils/chatSessionBootstrap";
 
 /** 目录加载前的按键意图仍属于发起栏及绑定，不能转交随后呈现的会话/后端。 */
 type PendingCycle = {
 	kind: "model" | "thinking";
+	isDshSession: boolean;
 	isCurrent: () => boolean;
 };
 
@@ -32,6 +34,8 @@ type ModelRestartIntent = {
 };
 
 export type SessionPreferenceController = {
+	/** 会话后端（DSH 的目录/档位来自 host catalog）：选择器与循环共用 */
+	isDshSession: boolean;
 	/** 模型目录（capability cache 数据源） */
 	models: AvailableModel[];
 	report: ModelListReport | null;
@@ -47,8 +51,9 @@ export type SessionPreferenceController = {
 	/** 收藏 / 最近 / 隐藏供应商 / 隐藏模型：选择器展示 + 循环候选 */
 	favoriteModels: string[];
 	recentProviders: string[];
-	/** 供应商自定义顺序（模型页排序结果）：选择器严格按此展示分组。 */
+	/** 供应商自定义顺序（模型页排序结果）：选择器严格按此展示分组，DSH 与 Pi 分开。 */
 	providerOrder: string[];
+	dshProviderOrder: string[];
 	hiddenProviders: string[];
 	hiddenModels: string[];
 	/** 技能选择器需要的会话身份（避免组件再订一次 record/runtime 原子） */
@@ -93,7 +98,7 @@ export function useSessionPreferenceController(options: {
 	thinkingPickerOpen: boolean;
 	/** 当前会话后端（引导页取输入框当前选择；有 record 时仍以 record 为准）。 */
 	backend?: AgentBackend;
-	/** 主进程解析出的启动默认模型（草稿期高亮） */
+	/** DSH 部署默认模型（草稿期高亮） */
 	defaultModel?: { provider?: string; modelId?: string; modelName?: string };
 	defaultThinkingLevel?: string;
 	/** pi settings.modelThinkingLevels 快照：引导页按当前模型反查每模型默认档位用。 */
@@ -123,7 +128,7 @@ export function useSessionPreferenceController(options: {
 		modelThinkingLevels: options.modelThinkingLevels,
 		fallbackProjectId: options.fallbackProjectId,
 	});
-	const { record, runtime, models, favoriteModels, favoritesLoaded, hiddenProviders, hiddenModels, modelPending, currentModel: resolvedLiveModel, thinkingLevels, currentThinkingLevel } = state;
+	const { record, runtime, isDshSession, models, favoriteModels, favoritesLoaded, hiddenProviders, hiddenModels, modelPending, currentModel: resolvedLiveModel, thinkingLevels, currentThinkingLevel } = state;
 	// 与 Tab 栏「重启」共用 App.restartActiveAgent：置 restartingAgentId，
 	// SessionView overlay（loader + 文案）才会亮。这里自己调 restartRuntime
 	// 能换进程，但不会驱动那套 UI 状态。
@@ -240,7 +245,7 @@ export function useSessionPreferenceController(options: {
 	});
 
 	/**
-	 * 后端明确返回 busy 时才排队模型切换；支持运行中选择的 pi 会直接在当前 runtime
+	 * 后端明确返回 busy 时才排队模型切换；支持运行中选择的 Pi/DSH 会直接在当前 runtime
 	 * 入口应用，已发出的请求继续使用原配置，后续 step 使用新配置。
 	 */
 	async function pickModelWhileBusy(handle: SessionRuntimeTarget, model: AvailableModel, isCurrent: () => boolean) {
@@ -265,25 +270,25 @@ export function useSessionPreferenceController(options: {
 
 	async function applyModel(model: AvailableModel) {
 		// 欢迎页/未启动 Agent（无 record）：把选择存本地偏好，点「启动 Agent」创建会话时应用。
-		// 后端各自独立存储（issue #253）：写进 WELCOME_MODEL_KEY 的模型名必须在
-		// models.json 里存在，否则 launchDefaults 的存在性校验会整条丢弃；ACP 的模型
-		// 由 agent CLI 自持（session/config options），不读这份偏好。点选因此可能
-		// 看起来不生效——草稿期先落偏好，创建会话时再由后端各自解析。
+		// 后端各自独立存储（issue #253）：DSH 目录的 provider 是 host route 名（不在
+		// models.json），写进 pi 的 WELCOME_MODEL_KEY 会被 launchDefaults 的存在性校验整条
+		// 丢弃；pi 的 models.json 模型写进 DSH 偏好也会被 host catalog 拒绝。历史上 DSH 态
+		// 直接 return（不写任何存储），点选因此完全丢失——用户表现为「切到 DSH 后模型换不了」。
 		if (!record) {
-			try {
-				localStorage.setItem(WELCOME_MODEL_KEY, JSON.stringify(selectedModelPreference(model)));
-				// 换模型后旧档位可能不被支持：按新模型的 thinkingLevels 收敛，否则首次创建会话会把
-				// xhigh 带进 catalog，底栏显示与 pi 收敛后的实际档位不一致，点开选择器才跳变（#545）。
-				// 选择器打开时目录已加载，这里拿到的就是该模型的权威档位。
-				const welcomeThinking = readWelcomeThinkingPreference()?.thinkingLevel;
-				const clampedThinking = clampThinkingLevelToAllowed(welcomeThinking, model.thinkingLevels);
-				if (welcomeThinking && clampedThinking && clampedThinking !== welcomeThinking) localStorage.setItem(WELCOME_THINKING_KEY, clampedThinking);
-			} catch {
-				// localStorage 不可用时静默；创建会话回退到各后端自己的默认模型
+			if (state.pendingAgent && state.setPendingAgentLaunchOverride) {
+				state.setPendingAgentLaunchOverride(nextOverrideAfterModelPick({ agentId: state.pendingAgent.id, currentOverride: state.pendingAgentLaunchOverride, model: selectedModelPreference(model), currentThinkingLevel, allowedThinkingLevels: model.thinkingLevels }));
+			} else {
+				try {
+					localStorage.setItem(isDshSession ? WELCOME_DSH_MODEL_KEY : WELCOME_MODEL_KEY, JSON.stringify(selectedModelPreference(model)));
+					// 换模型后旧档位可能不被支持：按新模型的 thinkingLevels 收敛，否则首次创建会话会把 xhigh 带进 catalog（#545）。
+					const welcomeThinking = readWelcomeThinkingPreference()?.thinkingLevel;
+					const clampedThinking = clampThinkingLevelToAllowed(welcomeThinking, model.thinkingLevels);
+					if (welcomeThinking && clampedThinking && clampedThinking !== welcomeThinking) localStorage.setItem(WELCOME_THINKING_KEY, clampedThinking);
+				} catch {
+					// localStorage 不可用时静默；创建会话回退到各后端自己的默认模型
+				}
+				state.bumpWelcomePreference();
 			}
-			// 关掉选择器不会重挂载底栏；bump 一次让底栏重读刚写入的偏好，否则
-			// 「菜单点选成功、底栏仍显示默认模型」，首次发送前看起来一直没切换。
-			state.bumpWelcomePreference();
 			onApplied();
 			return;
 		}
@@ -320,7 +325,7 @@ export function useSessionPreferenceController(options: {
 				offerModelRestart(handle, model);
 				return;
 			}
-			// 附带 debugDetails：selectModel 拒绝（如 reasoningEffort 不被模型支持）时
+			// 附带 debugDetails：DSH selectModel 拒绝（如 reasoningEffort 不被模型支持）时
 			// 把真实原因展示给用户，而不是只看到泛化的「会话操作失败，请重试。」
 			showNotice(sessionCommandFailureToast(error), 4000);
 		}
@@ -338,8 +343,10 @@ export function useSessionPreferenceController(options: {
 				const updated = await desktopApi.sessions.updateRecord(sessionId, { model: null });
 				if (!isCurrent()) return;
 				state.upsertSession(updated);
+			} else if (state.pendingAgent && state.setPendingAgentLaunchOverride) {
+				state.setPendingAgentLaunchOverride(nextOverrideAfterModelClear({ agentId: state.pendingAgent.id, currentOverride: state.pendingAgentLaunchOverride }));
 			} else {
-				localStorage.removeItem(WELCOME_MODEL_KEY);
+				localStorage.removeItem(isDshSession ? WELCOME_DSH_MODEL_KEY : WELCOME_MODEL_KEY);
 			}
 			state.setModelPending(undefined);
 			onApplied();
@@ -354,12 +361,16 @@ export function useSessionPreferenceController(options: {
 		// 引导页只有 renderer-only 虚拟会话，尚无 catalog record 可更新。先保存本次
 		// 显式选择，再 bump 版本戳让底栏重读 localStorage（开关弹层不会重挂载底栏）。
 		if (!record) {
-			try {
-				localStorage.setItem(WELCOME_THINKING_KEY, level);
-			} catch {
-				// localStorage 不可用时静默；首次创建会话会回退到配置默认档位。
+			if (state.pendingAgent && state.setPendingAgentLaunchOverride) {
+				state.setPendingAgentLaunchOverride(nextOverrideAfterThinkingPick({ agentId: state.pendingAgent.id, currentOverride: state.pendingAgentLaunchOverride, level }));
+			} else {
+				try {
+					localStorage.setItem(WELCOME_THINKING_KEY, level);
+				} catch {
+					// localStorage 不可用时静默；首次创建会话会回退到配置默认档位。
+				}
+				state.bumpWelcomePreference();
 			}
-			state.bumpWelcomePreference();
 			onApplied();
 			return;
 		}
@@ -379,21 +390,17 @@ export function useSessionPreferenceController(options: {
 					if (!isCurrent()) return;
 					// 与模型选择同一策略：仅当前绑定不可用时保存启动偏好。
 					if (!isUnavailableRuntimeFailure(error)) throw error;
-					const updated = await desktopApi.sessions.updateRecord(sessionId, {
-						thinkingLevel: level,
-					});
+					const updated = await desktopApi.sessions.updateRecord(sessionId, { thinkingLevel: level });
 					if (isCurrent()) state.upsertSession(updated);
 				}
 			} else {
-				const updated = await desktopApi.sessions.updateRecord(sessionId, {
-					thinkingLevel: level,
-				});
+				const updated = await desktopApi.sessions.updateRecord(sessionId, { thinkingLevel: level });
 				if (isCurrent()) state.upsertSession(updated);
 			}
 			if (isCurrent()) onApplied();
 		} catch (error) {
 			if (!isCurrent()) return;
-			// 附带 debugDetails：setThinking 的 selectModel 被拒绝（如当前模型
+			// 附带 debugDetails：DSH setThinking 的 selectModel 被 host 拒绝（如当前模型
 			// 不支持该档位）时，把真实原因展示给用户，而不是只看到「会话操作失败，请重试。」
 			showNotice(sessionCommandFailureToast(error), 4000);
 		}
@@ -417,6 +424,7 @@ export function useSessionPreferenceController(options: {
 				models,
 				hiddenProviders,
 				hiddenModels,
+				backend: isDshSession ? "dsh" : "pi",
 			});
 			if (candidates.length === 0) {
 				showNotice(t("app.cycleModelEmpty"), 2500, "info", undefined, undefined, "preference-cycle");
@@ -433,7 +441,7 @@ export function useSessionPreferenceController(options: {
 			const target = pickCycleModel({ candidates, currentKey, direction });
 			if (target) await applyModelRef.current(target);
 		},
-		[resolvedLiveModel.provider, resolvedLiveModel.modelId, favoriteModels, models, hiddenProviders, hiddenModels],
+		[resolvedLiveModel.provider, resolvedLiveModel.modelId, favoriteModels, models, hiddenProviders, hiddenModels, isDshSession],
 	);
 
 	/**
@@ -478,7 +486,7 @@ export function useSessionPreferenceController(options: {
 		const pending = pendingCycleRef.current;
 		if (!pending) return;
 		// 先淘汰旧意图，再检查目录：换栏/换绑时立即丢弃，回来也不能复活旧按键或错误提示。
-		if (!pending.isCurrent() || store.get(currentSessionIdAtom) !== sessionId) {
+		if (!pending.isCurrent() || pending.isDshSession !== isDshSession || store.get(currentSessionIdAtom) !== sessionId) {
 			pendingCycleRef.current = null;
 			return;
 		}
@@ -493,7 +501,7 @@ export function useSessionPreferenceController(options: {
 		pendingCycleRef.current = null;
 		if (pending.kind === "model") void cycleModelRef.current("forward");
 		else void cycleThinkingRef.current("forward");
-	}, [sessionId, runtime?.agentId, runtime?.runtimeGeneration, store, favoritesLoaded, catalogReady, state.catalogLoading, state.report]);
+	}, [sessionId, runtime?.agentId, runtime?.runtimeGeneration, isDshSession, store, favoritesLoaded, catalogReady, state.catalogLoading, state.report]);
 
 	useEffect(() => {
 		return desktopApi.app.onShortcutTriggered((id) => {
@@ -506,6 +514,7 @@ export function useSessionPreferenceController(options: {
 				setCycleArmed(true);
 				pendingCycleRef.current = {
 					kind: id === "cycleModel" ? "model" : "thinking",
+					isDshSession,
 					isCurrent: captureSelection(currentHandle()),
 				};
 				return;
@@ -513,7 +522,7 @@ export function useSessionPreferenceController(options: {
 			if (id === "cycleModel") void cycleModelRef.current("forward");
 			else void cycleThinkingRef.current("forward");
 		});
-	}, [sessionId, store, catalogReady, favoritesLoaded]);
+	}, [sessionId, store, catalogReady, favoritesLoaded, isDshSession]);
 
 	// 确认/取消入口只授权本次呈现的意图，旧弹窗回调不能挪用随后出现的新模型授权。
 	const confirmationIntent = restartIntentRef.current;
@@ -526,13 +535,7 @@ export function useSessionPreferenceController(options: {
 		// 先关确认框，避免 AlertDialog 关闭动画盖住 overlay。
 		setRestartTarget(null);
 		try {
-			const updated = await desktopApi.sessions.updateRecord(intent.handle.sessionId, {
-				model: {
-					provider: intent.provider,
-					modelId: intent.modelId,
-					modelName: intent.modelName,
-				},
-			});
+			const updated = await desktopApi.sessions.updateRecord(intent.handle.sessionId, { model: { provider: intent.provider, modelId: intent.modelId, modelName: intent.modelName } });
 			// 保存等待期间可能已切栏/换代，或有新确认意图；旧授权不能继续重启现在的进程。
 			if (!intent.isCurrent() || restartIntentRef.current !== intent) return;
 			state.upsertSession(updated);
@@ -558,6 +561,7 @@ export function useSessionPreferenceController(options: {
 	// 不做 memo：本 controller 只服务一个选择器宿主组件，缓存对象反而要靠 ref 兜住
 	// 大量回调的最新闭包；直接返回当次渲染的引用更不容易出「点了没反应」的陈旧闭包。
 	return {
+		isDshSession,
 		models,
 		report: state.report,
 		catalogLoading: state.catalogLoading,
@@ -569,6 +573,7 @@ export function useSessionPreferenceController(options: {
 		favoriteModels,
 		recentProviders: state.recentProviders,
 		providerOrder: state.providerOrder,
+		dshProviderOrder: state.dshProviderOrder,
 		hiddenProviders,
 		hiddenModels,
 		projectId: state.projectId,

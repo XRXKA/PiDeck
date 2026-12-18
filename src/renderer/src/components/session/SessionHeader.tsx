@@ -1,9 +1,9 @@
-import { HatGlasses, Maximize2, Search } from "lucide-react";
+import { HatGlasses, Maximize2, Search, Target } from "lucide-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { useMemo, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import type { AgentRuntimeState } from "../../../../shared/types";
-import { sessionRecordByIdAtomFamily, sessionSendStateByIdAtom, projectByIdAtomFamily, requestSessionFindAtom } from "../../atoms";
+import { sessionRecordByIdAtomFamily, sessionRuntimeBySessionIdAtomFamily, sessionSendStateByIdAtom, projectByIdAtomFamily, requestSessionFindAtom } from "../../atoms";
 import { isUserFacingSessionStart } from "../../hooks/useSessionTimelineController";
 import { t } from "../../i18n";
 import { displayProjectDirectoryName } from "../../rendererUtils";
@@ -11,6 +11,8 @@ import { isRemoteProject } from "../../../../shared/projectLocation";
 import { supportsSessionFind } from "../../utils/sessionFindSupport";
 import { sessionFindTriggerTitle, useSessionFindShortcutHint } from "./sessionFindShortcutHint";
 import { Button } from "../ui-shadcn/button";
+import { DshAgentPresetControl } from "./DshAgentPresetControl";
+import { DshAgentToolsPanel } from "./DshAgentToolsPanel";
 import { RemoteProjectHostTag } from "../sidebar/RemoteProjectHostTag";
 import { SessionActionsControl } from "./SessionActionsControl";
 import type { SessionMenuModel, SessionMenuRunControl } from "./SessionActionsMenu";
@@ -86,12 +88,14 @@ export function SessionHeader(props: SessionHeaderProps) {
 	const { kbd: findKbd, aria: findAria } = useSessionFindShortcutHint();
 
 	const actions = (
-		<div ref={props.embedded ? props.headerRef : undefined} className={`chat-header-actions flex min-w-0 items-center justify-end gap-1.5${props.embedded ? " h-7 w-auto shrink-0" : ""}${isStarting ? " loading" : ""}`}>
+		<div ref={props.embedded ? props.headerRef : undefined} className={`chat-header-actions flex min-w-0 items-center justify-end gap-1${props.embedded ? " h-7 w-auto shrink-0" : ""}${isStarting ? " loading" : ""}`}>
 			{isAnonymous && (
 				<span className="anonymous-badge" title={t("app.anonymousChat")} aria-label={t("app.anonymousChat")}>
 					<HatGlasses size={14} aria-hidden="true" />
 				</span>
 			)}
+			{props.embedded && session?.backend === "dsh" && <DshAgentPresetControl sessionId={sessionId} />}
+			{sessionMode && session?.backend === "dsh" && <DshToolsButton sessionId={sessionId} />}
 			{/* 放大镜入口常驻头部工具条（与运行控制/「⋯」同列），不再浮在消息正文上：
 			    后者既压住正文、在自定义标题栏下还会落到窗口控件行（用户反馈）。 */}
 			{canFindInSession && (
@@ -124,7 +128,7 @@ export function SessionHeader(props: SessionHeaderProps) {
          不再自铺 bg-background 白条——画布退档后白条会在会话页顶部形成色阶断层。 */
 			className="chat-header grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-transparent px-3 py-1"
 		>
-			<div className="flex min-w-0 items-center gap-1.5">
+			<div className="flex min-w-0 items-center gap-1">
 				{props.onExitSplit ? (
 					<Button
 						type="button"
@@ -148,7 +152,7 @@ export function SessionHeader(props: SessionHeaderProps) {
             时用户反馈「项目不够明显」；换成可见面色后项目段一眼可辨，
             标题仍靠 text-foreground + font-medium 保持主次。 */}
 				{projectName ? (
-					<span className="max-w-40 shrink truncate rounded bg-accent px-1.5 py-0.5 text-caption text-foreground/80" title={projectName}>
+					<span className="max-w-40 shrink truncate rounded bg-accent px-1 py-1 text-caption text-foreground/80" title={projectName}>
 						{projectName}
 					</span>
 				) : null}
@@ -166,8 +170,28 @@ export function SessionHeader(props: SessionHeaderProps) {
 				) : (
 					<span className="min-w-0" aria-hidden="true" />
 				)}
+				{/* DSH 会话模式胶囊：草稿期可点开选择，激活后只读展示 */}
+				{session?.backend === "dsh" ? <DshAgentPresetControl sessionId={sessionId} /> : null}
 			</div>
 			{actions}
 		</div>
+	);
+}
+
+/**
+ * DSH 工具按钮（G5/G6：目标 / 子代理面板入口）；仅运行时已激活（有 agentId）时可用。
+ */
+function DshToolsButton(props: { sessionId: string }) {
+	const runtime = useAtomValue(sessionRuntimeBySessionIdAtomFamily(props.sessionId));
+	const [open, setOpen] = useState(false);
+	const agentId = runtime?.agentId;
+	if (!agentId) return null;
+	return (
+		<>
+			<Button type="button" variant="ghost" size="icon-sm" className="size-7 shrink-0 text-muted-foreground hover:text-foreground" title={t("dshTools.open")} aria-label={t("dshTools.open")} onClick={() => setOpen(true)}>
+				<Target className="size-3.5" aria-hidden="true" />
+			</Button>
+			{open && <DshAgentToolsPanel sessionId={props.sessionId} agentId={agentId} onClose={() => setOpen(false)} />}
+		</>
 	);
 }

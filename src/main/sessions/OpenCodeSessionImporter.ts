@@ -5,7 +5,6 @@ import { mkdir, stat, utimes, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { OpenCodeImportReport, OpenCodeImportResult, OpenCodeImportStatus, OpenCodeSessionSummary } from "../../shared/types";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { normalizeImportedToolArguments } from "./importToolArguments";
 import { readImportMetaHead } from "./importMetaHead";
@@ -19,7 +18,7 @@ const MAX_SOURCE_DB_BYTES = 512 * 1024 * 1024;
 
 export class OpenCodeSessionImporter {
 	private readonly openCodeDb = join(app.getPath("home"), ".local", "share", "opencode", "opencode.db");
-	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
+	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 

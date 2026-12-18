@@ -15,8 +15,8 @@ export type DomainGroup = "core" | "workspace" | "content" | "config" | "integra
  * - aggregate   门面直取：piDeckApi.<domain> === source.<namespace> 恒等（引用透传）。
  * - consolidate 收口映射：门面按方法组分组呈现（sessions 四子域、config 十子库）。
  * - redline     红线：门面不聚合、只透传原命名空间引用，文档标注用途红线
- *                （pi-auth 例外一、模型快照端点/standby 例外二/三宿主 pi 行、enhance 例外四；
- *                AGENTS.md 核心边界四例外 + RESEARCH §4.7）。
+ *                （pi-auth 例外一、模型快照端点/standby 例外二/三宿主 pi 行、enhance 例外四、
+ *                DSH 插件体系宿主 dsh 行；AGENTS.md 核心边界四例外 + RESEARCH §4.7）。
  */
 export type DomainAggregation = "aggregate" | "consolidate" | "redline";
 
@@ -74,7 +74,7 @@ export interface PiDeckApiRegistryErrorData {
 export type SessionSubdomainId = "catalog" | "runtime" | "import" | "rewind";
 
 /** config 域十子库（ConfigManager 单类无子 Store，按方法语义分组收口，数据在 consolidations.ts）。 */
-export type ConfigSubstoreId = "models" | "auth" | "settings" | "mcp" | "trust" | "tokendance" | "usageProbes" | "resources" | "vision" | "maintenance";
+export type ConfigSubstoreId = "models" | "auth" | "settings" | "mcp" | "trust" | "tokendance" | "support" | "usageProbes" | "resources" | "vision" | "maintenance";
 
 /**
  * 域门面句柄：注册进统一接口的 preload 命名空间对象本身（如 source.sessions）。

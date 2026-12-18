@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
 
 /**
  * PiDeck 内置技能的落盘目录（相对 pi 的 agent 根）。
@@ -16,10 +15,5 @@ export const PIDECK_BUNDLED_SKILLS_DIR = "pideck-skills";
 
 /** 解析内置技能目录（home = 当前托管的用户 home，WSL 下为宿主侧 home）。 */
 export function pideckBundledSkillsDir(home: string): string {
-	return join(resolvePiAgentDir(home), PIDECK_BUNDLED_SKILLS_DIR);
-}
-
-/** 解析 pi 自动发现的全局技能目录（同一个 agent 根下的 skills 子目录）。 */
-export function piGlobalSkillsDir(home: string): string {
-	return join(resolvePiAgentDir(home), "skills");
+	return join(home, ".pi", "agent", PIDECK_BUNDLED_SKILLS_DIR);
 }

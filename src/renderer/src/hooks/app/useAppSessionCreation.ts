@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { createStore } from "jotai";
-import { agentProfilesAtom, pendingAgentBindingAtom, projectInventoryAtom } from "../../atoms";
+import { agentProfilesAtom, pendingAgentBindingAtom, pendingAgentLaunchOverrideAtom, projectInventoryAtom } from "../../atoms";
 import { buildAgentSessionTitle } from "../../components/agents/agentIconCodec";
 import { desktopApi as api } from "../../desktopApi";
 import { t } from "../../i18n";
@@ -100,12 +100,11 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 	 * - message 是用户可见原文（会话气泡），agentMessage 是实际发给 pi 的载荷；AgentManager
 	 *   在 agentMessage 非空时**整体替换** message，因此角色设定必须与原文拼在一起提交，
 	 *   时间线仍只显示原文（与 AutomationRunCoordinator / 飞书桥接的同一写法）。
-	 * - 角色设定经 agentMessage 隐藏通道提交：AgentManager 在 agentMessage 非空时
-	 *   **整体替换** message，因此角色设定必须与原文拼在一起提交，时间线仍只显示原文
-	 *   （与 AutomationRunCoordinator / 飞书桥接的同一写法）。
-	 * - 这里只建 pi 草稿，不涉及 ACP。
-	 * - 智能体偏好模型只在 pi 后端带入。
-	 * - ACP 需要用户先在草稿里点选外部 CLI 工具（这里没有该上下文，
+	 * - DSH 后端没有 agentMessage 通道且会拒收整条 prompt，角色设定退化为可见前缀；
+	 *   这里只建 pi / dsh 草稿，不涉及 ACP。
+	 * - 智能体偏好模型只在 pi 后端带入：DSH 的模型是 host route、ACP 由外部 CLI 决定，
+	 *   直接塞 pi 的 provider/modelId 会把草稿偏好写成无效值。
+	 * - 后端只保留 pi / dsh：ACP 需要用户先在草稿里点选外部 CLI 工具（这里没有该上下文，
 	 *   硬塞 acp 会建出无法激活的草稿），生图/生视频后端没有「提示词 agent」语义。
 	 *   其余后端一律回落 pi——智能体角色设定本来就是 pi 原生 agentMessage 的语言。
 	 */
@@ -115,7 +114,7 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 			const project = projects.find((candidate) => candidate.id === activeProjectId);
 			const trimmed = text.trim();
 			if (!agent || !project || !trimmed) return false;
-			const backend: AgentBackend = "pi";
+			const backend: AgentBackend = effectiveAgentBackend === "dsh" ? "dsh" : "pi";
 			try {
 				const title = buildAgentSessionTitle(agent);
 				const session = await api.sessions.createDraft({
@@ -123,17 +122,19 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 					title,
 					backend,
 					...(agent.model && backend === "pi" ? { model: agent.model } : {}),
+					...(agent.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {}),
 				});
 				upsertSession(session);
 				selectSessionCommand(project.id, session.id, false);
 				workspaceChrome.registerOpenSession(session.id, "permanent");
 				const persona = agent.systemPrompt.trim();
+				const hiddenPersona = session.backend !== "dsh";
 				const payload = `${persona}\n\n${trimmed}`;
 				const result = await api.sessions.sendPrompt({
 					sessionId: session.id,
 					requestId: crypto.randomUUID(),
-					message: trimmed,
-					agentMessage: payload,
+					message: hiddenPersona ? trimmed : payload,
+					...(hiddenPersona ? { agentMessage: payload } : {}),
 				});
 				if (!result.accepted) {
 					showToast(result.error || t("agentInvoke.errorTitle"), 4000, "error");
@@ -154,7 +155,7 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 	 * 目录由新会话页输入框上方的项目选择器决定，用户在那里换项目；待绑定智能体记在
 	 * pendingAgentBindingAtom 里，首次发送时由 ensureSessionForSend 建会话并落绑定。
 	 * 角色设定不预填：主进程在绑定会话的首次发送时把 systemPrompt 拼进本轮 prompt
-	 * （pi 走隐藏 agentMessage；acp 没有该通道，退化为可见前缀，见
+	 * （pi 走隐藏 agentMessage；dsh/acp 没有该通道，退化为可见前缀，见
 	 * src/main/agents/agentPersonaInstruction.ts）。
 	 * 留在市场页（返回 false）只有一种情形：一个项目都没有，无处可去。
 	 */
@@ -167,6 +168,7 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 				return false;
 			}
 			store.set(pendingAgentBindingAtom, agent.id);
+			store.set(pendingAgentLaunchOverrideAtom, null);
 			selectProjectCommand(project.id);
 			showToast(t("agentMarket.useArmed", { name: agent.name }), 2600);
 			return true;

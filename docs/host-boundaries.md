@@ -24,10 +24,10 @@
 
 - 一次 pi RPC 激活约 8.5s（2026-10 实测：node/pi boot ≈0.5s + 用户 npm 扩展 ≈5s + 内置 16 个 TS 扩展 ≈2.4s），全部发生在 spawn→握手段。池的用法只有「提前起进程」：草稿创建/激活完成后 `AgentManager.ensureStandbyAgent(projectId)` 后台起一个完成握手的进程待命。
 - `src/main/pi/StandbyAgentPool.ts`：单槽位、容量 1、`STANDBY_TTL_MS = 3min` 自动回收（待命进程 RSS 数百 MB，TTL 只覆盖「打字→认领」窗口）。新会话激活经 `SessionRuntimeCoordinator.claimStandbyAgent` 认领，之后照常走 applyLatestPreferences / mergePendingPermissionSettings。
-- 只服务新会话（noSession / 恢复历史会话不认领）。spawn 输入指纹（`src/main/pi/standbyFingerprint.ts`：扩展根/内置技能根/禁用集/offline/noExt/noSkills/customPiPath/WSL/代理/launchArgs）任一变化即丢弃回退普通 spawn；信任走 `resolveTrustWithoutPrompt`，资源未决策不池化（绝不后台弹 trust 弹窗）。
+- 只服务新会话（noSession / 恢复历史会话不认领）。本机 pi 聊天开启独立工作目录（`chatPerSessionWorkspace`）时不预热、不认领共享进程；历史会话只在文件头确认原来使用本会话子目录时复用该目录，不跟随当前开关切换。spawn 输入指纹（`src/main/pi/standbyFingerprint.ts`：扩展根/内置技能根/禁用集/offline/noExt/noSkills/customPiPath/WSL/代理/launchArgs）任一变化即丢弃回退普通 spawn；信任走 `resolveTrustWithoutPrompt`，资源未决策不池化（绝不后台弹 trust 弹窗）。
 - 已知限制：池化进程不带 `PIDECK_SESSION_ID`，安检门按默认档工作，per-session 安全覆盖对认领会话要重启才生效；池化 agent 对 `agents:list` / `agent:state-changed` 不可见。
 - 开关 `settings.standbyRuntimeEnabled`（默认开；设置 → 通用 tab）。启动耗时探针 `scripts/probePiStartup.mjs`（`JITI_DEBUG=1` 出逐模块 trace）。
-- 只读借用（Issue #316）：草稿会话斜杠命令预览 `AgentManager.draftCommands` 经 `StandbyAgentPool.peek(projectId)` 查同项目池进程的 `get_commands`（不认领、不消费、进程须 idle、指纹须新鲜）；链路 `sessions:draft-commands` IPC → 渲染层优先预览、空/失败回退本地技能/提示词发现；browser/preview 模式返回 null。
+- 只读借用（Issue #316）：草稿会话斜杠命令预览 `AgentManager.draftCommands` 经 `StandbyAgentPool.peek(projectId)` 查同项目池进程的 `get_commands`（不认领、不消费、进程须 idle、指纹须新鲜）；链路 `sessions:draft-commands` IPC → 渲染层优先预览、空/失败回退本地技能/提示词发现；dsh/browser/preview 模式返回 null。
 
 ## 例外四：一次性补全侧车（`pi-enhance-host.mjs`）
 
@@ -40,19 +40,19 @@
 - 增强系统提示词默认取内置常量 `src/shared/enhanceSystemPrompt.ts`（设置页用它展示「当前生效模板」）。用户可在设置里保存自定义模板到 `settings.enhanceSystemPrompt`，由主进程在受理时读取并注入；渲染层仍**不能**经 `enhance:run` 传 systemPrompt。智能体一次性调用 / 输入预测 / 记忆学习各自带主进程角色设定，优先级高于用户自定义模板，不受该设置影响。
 - **三个消费者必须各用独立实例**（服务的单飞语义是「新 run 打断旧 run」，共用会互相打断）：
   - 输入框增强：`EnhancePromptService` 主实例（logger 默认命名空间），hook `usePromptEnhance`。
-  - 智能体一次性调用：`src/main/agents/AgentInvokeService.ts` 注入另一个实例（logger / 退出清理名 `agent-invoke`）。入口 `agent-profiles:invoke` / `invoke-cancel` / `invoke-event`。`systemPrompt` 只能由主进程按 `agentId` 从 `AgentProfileStore`（`<userData>/agent-profiles.json`）解析，**渲染层不得传**（只传短 instruction、目标语言与 provider/modelId）。
+  - 智能体一次性调用：`src/main/agents/AgentInvokeService.ts` 注入另一个实例（logger / 退出清理名 `agent-invoke`）。入口 `agent-profiles:invoke` / `invoke-cancel` / `invoke-event`。`systemPrompt` 与可选 `thinkingLevel` 只能由主进程按 `agentId` 从 `AgentProfileStore`（`<userData>/agent-profiles.json`）解析，**渲染层不得传**（只传短 instruction、目标语言与 provider/modelId）。侧车 `complete` 帧新增可选字段 `thinkingLevel`（仅接受规范思考档位白名单），非 `"off"` 的有效档位作为 `streamSimple` 的 `reasoning` 选项传入，`"off"` 或未设置时不传 `reasoning`。
   - 输入预测：第三个实例（logger / 退出清理名 `prompt-suggestion`）。入口 `suggest:run` / `suggest:cancel` / `suggest:event`；`systemPrompt` / `userText` 由主进程常量（`src/main/pi/enhance/promptSuggestion.ts`）注入，渲染层禁传，并带 `purpose: "suggest"`。
 - 三者的边界：一次性、无工具、不碰会话文件；事件按 runId 配对，终态恰好一次；fail-safe 与 pi-auth 一致（sidecar 起不来只是按钮置灰/toast，不影响 pi 会话）。禁止扩展成通用模型 API 桥，禁止把 `agent-profiles:invoke` 做成任意 systemPrompt 直通。
 - 输入预测只消费已完成的问答：当前会话存在用户消息，且末条为非空、`stopReason: "stop"` 的助手回复；新会话首发前、流式中、工具中间回复、失败/中断/截断或结束态未知均不调用，首轮正常回复完成后允许预测。不能把预热/激活的 `starting → idle` 当作回答完成；守卫 `tests/usePromptSuggestion.test.mjs`。
 - 输入预测的展示：ghost 文案是绝对定位视觉层，**不得写进 ProseMirror 文档**（不参与撤销/发送判定）；Tab / → 采纳时整体回填草稿，Esc 忽略，失败静默。开关 `settings.promptSuggestionEnabled`（缺省开，只有字面 false 能关）。
-- 智能体本身是 PiDeck 层预设：会话绑定存 `AgentMarketSettings.sessionAgentBindings`（只能经 `agent-profiles:bind-session` 改）；会话**首次**发送时 `sessionIpc` 用 `composeAgentInstruction` 把角色设定拼进本轮 prompt（pi 走隐藏 `agentMessage`；ACP 没有该通道且会拒收整条 prompt，退化为可见前缀）。角色设定随第一条用户消息留在历史里，之后轮次不重复注入。PiDeck 不替 pi 写系统提示。
+- 智能体本身是 PiDeck 层预设：会话绑定存 `AgentMarketSettings.sessionAgentBindings`（只能经 `agent-profiles:bind-session` 改）；会话**首次**发送时 `sessionIpc` 用 `composeAgentInstruction` 把角色设定拼进本轮 prompt（pi 走隐藏 `agentMessage`；DSH/ACP 都没有该通道且会拒收整条 prompt，退化为可见前缀）。角色设定随第一条用户消息留在历史里，之后轮次不重复注入。PiDeck 不替 pi 写系统提示。
 
 ## 例外五：运行时控制扩展（`pi-deck-runtime.ts`，只允许 `/reload`）
 
 - RPC 模式不执行 pi 的 builtin `/reload`，也没有原生 reload RPC；pi 只把 `ctx.reload()` 暴露给扩展命令。内部扩展 `resources/extensions/pi-deck-runtime.ts` 只注册一个 `reload` 命令：`ctx.isIdle()` 时调用 `ctx.reload()`，不注册工具、不提供其他宿主控制。
 - 注入走 `INTERNAL_BUILT_IN_EXTENSIONS`（当前含 `pi-deck-runtime.ts` 与 `pi-deck-shell-proxy.ts`；始终随 RPC 注入，`piRpcNoExtensions` 除外；不上设置页、不参与用户移除）。写入 `extensions-manifest.json`，热更新覆盖层按整份快照分发。
 - 宿主唯一入口：`sessions:runtime-reload-resources` → `SessionRuntimeCoordinator.reloadResources` → `AgentManager.reloadResources`。后者先 `get_state` / 挂起 UI 请求校验 idle，再按 `sourceInfo.path` 确认命令来自 `pi-deck-runtime.ts`，最后直接发 RPC prompt；**禁止复用 `sendPrompt`**（它会在 RPC 前写乐观用户消息）。重载后重新 `get_commands` 返回新命令表，渲染层刷新 `/` 菜单与时间线命令 chip。
-- 只对 pi 提供：running / compacting / 有排队消息 / 挂起 Ask 时拒绝热重载；ACP 没有会话级 reload，头部工具条与重载菜单项一律不渲染，操作只走 Tab ⋯ / 右键菜单。扩展缺失、重载失败、命令未被 `handled` 都返回结构化错误 + toast，不影响会话本身。禁止扩展成通用命令执行桥。
+- 只对 pi 提供：running / compacting / 有排队消息 / 挂起 Ask 时拒绝热重载；DSH 与 ACP 没有会话级 reload，头部工具条与重载菜单项一律不渲染，操作只走 Tab ⋯ / 右键菜单。扩展缺失、重载失败、命令未被 `handled` 都返回结构化错误 + toast，不影响会话本身。禁止扩展成通用命令执行桥。
 
 ## 例外六：本地 MCP 工具端点（`pideck-cua` host）
 
@@ -71,7 +71,8 @@
 
 ## 例外八：本地 stdio MCP 记忆服务器（`pideck-agent-memory`）
 
-- 与例外六/七不同：**服务器不在主进程内**，是 `resources/agent-memory/server.mjs`（随包进 `extraResources`）由各后端以 `ELECTRON_RUN_AS_NODE=1 <electron> server.mjs` 拉起，stdin/stdout 跑 MCP 2024-11-05。挂载两处：pi 写 `~/.pi/agent/mcp.json` 的 `pideck-agent-memory` 条目；ACP 经 `AcpHandshakeDeps.mcpServers(cwd)` 填 `session/new` / `session/load` 的 `mcpServers`。
+- 与例外六/七不同：**服务器不在主进程内**，是 `resources/agent-memory/server.mjs`（随包进 `extraResources`）由各后端以 `ELECTRON_RUN_AS_NODE=1 <electron> server.mjs` 拉起，stdin/stdout 跑 MCP 2024-11-05。挂载三处：pi 写 `~/.pi/agent/mcp.json` 的 `pideck-agent-memory` 条目；ACP 经 `AcpHandshakeDeps.mcpServers(cwd)` 填 `session/new` / `session/load` 的 `mcpServers`；DSH 未接。
+- `protocol=codex-app-server` 是外部 CLI 的原生协议入口，不接受 ACP `mcpServers` 注入；MCP 由用户自己的 Codex 配置管理，宿主不改写其全局配置，也不为此增加 pi↔PiDeck 通道。
 - 用途只有两件：读写 Markdown 记忆文件（`<userData>/agent-memory/`），以及检索**已落盘的**会话历史。不提供会话控制、模型调用、任意文件系统、shell、任意 HTTP。
 - 数据真值是 Markdown（用户可编辑），`memory.db` 是可用重建的索引；索引不可用时读写与检索退化为子串匹配，不报错。
 - 采集只读：只读已落盘的响应文件，跳过 system 消息与工具结果，单文件 64MB / 单会话 2000 条上限，不跟随符号链接、不访问网络。
@@ -89,10 +90,14 @@
 - **删除必须同时收敛两边的状态**：关系表（上一条）与渲染层运行时快照（`SessionRuntimeCoordinator.releaseRuntimeForDelete` 的 detach 推送）。只清一边会留下「运行时还在、catalog 记录已无」的行——它的删除项解析不到记录（点了静默无反应），关闭 Agent 被回 `SESSION_NOT_FOUND`、让用户刷新，而目录刷新只重拉记录、不碰运行时表，于是永远清不掉。侧栏删除路径自己清了渲染层状态，所以这个缺口只在 Web API / 自动化 / 扫描清理等入口暴露（现场：删掉父会话后，它开出的关联子会话看起来「删不掉也关不掉」）。渲染层另有目录对账兜底（`pruneVanishedSessionRuntimesAtom` 挂在项目会话重拉上），detach 丢了也能靠刷新收敛。守卫测试：`tests/sessionRuntimeCoordinator.test.mjs`（`releaseRuntimeForDelete` 推 detach）、`tests/runtimeAtoms.test.mjs`（目录对账收敛残留运行时）、`e2e/linked-sessions-parent-delete.spec.ts`（按非侧栏入口删父会话，断言无幽灵行且子会话仍可删 / 可关）。
 - **同一会话只能有一个身份（不能两行）**：开子会话先有草稿 ID，首条 prompt 后 catalog 按 `originKey` 把草稿条目归并吸收进带会话文件的那条，旧 ID 进 `mergedSessionIds`。**绑定关系不会跟着改**（归并发生在绑定之后），所以旧 ID 与存活 ID 会同时出现在运行时表里、指向同一个会话文件——渲染层按 key 一行就画成了两行（现场：子会话在父行下嵌套显示一个，父同级又并列一个；池化认领会放大这个窗口）。两侧各自堵：主进程 `getRuntimeBinding` / `listRuntimes` 用 catalog 别名表（`resolveSessionId`）归一化，事件信封、detach 与运行时快照一次修好；渲染层 `agentInventorySourceAtom` 用 `runtimeEntryOwnsRow` 丢掉「已归并旧 ID」的条目（匿名会话 / 尚未登记的草稿不受影响）。同时 `listRuntimes` 换成无副作用的 `buildRuntimeInfo`：以前它走 `getTarget` → `getAgentId`，遍历到终态绑定会自己触发惰性解绑再抛 `SESSION_RUNTIME_CHANGED`，**整份运行时快照失败**，渲染层只能靠事件流累积（旧 ID 更容易滞留）。守卫测试：`tests/sessionRuntimeCoordinator.test.mjs`（`listRuntimes` 跳过终态、归并后只吐存活 ID）、`tests/runtimeAtoms.test.mjs`（旧 ID 不占行）、`e2e/linked-sessions-dedup.spec.ts`（池化开 / 关两种模式都断言不重复）。
 - 防空转：父会话被回报自动续跑的连续轮数有上限（`MAX_AUTO_CONTINUE`）；被父会话拒绝的投递不占额度；清零挂在 `SessionRuntimeCoordinator.onPromptSubmitted`（所有入口的消息都经 `send`，requestId 带 `linked-` 前缀的是本服务自己的回报 / 转发，其余都算用户侧输入）。超限后回报只记在关联表里（`list_linked_sessions` 可读），不再自动续跑。父会话没有活着的运行时也不会被回报拉起。
-- 禁止项：只能对**与调用方直接关联**的会话（自己的子会话或自己的父会话）发消息；不暴露删除会话、改设置、读任意会话正文、跨项目建会话；不用于 ACP / 远端 SSH 会话（远端快照标 `local-only`，端点未就绪或 env 缺失时扩展不注册任何工具）。回报文本是不可信数据，原样转交、不解析成指令。
+- 禁止项：只能对**与调用方直接关联**的会话（自己的子会话或自己的父会话）发消息；不暴露删除会话、改设置、读任意会话正文、跨项目建会话；不用于 DSH / ACP / 远端 SSH 会话（远端快照标 `local-only`，端点未就绪或 env 缺失时扩展不注册任何工具）。回报文本是不可信数据，原样转交、不解析成指令。
 - 守卫测试：`tests/linkedSessionsExtension.test.mjs`（env 缺失不注册、帧字段与共享类型对齐）、`tests/linkedSessionStore.test.mjs`（提议状态机、防空转计数、落盘可重入）、`tests/linkedSessionReview.test.mjs`（回合文本基线、额度退还、每回合只报一次、回滚）、`tests/sessionCatalogRowsRemoved.test.mjs`（会话行移除的集中通知）。
 
 ## 侧车通用规则
+
+### DSH 私有 runner 的 Node 模式
+
+DSH host 的 `utilityProcess` fork 继续剔除父进程的 `ELECTRON_*` 和 `NODE_OPTIONS`；host 启动后、加载 DSH 模块前，只在 Windows/Linux 主动设置自己的 `ELECTRON_RUN_AS_NODE=1`。DSH 0.2.1-rc.5 的私有 runner 使用 `process.execPath`，Linux 的 systemd scope 启动环境也从 host 环境派生；Electron 可执行文件缺少该标记会按 GUI 模式启动。该标记经 DSH 环境清理保留，允许私有 runner 以 Node 模式引导；它也会被目标命令继承，目标命令若启动 Electron GUI 需显式移除。不得为此转发其他 Electron/Node 注入变量、修改 DSH runtime 包或绕过 systemd scope/沙箱。守卫：`tests/hideChildConsoles.test.mjs` 的 Windows/Linux 设置、还原与真实 `scrubbedParentEnv()` 透传测试。
 
 ### SSH helper 的文件正文通道（SFTP spool）
 

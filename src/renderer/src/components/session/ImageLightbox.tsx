@@ -26,7 +26,7 @@ const KEY_PAN: Record<string, readonly [number, number]> = {
  * Markdown 正文图片复用同一套关闭/Esc/动作条语义——否则会多出第二套浮层实现。
  * 历史消息、输入框附件的图仍经 `ImagePreviewModal` 进来，两者渲染的是同一个组件。
  *
- * 键盘与焦点：
+ * 键盘与焦点（照 dsh 的 ImageLightbox 口径）：
  * - Esc 用**捕获阶段**监听并 `stopPropagation`：否则下层会话的快捷键（如 Esc 停止生成）会同时触发；
  * - 打开时焦点进关闭钮，卸载时**还原给打开它的元素**，键盘用户不会掉进 body；
  * - Tab/Shift+Tab 圈在浮层内循环，不会跑到被遮住的时间线里；
@@ -88,7 +88,7 @@ export function ImageLightbox(props: { src: string; alt: string; onClose: () => 
 			ref={dialogRef}
 			data-close-scope="panel"
 			tabIndex={-1}
-			className="image-preview-modal overflow-hidden outline-none"
+			className="image-preview-modal animate-pideck-surface-in overflow-hidden outline-none"
 			role="dialog"
 			aria-modal="true"
 			aria-label={props.alt || t("app.imagePreviewAlt")}
@@ -102,7 +102,7 @@ export function ImageLightbox(props: { src: string; alt: string; onClose: () => 
 			}}
 		>
 			{/* z-10：放大后的图片带 transform 会自建层叠上下文，与定位元素同层绘制；不加这一档关闭钮会被大图盖住 */}
-			<button ref={closeRef} data-close-action="true" type="button" className="image-preview-close z-10" onClick={onClose} aria-label={t("app.imagePreviewClose")}>
+			<button ref={closeRef} data-close-action="true" type="button" className="image-preview-close z-10 transition-[color,background-color,transform] duration-fast ease-out-quint active:scale-95" onClick={onClose} aria-label={t("app.imagePreviewClose")}>
 				<X size={20} strokeWidth={2.4} />
 			</button>
 			<img

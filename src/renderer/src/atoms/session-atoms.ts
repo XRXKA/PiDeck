@@ -7,6 +7,8 @@ import type { Getter, Setter } from "jotai";
 import { selectAtom } from "jotai/utils";
 import type { AgentRuntimeState, AgentStatus, ChatMessage, RemoteSessionExtensions, SessionRuntimeEvent, SessionRuntimeInfo } from "../../../shared/types";
 import { mergeAgentRuntimeState } from "../utils/agentRuntimeState";
+import { areSessionRuntimeViewsEqual } from "./sessionRuntimeEquality";
+import { readAgentActivity } from "../../../shared/agentActivity";
 import { isSessionTurnRunning } from "../utils/sessionActivityClock";
 import { shouldRefreshOutlineForRuntimeUpsert } from "./outlineRevision";
 import { releaseSessionOutlineProjection } from "./outlineProjectionCache";
@@ -121,6 +123,7 @@ export const replaceSessionRuntimesAtom = atom(null, (get, set, runtimes: Sessio
 			agentId: runtime.agentId,
 			runtimeGeneration: runtime.runtimeGeneration,
 			status: runtime.status,
+			activity: runtime.status === "starting" || runtime.status === "running" ? readAgentActivity(runtime.activity) : undefined,
 			state: bindingChanged ? undefined : existing?.state,
 			updatedAt: Date.now(),
 			projectId: runtime.projectId,
@@ -150,32 +153,51 @@ function clearStoppedSessionFlag(get: Getter, set: Setter, sessionId: string): v
 	set(stoppedSessionIdsAtom, next);
 }
 
+/**
+ * 本会话换认新的 live 思考段。
+ *
+ * 主进程 rebind（重载 / finalize 迟到身份修正，见 liveStreamChannel 的
+ * rebindSegmentFrom/To）或上一段还没等到 History 交接就开了新段时，旧 id 永远等不到
+ * done/History 释放：条目和它的 atomFamily 实例会一直留在 Map 里（长跑按轮次无界增长）。
+ * 新 id 认领即释放旧段；ThinkingStep 缺 live 条目会回退 History 的 group.text，不会空白。
+ */
+function adoptSessionLiveThinkingId(get: Getter, set: Setter, sessionId: string, id: string): void {
+	const prevId = get(liveThinkingIdBySessionAtom)[sessionId];
+	if (prevId === id) return;
+	if (prevId) {
+		// DSH 兜底段 id 的 seq 按会话计数，同 id 可能被别的会话占用：只清本会话的条目。
+		const prevEntry = get(streamingThinkingByIdAtom)[prevId];
+		if (prevEntry?.sessionId === sessionId) {
+			set(streamingThinkingByIdAtom, (prevMap) => {
+				if (!(prevId in prevMap)) return prevMap;
+				const nextMap = { ...prevMap };
+				delete nextMap[prevId];
+				return nextMap;
+			});
+			disposeStreamingThinkingFamily(prevId);
+		}
+	}
+	set(liveThinkingIdBySessionAtom, (prevMap) => ({ ...prevMap, [sessionId]: id }));
+}
+
 /** 清除某会话的 live 思考通道（换绑 / 卸载 / detach）。 */
 function clearSessionLiveThinking(get: Getter, set: Setter, sessionId: string) {
 	const liveId = get(liveThinkingIdBySessionAtom)[sessionId];
-	const idsToDispose: string[] = [];
-	if (liveId) {
-		idsToDispose.push(liveId);
+	// 除了 liveId，还要清本会话不再 live 却仍在表里的段（早期换 id 残留、事件丢失），
+	// 否则 detach 只收口当前段，历史残留会跟着渲染进程活到退出。
+	const map = get(streamingThinkingByIdAtom);
+	const leftoverIds = Object.entries(map)
+		.filter(([id, entry]) => id !== liveId && entry.sessionId === sessionId)
+		.map(([id]) => id);
+	// 同一个 id 可能被别的会话占用（DSH 兜底 seq）：只释放本会话真正拥有的条目。
+	const liveOwned = liveId !== undefined && map[liveId]?.sessionId === sessionId;
+	const idsToDispose = liveOwned ? [liveId, ...leftoverIds] : leftoverIds;
+	if (idsToDispose.length > 0) {
 		set(streamingThinkingByIdAtom, (prevMap) => {
-			if (!(liveId in prevMap)) return prevMap;
 			const nextMap = { ...prevMap };
-			delete nextMap[liveId];
+			for (const id of idsToDispose) delete nextMap[id];
 			return nextMap;
 		});
-	} else {
-		// 兜底：按 sessionId 扫一遍，防止 liveId 映射丢失后残留段。
-		const map = get(streamingThinkingByIdAtom);
-		const leftoverIds = Object.entries(map)
-			.filter(([, entry]) => entry.sessionId === sessionId)
-			.map(([id]) => id);
-		if (leftoverIds.length > 0) {
-			idsToDispose.push(...leftoverIds);
-			set(streamingThinkingByIdAtom, (prevMap) => {
-				const nextMap = { ...prevMap };
-				for (const id of leftoverIds) delete nextMap[id];
-				return nextMap;
-			});
-		}
 	}
 	set(liveThinkingIdBySessionAtom, (prevMap) => {
 		if (!(sessionId in prevMap)) return prevMap;
@@ -249,6 +271,9 @@ function tryReleaseLiveThinkingAfterHistory(get: Getter, set: Setter, sessionId:
 	const messages = get(sessionMessagesCacheAtom)[sessionId]?.messages ?? [];
 	const ready = messages.some((message) => message.id === messageId && Boolean(message.thinking?.trim()));
 	if (!ready) return;
+	const entry = get(streamingThinkingByIdAtom)[liveId];
+	// liveId 按 id 全局索引，DSH 兜底 seq 跨会话可能撞 id；本会话 History 就绪不能清掉对方条目。
+	if (entry && entry.sessionId !== sessionId) return;
 	set(streamingThinkingByIdAtom, (prevMap) => {
 		if (!(liveId in prevMap)) return prevMap;
 		const nextMap = { ...prevMap };
@@ -324,10 +349,10 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 		...(bindingChanged
 			? {
 					runtimeGeneration: event.runtimeGeneration,
-					status: "detached" as const,
+					status: !currentRuntime.agentId && currentRuntime.status === "starting" ? ("starting" as const) : ("detached" as const),
 					updatedAt: 0,
-					// 新绑定不能继承旧 agent 的运行时状态：清掉残留 state，
-					// 否则底栏 state?.modelName 优先于 record 显示旧模型（模型切换后显示旧）。
+					// 无 agent 的合成 starting 跨 bind 保留到真实 status 到达，避免 runtime-state 先到卸载输入框。
+					// 新绑定不继承旧 agent 的 state，否则底栏优先显示旧模型；保留的只是 session 级激活意图。
 					// 真实值由后续 agents:runtime-state 事件（含 applyPreferences 后的主动推送）填充。
 					// 但**会话级事实必须留**：`remoteTrustUnhandled` 只随 `agents:state` 的 tab 快照下发，
 					// `agents:runtime-state` 载荷里没有它——在这里丢掉就再没人补，远端会话的
@@ -360,6 +385,8 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 			nextRuntime = {
 				...nextRuntime,
 				status,
+				// 快照是完整的当前阶段；无字段/空闲/终态必须清掉旧计时，不能 sticky。
+				activity: status === "starting" || status === "running" ? readAgentActivity(payload.activity) : undefined,
 				// 终态（error/closed）会话不再需要运行时状态（goal/todos/model 上下文等），
 				// 清空以释放渲染进程内存；但上下文超限是一个可操作的恢复态：
 				// 即使会话进入 error，圆环仍必须保留这个最小标记，才能提供「压缩后重试」入口。
@@ -373,9 +400,9 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 				createdAt: typeof payload.createdAt === "number" ? payload.createdAt : nextRuntime.createdAt,
 				compactionCount: typeof payload.compactionCount === "number" ? payload.compactionCount : nextRuntime.compactionCount,
 				noSession: payload.noSession === true || nextRuntime.noSession,
-				// backend 只在运行时事件里透传（acp=ACP CLI 会话，tab 侧栏徽章与配对依赖它），
+				// backend 只在运行时事件里透传（dsh=DSH host 会话；acp=ACP CLI 会话，tab 侧栏徽章与配对依赖它），
 				// 其余一律回落本地状态，防止旧事件把已知后端冲掉。
-				backend: payload.backend === "acp" ? payload.backend : (nextRuntime.backend ?? "pi"),
+				backend: payload.backend === "dsh" || payload.backend === "acp" ? payload.backend : (nextRuntime.backend ?? "pi"),
 				// 远端 trust 标记只在远端会话上出现；旧 main 的载荷没有这个字段（undefined）。
 				// 同一绑定内 sticky（会话身份含 hostId，不会本地↔远端跳变），避免 refresh 抖动。
 				remoteTrustUnhandled: payload.remoteTrustUnhandled === true || nextRuntime.remoteTrustUnhandled,
@@ -451,12 +478,8 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 						[id]: nextEntry,
 					});
 				}
-				if (get(liveThinkingIdBySessionAtom)[event.sessionId] !== id) {
-					set(liveThinkingIdBySessionAtom, {
-						...get(liveThinkingIdBySessionAtom),
-						[event.sessionId]: id,
-					});
-				}
+				// 先认领 id（顺带释放被顶掉的旧段），再判 History 是否已接管本段。
+				adoptSessionLiveThinkingId(get, set, event.sessionId, id);
 				tryReleaseLiveThinkingAfterHistory(get, set, event.sessionId);
 			} else {
 				const streaming = endedAt <= 0;
@@ -475,12 +498,7 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 						},
 					});
 				}
-				if (get(liveThinkingIdBySessionAtom)[event.sessionId] !== id) {
-					set(liveThinkingIdBySessionAtom, {
-						...get(liveThinkingIdBySessionAtom),
-						[event.sessionId]: id,
-					});
-				}
+				adoptSessionLiveThinkingId(get, set, event.sessionId, id);
 			}
 		}
 		if (bindingChanged) {
@@ -576,6 +594,7 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 							messages: carryPendingUserMessages(current.messages, merged),
 							source: "runtime",
 							windowStart: W,
+							windowStartFilePos: payloadWindowStartFilePos ?? current.windowStartFilePos,
 							outlineChanged,
 							history: current.history,
 							cardCount,
@@ -598,7 +617,7 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 				// （见 historyPrefixFromDiskPage 注释）。已是 runtime 前缀的照旧走 reconcile。
 				set(cacheSessionMessagesAtom, {
 					sessionId: event.sessionId,
-					// 全量替换同样可能丢掉尚未被宿主记录的乐观用户消息（模型解析失败
+					// 全量替换同样可能丢掉尚未被宿主记录的乐观用户消息（DSH 模型解析失败
 					// 会让回合直接 error 收口，用户消息从未进日志）——接回原位，避免「消息被吞」。
 					messages: carryPendingUserMessages(current?.messages ?? [], segment),
 					source: "runtime",
@@ -639,32 +658,9 @@ export const applySessionRuntimeEventAtom = atom(null, (get, set, event: Session
 			[event.sessionId]: nextUi,
 		});
 	}
-	// 2026-08 治理：无实质变化的推送跳过 atom 写入（emitStreamingStatePatch 在
-	// 流式期间每 50ms 一推且状态相同）。sessionRuntimeByIdAtom 的订阅者含整个
-	// timeline，新对象写入 = 100/s 级全量重渲染（O(消息数) + 分配压力），
-	// 是渲染进程 CPU 满载与 V8 committed 只涨不缩的根源。updatedAt 不参与比较
-	// （始终变化），跳过更新时也不刷新它——真正的状态变化必然伴随上述字段变化。
-	const runtimeUnchanged =
-		!bindingChanged &&
-		currentRuntime.agentId === nextRuntime.agentId &&
-		currentRuntime.runtimeGeneration === nextRuntime.runtimeGeneration &&
-		currentRuntime.status === nextRuntime.status &&
-		currentRuntime.state === nextRuntime.state &&
-		currentRuntime.projectId === nextRuntime.projectId &&
-		currentRuntime.cwd === nextRuntime.cwd &&
-		currentRuntime.title === nextRuntime.title &&
-		currentRuntime.piSessionId === nextRuntime.piSessionId &&
-		currentRuntime.sessionPath === nextRuntime.sessionPath &&
-		currentRuntime.createdAt === nextRuntime.createdAt &&
-		currentRuntime.compactionCount === nextRuntime.compactionCount &&
-		currentRuntime.noSession === nextRuntime.noSession &&
-		currentRuntime.backend === nextRuntime.backend &&
-		currentRuntime.deckSessionId === nextRuntime.deckSessionId &&
-		// 远端 trust 标记参与「无变化」判定：它在同一绑定内首次出现时若被跳过写入，
-		// 本会话就永远看不到那条提示（本机会话两个值都是 undefined，不影响原行为）。
-		currentRuntime.remoteTrustUnhandled === nextRuntime.remoteTrustUnhandled &&
-		// 注入面同样参与：能力门晚到一步就会被旧值盖掉（只在 spawn/reattach 后出现）。
-		JSON.stringify(currentRuntime.remoteExtensions ?? null) === JSON.stringify(nextRuntime.remoteExtensions ?? null);
+	// Skip no-op snapshots: updatedAt changes every poll, but only meaningful runtime fields
+	// should replace the object subscribed to by the full timeline.
+	const runtimeUnchanged = areSessionRuntimeViewsEqual(currentRuntime, nextRuntime, bindingChanged);
 	if (!runtimeUnchanged) {
 		set(sessionRuntimeByIdAtom, {
 			...get(sessionRuntimeByIdAtom),
@@ -765,7 +761,7 @@ export const removeSessionStateAtom = atom(null, (get, set, sessionId: string) =
 	// 2027-02：除本文件内的 family 外，composer 六件套 / 命令表 / outline / runtime UI /
 	// 侧栏状态等跨模块 family 通过登记表统一释放（原先 15 个 family 完全没有释放路径）。
 	removeRegisteredSessionFamilies(sessionId);
-	// 数据不在 atomFamily 里的模块（如提问回显）经登记表提供清理写 atom
+	// 数据不在 atomFamily 里的模块（如 DSH 提问回显）经登记表提供清理写 atom
 	for (const disposalAtom of getSessionDisposalAtoms()) {
 		set(disposalAtom as Parameters<typeof set>[0], sessionId);
 	}
@@ -814,10 +810,10 @@ export const pendingMessageJumpAtom = atom<{ sessionId: string; messageId: strin
 /**
  * 发送期「乐观用户消息」接管规则（纯函数，可单测）。
  *
- * 背景（2026-10 用户反馈「会话失败后发送的消息被吞了」）：
+ * 背景（2026-10 用户反馈「DSH 会话失败后发送的消息被吞了」）：
  * 渲染层发出提示词时会先往缓存塞一条乐观用户气泡（id = requestId），等宿主把它写进
- * 会话日志后再由运行时快照替换成正式消息。模型解析发生在回合的 prepareRequest
- * 阶段（先 prepareRequest，再 append user/message），
+ * 会话日志后再由运行时快照替换成正式消息。DSH 的模型解析发生在回合的 prepareRequest
+ * 阶段（@deepseek-ai/dsh-agent-loop：step() 先 prepareRequest，再 append user/message），
  * 早于把用户消息写进日志——模型配置错误（pi-ai provider … has no configured model）
  * 时回合直接以 error 收口，用户消息从未落盘：随后的快照里没有它，乐观气泡被整段替换，
  * 界面上只剩一条错误诊断，用户刚发出的内容凭空消失。

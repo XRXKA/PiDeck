@@ -1,4 +1,5 @@
 import type { ProjectFileTarget } from "./project";
+import type { AcpSessionMetadata } from "./acp";
 
 export type ChatRole = "user" | "assistant" | "tool" | "system" | "error";
 
@@ -40,7 +41,7 @@ export type ChatMessage = {
 	/**
 	 * 本条 assistant 消息实际使用的模型（provider + modelId）。
 	 * 来源：pi 会话文件每条 assistant 消息自带 provider/model 字段，实时链路由
-	 * message_end 的完整消息提供。
+	 * message_end 的完整消息提供；DSH 用当轮 request/context 上报的路由模型。
 	 * 旧数据、非模型产出的消息（错误/扩展输出）与 ACP 会话可能缺失，渲染层按缺省不显示。
 	 */
 	model?: { provider: string; modelId: string };
@@ -169,7 +170,7 @@ export type SessionRuntimeModelSelection = SessionModelPreference & {
  */
 export type SessionSortModeId = "updatedAt" | "createdAt" | "title";
 
-export type SessionSummary = {
+export type SessionSummary = AcpSessionMetadata & {
 	id: string;
 	/** Local scanner identity; session consumers should use locator and catalog ID. */
 	filePath: string;
@@ -205,10 +206,10 @@ export type SessionSummary = {
 	messageCount: number;
 	/** 会话来源：pi 原生、Codex 导入、Claude 导入、OpenCode 导入 */
 	source?: SessionSource;
-	/** 运行时后端；缺省 "pi"。 */
+	/** 运行时后端；缺省 "pi"。草稿/历史行用来区分 DSH 会话。 */
 	backend?: import("./agent").AgentBackend;
 	/**
-	 * 外部连接渠道（微信/飞书桥建的会话）：来源徽标区分后端，渠道徽标区分「从哪来」。
+	 * 外部连接渠道（微信/飞书桥建的会话）：来源徽标只能区分 pi/dsh，渠道徽标区分「从哪来」。
 	 * 由 catalog 记录透传（见 sessionRecordToSummary），扫描摘要不带该字段。
 	 */
 	channel?: SessionChannel;
@@ -224,13 +225,25 @@ export type SessionSummary = {
 	thinkingLevel?: string;
 	/** 会话里存在生图消息（openai-images / imageGen 标记）；侧栏显示图片角标便于查找 */
 	hasImageGen?: boolean;
-	/** ACP 工具 id；backend=acp 的会话用来解析侧栏/tab 品牌徽标（与 TurnAuthorHeader 同源）。 */
-	acpToolId?: string;
+	/** DSH 会话身份（DSH host 的 sessionId）；backend=dsh 的会话用来重启后 attach 旧会话。 */
+	dshSessionId?: string;
 	codexSessionId?: string;
 	codexThreadSource?: "user" | "subagent";
 	codexParentThreadId?: string;
 	codexAgentRole?: string;
 	codexAgentNickname?: string;
+};
+
+/**
+ * DSH 归档区会话清单行（G14）：host 目录已移入 .pideck-archive 的会话。
+ * title 可选：归档 manifest 自 G14+ 起携带，旧归档缺省时由主进程
+ * 从归档目录的会话日志前缀只读折叠补全；仍缺省则 UI 回退 cwd 末段/id。
+ */
+export type ArchivedDshSession = {
+	dshSessionId: string;
+	cwd: string;
+	archivedAt: number;
+	title?: string;
 };
 
 /**
@@ -269,7 +282,7 @@ export type RemoteArchivedSessionDeleteAnswerResult =
 	| { ok: false; code: string };
 
 /** PiDeck-owned session identity, independent from a running Pi process. */
-export type SessionRecord = {
+export type SessionRecord = AcpSessionMetadata & {
 	id: string;
 	projectId: string;
 	title: string;
@@ -284,10 +297,10 @@ export type SessionRecord = {
 	channel?: SessionChannel;
 	/** 侧边任务会话标记（见 SessionSummary.sideTask）；面板归属与主区 Tab 抑制的唯一判据。 */
 	sideTask?: boolean;
-	/** 运行时后端；缺省 "pi"，旧 catalog 数据无需迁移。 */
+	/** 运行时后端（pi/dsh）；缺省 "pi"，旧 catalog 数据无需迁移。 */
 	backend?: import("./agent").AgentBackend;
 	additionalDirectories?: string[]; // ACP 附加根目录（#560）：会话级完整列表，session/new 与 session/load 都按它下发
-	/** Canonical file-backed location; absent for imagegen and anonymous sessions. */
+	/** Canonical file-backed location; absent for DSH, imagegen, and anonymous sessions. */
 	locator?: SessionLocator;
 	/** Local-only compatibility path; use locator for history routing. */
 	filePath?: string;
@@ -314,18 +327,17 @@ export type SessionRecord = {
 	status: "draft" | "active";
 	model?: SessionModelPreference;
 	thinkingLevel?: string;
-	/** 权限预设（read-only / workspace-write / danger-full-access）；
-	 *  草稿期预选，激活时经 /permission 命令应用。 */
+	/** DSH 权限预设（read-only / workspace-write / danger-full-access）；
+	 *  草稿期预选，激活时经 /permission 命令应用到 host 会话。 */
 	permissionPreset?: string;
 	/**
-	 * agent 预设（会话「模式」）。草稿期预选，激活新建会话时随 sessions.create 应用；
-	 * attach 已存在会话时读回实际值回写。会话创建后固定，不可运行时切换。
+	 * DSH agent 预设（会话「模式」：standard/code/minimal/cordis 或用户预设）。
+	 * 草稿期预选，激活新建 host 会话时随 sessions.create 应用（host 持久化到会话 header）；
+	 * attach 已存在会话时从 host 读回实际值回写。会话创建后固定，不可运行时切换。
 	 */
 	agentPreset?: string;
-	/** ACP 会话身份（agent 侧 sessionId）；backend=acp 的会话用来重启后 session/load 恢复。 */
-	acpSessionId?: string;
-	/** ACP 工具预选（AcpToolConfig.id）：backend=acp 草稿期选哪个 CLI；激活后回写实际工具。 */
-	acpToolId?: string;
+	/** DSH 会话身份（DSH host 的 sessionId）；backend=dsh 的会话用来重启后 attach 旧会话。 */
+	dshSessionId?: string;
 	/** 会话级代理覆盖（缺省 = 跟随全局）；沿用全局代理 URL，仅生效于下次 spawn。 */
 	proxy?: SessionProxyOverride;
 	createdAt: number;
@@ -348,7 +360,7 @@ export type CreateSessionDraftInput = {
 	thinkingLevel?: string;
 	/** 运行时后端；缺省 "pi"（旧调用方无需改动）。 */
 	backend?: import("./agent").AgentBackend;
-	/** agent 预设（会话「模式」）草稿期预选；激活时随 sessions.create 应用。 */
+	/** DSH agent 预设（会话「模式」）草稿期预选；激活时随 sessions.create 应用。 */
 	agentPreset?: string;
 	/** ACP 工具预选（AcpToolConfig.id）：backend=acp 草稿期选哪个 CLI，激活时随 create 应用。 */
 	acpToolId?: string;
@@ -378,12 +390,12 @@ export type ResolvedLaunchDefaults = {
 	 * shared/modelThinkingLevels.ts）。thinkingLevel 只按解析出的模型算一份，而引导页
 	 * 用户可以改选模型——渲染层拿这张表按**当前展示的模型**反查，才能让底栏显示与
 	 * 创建时实际套用（createDraft 同样按最终模型查表）保持一致。
-	 * 表非空时才返回。
+	 * 非 DSH 后端且表非空时才返回。
 	 */
 	modelThinkingLevels?: Record<string, string>;
 };
 
-/** sessions.resolve-launch-defaults 入参：只需声明后端；缺省按 pi 解析。 */
+/** sessions.resolve-launch-defaults 入参：只需声明后端；缺省按非 DSH 解析。 */
 export type ResolveLaunchDefaultsInput = {
 	backend?: import("./agent").AgentBackend;
 };
@@ -407,15 +419,17 @@ export type UpdateSessionRecordInput = {
 	/** null = 清空（切后端时丢掉另一套目录里的模型）。 */
 	model?: SessionModelPreference | null;
 	thinkingLevel?: string | null;
-	/** 会话权限预设（草稿期预选；激活会话经 /permission 命令应用后回写同步）。 */
+	/** DSH 会话权限预设（草稿期预选；激活会话经 /permission 命令应用后回写同步）。 */
 	permissionPreset?: string | null;
-	/** agent 预设（会话「模式」）：仅草稿期可改；激活后由会话回写为准。 */
+	/** DSH agent 预设（会话「模式」）：仅草稿期可改；激活后由 host 会话 header 回写为准。 */
 	agentPreset?: string | null;
-	/** 后端：仅草稿期可变更；会话激活（active/有 runtime）后锁定——不同后端
-	 *  的会话文件格式不同，中途切换会导致消息同步渲染不可靠。 */
+	/** 后端（pi/dsh）：仅草稿期可变更；会话激活（active/有 runtime）后锁定——pi 会话文件
+	 *  与 DSH session log 格式不同，中途切换会导致消息同步渲染不可靠。 */
 	backend?: import("./agent").AgentBackend;
 	/** ACP 工具预选（AcpToolConfig.id）：与 backend:"acp" 配套，仅草稿期可改；null = 清除预选。 */
 	acpToolId?: string | null;
+	/** 外部 ACP 会话显式固定/认领为 PiDeck 管辖来源。 */
+	acpProvenance?: "pideck" | "imported";
 	additionalDirectories?: string[]; // ACP 附加根目录（#560）：缺省 = 不改；[] = 清空
 	/** 会话级代理覆盖；null = 恢复跟随全局（清除已保存覆盖）。 */
 	proxy?: SessionProxyOverride | null;
@@ -470,7 +484,6 @@ export type SendPromptInput = {
 
 /** 主进程完成 pi prompt 预检后的明确接收结果。deferral = 宿主判定「此刻不可投递」（目前只有 pi 压缩上下文：prompt() 会无条件拒收，与 streamingBehavior 无关，见 dist/core/agent-session.js 的守卫）：消息确定没送到但也不是失败，渲染层据此退回本地队列、压缩结束后补发。 */
 export type SendPromptResult = { accepted: true } | ({ accepted: false; error: string; delivery?: "rejected"; deferral?: "compaction-in-progress" } & I18nDescriptor) | ({ accepted: false; error: string; delivery: "unknown" } & I18nDescriptor);
-
 export type SendSessionPromptInput = Omit<SendPromptInput, "agentId"> & {
 	sessionId: string;
 	requestId: string;
@@ -491,7 +504,7 @@ export type SendSessionPromptResult = SendPromptResult & {
 	runtimeGeneration?: number;
 };
 
-import type { AgentStatus, AgentUiResponse } from "./agent";
+import type { AgentStatus, AgentTab, AgentUiResponse } from "./agent";
 
 export type SessionRuntimeEvent = {
 	kind?: "event" | "detach";
@@ -522,29 +535,30 @@ export type RemoteSessionExtensions = {
 	detail?: string;
 };
 
-export type SessionRuntimeInfo = SessionRuntimeTarget & {
-	projectId: string;
-	cwd: string;
-	status: AgentStatus;
-	sessionPath?: string;
-	createdAt: number;
-	compactionCount?: number;
-	noSession?: boolean;
-	/**
-	 * 远端会话标记（P4.2 的字段名；P4.4b 后它不再表示「资源未加载」，而是「远端项目 trust 由 PiDeck 的
-	 * 决策表管理」）。渲染层用它决定**是否**显示 trust 条；四种展示态（未决策 / 已信任 / 已拒绝 /
-	 * 因 endpoint 变更作废）来自决策表，不依赖任何 pi 事件（目标远端版本没有 `project_trust` 事件）。
-	 * 本机会话不带它；预览层按它显示常驻提示（缺失 ⇒ 不显示）。
-	 *
-	 * 放在 runtime info 里而不只走 `agents:state`：那个推送只在该会话发生状态变化时才来，
-	 * 而 runtime 快照（`sessions:runtime-info`）是渲染层重载/首次渲染时就能拿到的。
-	 */
-	remoteTrustUnhandled?: boolean;
-	/** 远端会话实际注入的内置扩展（见 `RemoteSessionExtensions`）；本机会话不带。 */
-	remoteExtensions?: RemoteSessionExtensions;
-	/** PiDeck 会话身份（AgentTab.deckSessionId 透传）：渲染层侧栏 ACP「agent↔会话」配对用，缺它会把同一会话画成两行。 */
-	deckSessionId?: string;
-};
+export type SessionRuntimeInfo = SessionRuntimeTarget &
+	Pick<AgentTab, "activity"> & {
+		projectId: string;
+		cwd: string;
+		status: AgentStatus;
+		sessionPath?: string;
+		createdAt: number;
+		compactionCount?: number;
+		noSession?: boolean;
+		/**
+		 * 远端会话标记（P4.2 的字段名；P4.4b 后它不再表示「资源未加载」，而是「远端项目 trust 由 PiDeck 的
+		 * 决策表管理」）。渲染层用它决定**是否**显示 trust 条；四种展示态（未决策 / 已信任 / 已拒绝 /
+		 * 因 endpoint 变更作废）来自决策表，不依赖任何 pi 事件（目标远端版本没有 `project_trust` 事件）。
+		 * 本机会话不带它；预览层按它显示常驻提示（缺失 ⇒ 不显示）。
+		 *
+		 * 放在 runtime info 里而不只走 `agents:state`：那个推送只在该会话发生状态变化时才来，
+		 * 而 runtime 快照（`sessions:runtime-info`）是渲染层重载/首次渲染时就能拿到的。
+		 */
+		remoteTrustUnhandled?: boolean;
+		/** 远端会话实际注入的内置扩展（见 `RemoteSessionExtensions`）；本机会话不带。 */
+		remoteExtensions?: RemoteSessionExtensions;
+		/** PiDeck 会话身份（AgentTab.deckSessionId 透传）：渲染层侧栏 ACP「agent↔会话」配对用，缺它会把同一会话画成两行。 */
+		deckSessionId?: string;
+	};
 
 export type SessionCommandErrorCode =
 	| "SESSION_NOT_FOUND"

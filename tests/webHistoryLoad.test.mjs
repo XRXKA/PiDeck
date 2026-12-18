@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-const { shouldActivateAcpHistory, shouldApplyHistorySnapshot, isStaleAgainstLiveStream, decideHistorySnapshotApplication } = loadTsCommonJs("src/renderer/src/web/webHistoryLoad.ts");
+const { shouldActivateAcpHistory, shouldApplyHistorySnapshot, isStaleAgainstLiveStream, decideHistorySnapshotApplication, catchUpRetryDelay } = loadTsCommonJs("src/renderer/src/web/webHistoryLoad.ts");
 
 test("ACP 冷会话需要后台激活以恢复 agent 侧历史", () => {
 	assert.equal(shouldActivateAcpHistory({ backend: "acp", hasRuntime: false, attempted: false }), true);
 	assert.equal(shouldActivateAcpHistory({ backend: "acp", hasRuntime: true, attempted: false }), false, "已有 runtime 时由 session/load 自己重放");
 	assert.equal(shouldActivateAcpHistory({ backend: "acp", hasRuntime: false, attempted: true }), false, "同一页面生命周期只尝试一次，轮询不得反复拉起 CLI");
 	assert.equal(shouldActivateAcpHistory({ backend: "pi", hasRuntime: false, attempted: false }), false, "pi 历史在本地文件，不需要激活");
-	assert.equal(shouldActivateAcpHistory({ backend: "imagegen", hasRuntime: false, attempted: false }), false, "生图后端历史同样不需要 ACP 激活");
+	assert.equal(shouldActivateAcpHistory({ backend: "dsh", hasRuntime: false, attempted: false }), false);
 });
 
 test("非 ACP 会话的空结果就是权威空历史", () => {
 	assert.equal(shouldApplyHistorySnapshot({ backend: "pi", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
-	assert.equal(shouldApplyHistorySnapshot({ backend: "imagegen", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
+	assert.equal(shouldApplyHistorySnapshot({ backend: "dsh", nextCount: 0, previousCount: 3, acpRuntimePending: false }), true);
 	assert.equal(shouldApplyHistorySnapshot({ backend: undefined, nextCount: 0, previousCount: 0, acpRuntimePending: false }), true);
 });
 
@@ -93,4 +93,10 @@ test("流式期间发起的快照一律不落地：多工具回合里它可能�
 		"skip",
 		"条数护栏拦不住工具行，必须按「请求发起时刻」拦截",
 	);
+});
+
+test("手机补拉在磁盘落后时会等一会儿再试，不会无限等", () => {
+	assert.equal(catchUpRetryDelay(0), 800);
+	assert.equal(catchUpRetryDelay(3), 3200);
+	assert.equal(catchUpRetryDelay(4), null);
 });

@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { useAtomValue } from "jotai";
-import { imageGenModuleHiddenAtom, videoGenModuleHiddenAtom, acpEnabledAtom, acpToolsAtom, sessionIsRemoteAtomFamily, sessionRemoteExtensionsAtomFamily } from "../../atoms";
+import { findAcpTool, groupAcpTools } from "../../../../shared/acpToolPresets";
+import { acpEnabledAtom, acpToolsAtom, agentProfilesAtom, dshModuleHiddenAtom, imageGenModuleHiddenAtom, pendingAgentBindingAtom, pendingAgentLaunchOverrideAtom, sessionIsRemoteAtomFamily, sessionRemoteExtensionsAtomFamily, videoGenModuleHiddenAtom } from "../../atoms";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, CornerDownLeft, Eye, EyeOff, FileText, GitBranch, ImageIcon, ImagePlus, LayoutGrid, ListChecks, Loader2, Paperclip, RefreshCw, Sparkles, Star, Target, X, Zap } from "lucide-react";
 import { t, type TranslationKey } from "../../i18n";
 import type { PromptEnhanceView } from "../../hooks/usePromptEnhance";
@@ -22,18 +23,19 @@ import type { ImageGenConfigFile } from "../../../../shared/imageGenConfig";
 import type { VideoGenConfigFile } from "../../../../shared/videoGenConfig";
 import { ProviderUsageInline } from "../app/ProviderUsageInline";
 import { useProviderUsageBatchRefresh } from "../../hooks/useProviderUsage";
-import { AcpToolLogo, PiLogo } from "./SessionSourceBadge";
+import { AcpToolLogo, DshLogo, PiLogo } from "./SessionSourceBadge";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "../ui-shadcn/select";
-import { computeModelDisplay, formatModelName, formatModelRef, resolveComposerLiveModel, type ModelPending } from "../../utils/modelPendingDisplay";
+import { computeModelDisplay, formatModelName, formatModelRef, resolveComposerLiveModel, resolveGuideDisplayModel, type ModelPending } from "../../utils/modelPendingDisplay";
 import { backendLockCopyKeys } from "../../utils/remoteCapabilityLimits";
-import { WELCOME_MODEL_KEY, isWelcomeModelLost, readWelcomeModelPreference, shouldClearWelcomePreference } from "../../utils/chatSessionBootstrap";
+import { WELCOME_DSH_MODEL_KEY, WELCOME_MODEL_KEY, isWelcomeModelLost, readWelcomeDshModelPreference, readWelcomeModelPreference, shouldClearWelcomePreference } from "../../utils/chatSessionBootstrap";
+import { resolvePendingAgentForGuide, resolvePendingAgentGuideModel } from "../../utils/pendingAgentLaunch";
 import { useBackendModelCatalog } from "../../hooks/useBackendModelCatalog";
 import { CommandPickerGroup, CommandPickerPanel, type CommandPickerFilter } from "../ui-shadcn/command-picker";
 import { computeModelPickerDefaultExpanded, groupModelsByProvider, modelPickerSearchFilter, modelRowLabel, modelRowName, orderProviderGroups, resolveModelPickerBody } from "./sessionPickerOptions";
 import { ComposerModeChip } from "./composer/ComposerModeChip";
 import { AcpConfigControls } from "./AcpConfigControls";
 import { ModelPriceTagBadge } from "./ModelPriceTagBadge";
-import type { AgentBackend, AgentRuntimeState, AvailableModel, ComposerAgentMode, GitBranchInfo, ModelListFailReason, ModelListReport, SessionRecord, SessionRuntimeTarget } from "../../../../shared/types";
+import type { AgentBackend, AgentRuntimeState, AvailableModel, ComposerAgentMode, GitBranchInfo, ModelListFailReason, ModelListReport, SessionRecord, SessionRuntimeTarget, UsageProbeBackend } from "../../../../shared/types";
 
 /** 单个 extension widget 卡片：可折叠标题栏 + 内容行，支持手动关闭 */
 // widgetKey 由扩展定义且跨重启稳定,可按 widgetKey 持久化折叠状态。
@@ -170,9 +172,9 @@ export function ExtensionWidgetCard(props: {
 	);
 }
 
-/** 输入框底栏的后端选择下拉（pi / 生图 / ACP）：跟随会话后端（新建会话默认 pi，由设置项 defaultAgentBackend 决定）。
+/** 输入框底栏的后端选择下拉（pi / dsh / 生图）：跟随会话后端（新建会话默认 pi，由设置项 defaultAgentBackend 决定）。
  * 触发区只显示当前后端 logo（不再带文字）；下拉选项保留文字便于选择时区分。
- * 用户在设置里隐藏了生图/生视频模块时不列对应选项；但当前草稿已选中该后端时仍保留，
+ * 用户在设置里隐藏了 DSH / 生图模块时不列对应选项；但当前草稿已选中该后端时仍保留，
  * 否则 Select 的当前值在列表里没有对应项，用户也无法看清自己选了什么。 */
 /**
  * ACP 工具品牌标记：按 acpToolId 从已登记工具里查（工具已被删除时找不到 → 通用终端图标）。
@@ -180,29 +182,26 @@ export function ExtensionWidgetCard(props: {
  */
 function AcpToolMark(props: { acpToolId?: string; className: string }) {
 	const acpTools = useAtomValue(acpToolsAtom);
-	return <AcpToolLogo tool={acpTools.find((tool) => tool.id === props.acpToolId)} className={props.className} />;
+	return <AcpToolLogo tool={findAcpTool(acpTools, props.acpToolId)} className={props.className} />;
 }
 
 export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?: string; disabled?: boolean; onChangeBackend: (backend: AgentBackend, acpToolId?: string) => void }) {
+	const dshHidden = useAtomValue(dshModuleHiddenAtom);
 	const imageGenHidden = useAtomValue(imageGenModuleHiddenAtom);
 	const videoGenHidden = useAtomValue(videoGenModuleHiddenAtom);
-	// ACP 是 opt-in：开关开启且登记了工具才列入口；已是 acp 会话时始终保留
-	//（同 imagegen 的「+当前后端」规则，避免切走后回不来）。
 	const acpEnabled = useAtomValue(acpEnabledAtom);
 	const acpTools = useAtomValue(acpToolsAtom);
 	const showAcp = (acpEnabled && acpTools.length > 0) || props.backend === "acp";
 	// 当前工具名：ACP 只显示图标，名称靠 title/aria-label 保留（用户反馈「看不出是 OpenCode
 	// 还是 Codex」）——logo 区分品牌，悬停/读屏再给具体名称。
-	const currentTool = props.backend === "acp" ? acpTools.find((tool) => tool.id === props.acpToolId) : undefined;
+	const currentTool = props.backend === "acp" ? findAcpTool(acpTools, props.acpToolId) : undefined;
 	const triggerLabel = currentTool?.name ?? t("sessionBackend.acp");
-	const displayLabel = props.backend === "acp" ? triggerLabel : props.backend === "imagegen" ? t("sessionBackend.imagegen") : props.backend === "videogen" ? t("sessionBackend.videogen") : t("sessionSource.pi");
+	const displayLabel = props.backend === "acp" ? triggerLabel : props.backend === "dsh" ? t("sessionBackend.dsh") : props.backend === "imagegen" ? t("sessionBackend.imagegen") : props.backend === "videogen" ? t("sessionBackend.videogen") : t("sessionSource.pi");
+	const showDsh = !dshHidden || props.backend === "dsh";
 	const showImageGen = !imageGenHidden || props.backend === "imagegen";
 	const showVideoGen = !videoGenHidden || props.backend === "videogen";
-	// 单层下拉 + 选项组：Agent CLI 组下直接列工具项（value 携带工具 id），
-	// 选中即切换后端+工具，radix 正常关弹层——不做两页式跳转（radix 选中项
-	// 会强制关弹层，受控拦截在异步 setState 下时序不稳，实测点选后弹层闪退）。
 	// 受控 value：acp 会话映射到「acp:<toolId>」才能在组内高亮当前工具。
-	const value = props.backend === "acp" && props.acpToolId ? `acp:${props.acpToolId}` : props.backend;
+	const value = props.backend === "acp" && props.acpToolId ? `acp:${currentTool?.id ?? props.acpToolId}` : props.backend;
 	return (
 		<Select
 			value={value}
@@ -229,7 +228,9 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 				    隐藏 shadcn SelectTrigger 自带的 chevron（[data-slot='select-icon']），
 				    否则 logo 与 chevron 并排（justify-between）→ 图标偏左不居中、
 				    16px chevron 与 14px logo 混排导致上下不齐。 */}
-				{props.backend === "imagegen" ? (
+				{props.backend === "dsh" ? (
+					<DshLogo className="size-[15px] shrink-0" />
+				) : props.backend === "imagegen" ? (
 					<ImageIcon className="size-[15px] shrink-0 text-muted-foreground" />
 				) : props.backend === "videogen" ? (
 					<Clapperboard className="size-[15px] shrink-0 text-muted-foreground" />
@@ -244,6 +245,12 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 					<PiLogo className="size-3.5 shrink-0" />
 					{t("sessionSource.pi")}
 				</SelectItem>
+				{showDsh ? (
+					<SelectItem value="dsh">
+						<DshLogo className="size-3.5 shrink-0" />
+						{t("sessionBackend.dsh")}
+					</SelectItem>
+				) : null}
 				{showVideoGen ? (
 					<SelectItem value="videogen">
 						<Clapperboard className="size-3.5 shrink-0 text-muted-foreground" />
@@ -256,17 +263,17 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
 						{t("sessionBackend.imagegen")}
 					</SelectItem>
 				) : null}
-				{showAcp ? (
-					<SelectGroup>
-						<SelectLabel className="text-xs text-muted-foreground">{t("sessionBackend.acp")}</SelectLabel>
-						{acpTools.map((tool) => (
+				{(showAcp ? groupAcpTools(acpTools) : []).map(({ labelKey, tools }) => (
+					<SelectGroup key={labelKey}>
+						<SelectLabel className="text-xs text-muted-foreground">{t(labelKey)}</SelectLabel>
+						{tools.map((tool) => (
 							<SelectItem key={tool.id} value={`acp:${tool.id}`}>
 								<AcpToolLogo tool={tool} className="size-3.5 shrink-0" />
 								<span className="truncate">{tool.name}</span>
 							</SelectItem>
 						))}
 					</SelectGroup>
-				) : null}
+				))}
 			</SelectContent>
 		</Select>
 	);
@@ -279,7 +286,7 @@ export function ComposerBackendPicker(props: { backend: AgentBackend; acpToolId?
  * gitInfo/branchByProject），让右侧 Git 面板与底栏分支保持同步，不在此组件内
  * 再开一条 git 通道。无分支数据时回退为只读 span（由调用方兜底）。
  */
-function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: boolean; onSwitchBranch: (branch: string) => void }) {
+export function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: boolean; onSwitchBranch: (branch: string) => void }) {
 	const [pendingBranch, setPendingBranch] = useState<string | null>(null);
 	return (
 		<>
@@ -289,7 +296,8 @@ function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: bool
 					<Button
 						variant="ghost"
 						size="sm"
-						className="composer-bar-btn branch h-7 max-w-[12rem] gap-1 rounded-md px-1.5 text-control font-medium text-muted-foreground hover:bg-muted/60"
+						className="composer-bar-btn branch h-7 max-w-[12rem] gap-1 rounded-md px-1 text-control font-medium text-muted-foreground hover:bg-muted/60"
+						disabled={props.disabled}
 						title={t("app.branchCurrent", {
 							branch: props.gitInfo.current,
 							count: props.gitInfo.branches.length,
@@ -308,7 +316,7 @@ function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: bool
 								// 当前分支不可再选（切换自身无意义）；选择后不立即切换，先走确认
 								disabled={current}
 								onSelect={() => setPendingBranch(branch)}
-								className="min-h-8 gap-2 px-2.5 py-1"
+								className="min-h-8 gap-2 px-2 py-1"
 							>
 								<span className={`grid size-6 shrink-0 place-items-center rounded-md ${current ? "bg-primary/12 text-primary" : "bg-muted text-muted-foreground"}`}>
 									<GitBranch size={13} strokeWidth={2} aria-hidden="true" />
@@ -326,6 +334,7 @@ function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: bool
 					message={t("git.branchSwitcherConfirmMessage", { branch: pendingBranch })}
 					confirmLabel={t("git.branchSwitcherConfirmLabel")}
 					onConfirm={() => {
+						if (props.disabled) return;
 						props.onSwitchBranch(pendingBranch);
 						setPendingBranch(null);
 					}}
@@ -336,7 +345,9 @@ function ComposerBranchSwitcher(props: { gitInfo: GitBranchInfo; disabled?: bool
 	);
 }
 
+/** Share session controls while letting ComposerArea place toolbar and status outside/inside the card explicitly. */
 export function ComposerBottomBar(props: {
+	renderLayout: (slots: { toolbar: ReactNode; statusBar: ReactNode }) => ReactNode;
 	sessionId: string;
 	/**
 	 * 底栏目录归属的项目（有 record 用 record.projectId，引导页/草稿用选中项目）。
@@ -388,6 +399,9 @@ export function ComposerBottomBar(props: {
 	quickMessagesControl?: ReactNode;
 	voiceControls: ReactNode;
 	sendControls: ReactNode;
+	statsLine?: ReactNode;
+	/** 起始页必要业务入口，复用添加菜单而非新增首屏按钮。 */
+	additionalMenuItems?: ReactNode;
 	onPickModel: () => void;
 	onPickPromptTemplate: () => void;
 	onPickSkill: () => void;
@@ -431,20 +445,23 @@ export function ComposerBottomBar(props: {
 	// 才读取 welcome localStorage。这样用户点选模型/思考档位后能立即看到结果，
 	// 首次发送再由 App.ensureSessionForSend 把同一显式选择带入真实会话。
 	// 该偏好可能指向已删除的模型（localStorage 残留，用户删除模型后底栏仍显示旧默认）：
-	// 引导页（无 record）模型目录：后端目录都要加载，才能对点选做存在性校验（pi 读
-	// models.json 列表）。目录命中主进程全局缓存（模型选择器同源），通常不会额外 fork pi。
+	// 引导页（无 record）模型目录：后端各自的目录都要加载，才能对各自的点选做存在性
+	// 校验（pi 读 models.json 列表，DSH 读 host catalog）。目录命中主进程全局缓存
+	//（模型选择器同源），通常不会额外 fork pi。
+	const isDsh = props.backend === "dsh";
 	const needsWelcomeCatalog = !props.record;
 	const { models: welcomeCatalogModels, report: welcomeCatalogReport } = useBackendModelCatalog({
 		sessionId: props.sessionId,
-		backend: "pi",
+		backend: isDsh ? "dsh" : "pi",
 		// 目录按项目路由：远端项目的引导页/草稿拿到的是那台服务器上的模型，
 		// 否则用户选到的模型在远端不存在，首条消息后又“变成”服务器上的列表。
 		// 与 ComposerPickerHost 同一份作用域（两处展示必须同一个目录）。
 		projectId: props.catalogProjectId,
 		enabled: needsWelcomeCatalog,
 	});
-	// 引导页点选存 WELCOME_MODEL_KEY（issue #253）。
-	const welcomeModel = needsWelcomeCatalog ? readWelcomeModelPreference()?.model : undefined;
+	// 引导页点选按后端读各自的存储（issue #253）：DSH 的模型是 host route 名，
+	// 存在 WELCOME_DSH_MODEL_KEY；读错会拿到 pi 的 model 去校验 DSH 目录（必然「失效」）。
+	const welcomeModel = needsWelcomeCatalog ? (isDsh ? readWelcomeDshModelPreference()?.model : readWelcomeModelPreference()?.model) : undefined;
 	const welcomeModelLost = isWelcomeModelLost(welcomeModel, welcomeCatalogModels);
 	// 删除不可逆，走保守判定：只有「一次成功的完整加载」才具备判死资格。
 	// 目录是按项目取的时候就是项目范围目录，不能拿它判死全局偏好的存在性。
@@ -458,32 +475,44 @@ export function ComposerBottomBar(props: {
 		// 失效偏好只清一次：下次引导页不再默认已删除的模型（创建时主进程也会兜底丢弃）。
 		if (clearWelcomePreference) {
 			try {
-				localStorage.removeItem(WELCOME_MODEL_KEY);
+				localStorage.removeItem(isDsh ? WELCOME_DSH_MODEL_KEY : WELCOME_MODEL_KEY);
 			} catch {
 				// localStorage 不可用时静默；展示层已忽略该偏好。
 			}
 		}
-	}, [clearWelcomePreference]);
-	const effectiveWelcomeModel = welcomeModelLost ? undefined : welcomeModel;
-	// 引导页（无 record）默认模型展示：与创建时的真实套用同序（点选 > 默认），
-	// 次序与主进程 resolveLaunchDefaultOptions 一致。
-	const guideDefaultModel = effectiveWelcomeModel ?? props.defaultModel;
+	}, [clearWelcomePreference, isDsh]);
+	const agents = useAtomValue(agentProfilesAtom);
+	const pendingAgentId = useAtomValue(pendingAgentBindingAtom);
+	const pendingAgentOverride = useAtomValue(pendingAgentLaunchOverrideAtom);
+	const pendingAgent = !props.record ? resolvePendingAgentForGuide(props.sessionId, pendingAgentId, agents) : undefined;
+	const effectiveWelcomeModel = resolvePendingAgentGuideModel({ pendingAgent, override: pendingAgentOverride, isDsh, models: welcomeCatalogModels, welcomeModel: welcomeModelLost ? undefined : welcomeModel }).model;
+	// 引导页（无 record）默认模型展示：与各后端创建时的真实套用同序（点选 > 默认）。
+	// 规则收拢到 resolveGuideDisplayModel，与 ComposerPickerHost 共用一份，避免两侧各自演化。
+	const guideDefaultModel = resolveGuideDisplayModel({
+		isDsh,
+		welcomeModel: effectiveWelcomeModel,
+		defaultModel: props.defaultModel,
+	});
 	// 模型优先取会话记录或引导页默认。记录缺 model 时用运行时状态兜底：
-	// pi 的 runtime.state 是 get_state 执行态，只在**没有已保存选择**时兜底（新建会话、
-	// 历史目录缺 model），把「正在跑的模型」显示出来而不是裸「模型: -」。
+	// - DSH 的 runtime.state 是 host 的会话级选择投影，缺记录时必须用它，否则会显示
+	//   全局部署默认，看起来像「别的会话的模型也改了」。
+	// - pi 的 runtime.state 是 get_state 执行态，只在**没有已保存选择**时兜底（新建会话、
+	//   历史目录缺 model），把「正在跑的模型」显示出来而不是裸「模型: -」。
 	// 有记录时必须仍然以记录为准：运行时状态不能覆盖用户保存的选择。
 	const runtimeModel = props.state ? { provider: props.state.provider, modelId: props.state.modelId, modelName: props.state.modelName } : undefined;
 	const liveModel = resolveComposerLiveModel({
 		record: props.record?.model,
-		runtime: !props.record?.model ? runtimeModel : undefined,
+		runtime: isDsh || !props.record?.model ? runtimeModel : undefined,
 		fallback: guideDefaultModel,
 	});
+	// 用量查询链路随会话后端：DSH 会话走 dsh（$DSH_HOME 配置 + 凭据库），其余走 pi。
+	// 圆球面板必须与 DSH 卡片/选择器同一 backend，否则查的是另一条 usage-probes.json。
 	const isImageGenMode = props.composerAgentMode === "imagegen";
 	const isVideoGenMode = props.composerAgentMode === "videogen";
 	// 生图/生视频底栏的「媒体后端」判据：模式 or 后端任一命中。
 	// 只按 mode 判会漏屏蔽引导页窗口——引导页没有 record，mode 由 record.backend 推导
 	// （controller 的 mode 三态分支），选了生图/生视频后端时 mode 仍是 normal，
-	// 于是权限（pi 安全等级）、飞书镜像、会话 LLM 模型 chip 全部照旧显示。
+	// 于是权限（pi 安全等级 / DSH 权限预设）、飞书镜像、会话 LLM 模型 chip 全部照旧显示。
 	// 生图判据：模式 or 后端任一命中（引导页没有 record，选了生图后端时 mode 仍是 normal）。
 	const imageGenComposer = isImageGenMode || props.backend === "imagegen";
 	const isMediaComposer = imageGenComposer || isVideoGenMode || props.backend === "videogen";
@@ -525,7 +554,7 @@ export function ComposerBottomBar(props: {
 	// hook 必须无条件调用：写成 `props.backend === "acp" ? useAtomValue(...) : undefined` 会让
 	// 「切到 ACP 后端」这次渲染比上一次多一个 hook，直接抛 React #310（渲染的 hook 数多于上次）。
 	const acpTools = useAtomValue(acpToolsAtom);
-	const lockedAcpTool = props.backend === "acp" ? acpTools.find((tool) => tool.id === props.acpTool?.toolId) : undefined;
+	const lockedAcpTool = props.backend === "acp" ? findAcpTool(acpTools, props.acpTool?.toolId) : undefined;
 	const backendLockCopy = backendLockCopyKeys(props.backendFixedToPi === true);
 	const modelPendingTitle = props.modelPending
 		? t("app.modelPendingTitle", {
@@ -535,42 +564,13 @@ export function ComposerBottomBar(props: {
 		: undefined;
 	// 底栏只承载当前状态和直接操作，快捷键说明留给设置页，避免再次挤压编辑器。
 	// shrink-0：面板缩到最小时底栏不被输入区挤扁/挤出滚动条
-	return (
-		<div className="composer-bottom-bar min-h-10 shrink-0 border-t border-transparent px-2.5 py-2">
+	const toolbar = (
+		<div className="composer-bottom-bar min-h-10 shrink-0 border-t border-transparent px-2 py-2">
 			<div className="composer-bottom-layout flex min-w-0 items-center gap-2">
 				{/* 底栏统一节奏（2027-02 用户反馈「logo 大小、间隙不统一」）：所有图标控件 28×28 盒子（size-7）、
 				图标字形 15px、控件间距 4px（gap-1）——左区、会话级开关组、右区共用同一套数值，
 				不再出现「24px 盒子 + 2px 间距」与「28px 盒子 + 8px 间距」两种密度并存。 */}
 				<div className="composer-bottom-left flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
-					{props.onChangeBackend ? (
-						<>
-							{/* picker 组内高亮当前工具（acpToolId），工具改选也走同一条后端切换链 */}
-							<ComposerBackendPicker backend={props.backend ?? "pi"} acpToolId={props.acpTool?.toolId} disabled={props.disabled} onChangeBackend={props.onChangeBackend} />
-						</>
-					) : props.backend ? (
-						/* 后端已锁定（已发出第一条消息：pi 文件与生图/生视频历史格式互不相同，
-						   中途切换会导致消息同步渲染不可靠）：只读标识，只显示官方 logo 不重复文字。
-						   inline-flex 居中：span 默认 inline，svg 按 baseline 排会偏上，
-						   与底栏其它按钮（flex 居中 15px 图标）水平不平齐。
-						   点击时弹提示说明锁定原因与换后端的途径（新建会话）。 */
-						<button
-							type="button"
-							className="composer-bar-btn backend inline-flex size-7 cursor-pointer items-center justify-center rounded-md p-0 text-control font-semibold text-foreground hover:bg-muted/60"
-							title={lockedAcpTool ? `${lockedAcpTool.name} · ${t(backendLockCopy.hint)}` : t(backendLockCopy.hint)}
-							aria-label={lockedAcpTool ? `${lockedAcpTool.name} · ${t(backendLockCopy.hint)}` : t(backendLockCopy.hint)}
-							onClick={() => showNotice(t(backendLockCopy.notice), 5000)}
-						>
-							{props.backend === "imagegen" ? (
-								<ImageIcon className="size-[15px] shrink-0 text-muted-foreground" />
-							) : props.backend === "videogen" ? (
-								<Clapperboard className="size-[15px] shrink-0 text-muted-foreground" />
-							) : props.backend === "acp" ? (
-								<AcpToolMark acpToolId={props.acpTool?.toolId} className="size-[15px] shrink-0" />
-							) : (
-								<PiLogo className="size-[15px] shrink-0" />
-							)}
-						</button>
-					) : null}
 					{/* 竖线分界已按用户反馈整体去掉（历史那条线因 Separator 竖向 h-full 被压掉一直不可见，
 					    修复后露出来反而多余）：左区只靠间距分组，不再摆分隔线。 */}
 					{/* 特殊模式 chip（计划/目标）：底栏唯一的模式身份控件，同时就是退出按钮。
@@ -645,9 +645,10 @@ export function ComposerBottomBar(props: {
 									})}
 								</>
 							) : null}
+							{props.additionalMenuItems}
 						</DropdownMenuContent>
 					</DropdownMenu>
-					{/* 生图/生视频后端无 pi runtime：安全等级（pi 安全门）对图片/视频生成无意义，
+					{/* 生图/生视频后端无 pi/DSH runtime：安全等级（pi 安全门）与 DSH 权限预设都对图片/视频生成无意义，
 					   且 SecurityControl 按 backend 分发时没有 imagegen 分支会误显示成 pi 安全等级菜单；
 					   飞书镜像把输入同步到 IM，生图/生视频的 prompt 不走会话 runtime；
 					   快捷消息同理（正文是给对话模型的指令），四个控制位一起屏蔽。 */}
@@ -663,6 +664,27 @@ export function ComposerBottomBar(props: {
 					)}
 				</div>
 				<div className={`composer-bottom-center flex min-w-0 flex-1 items-center justify-center gap-4${isImageGenMode || isVideoGenMode ? " overflow-x-auto overflow-y-hidden [scrollbar-width:none]" : " overflow-hidden"}`}>
+					{/* Model/thinking controls stay inside the input card, not the external context row. */}
+					{isMediaComposer || props.backend === "acp" ? null : (
+						<ModelThinkingChip
+							modelLabel={modelLabel}
+							modelTitle={modelTitle}
+							startSurface={props.startSurface}
+							modelPendingTo={modelDisplay.pending && modelTo ? modelTo.modelName || modelTo.modelId : undefined}
+							modelPendingTitle={modelPendingTitle}
+							disabled={props.modelDisabled ?? props.disabled}
+							onPickModel={props.onPickModel}
+							thinkingControl={props.thinkingControl}
+						/>
+					)}
+					{props.backend === "acp" && props.acpConfig ? (
+						<AcpConfigControls options={props.acpConfig.options} disabled={props.disabled} onSet={props.acpConfig.onSet} />
+					) : props.backend === "acp" && props.acpInitializing ? (
+						<span className="inline-flex h-7 min-w-0 max-w-56 items-center gap-1 px-1 text-control text-muted-foreground" role="status" aria-live="polite" title={t("app.agentStartingPlaceholder")}>
+							<Loader2 size={15} className="shrink-0 animate-pideck-spin" aria-hidden="true" />
+							<span className="truncate">{t("app.agentStartingPlaceholder")}</span>
+						</span>
+					) : null}
 					{isImageGenMode && props.imageGenOptions ? (
 						<ComposerImageGenOptions
 							config={props.imageGenOptions.config}
@@ -691,58 +713,10 @@ export function ComposerBottomBar(props: {
 							onParamChange={props.videoGenOptions.onParamChange}
 						/>
 					) : null}
-					{/* 生图/生视频模式用独立供应商/模型下拉，不展示会话 LLM chip，避免两套配置混用。
-					    ACP 同理：模型/思考由 agent CLI 自持（session/config options 或各自 /model 命令），
-					    PiDeck 维护的 models.json 对 agent CLI 无意义，隐藏 chip 防止两套语义混用。 */}
-					{isMediaComposer || props.backend === "acp" ? null : (
-						<ModelThinkingChip
-							modelLabel={modelLabel}
-							modelTitle={modelTitle}
-							startSurface={props.startSurface}
-							modelPendingTo={modelDisplay.pending && modelTo ? modelTo.modelName || modelTo.modelId : undefined}
-							modelPendingTitle={modelPendingTitle}
-							disabled={props.modelDisabled ?? props.disabled}
-							onPickModel={props.onPickModel}
-							thinkingControl={props.thinkingControl}
-						/>
-					)}
-					{/* ACP：模型/思考档/模式选择器,枚举来自 agent 回传的 configOptions
-					    （本尊清单,不手写防漂移）;agent 未提供时不渲染。
-					    握手期（runtime starting）选项还没到：在原位置显示启动指示，让「选中会话 → 加载选项」
-					    在输入框内有连续反馈；发送按钮由 controller 同源置灰。 */}
-					{props.backend === "acp" && props.acpConfig ? (
-						<AcpConfigControls options={props.acpConfig.options} disabled={props.disabled} onSet={props.acpConfig.onSet} />
-					) : props.backend === "acp" && props.acpInitializing ? (
-						<span className="inline-flex h-7 min-w-0 max-w-56 items-center gap-1.5 px-1.5 text-control text-muted-foreground" role="status" aria-live="polite" title={t("app.agentStartingPlaceholder")}>
-							<Loader2 size={15} className="shrink-0 animate-pideck-spin" aria-hidden="true" />
-							<span className="truncate">{t("app.agentStartingPlaceholder")}</span>
-						</span>
-					) : null}
 				</div>
 				<div className="composer-bottom-right ml-auto flex shrink-0 items-center gap-1">
 					{/* 分支只读 chip 升级为可切换下拉：当前分支即触发器，展开列表选目标分支后
 					    先弹确认（切换会携带未提交更改），确认后才调栏级 switchBranch（绑定本栏项目）。 */}
-					{props.gitInfo?.current && props.onSwitchBranch ? (
-						<ComposerBranchSwitcher gitInfo={props.gitInfo} disabled={props.branchDisabled ?? props.disabled} onSwitchBranch={props.onSwitchBranch} />
-					) : props.gitInfo?.current ? (
-						<span
-							className="composer-bar-branch inline-flex max-w-[12rem] items-center gap-1.5 truncate px-1.5 text-control font-medium text-muted-foreground"
-							title={t("app.branchCurrent", {
-								branch: props.gitInfo.current,
-								count: props.gitInfo.branches.length,
-							})}
-						>
-							<GitBranch size={15} strokeWidth={1.8} aria-hidden="true" />
-							<span className="composer-bar-branch-name truncate">{props.gitInfo.current}</span>
-						</span>
-					) : props.gitUnavailable ? (
-						// Wave 4 §5：本地项目但 Git 信息拉不到（非仓库/磁盘不可用）——
-						// 此前控件静默消失，用户无从分辨「还没加载」与「这个项目没有 Git」。
-						<span className="inline-flex items-center gap-1.5 px-1.5 text-control text-muted-foreground/70" title={t("app.branchUnavailable")}>
-							<GitBranch size={15} strokeWidth={1.8} aria-hidden="true" />
-							<span className="truncate">{t("app.branchUnavailable")}</span>
-						</span>
-					) : null}
 					{props.enhance ? <PromptEnhanceControls disabled={props.disabled} view={props.enhance.view} modelLabel={props.enhance.view.modelLabel} onStart={props.enhance.start} onCancel={props.enhance.cancel} /> : null}
 					{props.voiceControls}
 					{props.sendControls}
@@ -750,6 +724,50 @@ export function ComposerBottomBar(props: {
 			</div>
 		</div>
 	);
+	const statusBar = (
+		<div className="flex min-h-7 min-w-0 shrink-0 items-center justify-between gap-12 px-2 pt-1" data-testid="composer-footer-row">
+			<div className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1" data-testid="composer-footer-context">
+				{props.onChangeBackend ? (
+					<ComposerBackendPicker backend={props.backend ?? "pi"} acpToolId={props.acpTool?.toolId} disabled={props.disabled} onChangeBackend={props.onChangeBackend} />
+				) : props.backend ? (
+					<button
+						type="button"
+						/* 锁定态只是只读标识：静息时灰阶半透明，不让彩色 logo 在灰色指标行里抢眼；hover/聚焦恢复原色。 */
+						className="composer-bar-btn backend inline-flex size-7 shrink-0 items-center justify-center rounded-md p-0 opacity-60 grayscale transition-[opacity,filter] hover:bg-muted/60 hover:opacity-100 hover:grayscale-0 focus-visible:opacity-100 focus-visible:grayscale-0"
+						title={lockedAcpTool ? `${lockedAcpTool.name} · ${t(backendLockCopy.hint)}` : t(backendLockCopy.hint)}
+						aria-label={lockedAcpTool ? `${lockedAcpTool.name} · ${t(backendLockCopy.hint)}` : t(backendLockCopy.hint)}
+						onClick={() => showNotice(t(backendLockCopy.notice), 5000)}
+					>
+						{props.backend === "dsh" ? (
+							<DshLogo className="size-[15px]" />
+						) : props.backend === "imagegen" ? (
+							<ImageIcon size={15} />
+						) : props.backend === "videogen" ? (
+							<Clapperboard size={15} />
+						) : props.backend === "acp" ? (
+							<AcpToolMark acpToolId={props.acpTool?.toolId} className="size-[15px]" />
+						) : (
+							<PiLogo className="size-[15px]" />
+						)}
+					</button>
+				) : null}
+				{props.gitInfo?.current && props.onSwitchBranch ? (
+					<ComposerBranchSwitcher gitInfo={props.gitInfo} disabled={props.branchDisabled ?? props.disabled} onSwitchBranch={props.onSwitchBranch} />
+				) : props.gitInfo?.current ? (
+					<span className="inline-flex min-w-0 max-w-36 items-center gap-1 text-caption text-muted-foreground" title={t("app.branchCurrent", { branch: props.gitInfo.current, count: props.gitInfo.branches.length })}>
+						<GitBranch size={15} className="shrink-0" />
+						<span className="truncate">{props.gitInfo.current}</span>
+					</span>
+				) : props.gitUnavailable ? (
+					<span className="truncate text-caption text-muted-foreground" title={t("app.branchUnavailable")}>
+						{t("app.branchUnavailable")}
+					</span>
+				) : null}
+			</div>
+			<div className="ml-auto flex w-[55%] min-w-0 shrink items-center justify-end gap-1">{props.statsLine}</div>
+		</div>
+	);
+	return props.renderLayout({ toolbar, statusBar });
 }
 
 /**
@@ -762,7 +780,7 @@ export function PickerDialog(props: { title: string; hint?: string; onClose: () 
 		<Dialog open onOpenChange={(next) => !next && props.onClose()}>
 			<DialogContent showCloseButton={false} className={cn("flex max-h-[min(680px,calc(100vh-48px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(560px,calc(100vw-48px))]", props.className)}>
 				<DialogHeader className="flex-row items-center justify-between px-4 py-3">
-					<div className="grid gap-0.5">
+					<div className="grid gap-1">
 						<DialogTitle>{props.title}</DialogTitle>
 						{props.hint && <small className="text-muted-foreground text-caption">{props.hint}</small>}
 					</div>
@@ -825,6 +843,7 @@ const MODEL_LIST_FAILURE_REASON_TEXT: Record<ModelListFailReason, TranslationKey
 	"config-invalid": "app.modelListFailConfigInvalid",
 	"cli-failed": "app.modelListFailCliFailed",
 	"waf-blocked": "app.modelListFailWafBlocked",
+	"dsh-host-stopped": "app.modelListFailDshStopped",
 	"remote-inactive": "app.modelListFailRemoteInactive",
 	empty: "app.modelListFailEmpty",
 };
@@ -841,14 +860,14 @@ function ModelListStatusGuide(props: { report: ModelListReport | null; refreshin
 	const hardFailure = !report.ok && report.reason !== null;
 	const textKey = hardFailure ? MODEL_LIST_FAILURE_REASON_TEXT[report.reason as ModelListFailReason] : "app.modelListEmptyGuide";
 	return (
-		<div className="flex flex-col items-start gap-2.5 px-4 py-5" role="alert">
+		<div className="flex flex-col items-start gap-2 px-4 py-5" role="alert">
 			<div className="flex items-center gap-2 text-body font-semibold text-foreground">
 				<AlertCircle size={15} className={hardFailure ? "text-destructive" : "text-muted-foreground"} aria-hidden="true" />
 				{hardFailure ? t("app.modelListLoadFailed") : t("app.modelListEmptyTitle")}
 			</div>
 			<p className="text-caption leading-relaxed text-muted-foreground">{t(textKey)}</p>
 			{/* scroll-ok: text —— 单一文本块（pre / markdown 正文），没有行列表可切，虚拟化无从下手。 */}
-			{report.detail && <pre className="max-h-28 w-full overflow-auto whitespace-pre-wrap break-all rounded-md border border-border/60 bg-muted/40 p-2.5 font-mono text-micro leading-relaxed text-muted-foreground">{report.detail}</pre>}
+			{report.detail && <pre className="max-h-28 w-full overflow-auto whitespace-pre-wrap break-all rounded-md border border-border/60 bg-muted/40 p-2 font-mono text-micro leading-relaxed text-muted-foreground">{report.detail}</pre>}
 			{props.onRefresh && (
 				<Button variant="outline" size="sm" className="mt-1" onClick={props.onRefresh} disabled={props.refreshing}>
 					<RefreshCw size={13} className={props.refreshing ? "animate-pideck-spin" : ""} aria-hidden="true" />
@@ -866,7 +885,7 @@ function ModelListStatusGuide(props: { report: ModelListReport | null; refreshin
  */
 function ModelListLoadingState() {
 	return (
-		<div className="flex items-center gap-2.5 px-4 py-5 text-caption text-muted-foreground" role="status" aria-live="polite">
+		<div className="flex items-center gap-2 px-4 py-5 text-caption text-muted-foreground" role="status" aria-live="polite">
 			<Loader2 size={15} className="animate-pideck-spin" aria-hidden="true" />
 			{t("app.modelListLoading")}
 		</div>
@@ -892,11 +911,13 @@ export function ModelPicker(props: {
 	refreshing?: boolean;
 	/** 手动刷新：绕过缓存重新拉取模型列表 */
 	onRefresh?: () => void;
+	/** 用量查询链路：DSH 会话（目录 provider 是 DSH route 名）传 "dsh"，缺省 pi。 */
+	backend?: UsageProbeBackend;
 	/** 最近使用的供应商 ID 列表（最新在前）：已用过的分组排最前，未用过的按内置置顶+字母序。 */
 	recentProviders?: string[];
 	/** 供应商自定义顺序（模型页排序结果，后端对应数组由宿主选择）：列出的严格按此展示且不再被最近使用覆盖。 */
 	providerOrder?: string[];
-	/** 用户隐藏的供应商 key 列表（Pi 模型页眼睛开关）；按 provider 过滤。 */
+	/** 用户隐藏的供应商 key 列表（Pi 模型页眼睛开关）；Pi 后端按 provider 过滤，DSH 不生效。 */
 	hiddenProviders?: string[];
 	/** 用户隐藏的模型列表（格式："provider/modelId"）；Pi 后端过滤单个模型。 */
 	hiddenModels?: string[];
@@ -907,10 +928,10 @@ export function ModelPicker(props: {
 }) {
 	const currentModelKey = props.current?.provider && props.current?.modelId ? `${props.current.provider}/${props.current.modelId}` : undefined;
 	const favoritesSet = new Set(props.favoriteModels ?? []);
-	// 隐藏开关按 provider 与 model 过滤；过滤后收藏/分组/搜索都基于可见模型，
-	// 隐藏供应商与隐藏模型不出现在主选择区。
-	const hiddenProviderSet = new Set(props.hiddenProviders ?? []);
-	const hiddenModelSet = new Set(props.hiddenModels ?? []);
+	// 隐藏开关：Pi 后端按 provider 与 model 过滤（DSH 的 route 名不参与隐藏列表）；
+	// 过滤后收藏/分组/搜索都基于可见模型，隐藏供应商与隐藏模型不出现在主选择区。
+	const hiddenProviderSet = new Set(props.backend === "dsh" ? [] : (props.hiddenProviders ?? []));
+	const hiddenModelSet = new Set(props.backend === "dsh" ? [] : (props.hiddenModels ?? []));
 	const visibleModels: AvailableModel[] = [];
 	const hiddenModelList: AvailableModel[] = [];
 	for (const model of props.models) {
@@ -959,11 +980,12 @@ export function ModelPicker(props: {
 
 	// 供应商用量行（inline 数值）：打开选择器时批量 TTL 去重查询，供应商标题行右侧
 	// 显示彩色剩余/百分比；查不到（未启用/不支持/失败/查询中）的分组保持干净不渲染。
+	// backend 按会话后端透传（DSH 目录的 provider 是 route 名，配置/凭据在 dsh 链路）。
 	const batchRefreshUsage = useProviderUsageBatchRefresh();
 	const providerKey = sortedProviders.join("\n");
 	useEffect(() => {
-		if (providerKey) batchRefreshUsage(providerKey.split("\n"));
-	}, [providerKey, batchRefreshUsage]);
+		if (providerKey) batchRefreshUsage(providerKey.split("\n"), props.backend);
+	}, [providerKey, batchRefreshUsage, props.backend]);
 
 	const renderModelRow = (model: AvailableModel, valueOverride?: string) => {
 		const modelKey = `${model.provider}/${model.id}`;
@@ -976,7 +998,7 @@ export function ModelPicker(props: {
 		// 行文案：provider/名称，单行（原双行「name + provider/id」视觉太重，id 收进 tooltip）。
 		const labels = modelRowLabel(model);
 		return (
-			<CommandItem key={itemValue} value={itemValue} data-picker-value={modelKey} keywords={[model.name ?? "", model.id, model.provider, modelKey]} onSelect={() => props.onPick(model)} className="group min-h-9 items-center gap-2 rounded-md px-2.5 py-1">
+			<CommandItem key={itemValue} value={itemValue} data-picker-value={modelKey} keywords={[model.name ?? "", model.id, model.provider, modelKey]} onSelect={() => props.onPick(model)} className="group min-h-9 items-center gap-2 rounded-md px-2 py-1">
 				{/* 收藏/取消收藏按钮：填充星为收藏，空心为未收藏 */}
 				{props.onToggleFavorite && (
 					<button
@@ -1058,7 +1080,7 @@ export function ModelPicker(props: {
 						</CommandPickerGroup>
 					)}
 					{sortedProviders.map((provider) => (
-						<CommandPickerGroup id={`provider:${provider}`} key={provider} label={provider} count={groupedModels[provider].length} countText={t("config.count.models", { count: groupedModels[provider].length })} trailing={<ProviderUsageInline provider={provider} variant="row" />}>
+						<CommandPickerGroup id={`provider:${provider}`} key={provider} label={provider} count={groupedModels[provider].length} countText={t("config.count.models", { count: groupedModels[provider].length })} trailing={<ProviderUsageInline provider={provider} variant="row" backend={props.backend} />}>
 							{groupedModels[provider].map((model) => renderModelRow(model))}
 						</CommandPickerGroup>
 					))}
@@ -1069,7 +1091,7 @@ export function ModelPicker(props: {
 								// 与可见行同一套文案规则（provider/名称，单行），只是整体弱化显示。
 								const labels = modelRowLabel(model);
 								return (
-									<CommandItem key={`hidden/${modelKey}`} value={`hidden/${modelKey}`} data-picker-value={modelKey} keywords={[model.name ?? "", model.id, model.provider, modelKey]} className="group min-h-9 items-center gap-2 rounded-md px-2.5 py-1 text-muted-foreground" onSelect={() => props.onPick(model)}>
+									<CommandItem key={`hidden/${modelKey}`} value={`hidden/${modelKey}`} data-picker-value={modelKey} keywords={[model.name ?? "", model.id, model.provider, modelKey]} className="group min-h-9 items-center gap-2 rounded-md px-2 py-1 text-muted-foreground" onSelect={() => props.onPick(model)}>
 										<span className="min-w-0 flex-1 truncate font-mono text-control opacity-70" title={`${modelRowName(model)} · ${modelKey}`}>
 											{labels}
 										</span>
@@ -1151,19 +1173,19 @@ export function PromptTemplatePicker(props: {
 			{props.templates.length === 0 && <div className="px-6 py-10 text-center text-caption text-muted-foreground">{t("app.promptTemplateEmpty")}</div>}
 			{props.templates.map((template) => (
 				// key 用 name+path：包带模板（来源 B）没有可编辑路径，path 恒为空，单用 path 会撞 key
-				<CommandItem key={`${template.name}:${template.path}`} value={`/${template.name}`} keywords={[template.name, template.description, template.argumentHint ?? ""]} onSelect={() => props.onPick(template)} className="group min-h-10 items-center gap-2.5 rounded-md px-3 py-2">
+				<CommandItem key={`${template.name}:${template.path}`} value={`/${template.name}`} keywords={[template.name, template.description, template.argumentHint ?? ""]} onSelect={() => props.onPick(template)} className="group min-h-10 items-center gap-2 rounded-md px-3 py-2">
 					<span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted/70 text-muted-foreground">
 						<FileText size={14} strokeWidth={1.8} aria-hidden="true" />
 					</span>
 					<span className="min-w-0 flex-1">
-						<span className="flex items-center gap-1.5">
+						<span className="flex items-center gap-1">
 							<span className="font-mono text-control font-semibold text-foreground" title={`/${template.name}`}>
 								/{template.name}
 							</span>
-							{template.argumentHint && <code className="rounded bg-accent/10 px-1.5 py-0.5 font-mono text-micro text-accent-foreground">{template.argumentHint}</code>}
+							{template.argumentHint && <code className="rounded bg-accent/10 px-1 py-1 font-mono text-micro text-accent-foreground">{template.argumentHint}</code>}
 						</span>
 						{template.description && (
-							<span className="mt-0.5 block truncate text-caption text-muted-foreground" title={template.description}>
+							<span className="mt-1 block truncate text-caption text-muted-foreground" title={template.description}>
 								{template.description}
 							</span>
 						)}

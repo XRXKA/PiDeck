@@ -26,7 +26,7 @@ function renderComposer(run, options = {}) {
 				useAtomValue: () => ({}),
 				// ComposerArea 的 runtime 快照写回走 useSetAtom（稳定 setter）；本测试只验证布局与投递位置。
 				useSetAtom: () => () => {},
-				// ComposerArea 的加载链拉进了 atoms/session-atoms.ts（模块顶层 atom() 建原子），
+				// ComposerArea 的加载链拉进了 atoms/dsh-atoms.ts（模块顶层 atom() 建原子），
 				// stub 需给一个可调用形式，返回对象字面量即可（useAtomValue 已被拦截，不会真正读它）。
 				atom: (initial) => ({ init: initial }),
 			},
@@ -57,7 +57,7 @@ function renderComposer(run, options = {}) {
 					...options.composer,
 				}),
 			},
-			"./ComposerParts": { ComposerBottomBar: hidden, ImagePreviewModal: hidden, PromptSuggestions: hidden },
+			"./ComposerParts": { ComposerBottomBar: ({ renderLayout }) => renderLayout({ toolbar: null, statusBar: null }), ImagePreviewModal: hidden, PromptSuggestions: hidden },
 			"./composer": { TipTapComposer: () => createElement("textarea", { "data-testid": "composer-editor", defaultValue: "保留的草稿" }) },
 			"../app/SessionReferenceModal": { SessionReferenceModal: hidden },
 			// ComposerComponents → ../app/AppParts → ConfirmDialog → ui-shadcn/alert-dialog 会 require
@@ -95,7 +95,7 @@ function renderComposer(run, options = {}) {
 			sessionId: "session-a",
 			replyActionMessages: run?.items.map((item) => item.message) ?? [],
 			replyActionRules: options.rules ?? defaultRules,
-			replyActionsTarget: target,
+			replyActionsTargetRef: options.targetRef ?? { current: target },
 			replyActionsBlocked: options.blocked,
 			widgets: createElement("section", { "data-testid": "session-todo-strip" }, "待办 4 完成"),
 		}),
@@ -132,6 +132,16 @@ test("快捷操作只投到本会话的消息末尾，不再位于输入栏或�
 	for (const text of matchedActionTexts) assert.ok(actionsHtml.includes(text));
 	for (const text of textMatchOnlyTexts) assert.ok(!actionsHtml.includes(`title="${text}"`), "textMatch 未命中的动作不得展示（52cd7a46c 降噪语义）");
 	assert.ok(html.indexOf('data-testid="session-todo-strip"') < html.indexOf('data-testid="composer-editor"'));
+});
+
+test("同一落点 ref 切换时不再投递到旧会话 DOM", () => {
+	const targetRef = { current: { dataset: { sessionId: "session-a" } } };
+	const render = () => renderComposer(completedRun, { targetRef }).portals;
+	assert.equal(render()[0].container, targetRef.current);
+	targetRef.current = null;
+	assert.equal(render().length, 0);
+	targetRef.current = { dataset: { sessionId: "session-a" } };
+	assert.equal(render()[0].container, targetRef.current);
 });
 
 test("没有最新回复时不显示建议，也不影响待办栏与输入框", () => {

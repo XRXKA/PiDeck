@@ -87,6 +87,9 @@
  * - **运行期无法调整**：`--max-old-space-size` 在进程启动时确定，
  *   `v8.setFlagsFromString` 改不了已建堆的上限。要换档只能重启进程
  *   （应用侧可用 app.relaunch() 自重启）。
+ * - DSH host 跑在 Electron utilityProcess 里（src/main/dsh/DshHostProcess.ts），
+ *   那份 V8 堆不跟随上面两档；若将来出现 host 侧 OOM，应在 forkEnv 里显式给
+ *   `NODE_OPTIONS=--max-old-space-size=...`，而不是抬主进程档位。
  */
 
 /**
@@ -134,7 +137,7 @@ export function rendererProcessHeapMb(env: HeapEnv = process.env): number {
 
 /** 主进程要写入 `--js-flags` 的 V8 参数（由 app.commandLine 在 ready 前安装）。 */
 export function mainProcessJsFlags(env: HeapEnv = process.env): string {
-	return `--max-old-space-size=${mainProcessHeapMb(env)}`;
+	return `--max-old-space-size=${mainProcessHeapMb(env)} --optimize-for-size --max-semi-space-size=1`;
 }
 
 /**
@@ -142,5 +145,5 @@ export function mainProcessJsFlags(env: HeapEnv = process.env): string {
  * 返回数组形式，直接展开给 webPreferences 使用。
  */
 export function rendererHeapAdditionalArguments(env: HeapEnv = process.env): string[] {
-	return [`--js-flags=--max-old-space-size=${rendererProcessHeapMb(env)}`];
+	return [`--js-flags=--max-old-space-size=${rendererProcessHeapMb(env)} --optimize-for-size --max-semi-space-size=1`];
 }

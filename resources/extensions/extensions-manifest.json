@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.20",
-  "bundleSha256": "96210e9118f753eb66b30000950b06a98b8150c01161bc4afb2b68841c7ef445",
+  "version": "1.0.0",
+  "bundleSha256": "8c5420cf2ad175b79d282321033a2645f426123f73b02eadac2d44f11ff11ee3",
   "fileCount": 17,
   "files": [
     {
@@ -11,8 +11,8 @@
     },
     {
       "name": "pi-deck-goal-mode.ts",
-      "sha256": "36623d3309ddb0669122d56606914f854a0ac559123efe78f1de5da549389cb3",
-      "bytes": 15033
+      "sha256": "682cf2fc61cdbc8de826a7e276d29009382bea268ba20c5c77e27fab42c964f8",
+      "bytes": 15156
     },
     {
       "name": "pi-deck-linked-sessions.ts",
@@ -36,13 +36,13 @@
     },
     {
       "name": "pi-deck-request-size-recovery.ts",
-      "sha256": "d6a72596bc567f9b2cc4c3eb7bca76cee840339c32a3d1ad9556bb13d5d58299",
-      "bytes": 14454
+      "sha256": "71c0215a8d090a65da3f01b7da9fecf6265a1e7b32a396b20b7b9d5d2627e58f",
+      "bytes": 14456
     },
     {
       "name": "pi-deck-retry-no-body.ts",
-      "sha256": "00587d3664b70783bc6789a14ff51a6bd4368d46e5827e24fb9bd0ecbd07c771",
-      "bytes": 25493
+      "sha256": "b6fe116700f43e30970e667aa1564171a585cf0f99db363471759f54aaaa6e58",
+      "bytes": 26079
     },
     {
       "name": "pi-deck-runtime.ts",

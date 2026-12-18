@@ -1,9 +1,15 @@
 name: Release
 
 # 发版链路（tag push 即全自动）：
-#   push tag v* → 本 workflow 5 个安装包构建 job
+#   push tag v* → 本 workflow 5 个安装包构建 job + pack-dsh-runtime job（单 ubuntu
+#   runner 交叉打包 6 平台 runtime tgz，含 win32-arm64 / darwin-x64 这两个历史缺口）
 #   → softprops 用 RELEASE_PAT 发布（GITHUB_TOKEN 发布不广播 release: published，防递归）
-#   → 发布完成。
+#   → post-release-sidecars.yml 被触发：只负责触发 sync-atomgit.yml（runtime 补发
+#      职责已由交叉打包取代，见 docs/archive/plans/dsh-runtime-cross-pack.md）
+#   → sync-atomgit.yml 等资产清单稳定后同步到 AtomGit 镜像。
+# 手动补发入口：publish-dsh-runtime.yml / publish-dsh-runner-node.yml（保留，用于
+# 给旧版本补发或重试；前者同样支持 --target-* 交叉模式），sync-atomgit.yml 手动
+# 触发用于补同步。
 #
 # 通道维度（2026-09 channel-switch 起）：workflow_dispatch 新增 channel 输入——
 #   stable（默认）：正式 Release，历史行为不变；
@@ -30,16 +36,16 @@ on:
         default: auto
         options:
           - auto
+          - v0.14.6
+          - v0.14.5
+          - v0.14.4
+          - v0.14.3
           - v0.14.2
           - v0.14.1
           - v0.14.0
           - v0.13.2
           - v0.13.1
           - v0.13.0
-          - v0.12.0
-          - v0.11.3
-          - v0.11.2
-          - v0.11.1
       tag_custom:
         description: "自定义 tag（填了则覆盖上面的下拉选择；用于列表外的旧版本，如 v0.5.2）"
         required: false
@@ -118,7 +124,8 @@ jobs:
           echo "ref=${REF}" >> $GITHUB_OUTPUT
           echo "target_commitish=${TARGET_COMMITISH}" >> $GITHUB_OUTPUT
           # 通道维度：dev 通道要求 prerelease 版本号（tag 含 -beta 段），保证 dev Release
-          # 恒带 prerelease 标记——不抢占 GitHub /releases/latest（stable 的 macOS 手动更新读它）。
+          # 恒带 prerelease 标记——不抢占 GitHub /releases/latest（stable 的 macOS 手动更新
+          # 与 DSH runtime latest 跟随都读它），也不会被 sync-atomgit 当 stable 镜像同步。
           CHANNEL="${INPUT_CHANNEL:-stable}"
           PRERELEASE="false"
           if [ "$CHANNEL" = "dev" ]; then
@@ -252,6 +259,12 @@ jobs:
           node-version: 24.13.0
           cache: npm
 
+      - name: Setup Go (sidecar builds)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: native/*/go.sum
+
       - name: Install dependencies
         run: npm ci
 
@@ -353,6 +366,13 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # sidecar 跟应用版本 Release 一起发，不另开 tag（独立 tag 会抢走 GitHub /releases/latest）。
+      # runner-node 只在 Windows job 打两个 arch；DSH runtime tgz 改由下方专用的
+      # pack-dsh-runtime 单 job 交叉打包 6 平台（2026-09 起不再依赖各构建机本地产出）。
+      - name: Pack DSH runner Node sidecar
+        if: matrix.platform == 'windows'
+        run: node scripts/pack-dsh-runner-node.mjs --arch x64 && node scripts/pack-dsh-runner-node.mjs --arch arm64
+
       - name: Preserve existing release visibility
         id: release-staging
         run: node scripts/release-staging.mjs
@@ -364,8 +384,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           # 用 PAT 而非默认 GITHUB_TOKEN 发布：GITHUB_TOKEN 创建的 Release 不会广播
-          # `release: published` 事件（GitHub 防递归机制），导致监听该事件的 workflow
-          # 永远不触发。PAT 发布的事件可正常触发。
+          # `release: published` 事件（GitHub 防递归机制），导致 sync-atomgit 等
+          # 监听 release 事件的 workflow 永远不触发。PAT 发布的事件可正常触发。
           token: ${{ secrets.RELEASE_PAT }}
           # stable 恒正式发布（手动留空 tag 时已解析为 v${package.json.version）；
           # dev 通道（channel=dev）恒 prerelease，不抢占 /releases/latest。
@@ -387,9 +407,12 @@ jobs:
             release/*.tar.gz
             release/*.blockmap
             ${{ matrix.skip_yml != true && 'release/latest*.yml' || '' }}
+            dist-runtime/dsh-runner-node/*.zip
+            dist-runtime/dsh-runner-node/dsh-runner-node-releases.json
 
       # 提示词库资产：安装包不内置 xueprompts.db，客户端只从
-      # `/releases/latest/download/xueprompts.db(.sha256)` 拉取（XuePromptDbStore，GitHub）。`latest` 指向的是「当前这个 Release」，资产不会跨版本继承——所以**每次发版
+      # `/releases/latest/download/xueprompts.db(.sha256)` 拉取（XuePromptDbStore，AtomGit 主 +
+      # GitHub 兜底）。`latest` 指向的是「当前这个 Release」，资产不会跨版本继承——所以**每次发版
       # 都必须重新上传**，漏传的表现是全体客户端提示词商店永久「下载失败」且无本地兜底
       # （2026-11 v0.11.3 事故：0.11.3 起改成远程拉取，但流水线从未上传过这两份资产，两源 404）。
       # 只在 windows job 传一次：5 个 job 同时传同名资产会互相覆盖/422。
@@ -417,6 +440,97 @@ jobs:
             sleep $((i * 5))
           done
           echo "::error::上传提示词库资产到 ${TAG} 失败"
+          exit 1
+
+      # 旧客户端（1.0.4）读的是 /releases/latest/download/pideck-mobile-update.json，而 Release
+      # 资产不跨版本继承。每个桌面 stable Release 在资产上传后，把 mobile-stable 清单按原字节
+      # 再传一份到本 Release，未来它成为 latest 时旧客户端仍能读到同一份清单。
+      # 404 表示移动稳定通道尚未首次发布，明确跳过；其他非 200 视为失败，不静默发版。
+      # 只在 windows stable job 执行一次，避免多个 matrix job 同时上传同一资产。
+      - name: Mirror mobile-stable manifest for legacy clients
+        if: matrix.platform == 'windows' && needs.resolve-version.outputs.prerelease != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+          REPO: ${{ github.repository }}
+          STABLE_MANIFEST_URL: https://github.com/ayuayue/PiDeck/releases/download/mobile-stable/pideck-mobile-update.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST_DIR="$RUNNER_TEMP/mobile-legacy-compat"
+          MANIFEST="$MANIFEST_DIR/pideck-mobile-update.json"
+          mkdir -p "$MANIFEST_DIR"
+
+          status=000
+          for attempt in 1 2 3 4 5; do
+            if ! status=$(curl -sS -L --max-time 30 -o "$MANIFEST" -w '%{http_code}' "$STABLE_MANIFEST_URL"); then
+              status="000"
+            fi
+            if [ "$status" = "200" ] || [ "$status" = "404" ]; then
+              break
+            fi
+            echo "读取 mobile-stable 清单失败（HTTP $status），10 秒后重试 ($attempt/5)"
+            sleep 10
+          done
+          if [ "$status" = "404" ]; then
+            echo "::notice::mobile-stable 尚无 update manifest（HTTP 404）；旧客户端兼容资产跳过，等待首次移动稳定发布"
+            exit 0
+          fi
+          if [ "$status" != "200" ]; then
+            echo "::error::读取 mobile-stable 清单失败（HTTP $status）: $STABLE_MANIFEST_URL"
+            exit 1
+          fi
+
+          # 并发移动发布可能在上传期间改写清单：复查并重新同步，最多 3 轮。
+          for round in 1 2 3; do
+            node mobile-capacitor/src/updates/tools/checkMobileStableManifest.mjs "$MANIFEST"
+
+            uploaded=0
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$MANIFEST" --clobber --repo "$REPO"; then
+                uploaded=1
+                break
+              fi
+              echo "上传旧客户端兼容清单失败，10 秒后重试 ($attempt/5)"
+              sleep 10
+            done
+            if [ "$uploaded" -ne 1 ]; then
+              echo "::error::无法把旧客户端兼容清单上传到 ${TAG}"
+              exit 1
+            fi
+
+            # 按字节复核 Release 侧资产，避免名同内容不同。
+            rm -rf "$MANIFEST_DIR/verify"
+            mkdir -p "$MANIFEST_DIR/verify"
+            gh release download "$TAG" --pattern "pideck-mobile-update.json" --dir "$MANIFEST_DIR/verify" --clobber --repo "$REPO"
+            if ! cmp -s "$MANIFEST" "$MANIFEST_DIR/verify/pideck-mobile-update.json"; then
+              echo "::error::${TAG} 中的兼容清单与 mobile-stable 清单字节不一致"
+              exit 1
+            fi
+
+            status=000
+            for attempt in 1 2 3 4 5; do
+              if ! status=$(curl -sS -L --max-time 30 -o "$MANIFEST_DIR/recheck.json" -w '%{http_code}' "$STABLE_MANIFEST_URL"); then
+                status="000"
+              fi
+              if [ "$status" = "200" ] || [ "$status" = "404" ]; then
+                break
+              fi
+              echo "复查 mobile-stable 清单失败（HTTP $status），10 秒后重试 ($attempt/5)"
+              sleep 10
+            done
+            if [ "$status" != "200" ]; then
+              echo "::error::上传后复查 mobile-stable 清单失败（HTTP $status），状态不确定"
+              exit 1
+            fi
+            if cmp -s "$MANIFEST" "$MANIFEST_DIR/recheck.json"; then
+              echo "${TAG} 已包含与 mobile-stable 同字节的旧客户端兼容清单"
+              exit 0
+            fi
+            cp "$MANIFEST_DIR/recheck.json" "$MANIFEST"
+            echo "::warning::mobile-stable 在上传期间更新，重新同步（第 ${round}/3 轮）"
+          done
+          echo "::error::3 轮后仍未能把最新 mobile-stable 清单同步到 ${TAG}"
           exit 1
 
   # mac 自动更新清单：x64 / arm64 两个 job 的 latest-mac.yml 各含一半文件，合并后才能让 electron-updater
@@ -460,6 +574,111 @@ jobs:
           echo "::error::上传 latest-mac.yml 到 ${TAG} 失败"
           exit 1
 
+  # DSH runtime tgz：单 runner 交叉打包 6 平台（2026-09 起，替代「各构建机本地产出 +
+  # post-release-sidecars 补 2 个平台」的旧链路）。
+  # 可行性根因：runtime 闭包内所有原生依赖都以 prebuild 分发（node-pty tarball 自带
+  # 全平台 prebuilds、koffi/sharp/rg 是 optional 平台包），
+  # `npm install --os --cpu --libc --ignore-scripts` 可在任意宿主交叉解析出目标平台
+  # 完整树（WSL 真机 boot 已验证，见 docs/archive/plans/dsh-runtime-cross-pack.md）。
+  # linux 目标必须显式 --libc glibc：npm 在非 Linux 宿主上检测不到 libc，会把
+  # libc:["glibc"] 的平台包（@img/sharp-linux-x64 等）静默过滤掉。
+  pack-dsh-runtime:
+    name: Pack DSH runtime (${{ matrix.os }}-${{ matrix.arch }})
+    # 依赖 build-release：Release 由 build 矩阵的「Upload release assets」末步创建（约 15-20 分钟），
+    # 而本任务 3 分钟即完成——不等 build 会「release not found」重试 5 次后失败
+    # （v0.7.8 首跑 5/6 失败、v0.7.8-beta 首跑失败二跑才过，都是这个竞态）。串行代价仅 +3 分钟。
+    needs: [resolve-version, build-release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: win32
+            arch: x64
+          - os: win32
+            arch: arm64
+          - os: darwin
+            arch: x64
+          - os: darwin
+            arch: arm64
+          - os: linux
+            arch: x64
+          - os: linux
+            arch: arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-version.outputs.ref || '' }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: npm
+
+      # 交叉解析本身只要 npm + package-lock.json（runtime 闭包由 pack 脚本在隔离
+      # 目录自装），但**不能**因此省掉完整 npm ci——pack 脚本还会做两件必须依赖 root
+      # node_modules 的事：
+      #   1) 裸 import tar（prod）/ semver（dev）：归档写入与范围匹配；
+      #   2) 构建仓库内 packages/ 下的 file: 本地包（若有）：需 tsc + @types/node，
+      #      这些只在 dev 树里，--omit=dev 装不到。
+      # 2026-09-22 两次事故都源于此：v0.7.7 发布时漏 tar → 12 个 runtime 资产全缺；
+      # 补发时又因 --omit=dev 缺 tsc/@deepseek-ai → 6 个平台再次全挂。
+      # 所以这里老老实实装完整依赖（ubuntu 约 45 秒），--ignore-scripts 跳过 electron
+      # 等原生后置脚本（本 job 不需要二进制）。不要再手工 curl 拼 node_modules。
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # 依赖再被「优化」掉就在这里先红：覆盖上面两组历史缺包的裸 import / 构建工具链。
+      - name: Verify packing script deps resolvable
+        shell: bash
+        run: |
+          node --input-type=module -e "await import('tar'); await import('semver'); console.log('packing script deps ok')"
+          node -e "require.resolve('typescript'); require.resolve('@deepseek-ai/dsh-tools'); console.log('local package build deps ok')"
+          test -d node_modules/@types/node
+
+      - name: Pack DSH runtime (cross)
+        run: node scripts/pack-dsh-runtime.mjs --target-os ${{ matrix.os }} --target-arch ${{ matrix.arch }}
+
+      - name: Check runtime archive
+        run: node scripts/check-dsh-asar.mjs --target-os ${{ matrix.os }} --target-arch ${{ matrix.arch }}
+
+      - name: Upload onto app Release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          # 手工输入走 env，避免直接拼进 shell。
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        shell: bash
+        run: |
+          ARCHIVE="dsh-runtime-${{ matrix.os }}-${{ matrix.arch }}.tgz"
+          INDEX="dsh-runtime-${{ matrix.os }}-${{ matrix.arch }}-releases.json"
+          if [ ! -f "dist-runtime/${ARCHIVE}" ] || [ ! -f "dist-runtime/${INDEX}" ]; then
+            echo "::error::缺少产物 dist-runtime/${ARCHIVE} 或 ${INDEX}"
+            ls -la dist-runtime || true
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9] ]]; then
+            echo "::error::目标不是应用版本 tag（got ${TAG}）。拒绝创建独立 sidecar Release。"
+            exit 1
+          fi
+          echo "Uploading ${ARCHIVE} onto ${TAG}"
+          # 并发追加偶发 422，短回退重试（与旧链路同款）。
+          for i in 1 2 3 4 5; do
+            if gh release upload "$TAG" \
+              "dist-runtime/${ARCHIVE}" \
+              "dist-runtime/${INDEX}" \
+              --clobber \
+              --repo "${{ github.repository }}"; then
+              exit 0
+            fi
+            echo "upload failed, retry ${i}/5"
+            sleep $((i * 5))
+          done
+          echo "::error::上传 ${ARCHIVE} 到 ${TAG} 失败"
+          exit 1
+
   # 发布收尾：显式把本次 tag 设为 GitHub `/releases/latest` 并断言生效。
   #
   # 为什么必须有这一步（2026-10-31 v0.9.9 事故）：Release 若是先作为 draft/预发布暂存
@@ -471,11 +690,20 @@ jobs:
   # 用 gh release edit 显式设置，并把「latest 是否已指向本 tag」作为发版门禁。
   finalize-release:
     name: Finalize latest pointer
-    # 所有安装包和 mac 更新清单齐全之后才把新草稿发布给客户端。
-    needs: [resolve-version, build-release, merge-mac-update-manifest]
+    # 所有安装包、runtime 和 mac 更新清单齐全之后才把新草稿发布给客户端。
+    needs: [resolve-version, build-release, pack-dsh-runtime, merge-mac-update-manifest]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 收尾还会重试发布清单镜像；给有限重试留出可完成的窗口，避免健康的间歇网络导致假失败。
+    timeout-minutes: 15
     steps:
+      # 收尾同步要用仓库里的严格校验器（checkMobileStableManifest.mjs），不在 workflow 里内联
+      # 一份会漂移的等价实现，所以这里 checkout release ref（与 build-release 同一 ref 口径）。
+      # 其余步骤只用 gh/curl，不读工作区。
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-version.outputs.ref || '' }}
+
       # 发布前置门禁：客户端只认 `/releases/latest/download/xueprompts.db(.sha256)`，一旦本
       # Release 被指成 latest 而资产缺失，所有客户端的提示词商店会永久「下载失败」
       # （v0.11.3 事故）。所以资产不齐就不发布、不动 latest。
@@ -529,4 +757,108 @@ jobs:
             sleep 5
           done
           echo "::error::/releases/latest 仍为 ${actual}（期望 ${TAG}）——本次发布后存量客户端收不到更新"
+          exit 1
+
+      # 旧客户端（1.0.4）只读 `/releases/latest/download/pideck-mobile-update.json`。build-release 的
+      # Windows job 在资产上传后已镜像过一次 mobile-stable 清单，但那一步与 latest 提升之间还有
+      # 窗口：mobile-stable 若在这段间隙发布新清单，刚成为 latest 的 Release 会带着旧清单停留，
+      # 旧客户端读到过期更新。上面确认 latest 已指向本 tag 之后，这里重读 mobile-stable 并再按
+      # 原字节同步一次，把该窗口闭合。只做 stable 通道的桌面 Release：dev 通道不抢 latest，
+      # 移动 tag（mobile-stable / mobile-v*）永远不进这条桌面流水线。
+      - name: Re-sync mobile-stable manifest onto promoted latest
+        if: needs.resolve-version.outputs.prerelease != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+          REPO: ${{ github.repository }}
+          STABLE_MANIFEST_URL: https://github.com/ayuayue/PiDeck/releases/download/mobile-stable/pideck-mobile-update.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHECKER="mobile-capacitor/src/updates/tools/checkMobileStableManifest.mjs"
+          if [ ! -f "$CHECKER" ]; then
+            echo "::error::release ref 缺少严格校验器 ${CHECKER}；不允许跳过兼容同步，也不能改用未校验的清单"
+            exit 1
+          fi
+
+          MANIFEST_DIR="$RUNNER_TEMP/mobile-latest-sync"
+          MANIFEST="$MANIFEST_DIR/pideck-mobile-update.json"
+          VERIFY_DIR="$MANIFEST_DIR/verify"
+          mkdir -p "$MANIFEST_DIR"
+
+          read_manifest() {
+            local out="$1"
+            local status=000
+            for attempt in 1 2 3; do
+              if ! status=$(curl -sS -L --max-time 30 -o "$out" -w '%{http_code}' "$STABLE_MANIFEST_URL"); then
+                status="000"
+              fi
+              if [ "$status" = "200" ] || [ "$status" = "404" ]; then
+                printf '%s' "$status"
+                return 0
+              fi
+              echo "读取 mobile-stable 清单失败（HTTP $status），5 秒后重试 ($attempt/3)" >&2
+              sleep 5
+            done
+            printf '%s' "$status"
+          }
+
+          status="$(read_manifest "$MANIFEST")"
+          if [ "$status" = "404" ]; then
+            echo "::notice::mobile-stable 尚无 update manifest（HTTP 404）；移动稳定通道未发布，兼容同步跳过"
+            exit 0
+          fi
+          if [ "$status" != "200" ]; then
+            echo "::error::读取 mobile-stable 清单失败（HTTP $status）: $STABLE_MANIFEST_URL"
+            exit 1
+          fi
+
+          # mobile-stable 并发发布可能在上传窗口内改写清单：复查不一致就带着新字节再来一轮（至多 3 轮）。
+          for round in 1 2 3; do
+            node "$CHECKER" "$MANIFEST"
+
+            uploaded=0
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$MANIFEST" --clobber --repo "$REPO"; then
+                uploaded=1
+                break
+              fi
+              echo "上传兼容清单失败，5 秒后重试 ($attempt/5)"
+              sleep 5
+            done
+            if [ "$uploaded" -ne 1 ]; then
+              echo "::error::无法把 mobile-stable 兼容清单上传到 ${TAG}"
+              exit 1
+            fi
+
+            # 按字节复核 Release 侧资产：名同内容不同，旧客户端仍会下到过期清单。
+            rm -rf "$VERIFY_DIR"
+            mkdir -p "$VERIFY_DIR"
+            gh release download "$TAG" --pattern "pideck-mobile-update.json" --dir "$VERIFY_DIR" --clobber --repo "$REPO"
+            if ! cmp -s "$MANIFEST" "$VERIFY_DIR/pideck-mobile-update.json"; then
+              echo "::error::${TAG} 中的兼容清单与 mobile-stable 清单字节不一致"
+              exit 1
+            fi
+
+            # 同步期间若另一个 Release 抢走 latest，本 Release 的资产不再被旧客户端读取，
+            # 「latest 一定带着最新清单」不再成立，按失败交给人工确认。
+            actual="$(gh api "repos/${REPO}/releases/latest" --jq .tag_name)"
+            if [ "$actual" != "$TAG" ]; then
+              echo "::error::同步期间 /releases/latest 从 ${TAG} 变为 ${actual}，兼容清单状态不确定"
+              exit 1
+            fi
+
+            status="$(read_manifest "$MANIFEST_DIR/recheck.json")"
+            if [ "$status" != "200" ]; then
+              echo "::error::同步后复查 mobile-stable 清单失败（HTTP $status），无法确认 ${TAG} 带的是最新字节"
+              exit 1
+            fi
+            if cmp -s "$MANIFEST" "$MANIFEST_DIR/recheck.json"; then
+              echo "✅ ${TAG} 已是 latest，且带与 mobile-stable 同字节的兼容清单"
+              exit 0
+            fi
+            cp "$MANIFEST_DIR/recheck.json" "$MANIFEST"
+            echo "::warning::mobile-stable 在同步期间更新，重新同步（第 ${round}/3 轮）"
+          done
+          echo "::error::3 轮后仍未能把最新 mobile-stable 清单同步到 ${TAG}"
           exit 1

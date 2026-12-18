@@ -22,8 +22,7 @@
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-// 带 .ts 扩展名：本模块被 tests/cua 直接以 node type stripping 加载（无 bundler 解析扩展名）。
-import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
+import { homedir } from "node:os";
 
 const CUA_SERVER_NAME = "pideck-cua";
 
@@ -39,7 +38,7 @@ export type CuaMcpRegistration = {
  * Does NOT clobber other servers. Idempotent.
  */
 export function ensureCuaMcpRegistered(registration: CuaMcpRegistration): { written: boolean; path: string } {
-	const piAgentDir = resolvePiAgentDir();
+	const piAgentDir = join(homedir(), ".pi", "agent");
 	const mcpJsonPath = join(piAgentDir, "mcp.json");
 
 	let config: { mcpServers?: Record<string, unknown> } = {};
@@ -85,7 +84,7 @@ export function ensureCuaMcpRegistered(registration: CuaMcpRegistration): { writ
  * Remove the CUA MCP server registration from mcp.json.
  */
 export function unregisterCuaMcp(): { removed: boolean; path: string } {
-	const mcpJsonPath = join(resolvePiAgentDir(), "mcp.json");
+	const mcpJsonPath = join(homedir(), ".pi", "agent", "mcp.json");
 
 	if (!existsSync(mcpJsonPath)) {
 		return { removed: false, path: mcpJsonPath };

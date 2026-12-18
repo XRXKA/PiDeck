@@ -3,6 +3,8 @@ import type { Project, SessionCommandError, SessionSearchResult } from "../../sh
 import type { AcpAgentManager } from "../acp/AcpAgentManager";
 import type { AgentProfileStore } from "../agents/AgentProfileStore";
 import type { ConfigManager } from "../config/ConfigManager";
+import type { DshAgentManager } from "../dsh/DshAgentManager";
+import type { DshHost } from "../dsh/DshHost";
 import type { ExtensionManager } from "../extensions/ExtensionManager";
 import type { FileSystemService } from "../fs/FileSystemService";
 import type { GitService } from "../git/GitService";
@@ -42,6 +44,8 @@ export interface WebServiceContext {
 	readonly sessionScanner: SessionScanner;
 	readonly configManager: ConfigManager;
 	readonly piLocator: PiLocator;
+	readonly dshAgentManager: DshAgentManager;
+	readonly dshHost: DshHost;
 	readonly promptManager: PromptManager;
 	readonly xuePromptManager: XuePromptManager;
 	readonly skillManager: SkillManager;

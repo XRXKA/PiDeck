@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../ui-shadcn/ConfirmDialog";
 import { imageMimeOrBinary } from "../../utils/imageMime";
 import { base64ToBytes } from "../../utils/base64Bytes";
 import { getBinaryPreviewKind, getMediaMimeForPath } from "../../utils/binaryPreview";
+import { registerFileFind } from "../../utils/editorFindBridge";
 import { BinaryFilePreview } from "./preview/BinaryFilePreview";
 import CsvPreview from "./preview/CsvPreview";
 import MediaPreview from "./preview/MediaPreview";
@@ -143,8 +144,7 @@ export function FileDiffViewer(props: {
 	});
 	// 「转为可编辑」二次确认：解锁后本 tab 就能自动保存/Ctrl+S，所以把后果（直接写这个路径）先摆给用户。
 	const [unlockConfirmOpen, setUnlockConfirmOpen] = useState(false);
-	// 重新加载（重读磁盘）：内容只在打开/切 Tab 时读一次，AI 或外部工具改完磁盘后
-	// 面板仍是旧快照。自增这个序号触发加载 effect 重跑，等价于「关掉重开」。
+	const lastReadLimit = useRef(maxFileSize);
 	const [reloadNonce, setReloadNonce] = useState(0);
 	const [reloadConfirmOpen, setReloadConfirmOpen] = useState(false);
 	// diff 模式为只读对比视图（第三方渲染库），无需编辑态切换
@@ -154,6 +154,7 @@ export function FileDiffViewer(props: {
 	const reportDirty = (next: boolean) => {
 		if (dirtyRef.current === next) return;
 		dirtyRef.current = next;
+		setDirty(next);
 		props.onDirtyChange?.(next);
 	};
 	const [saving, setSaving] = useState(false);
@@ -202,20 +203,20 @@ export function FileDiffViewer(props: {
 	const officePreviewKind = binaryPreviewKind === "docx" || binaryPreviewKind === "spreadsheet" || binaryPreviewKind === "archive" ? binaryPreviewKind : null;
 	const isAudio = binaryPreviewKind === "audio";
 	const isVideo = binaryPreviewKind === "video";
-	// 默认预览模式：markdown/html/svg/csv 打开直接渲染预览（干净阅读），
-	// 点「源码」切换按钮才进入源码模式；源码模式即编辑模式，不再需要独立的编辑按钮。
 	const defaultPreview = !isDiffMode && (isMarkdown || isHtml || isSvg || isCsv);
 	const [preview, setPreview] = useState(defaultPreview);
-	// 有专属预览时正文不再挂编辑器：图片/PDF/音视频/Office/压缩包读出来是空串，
-	// csv 切到表格后也不需要把原始文本垫在下面（空编辑器还会和预览抢高度）。
+	// 专属预览不挂空编辑器；CSV 表格也走专属预览，但仍能切回源码。
 	const dedicatedPreview = !isDiffMode && (isImage || isPdf || isAudio || isVideo || officePreviewKind !== null || (isCsv && preview));
-	// docx/xlsx 只能在 Word/WPS 里编辑：预览本身是只读渲染，把入口做成带文字的按钮
-	// （其余文件只给图标，不抢顶栏宽度）。
+	const viewerRef = useRef<HTMLDivElement>(null);
+	const searchable = props.active !== false && !loading && !error && !isDiffMode && (!dedicatedPreview || isCsv);
+	useEffect(() => {
+		if (searchable && viewerRef.current) return registerFileFind(viewerRef.current, () => setPreview(false));
+	}, [searchable, props.activeTabId, props.filePath, props.displayMode]);
+	// docx/xlsx 只能在 Word/WPS 里编辑。
 	const officeEditHint = officePreviewKind === "docx" || officePreviewKind === "spreadsheet";
 
 	useEffect(() => {
 		// 每个 tab 重置编辑状态：view 可编辑（源码即编辑），diff 只读对比无编辑态。
-		setDirty(false);
 		reportDirty(false);
 		setPreview(defaultPreview);
 		setHlCount(0);
@@ -227,7 +228,8 @@ export function FileDiffViewer(props: {
 
 	useEffect(() => {
 		let cancelled = false;
-		// 每次重载（含大小上限变化）都失效旧 timer；读取失败时绝不能把旧缓冲写回。
+		lastReadLimit.current = maxFileSize;
+		// 每次重载都失效旧 timer；读取失败时绝不能把旧缓冲写回。
 		saveGenerationRef.current += 1;
 		savePendingRef.current = null;
 		saveReadyRef.current = false;
@@ -303,7 +305,6 @@ export function FileDiffViewer(props: {
 					}
 					if (!cancelled && !missing) {
 						saveReadyRef.current = true;
-						setDirty(false);
 						reportDirty(false);
 					}
 				}
@@ -349,10 +350,12 @@ export function FileDiffViewer(props: {
 			cancelled = true;
 			saveReadyRef.current = false;
 		};
-		// readContent/readOriginalContent 是稳定的 API 回调（上层已 useCallback），
-		// 不参与 effect deps，避免父组件因其他状态变化重渲染时反复加载文件导致编辑器重置到顶部。
-		// 两侧缓存内容都需要监听：同一路径可在多个历史提交 Diff tab 之间切换。
-	}, [props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.activeTabId, props.originalContent, props.modifiedContent, props.fileAccessScope?.projectId, isDiffMode, maxFileSize, reloadNonce]);
+		// 监听历史 Diff 的两侧缓存；大小上限由下方 effect 单独处理，避免清理掉未保存编辑。
+	}, [props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.activeTabId, props.originalContent, props.modifiedContent, props.fileAccessScope?.projectId, isDiffMode, reloadNonce]);
+
+	useEffect(() => {
+		if (maxFileSize !== lastReadLimit.current && !dirtyRef.current) setReloadNonce((current) => current + 1);
+	}, [maxFileSize]);
 
 	const handleClose = useCallback(() => {
 		props.onClose();
@@ -395,7 +398,6 @@ export function FileDiffViewer(props: {
 				while (saveGeneration === saveGenerationRef.current) {
 					const latest = contentRef.current;
 					if (latest === lastSavedRef.current) {
-						setDirty(false);
 						reportDirty(false);
 						setSaveError(null);
 						return true;
@@ -493,7 +495,6 @@ export function FileDiffViewer(props: {
 			// 先写 ref 再触发 React 更新，保证 debounce timer 不会保存上一个 render 的值。
 			contentRef.current = value;
 			setContent(value);
-			setDirty(true);
 			reportDirty(true);
 			props.onDirty?.();
 			scheduleAutoSave();
@@ -530,6 +531,12 @@ export function FileDiffViewer(props: {
 	const displayMode = props.displayMode ?? "drawer";
 	const isWorkbenchPane = displayMode === "split" || displayMode === "maximize";
 	const showInlineTabs = !props.chromeTabsExternal && Boolean(props.tabs && props.tabs.length > 0);
+	const editorLoading = (
+		<div style={{ height: "100%", display: "grid", placeItems: "center" }} className="flex items-center justify-center gap-2 text-caption text-foreground/50">
+			<Loader2 size={14} className="animate-pideck-spin" aria-hidden="true" />
+			{t("common.loading")}
+		</div>
+	);
 	const headerContent = (
 		<>
 			{showInlineTabs && props.tabs && (
@@ -588,7 +595,7 @@ export function FileDiffViewer(props: {
 				{/* 只读查看（项目外文件确认后打开）必须显式标出来：编辑器可选中/复制但不可输入，
 				    否则用户会在这里打了半天字才发现既没有自动保存、Ctrl+S 也没有任何反应。 */}
 				{readOnlyView && (
-					<span className="shrink-0 rounded border border-border-subtle px-1.5 py-0.5 text-caption text-muted-foreground" title={t("editor.readOnlyHint")}>
+					<span className="shrink-0 rounded border border-border-subtle px-1 py-1 text-caption text-muted-foreground" title={t("editor.readOnlyHint")}>
 						{t("editor.readOnlyBadge")}
 					</span>
 				)}
@@ -643,7 +650,7 @@ export function FileDiffViewer(props: {
 					{/* 打开失败（格式不支/文件损坏）时恰恰最需要这个入口，所以只避开加载中。 */}
 					{!loading &&
 						(officeEditHint ? (
-							<Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 rounded-md px-2 text-caption" title={t("editor.openWithSystemHint")} onClick={handleOpenWithSystem}>
+							<Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 rounded-md px-2 text-caption" title={t("editor.openWithSystemHint")} onClick={handleOpenWithSystem}>
 								<ExternalLink size={14} aria-hidden="true" />
 								{t("editor.editInOfficeApp")}
 							</Button>
@@ -679,7 +686,7 @@ export function FileDiffViewer(props: {
 				<ConfirmDialog title={t("editor.unlockEditTitle")} message={t("editor.unlockEditBody", { path: props.filePath })} confirmLabel={t("editor.unlockEditConfirm")} onCancel={() => setUnlockConfirmOpen(false)} onConfirm={() => (setUnlockConfirmOpen(false), props.onRequestEditable?.())} />
 			)}
 			{saveError && (
-				<div role="alert" className="flex shrink-0 items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-caption text-destructive">
+				<div role="alert" className="flex shrink-0 items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1 text-caption text-destructive">
 					<TriangleAlert size={14} className="shrink-0" aria-hidden="true" />
 					<span className="min-w-0 flex-1 truncate" title={saveError}>
 						{t("editor.saveFailedBanner", { error: saveError })}
@@ -796,15 +803,17 @@ export function FileDiffViewer(props: {
 		</>
 	);
 
-	if (displayMode === "modal") {
+	if (displayMode !== "modal")
 		return (
-			<div className="modal-backdrop" onClick={isDiffMode ? handleClose : undefined}>
-				<div className="file-diff-modal" onClick={(e) => e.stopPropagation()}>
-					{headerContent}
-				</div>
+			<div ref={viewerRef} className="file-diff-viewer">
+				{headerContent}
 			</div>
 		);
-	}
-
-	return <div className="file-diff-viewer">{headerContent}</div>;
+	return (
+		<div className="modal-backdrop" onClick={isDiffMode ? handleClose : undefined}>
+			<div ref={viewerRef} className="file-diff-modal" onClick={(e) => e.stopPropagation()}>
+				{headerContent}
+			</div>
+		</div>
+	);
 }

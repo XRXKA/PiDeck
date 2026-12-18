@@ -5,6 +5,8 @@ import test from "node:test";
 import { createStore } from "jotai/vanilla";
 import { selectAtom } from "jotai/utils";
 import { createTsSandbox } from "./helpers/createTsSandbox.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 /**
  * 模块图：session-atoms / composer-atoms / 时间线控制器（同一沙箱实例共享模块缓存，
@@ -79,7 +81,7 @@ test("timeline controller exposes surface loading for the bottom composer gate",
 	// 必须读盘核实，否则 loadState 停在 undefined、骨架屏永驻
 	// （2026-10-08 fork/copy 现场、Issue #350）。
 	assert.match(controllerSource, /shouldSkipInitialDiskRead\(\{ previouslyLoaded, cachedEntry, knownEmpty, loadStateStatus \}\)/);
-	// 预热写 filePath/acpSessionId 后仍粘住空会话，避免起始页 / 历史骨架抽搐。
+	// 预热写 filePath/dshSessionId 后仍粘住空会话，避免起始页 / 历史骨架抽搐。
 	assert.match(controllerSource, /stickyEmptyRef/);
 	// 无锚点恢复必须等读盘完成，否则冷会话 scrollHeight≈0 把 restorePhase 钉成 complete。
 	assert.match(controllerSource, /if \(isSurfaceLoading\) return;\s*const requestOwnerKey = ownerKey;\s*if \(!anchor\)/);
@@ -89,11 +91,15 @@ test("timeline controller exposes surface loading for the bottom composer gate",
 });
 
 test("timeline skeleton copy is history loading, not agent starting", () => {
-	const timelineSource = readFileSync("src/renderer/src/components/session/SessionMessageTimeline.tsx", "utf8");
+	const load = createTsSandbox({ stubs: { "../../i18n": { t: (key) => key } } });
+	const { SessionTimelineOpeningState } = load("src/renderer/src/components/session/SessionTimelineOpeningState.tsx");
+	const html = renderToStaticMarkup(createElement(SessionTimelineOpeningState, { loading: true }));
 	const zh = readFileSync("src/renderer/src/i18n/rendererCopy.zh-CN.ts", "utf8");
 	const en = readFileSync("src/renderer/src/i18n/rendererCopy.en-US.ts", "utf8");
-	assert.match(timelineSource, /t\("app\.historyLoading"\)/);
-	assert.doesNotMatch(timelineSource.slice(timelineSource.indexOf("{isConversationLoading && (")), /t\("app\.agentStarting"\)/);
+	assert.match(html, /app\.historyLoading/);
+	assert.doesNotMatch(html, /app\.agentStarting/);
+	assert.match(html, /role="status"/);
+	assert.match(html, /skeleton-bubble/);
 	assert.match(zh, /"app\.historyLoading": "正在加载历史…"/);
 	assert.match(en, /"app\.historyLoading": "Loading history…"/);
 });
@@ -149,7 +155,8 @@ test("isKnownEmptySessionRecord only treats drafts and file-less empty sessions 
 		isKnownEmptySessionRecord({
 			status: "active",
 			messageCount: 0,
-			backend: "videogen",
+			backend: "dsh",
+			dshSessionId: "sess_1",
 		}),
 		false,
 	);
@@ -172,13 +179,13 @@ test("isKnownEmptySessionRecord only treats drafts and file-less empty sessions 
 		}),
 		true,
 	);
-	// 预热已写 CLI 会话 id，但草稿尚未开聊：仍是空会话，不能去拉历史骨架。
+	// 预热已写 host id，但草稿尚未开聊：仍是空会话，不能去拉历史骨架。
 	assert.equal(
 		isKnownEmptySessionRecord({
 			status: "draft",
 			messageCount: 0,
-			backend: "acp",
-			acpSessionId: "sess_1",
+			backend: "dsh",
+			dshSessionId: "sess_1",
 		}),
 		true,
 	);
@@ -222,11 +229,11 @@ test("ready with zero record count and no cache entry still stays loading", () =
 
 test("history availability gate only flags pages main marked unavailable", () => {
 	const { sessionHistoryUnavailableState } = historyAvailability;
-	// 会话文件尚未落盘：main 返回带原因的空页，渲染层必须进错误专态而不是写空缓存。
-	const stopped = sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null, unavailable: "file-missing" });
+	// DSH host 被手动停止：main 返回带原因的空页，渲染层必须进错误专态而不是写空缓存。
+	const stopped = sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null, unavailable: "dsh-host-stopped" });
 	// 跨 realm 对象用字段比较（deepStrictEqual 会拿 prototype 身份，必然不等）
 	assert.equal(stopped?.status, "error");
-	assert.equal(stopped?.reason, "file-missing");
+	assert.equal(stopped?.reason, "dsh-host-stopped");
 	// 真空会话（无 unavailable 字段）不能被误判成不可用——否则空草稿永远进错误态。
 	assert.equal(sessionHistoryUnavailableState({ messages: [], total: 0, nextBefore: null }), null);
 	assert.equal(sessionHistoryUnavailableState({ messages: [{ role: "user" }], total: 1, nextBefore: 0 }), null);

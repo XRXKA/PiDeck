@@ -75,7 +75,7 @@ export const test = base.extend<AppFixture & { seedProjects: SeedProject[] | und
 				),
 			);
 		}
-		// 预置桌面设置：必须在启动前写入，启动时的目录解析与自动导入
+		// 预置桌面设置（如 dshHomeDir）：必须在启动前写入，DSH 目录解析与自动导入
 		// 都发生在启动期/懒解析，运行后再 update 存在被缓存覆盖的时序风险。
 		// piEnvironmentChecked 默认 true：开发机普遍有多份 pi 安装，全新 profile 首启会弹出
 		// 「Pi 环境检测」模态，Radix 会把主界面 aria-hidden → 所有 getByRole/toBeVisible 集体
@@ -105,6 +105,7 @@ export const test = base.extend<AppFixture & { seedProjects: SeedProject[] | und
 			// it. Keep an E2E-only copy so packaged startup can set Electron storage
 			// paths before reading settings and acquiring its version lock.
 			PIDECK_E2E_USER_DATA_DIR: profileDir,
+			PIDECK_E2E_HOME_DIR: userDataRoot,
 			// 隔离 userData；同时清掉 dev 注入，防止指到 dev server
 			ELECTRON_RENDERER_URL: "",
 			// APPDATA isolates Electron's userData, while USERPROFILE/HOME isolate APIs

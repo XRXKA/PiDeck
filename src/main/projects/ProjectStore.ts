@@ -4,7 +4,7 @@ import { basename, join, normalize, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { LocalProject, Project } from "../../shared/types";
 import { projectLocatorFromLegacy } from "../../shared/locationAdapters";
-import { isLocalProject, isRemoteProject, readSshProjectLocator, type SshProjectLocator } from "../../shared/projectLocation";
+import { CHAT_PROJECT_ID, isLocalProject, isRemoteProject, readSshProjectLocator, type SshProjectLocator } from "../../shared/projectLocation";
 import { mountedDriveToWindowsPath, parseWslUncPath } from "../wsl/WslPaths";
 import { getAppLogger } from "../logging/sharedLogger";
 import { assertHostRebindRecordIds, canonicalHostLocatorJson, type HostRebindRecordPatch, type HostRebindRecordResult, type HostRebindRecordSnapshot, type HostRebindStorePort } from "../remote/HostRebindJournal";
@@ -14,7 +14,6 @@ import { withStoreFileCas } from "../persistence/storeFileCas";
 import { preserveUnchangedRecords } from "../persistence/preserveRecordIdentity";
 import type { RemoteReferenceWriteGuard } from "../remote/RemoteReferenceWriteGuard";
 
-const CHAT_PROJECT_ID = "builtin-chat";
 const CHAT_PROJECT_NAME = "Chat";
 
 /** 端口边界只允许稳定码（设计 §4.4）：与 codec / shared locator 判据的 ssh 读拒绝同码。 */
@@ -85,6 +84,8 @@ function errorMessage(error: unknown): string {
 export type WslProjectIdentity = { hostId: string; distro: string; user: string };
 
 export class ProjectStore implements HostRebindStorePort {
+	/** DSH 外部会话兑底项目稳定 id（无 cwd/未匹配目录的会话归属；见 ensureExternalSessionsProject）。 */
+	private static readonly EXTERNAL_PROJECT_ID = "builtin-external";
 	/**
 	 * 引用能力声明（设计 §4.4 / Q6）：Phase 3 第二段起 `projects.json` 可以持有 ssh locator
 	 * （`projectStoreCodec.ts` 读取并校验 ssh 记录），所以这里必须声明为 true，否则注册表会把
@@ -432,7 +433,7 @@ export class ProjectStore implements HostRebindStorePort {
 	/**
 	 * 丢掉 e2e/临时隔离目录项目（如 %TEMP%/pideck-mockpi-*）。
 	 * 这些路径本就不该进入开发者本机侧栏；启动时清掉并记入已移除名单，
-	 * 避免导入路径按 cwd 再注册。返回被删项目 id。
+	 * 避免 DSH 自动导入按 cwd 再注册。返回被删项目 id。
 	 */
 	dropEphemeralProjects(): string[] {
 		this.assertWritable();
@@ -562,6 +563,39 @@ export class ProjectStore implements HostRebindStorePort {
 		this.assertReadable();
 		const normalizedPath = this.normalizeProjectPath(path);
 		return this.projects.find((project) => isLocalProject(project) && this.sameProjectPath(project.path, normalizedPath)) ?? null;
+	}
+
+	/**
+	 * DSH 外部会话兑底项目（稳定 id，幂等）：给「没有 cwd / cwd 未注册项目」的
+	 * 外部会话一个确定归属，而不是随机挂到第一个非 chat 项目（用户不可预期）。
+	 * 目录落在 userData/external-sessions（随应用数据存在，不会被标记 missing）。
+	 */
+	async ensureExternalSessionsProject(name: string): Promise<Project> {
+		this.assertWritable();
+		return this.commitWrite(async () => {
+			const existing = this.projects.find((project) => project.id === ProjectStore.EXTERNAL_PROJECT_ID);
+			if (existing) {
+				// 语言切换等场景下名称可能变化：就地更新，保持 id 稳定（catalog 引用不失效）。
+				const changed = existing.name !== name || existing.pinned !== true;
+				existing.name = name;
+				existing.pinned = true;
+				if (changed) await this.save();
+				return existing;
+			}
+			const project: LocalProject = {
+				id: ProjectStore.EXTERNAL_PROJECT_ID,
+				name,
+				path: join(app.getPath("userData"), "external-sessions"),
+				lastOpenedAt: Date.now(),
+				createdAt: Date.now(),
+				pinned: true,
+				sortOrder: this.nextSortOrder(),
+			};
+			await mkdir(project.path, { recursive: true });
+			this.projects.push(project);
+			await this.save();
+			return project;
+		});
 	}
 
 	async toggleWorktreeEnabled(id: string) {

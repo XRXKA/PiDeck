@@ -24,7 +24,7 @@ export function QuickMessagePicker(props: {
 	items: readonly string[];
 	loading: boolean;
 	error: string | null;
-	/** 直发不可用（生图进行中）：仍可插入草稿，只是不给直发。 */
+	/** 直发不可用（DSH 模型不可路由 / 生图进行中）：仍可插入草稿，只是不给直发。 */
 	sendDisabled?: boolean;
 	onInsert: (text: string) => void;
 	onSend: (text: string) => void;
@@ -91,7 +91,7 @@ export function QuickMessagePicker(props: {
 			) : (
 				<>
 					{/* 动作分工只讲一次：行首那条说明比给每行加 tooltip 更省空间 */}
-					<p className="flex-none px-3 pt-1.5 pb-0.5 text-micro text-muted-foreground">{t("app.quickMessagesHint")}</p>
+					<p className="flex-none px-3 pt-1 pb-1 text-micro text-muted-foreground">{t("app.quickMessagesHint")}</p>
 					{/* scroll-ok: transient —— 一次性弹窗 / 设置面板：内容随交互生命周期结束，不是随数据增长的列表。 */}
 					<div className="min-h-0 flex-1 overflow-y-auto p-1">
 						{filtered.length === 0 ? (

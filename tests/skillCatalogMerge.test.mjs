@@ -1,9 +1,10 @@
 /**
- * 技能目录共享层（Phase 2）：pi 三路来源合并。
+ * 技能目录共享层（Phase 2）：pi 三路来源合并 + DSH 并集。
  *
  * 这里锁的是一套跨后端一致的产品规则：
  * - pi：项目资源 > 全局技能；资源发现项按 sourceId 归组；disabledGlobalSkills override 过滤；
- * - 同名去重项目优先；结果按 name 稳定排序。
+ * - 同名去重项目优先；结果按 name 稳定排序；
+ * - DSH：host 权威结果优先，扫描只补缺（不会用扫描覆盖 host 的 preset/插件技能）。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -105,7 +106,7 @@ test("emptyProjectResourceDiscovery：与渲染层旧兜底同形状", () => {
 	const empty = shared.emptyProjectResourceDiscovery();
 	assert.deepEqual(plain(empty), {
 		projectResourcesAllowed: false,
-		overrides: { disabledGlobalExtensions: [], disabledGlobalSkills: [], disabledGlobalPrompts: [] },
+		overrides: { disabledGlobalExtensions: [], disabledGlobalPackages: [], disabledGlobalSkills: [], disabledGlobalPrompts: [] },
 		skills: [],
 		prompts: [],
 		extensions: [],

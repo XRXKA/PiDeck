@@ -12,11 +12,6 @@
  *   4. README.md / README.en.md 顶部版本徽章与「最新版本 / Latest」行必须等于 package.json。
  * WARN（不阻断，只提醒）项：版本头仍是 (Unreleased) 或缺日期；README 找不到徽章/版本行
  *   （可能被删或改了格式——徽章按文档是手工更新的，缺失值得人工看一眼）。
- *
- * 文件缺失与文件内容不符分开处理：README 是可选的（本仓库已只保留 README.md，
- * 且正文改成项目简介、不再挂版本徽章），文件不存在时整段跳过、不失败也不提醒——
- * 否则脚本会因为一个「按设计已删」的文件直接 ENOENT 崩掉，preflight 的 release 泳道
- * 连带整条跑不下去。文件存在但缺徽章/版本行仍然只提醒，不算失败。
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -87,12 +82,6 @@ export function parseLatestVersionLine(text) {
  * 便于单测用 fixture 断言，不依赖仓库当前状态（发版期的真实状态天天变）。
  */
 export function collectIssues({ pkgVersion, lockVersion, lockRootVersion, changelogEn, changelogZh, readmeZh, readmeEn }) {
-	// readmeZh/readmeEn 允许为 null（文件不存在）：与「文件在但没有徽章」不是一回事，
-	// 前者是仓库有意删掉的，后者才需要人看一眼。
-	const readmes = [
-		["README.md", readmeZh],
-		["README.en.md", readmeEn],
-	];
 	const failures = [];
 	const warnings = [];
 	const expectHead = `v${pkgVersion}`;
@@ -119,8 +108,10 @@ export function collectIssues({ pkgVersion, lockVersion, lockRootVersion, change
 	const zhCount = countChangelogEntries(changelogZh);
 	if (enCount !== zhCount) failures.push(`CHANGELOG 中英条目数不一致：EN ${enCount} vs ZH ${zhCount}`);
 
-	for (const [label, text] of readmes) {
-		if (typeof text !== "string") continue;
+	for (const [label, text] of [
+		["README.md", readmeZh],
+		["README.en.md", readmeEn],
+	]) {
 		const badge = parseVersionBadge(text);
 		if (badge === null) warnings.push(`${label} 未找到版本徽章（img.shields.io/badge/version-…）——按文档徽章需手工更新，确认是否被删`);
 		else if (badge !== pkgVersion) failures.push(`${label} 徽章版本 ${badge} ≠ package.json ${pkgVersion}`);
@@ -133,15 +124,6 @@ export function collectIssues({ pkgVersion, lockVersion, lockRootVersion, change
 
 function main() {
 	const read = (p) => readFileSync(join(ROOT, p), "utf8");
-	/** 可选文件：不存在返回 null（不读、不报错），其余 IO 错误照旧抛。 */
-	const readOptional = (p) => {
-		try {
-			return read(p);
-		} catch (error) {
-			if (error?.code === "ENOENT") return null;
-			throw error;
-		}
-	};
 	const pkg = JSON.parse(read("package.json"));
 	const lock = JSON.parse(read("package-lock.json"));
 	const { failures, warnings } = collectIssues({
@@ -150,8 +132,8 @@ function main() {
 		lockRootVersion: lock.packages?.[""]?.version,
 		changelogEn: read("CHANGELOG.md"),
 		changelogZh: read("CHANGELOG.zh-CN.md"),
-		readmeZh: readOptional("README.md"),
-		readmeEn: readOptional("README.en.md"),
+		readmeZh: read("README.md"),
+		readmeEn: read("README.en.md"),
 	});
 	console.log(`发布一致性检查（package.json ${pkg.version}）`);
 	for (const warning of warnings) console.log(`  ⚠️  ${warning}`);

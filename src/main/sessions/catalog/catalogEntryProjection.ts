@@ -68,7 +68,7 @@ export function normalizeEntryLocator(entry: SessionCatalogEntry): SessionCatalo
 
 export function setLocalSessionFilePath(entry: SessionCatalogEntry, filePath: string | undefined): void {
 	if (entry.locator?.kind === "ssh") throw new Error("UNSUPPORTED_PROJECT_LOCATION");
-	if (entry.noSession || entry.backend === "imagegen") {
+	if (entry.noSession || entry.backend === "dsh" || entry.backend === "imagegen") {
 		entry.filePath = undefined;
 		entry.locator = undefined;
 		return;
@@ -131,7 +131,7 @@ export function equalModel(left?: SessionModelPreference, right?: SessionModelPr
 
 export function sessionLocatorForEntry(entry: SessionCatalogEntry, summary?: SessionSummary): SessionLocator | undefined {
 	if (entry.locator?.kind === "ssh") return cloneSessionLocator(entry.locator);
-	if (entry.noSession || entry.backend === "imagegen") return undefined;
+	if (entry.noSession || entry.backend === "dsh" || entry.backend === "imagegen") return undefined;
 	if (entry.locator) return cloneSessionLocator(entry.locator);
 	if (summary?.locator) return cloneSessionLocator(summary.locator);
 	const filePath = summary?.filePath ?? entry.filePath;
@@ -176,7 +176,11 @@ export function recordFromEntry(entry: SessionCatalogEntry, summary?: SessionSum
 		agentPreset: entry.agentPreset,
 		acpToolId: entry.acpToolId,
 		additionalDirectories: entry.additionalDirectories ? [...entry.additionalDirectories] : undefined,
+		dshSessionId: entry.dshSessionId,
 		acpSessionId: entry.acpSessionId,
+		acpProvenance: entry.acpProvenance,
+		acpOrigin: entry.acpOrigin ? { ...entry.acpOrigin } : undefined,
+		acpImportedSessionId: entry.acpImportedSessionId,
 		proxy: entry.proxy ? { ...entry.proxy } : undefined,
 		createdAt: entry.createdAt,
 		// 返回记录与持久化活动时间同口径，不能让旧扫描摘要把刚保住的排序时间又投影回去。

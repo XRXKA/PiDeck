@@ -486,37 +486,144 @@ test("AutomationRunCoordinator supports manual abortRun", async () => {
 	}
 });
 
-/**
- * 回归：定时任务必须把用户配置的 prompt 真正送进 pi。
- *
- * 曾现 bug：dispatch 时 agentMessage 被硬编码成「[Automation: 名称] + 请自主完成」，
- * 而 AgentManager.sendPrompt 里 agentMessage 非空会**整体替换** message —— 于是
- * task.prompt 被整个丢掉，AI 只看到任务名和一句系统话术，只能反问用户「要做什么」。
- * （用户可见症状：任务叫「时间」、提示词「输出当前时间」，但 AI 回「我看不到具体任务」。）
- *
- * 契约：agentMessage 必须包含 task.prompt 原文；message 仍保留用户可见原文。
- */
-test("dispatch carries the task prompt into agentMessage (not just the automation banner)", async () => {
+for (const status of ["aborted", "timed-out", "budget-exhausted"]) {
+	test(`DSH idle emitted inside abortRuntime preserves ${status} and notifies once`, async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "pideck-coord-dsh-cancel-"));
+		const store = new AutomationStore(join(dir, "automation.json"));
+		const deps = createMockDeps(store);
+		const notifications = [];
+		let fireTimeout;
+		const { AutomationRunCoordinator: Coordinator } = loadTsCommonJs("src/main/automation/AutomationRunCoordinator.ts", {
+			globals: {
+				setTimeout(callback) {
+					fireTimeout = callback;
+					return { unref() {} };
+				},
+				clearTimeout() {
+					fireTimeout = undefined;
+				},
+			},
+		});
+		const coordinator = new Coordinator({ ...deps, notifyRunFinished: (run) => notifications.push(run.status) });
+		t.after(async () => {
+			coordinator.dispose();
+			await removeFixtureDir(dir);
+		});
+		const { abortRuntime } = deps.sessionRuntimeCoordinator;
+		deps.sessionRuntimeCoordinator.abortRuntime = async (target) => {
+			// DSH 在等待 sessions.cancel 之前同步发出 idle 快照。
+			coordinator.observeRuntimeEvent(tabStateEvent(target.sessionId, "idle"));
+			return abortRuntime(target);
+		};
+		await store.load();
+		const task = await store.createTask({ name: "DSH", projectId: "p1", prompt: "Check repo", backend: "dsh", schedule: { type: "manual" }, budget: { timeoutMs: 60_000, maxTokens: 500 } });
+		const run = await coordinator.runNow(task.id);
+		assert.ok(await waitFor(() => store.getRun(run.id).status === "running"));
+		const { sessionId } = store.getRun(run.id);
+		coordinator.observeRuntimeEvent(tabStateEvent(sessionId, "running"));
+		if (status === "aborted") assert.equal(await coordinator.abortRun(run.id), true);
+		else if (status === "timed-out") fireTimeout();
+		else coordinator.observeRuntimeEvent(runtimeStateEvent(sessionId, { inputTokens: 350, outputTokens: 250 }));
+
+		assert.ok(await waitFor(() => notifications.length > 0));
+		assert.deepEqual(notifications, [status]);
+		assert.equal(deps.abortedTargets.length, 1);
+		assert.equal(deps.stoppedTargets.length, 0);
+		const finished = store.getRun(run.id);
+		assert.equal(finished.status, status);
+		assert.equal(finished.events.at(-1).type, status);
+		if (status === "budget-exhausted") assert.equal(finished.budgetReason, "tokens");
+	});
+}
+
+async function captureAutomationPrompt(t, task) {
 	const dir = await mkdtemp(join(tmpdir(), "pideck-coord-prompt-"));
+	t.after(() => removeFixtureDir(dir));
+	const store = new AutomationStore(join(dir, "automation.json"));
+	await store.load(1_000);
+	const { deps, coordinator } = await createStartedCoordinator(store, task);
+	coordinator.dispose();
+	assert.equal(deps.sentPrompts.length, 1);
+	return deps.sentPrompts[0];
+}
+
+// 未设置模式的旧任务与斜线命令都沿用普通自动化载荷。
+for (const [mode, prompt] of [
+	[undefined, "输出当前时间"],
+	["normal", "列出项目文件"],
+	["plan", "/plan off"],
+	["goal", "/goal pause"],
+]) {
+	test(`pi automation keeps the unmarked payload for ${mode ?? "legacy"} task: ${prompt}`, async (t) => {
+		const sent = await captureAutomationPrompt(t, { name: "时间", prompt, mode });
+		assert.equal(sent.message, prompt);
+		assert.equal(sent.agentMessage, `[Automation: 时间] Please complete this task autonomously without waiting for follow-up inputs.\n\n${prompt}`);
+	});
+}
+
+for (const mode of ["plan", "goal"]) {
+	test(`pi automation activates the ${mode} input extension`, async (t) => {
+		const prompt = "列出项目中的文档\n按目录分组";
+		const sent = await captureAutomationPrompt(t, { name: "文档清单", prompt, mode });
+
+		const handlers = new Map();
+		let activeTools = ["read", "edit", "write"];
+		let modeState;
+		const extension = loadTsCommonJs(`resources/extensions/pi-deck-${mode}-mode.ts`).default;
+		extension({
+			on: (event, handler) => handlers.set(event, handler),
+			registerCommand() {},
+			getActiveTools: () => activeTools,
+			setActiveTools: (tools) => {
+				activeTools = tools;
+			},
+			appendEntry: (_type, state) => {
+				modeState = state;
+			},
+		});
+
+		assert.equal(sent.message, prompt);
+		const result = await handlers.get("input")({ text: sent.agentMessage }, { ui: { setWidget() {} } });
+		assert.equal(result?.action, "transform");
+		assert.ok(result.text.includes(prompt));
+		assert.match(result.text, /\[Automation: 文档清单\] Please complete this task autonomously/);
+		assert.doesNotMatch(result.text, /__PI_DECK_(PLAN|GOAL)_MODE__/);
+		assert.equal(modeState.enabled, true);
+		if (mode === "plan") {
+			assert.ok(activeTools.includes("read"));
+			assert.ok(!activeTools.includes("edit") && !activeTools.includes("write"));
+		} else {
+			assert.equal(modeState.phase, "active");
+			assert.ok(modeState.objective.startsWith(prompt));
+		}
+	});
+}
+
+/**
+ * DSH 后端 dispatch：DSH 任务与 pi 任务共享 send 链路，但载荷不同。
+ *
+ * 契约：DshAgentManager.sendPrompt 显式拒绝 agentMessage
+ * （session.sendDshUnsupportedPayload），且宿主指令/模式标记都是 pi 侧扩展——
+ * DSH 任务只能发任务提示词原文，不得携带 agentMessage 键。
+ */
+test("DSH dispatch sends the raw prompt without agentMessage (no pi-only host instruction)", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pideck-coord-dsh-dispatch-"));
 	const storePath = join(dir, "automation.json");
 	try {
 		const store = new AutomationStore(storePath);
 		await store.load(1_000);
 		const { deps, coordinator } = await createStartedCoordinator(store, {
-			name: "时间",
-			prompt: "输出当前时间",
-			schedule: { type: "cron", expression: "*/1 * * * *" },
+			name: "DSH 日报",
+			prompt: "生成今日开发日报",
+			backend: "dsh",
 		});
 
 		assert.equal(deps.sentPrompts.length, 1);
 		const sent = deps.sentPrompts[0];
-		// message 是用户可见原文（会话气泡）
-		assert.equal(sent.message, "输出当前时间");
-		// 关键：prompt 必须出现在实际发给 pi 的载荷里，否则 AI 收不到指令
-		assert.ok(sent.agentMessage.includes("输出当前时间"), `agentMessage 必须包含 prompt 原文，实际为: ${JSON.stringify(sent.agentMessage)}`);
-		// 宿主上下文（任务名与自主完成约定）仍要保留
-		assert.ok(sent.agentMessage.includes("时间"));
-		assert.match(sent.agentMessage, /autonomously/);
+		// message 保持用户可见原文（会话气泡）
+		assert.equal(sent.message, "生成今日开发日报");
+		// 关键：DSH 不允许 agentMessage，整体载荷就是提示词原文
+		assert.ok(!("agentMessage" in sent), `DSH 任务不得携带 agentMessage，实际为: ${JSON.stringify(sent)}`);
 
 		coordinator.dispose();
 	} finally {
@@ -525,56 +632,49 @@ test("dispatch carries the task prompt into agentMessage (not just the automatio
 });
 
 /**
- * 工作模式回归：定时任务可以配置普通/计划/目标，dispatch 时把模式标记带进 agentMessage。
+ * DSH 回合完成判定回归：DSH 没有 pi 的 isTurnActive/工具边沿，纯对话回合里
+ * dispatch 后唯一能证明「回合开始过」的是 agents:state 的 running 快照。
  *
  * 契约：
- * - 普通模式（含旧任务未设置 mode）不得出现任何隐藏标记，行为与改动前逐字节一致；
- * - 计划/目标模式必须复用 composer 的标记常量（__PI_DECK_PLAN_MODE__ / __PI_DECK_GOAL_MODE__），
- *   否则 pi 内置扩展识别不到，任务会退化成普通模式静默跑错；
- * - 无论哪种模式，任务提示词原文与宿主指令都必须保留（上一个 bug 的回归防线）。
+ * - 收到 running 快照前残留的 idle 快照不得判成功（与 pi 侧同一守卫）；
+ * - 收到 running 快照后 idle 即成功，即使全程没有 runtime-state 的 isTurnActive；
+ * - DSH runtime-state 只有 idle/running 两值，绝不携带 error/closed 之外的终态。
  */
-test("dispatch applies the task working mode marker and always keeps the prompt", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "pideck-coord-mode-"));
+test("DSH run succeeds via agents:state running then idle without isTurnActive", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pideck-coord-dsh-turn-"));
 	const storePath = join(dir, "automation.json");
 	try {
 		const store = new AutomationStore(storePath);
 		await store.load(1_000);
-
-		// 普通模式：不应出现任何模式标记
-		const { deps: normalDeps, coordinator: normalCoordinator } = await createStartedCoordinator(store, {
-			name: "普通任务",
-			prompt: "检查仓库状态",
+		const { deps, coordinator, run, sessionId } = await createStartedCoordinator(store, {
+			name: "DSH 巡检",
+			prompt: "检查服务健康",
+			backend: "dsh",
 		});
-		const normalSent = normalDeps.sentPrompts[0];
-		assert.equal(normalSent.message, "检查仓库状态");
-		assert.doesNotMatch(normalSent.agentMessage, /__PI_DECK_/);
-		assert.ok(normalSent.agentMessage.includes("检查仓库状态"));
-		normalCoordinator.dispose();
 
-		// 计划模式：带计划标记，且提示词与指令都在
-		const { deps: planDeps, coordinator: planCoordinator } = await createStartedCoordinator(store, {
-			name: "计划任务",
-			prompt: "重构订单模块",
-			mode: "plan",
-		});
-		const planSent = planDeps.sentPrompts[0];
-		assert.equal(planSent.message, "重构订单模块");
-		assert.ok(planSent.agentMessage.includes("__PI_DECK_PLAN_MODE__"), `plan 模式必须带计划标记，实际为: ${JSON.stringify(planSent.agentMessage)}`);
-		assert.ok(planSent.agentMessage.includes("重构订单模块"));
-		assert.match(planSent.agentMessage, /autonomously/);
-		planCoordinator.dispose();
+		// dispatch 后、任何事件前的 idle 快照（模拟触发前残留快照）不得判成功
+		coordinator.observeRuntimeEvent(tabStateEvent(sessionId, "idle"));
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(store.getRun(run.id).status, "running");
 
-		// 目标模式：带目标标记
-		const { deps: goalDeps, coordinator: goalCoordinator } = await createStartedCoordinator(store, {
-			name: "目标任务",
-			prompt: "把这个功能做到测试全绿",
-			mode: "goal",
+		// DSH 回合开始：applyControl turn/start → 状态切 running 并必发 agents:state
+		coordinator.observeRuntimeEvent(tabStateEvent(sessionId, "running"));
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(store.getRun(run.id).status, "running");
+
+		// 回合结束：DSH runtime-state 无 isTurnActive（状态里根本没有这个字段）
+		coordinator.observeRuntimeEvent(runtimeStateEvent(sessionId, { status: "idle" }));
+		coordinator.observeRuntimeEvent(tabStateEvent(sessionId, "idle"));
+		await new Promise((r) => setTimeout(r, 20));
+
+		const finished = await waitFor(() => {
+			const status = store.getRun(run.id).status;
+			return status === "succeeded" || status === "failed";
 		});
-		const goalSent = goalDeps.sentPrompts[0];
-		assert.equal(goalSent.message, "把这个功能做到测试全绿");
-		assert.ok(goalSent.agentMessage.includes("__PI_DECK_GOAL_MODE__"), `goal 模式必须带目标标记，实际为: ${JSON.stringify(goalSent.agentMessage)}`);
-		assert.ok(goalSent.agentMessage.includes("把这个功能做到测试全绿"));
-		goalCoordinator.dispose();
+		assert.ok(finished, "DSH 回合在 running→idle 后必须收尾");
+		assert.equal(store.getRun(run.id).status, "succeeded");
+
+		coordinator.dispose();
 	} finally {
 		await removeFixtureDir(dir);
 	}
@@ -616,6 +716,155 @@ test("AutomationRunCoordinator 预算全留空（不限）不误杀：run 正常
 	} finally {
 		await removeFixtureDir(dir);
 	}
+});
+
+for (const trigger of ["manual", "schedule"]) {
+	test(`queued ${trigger} run cannot follow a task to a different project`, async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "pideck-coord-project-"));
+		const store = new AutomationStore(join(dir, "automation.json"));
+		const deps = createMockDeps(store);
+		const coordinator = new AutomationRunCoordinator({ ...deps, getLocale: () => "zh-CN" });
+		t.after(async () => {
+			coordinator.dispose();
+			await removeFixtureDir(dir);
+		});
+		await store.load();
+		const task = await store.createTask({ name: "Weekly", projectId: "p1", prompt: "Check repo", schedule: { type: "cron", expression: "0 9 * * 1" } });
+		const queued = await store.createRun({ task, trigger });
+		await store.updateTask(task.id, { projectId: "p2" });
+		await coordinator.drainQueue();
+
+		const run = () => store.getRun(queued.id);
+		assert.ok(await waitFor(() => run().status === "failed" || run().status === "running"));
+		assert.equal(run().projectId, "p1");
+		assert.deepEqual(deps.createdSessions, []);
+		assert.deepEqual(deps.sentPrompts, []);
+		assert.equal(run().status, "failed");
+		assert.equal(run().sessionId, undefined);
+		assert.match(run().error, /排队.*项目/);
+
+		const next = await coordinator.runNow(task.id);
+		assert.ok(await waitFor(() => store.getRun(next.id).status === "running"));
+		assert.equal(next.projectId, "p2");
+		assert.equal(deps.createdSessions[0].projectId, "p2");
+		assert.equal(deps.sentPrompts.length, 1);
+		await coordinator.abortRun(next.id);
+	});
+}
+
+for (const trigger of ["manual", "schedule"]) {
+	test(`project switch while starting fails before creating a session (${trigger})`, async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "pideck-coord-starting-project-"));
+		const store = new AutomationStore(join(dir, "automation.json"));
+		const deps = createMockDeps(store);
+		const notifications = [];
+		const gitCalls = [];
+		const gitService = {
+			getStatus: async (projectPath) => {
+				gitCalls.push(projectPath);
+				return { workingTree: [], untracked: [], merge: [], index: [] };
+			},
+		};
+		const coordinator = new AutomationRunCoordinator({
+			...deps,
+			gitService,
+			getLocale: () => "zh-CN",
+			notifyRunFinished: (run) => notifications.push(run),
+		});
+		const startingEntered = Promise.withResolvers();
+		const resumeStarting = Promise.withResolvers();
+		t.after(async () => {
+			resumeStarting.resolve();
+			coordinator.dispose();
+			await store.flush();
+			await removeFixtureDir(dir);
+		});
+		await store.load();
+		const task = await store.createTask({ name: "Weekly", projectId: "p1", prompt: "Check repo", schedule: { type: "cron", expression: "0 9 * * 1" } });
+		const queued = await store.createRun({ task, trigger });
+		const startup = t.mock.method(coordinator, "executeRun");
+		const originalUpdateRun = store.updateRun.bind(store);
+		let pausedOnce = false;
+		t.mock.method(store, "updateRun", async (runId, patch, event) => {
+			const updated = await originalUpdateRun(runId, patch, event);
+			if (!pausedOnce && runId === queued.id && patch.status === "starting") {
+				pausedOnce = true;
+				startingEntered.resolve();
+				await resumeStarting.promise;
+			}
+			return updated;
+		});
+
+		await coordinator.drainQueue();
+		await startingEntered.promise;
+		await store.updateTask(task.id, { projectId: "p2" });
+		resumeStarting.resolve();
+		await startup.mock.calls[0].result;
+
+		const failed = store.getRun(queued.id);
+		assert.equal(failed.status, "failed");
+		assert.equal(failed.projectId, "p1");
+		assert.equal(failed.sessionId, undefined);
+		assert.match(failed.error, /排队.*项目/);
+		assert.deepEqual(deps.createdSessions, []);
+		assert.deepEqual(deps.sentPrompts, []);
+		assert.deepEqual(gitCalls, []);
+		assert.equal(notifications.length, 1);
+		assert.equal(notifications[0].id, queued.id);
+		assert.equal(notifications[0].status, "failed");
+
+		const next = await coordinator.runNow(task.id);
+		assert.ok(await waitFor(() => store.getRun(next.id).status === "running"));
+		assert.equal(next.projectId, "p2");
+		assert.equal(deps.createdSessions.length, 1);
+		assert.equal(deps.createdSessions[0].projectId, "p2");
+		assert.equal(deps.sentPrompts.length, 1);
+		await coordinator.abortRun(next.id);
+	});
+}
+
+test("disabling a scheduled task while starting skips before creating a session", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pideck-coord-starting-disabled-"));
+	const store = new AutomationStore(join(dir, "automation.json"));
+	const deps = createMockDeps(store);
+	const coordinator = new AutomationRunCoordinator({ ...deps, getLocale: () => "zh-CN" });
+	const startingEntered = Promise.withResolvers();
+	const resumeStarting = Promise.withResolvers();
+	t.after(async () => {
+		resumeStarting.resolve();
+		coordinator.dispose();
+		await store.flush();
+		await removeFixtureDir(dir);
+	});
+	await store.load();
+	const task = await store.createTask({ name: "Weekly", projectId: "p1", prompt: "Check repo", schedule: { type: "cron", expression: "0 9 * * 1" } });
+	const queued = await store.createRun({ task, trigger: "schedule" });
+	const startup = t.mock.method(coordinator, "executeRun");
+	const originalUpdateRun = store.updateRun.bind(store);
+	let pausedOnce = false;
+	t.mock.method(store, "updateRun", async (runId, patch, event) => {
+		const updated = await originalUpdateRun(runId, patch, event);
+		if (!pausedOnce && runId === queued.id && patch.status === "starting") {
+			pausedOnce = true;
+			startingEntered.resolve();
+			await resumeStarting.promise;
+		}
+		return updated;
+	});
+
+	await coordinator.drainQueue();
+	await startingEntered.promise;
+	await store.updateTask(task.id, { enabled: false, projectId: "p2" });
+	resumeStarting.resolve();
+	await startup.mock.calls[0].result;
+
+	const skipped = store.getRun(queued.id);
+	assert.equal(skipped.status, "skipped");
+	assert.equal(skipped.skippedReason, "task-disabled");
+	assert.equal(skipped.projectId, "p1");
+	assert.equal(skipped.sessionId, undefined);
+	assert.deepEqual(deps.createdSessions, []);
+	assert.deepEqual(deps.sentPrompts, []);
 });
 
 test("each automation run creates a fresh session while retaining task linkage", async () => {
@@ -760,3 +1009,45 @@ test("dispose() blocks new work from being enqueued or dispatched", async () => 
 		await removeFixtureDir(dir);
 	}
 });
+
+for (const [stage, failFinal] of [
+	["starting", false],
+	["session-created", false],
+	["starting", true],
+]) {
+	test(`startup write failure releases the only slot (${stage}, failed terminal write: ${failFinal})`, async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "pideck-startup-write-"));
+		const store = new AutomationStore(join(dir, "automation.json"));
+		const deps = createMockDeps(store);
+		const coordinator = new AutomationRunCoordinator(deps);
+		try {
+			await store.load();
+			const queued = async (name, now) => {
+				const task = await store.createTask({ name, projectId: "p1", prompt: name, schedule: { type: "manual" } });
+				return store.createRun({ task, trigger: "manual" }, now);
+			};
+			const first = await queued("first", 1000);
+			const second = await queued("second", 2000);
+			const persist = store.persist.bind(store);
+			t.mock.method(store, "persist", async () => {
+				const event = store.getRun(first.id).events.at(-1);
+				if (event.type === stage || (failFinal && event.type === "failed")) {
+					if (store.getRun(second.id).status === "queued") throw new Error("simulated write failure");
+				}
+				return persist();
+			});
+			await coordinator.drainQueue();
+			assert.ok(await waitFor(() => store.getRun(second.id).status === "running"));
+			assert.equal(store.getRun(first.id).status, "failed");
+			assert.match(store.getRun(first.id).error, /simulated write failure/);
+			assert.deepEqual(
+				deps.sentPrompts.map((payload) => payload.message),
+				["second"],
+			);
+		} finally {
+			coordinator.dispose();
+			await store.flush();
+			await removeFixtureDir(dir);
+		}
+	});
+}

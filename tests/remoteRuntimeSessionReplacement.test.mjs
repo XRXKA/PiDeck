@@ -164,6 +164,7 @@ async function setup(t, behavior = "success") {
 		sessionRuntimeCoordinator: coordinator,
 		agentManager: manager,
 		replaceAgentSession: replace,
+		isDshAgent: () => false,
 		logger: { info: () => undefined },
 		notifyForkCatalogRefreshed: () => undefined,
 	});

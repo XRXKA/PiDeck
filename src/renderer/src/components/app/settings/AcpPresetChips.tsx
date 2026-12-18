@@ -17,6 +17,7 @@ import { Badge } from "../../ui-shadcn/badge";
 import { Button } from "../../ui-shadcn/button";
 import { ConfirmDialog } from "../../ui-shadcn/ConfirmDialog";
 import { SectionHeading } from "../../ui-shadcn/section-heading";
+import { AcpToolLogo } from "../../session/SessionSourceBadge";
 
 type PresetAction = { preset: AcpToolPreset; kind: "install" | "uninstall" };
 
@@ -28,9 +29,10 @@ function PresetChip(props: { preset: AcpToolPreset; status?: AcpToolStatus; runn
 	// missing 是「需要处理」，不能和 unknown 同灰；primary 是主题强调色，不是状态色。
 	const badgeVariant = !status || status.state === "unknown" ? "neutral" : status.state === "missing" ? "warning" : "success";
 	return (
-		<div className="flex min-w-0 items-center gap-2 rounded-md border border-border-subtle bg-bg-panel px-2.5 py-1.5">
-			<button type="button" className="hover:bg-accent flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left" title={t(PRESET_DESC_KEYS[preset.id])} onClick={() => onAdd(preset)}>
+		<div className="flex min-w-0 items-center gap-2 rounded-md border border-border-subtle bg-bg-panel px-2 py-1">
+			<button type="button" className="flex min-w-0 items-center gap-1 rounded px-1 py-1 text-left transition-[color,background-color,transform] duration-fast ease-out-quint hover:bg-accent active:scale-[0.98]" title={t(PRESET_DESC_KEYS[preset.id])} onClick={() => onAdd(preset)}>
 				<Plus size={12} aria-hidden="true" className="shrink-0" />
+				<AcpToolLogo tool={preset} className="size-3.5 shrink-0" />
 				<span className="truncate text-control">{preset.name}</span>
 			</button>
 			<Badge variant={badgeVariant} size="sm" className="shrink-0">
@@ -39,7 +41,7 @@ function PresetChip(props: { preset: AcpToolPreset; status?: AcpToolStatus; runn
 			{running ? <Loader2 size={11} className="animate-pideck-spin shrink-0" aria-label={t("acp.installRunning")} /> : null}
 			{/* 右侧动作组统一靠右：安装/卸载/外链三种可供性在网格里对齐成一列，
 			    而不是每张芯片各自参差贴住名称。 */}
-			<div className="ml-auto flex shrink-0 items-center gap-0.5">
+			<div className="ml-auto flex shrink-0 items-center gap-1">
 				{npmInstallable && status?.state === "missing" ? (
 					<Button variant="ghost" size="xs" title={t("acp.installAction")} onClick={() => onAction({ preset, kind: "install" })}>
 						<Download aria-hidden="true" />
@@ -55,7 +57,7 @@ function PresetChip(props: { preset: AcpToolPreset; status?: AcpToolStatus; runn
 				{/* 官方文档/安装页强制走系统浏览器：那是照着敲安装命令、下载安装包的页面，
 				    塞进内置浏览器既没有下载能力也没有终端，用户还得再复制一遍 URL 出去。
 				    与更新页的发行说明同一口径（openExternal(url, forceSystem)），不受「链接打开方式」设置影响。 */}
-				<button type="button" className="text-muted-foreground hover:text-foreground" title={t("acp.presetHome")} onClick={() => void openInSystemBrowser(preset.homepage)}>
+				<button type="button" className="text-muted-foreground transition-[color,background-color,transform] duration-fast ease-out-quint hover:text-foreground active:scale-90" title={t("acp.presetHome")} onClick={() => void openInSystemBrowser(preset.homepage)}>
 					<ExternalLink size={11} aria-hidden="true" />
 				</button>
 			</div>
@@ -152,6 +154,7 @@ const PRESET_DESC_KEYS: Record<AcpToolPreset["id"], Parameters<typeof t>[0]> = {
 	antigravity: "acp.presetDesc.antigravity",
 	"claude-agent": "acp.presetDesc.claude-agent",
 	codex: "acp.presetDesc.codex",
+	"codex-app-server": "acp.presetDesc.codex-app-server",
 	kimi: "acp.presetDesc.kimi",
 	qwen: "acp.presetDesc.qwen",
 	opencode: "acp.presetDesc.opencode",

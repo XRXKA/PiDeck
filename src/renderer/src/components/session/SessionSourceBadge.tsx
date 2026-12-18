@@ -1,15 +1,26 @@
 import { useId } from "react";
 import { useAtomValue } from "jotai";
-import { PanelRight } from "lucide-react";
-import type { AgentBackend, SessionChannel, SessionSource } from "../../../../shared/types";
+import { Copy, ImageIcon, PanelRight, Terminal as TerminalIcon } from "lucide-react";
+import type { AgentBackend, SessionChannel, SessionSource, SessionSummary } from "../../../../shared/types";
 import type { AcpToolConfig } from "../../../../shared/types/acp";
-import { ImageIcon, Terminal as TerminalIcon } from "lucide-react";
+import { findAcpTool } from "../../../../shared/acpToolPresets";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { acpToolsAtom } from "../../atoms/acp-atoms";
 import { Badge } from "../ui-shadcn/badge";
 import { PiTuiLogoMark, useBrandGlyph } from "../app/PiTuiLogo";
 import { resolveAcpToolBrand, type AcpToolBrand } from "./acpToolBrand";
+import { AcpBrandLogo } from "./acpBrandLogos";
+
+export function AcpImportedCopyMark({ session }: { session?: Pick<SessionSummary, "backend" | "linkedSessionIds"> }) {
+	if (!session?.linkedSessionIds?.length) return null;
+	const label = t(session.backend === "acp" ? "sessionSource.acpHasImportedCopy" : "sessionSource.acpImportedCopy");
+	return (
+		<span title={label} role="img" aria-label={label} className="shrink-0 text-muted-foreground">
+			<Copy className="size-3" aria-hidden="true" />
+		</span>
+	);
+}
 
 const SOURCE_LABELS: Record<SessionSource, string> = {
 	pi: t("sessionSource.pi"),
@@ -30,23 +41,23 @@ const SOURCE_TONES: Record<SessionSource, string> = {
 	pi: "border-[var(--color-identity-source-line)] text-[var(--color-identity-source)]  ",
 	codex: "border-[var(--color-identity-source-alt-line)] text-[var(--color-identity-source-alt)]  ",
 	claude: "border-warning/30 text-warning  ",
-	// opencode 官方品牌为黑白单色，不用品牌色（避免绿色观感）；中性灰随主题自适应
+	// opencode 官方品牌为黑白灰，边框走中性灰随主题自适应
 	opencode: "border-muted-foreground/40 text-muted-foreground",
 	// zcode（z.ai CLI）无公开品牌图形资源，用中性色 + 自绘 Z 标记，避免错误品牌色
 	zcode: "border-muted-foreground/40 text-muted-foreground",
-	// WorkBuddy 同无公开品牌 SVG，沿用中性色 + 自绘 W 字形标记（与 zcode 惯例一致）
+	// WorkBuddy 无随包品牌 SVG，沿用中性色 + 自绘 W 字形标记（与 zcode 惯例一致）
 	workbuddy: "border-muted-foreground/40 text-muted-foreground",
-	// CodeBuddy（腾讯）与 WorkBuddy 同无随包品牌 SVG：沿用中性色 + 自绘开口环 C（同 AcpToolBrand 的 codebuddy 字形）
+	// CodeBuddy（腾讯）采用官方圆形渐变标，徽标框走中性色
 	codebuddy: "border-muted-foreground/40 text-muted-foreground",
-	// Cursor 无随包品牌 SVG，用中性色 + 指针标记，避免误用第三方品牌色。
+	// Cursor 采用官方光标立方体 SVG，徽标框走中性色自适应
 	cursor: "border-muted-foreground/40 text-muted-foreground",
-	// Qoder 同样无随包品牌 SVG：自绘「Q」环形+尾笔标记，沿用中性色惯例（与 zcode/workbuddy 一致）。
+	// Qoder 采用官方绿+中性几何 Q 标，徽标框走中性色
 	qoder: "border-muted-foreground/40 text-muted-foreground",
-	// Kimi Code 无随包品牌 SVG：自绘「K」字形标记，沿用中性色惯例（与 zcode/workbuddy 一致）。
+	// Kimi Code 采用官方 K+蓝点标，徽标框走中性色
 	kimi: "border-muted-foreground/40 text-muted-foreground",
-	// Kimi Work（kimi-desktop 桌面版）同上，用「K+右上角标」区分桌面版，沿用中性色惯例。
+	// Kimi Work（kimi-desktop 桌面版）用「K+右上角标」区分桌面版，沿用中性色惯例。
 	kimiwork: "border-muted-foreground/40 text-muted-foreground",
-	// MinimaxCode（CLI）无随包品牌 SVG：自绘「M」字形标记，沿用中性色惯例。
+	// MinimaxCode（CLI）采用官方声波渐变标，徽标框走中性色
 	minimax: "border-muted-foreground/40 text-muted-foreground",
 };
 
@@ -60,33 +71,6 @@ type BrandKey = SessionSource | Extract<AcpToolBrand, "gemini" | "antigravity" |
 function BrandMark(props: { brand: BrandKey; className?: string }) {
 	const cls = props.className ?? "size-3.5";
 	// 品牌路径内联到渲染层，保证离线会话列表也能显示 Logo，不依赖远程图片或字体资源。
-	if (props.brand === "codex") {
-		return (
-			<svg viewBox="0 0 256 260" className={cls} aria-hidden="true" focusable="false">
-				<path
-					fill="currentColor"
-					d="M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.35 48.35 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z"
-				/>
-			</svg>
-		);
-	}
-
-	if (props.brand === "claude") {
-		return (
-			<svg viewBox="0 0 256 176" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="m147.487 0 70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774 23.98 61.774zM70.07 0 0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "opencode") {
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M22 24H2V0h20zM17 4.8H7v14.4h10z" />
-			</svg>
-		);
-	}
-
 	if (props.brand === "zcode") {
 		// z.ai ZCode 无公开品牌 SVG，用等宽「Z」字形作为可辨识标记；
 		// 与 opencode 一样走中性色，名称经 title/aria-label 保留。
@@ -106,39 +90,9 @@ function BrandMark(props: { brand: BrandKey; className?: string }) {
 		);
 	}
 
-	if (props.brand === "cursor") {
-		// Cursor 现行品牌是立方体 logomark（cursor.com/brand），不是鼠标指针。
-		// 三面等距立方体用 currentColor + 透明度，14px 徽章上仍能读出体积。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M12 2.2 20.8 7.2 12 12.2 3.2 7.2Z" />
-				<path fill="currentColor" opacity="0.66" d="M3.2 7.2 12 12.2V21.8L3.2 16.8Z" />
-				<path fill="currentColor" opacity="0.4" d="M12 12.2 20.8 7.2V16.8L12 21.8Z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "qoder") {
-		// 自绘「Q」：圆环（evenodd 挖空）+ 右下出环尾笔，14px 徽标上仍可辨认为字母 Q。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" fillRule="evenodd" d="M11 2a9 9 0 1 0 5.2 16.3l3.2 3.2 2.1-2.1-3.2-3.2A9 9 0 0 0 11 2Zm0 3.3a5.7 5.7 0 1 1 0 11.4 5.7 5.7 0 0 1 0-11.4Z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "kimi") {
-		// Kimi Code 无随包品牌 SVG，用等宽「K」字形作为可辨识标记（与 zcode 的 Z 同一惯例）。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M4 3h3.4v7.4L15.6 3h4.2l-9.2 8.4L20.4 21h-4.3l-7.2-7.2-1.5 1.4V21H4z" />
-			</svg>
-		);
-	}
-
 	if (props.brand === "kimiwork") {
-		// Kimi Work（kimi-desktop 桌面版）：同源「K」字形 + 右上角实心小方块（桌面应用角标意象），
-		// 与 Kimi Code 的 K 区分；沿用中性色惯例。
+		// Kimi Work（kimi-desktop 桌面版）：「K」字形 + 右上角实心小方块（桌面应用角标意象），
+		// 与 Kimi Code 区分；沿用中性色惯例。
 		return (
 			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
 				<path fill="currentColor" d="M3 3.6h3.4V11l8.2-7.4h4.2l-9.2 8.4L20 20.4h-4.3l-7.2-7.2-1.1 1V20.4H3z" />
@@ -147,96 +101,12 @@ function BrandMark(props: { brand: BrandKey; className?: string }) {
 		);
 	}
 
-	if (props.brand === "minimax") {
-		// MinimaxCode（CLI）：自绘「M」字形标记（无公开品牌 SVG），沿用中性色惯例（与 kimi/zcode 一致）。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M3 4h3.3l6.7 10.2L19.7 4H23v16h-3.4v-9.9L13.9 18h-1.8L6.4 10.1V20H3z" />
-			</svg>
-		);
+	if (props.brand === "pi") {
+		// pi 来源与后端标记共用入口，避免复制的旧 SVG 绕过 Logo 风格设置。
+		return <PiLogo className={cls} />;
 	}
 
-	if (props.brand === "mimo") {
-		// MiMo Code（小米）：自绘「M + 右上点」标记（无公开品牌 SVG），与 minimax 的 M 靠右上点区分。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M3 4h3.3l6.7 10.2L19.7 4H23v16h-3.4v-9.9L13.9 18h-1.8L6.4 10.1V20H3z" />
-				<path fill="currentColor" d="M17.6 1.1h3.9v3.9h-3.9z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "copilot") {
-		// GitHub Copilot CLI：自绘「机器人头 + 天线」标记（无随包品牌 SVG），沿用自绘惯例。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" fillRule="evenodd" d="M4 8h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Zm3.4 4.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Zm9.2 0a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Z" />
-				<path fill="currentColor" d="M11.3 3h1.4v5h-1.4z" />
-				<path fill="currentColor" d="M12 .6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "kilo") {
-		// Kilo Code：自绘「K + 右下角块」标记（无随包品牌 SVG），与 kimi 的 K、kimiwork 的 K+右上块区分。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M3 3h3.2v6.2L14.4 3h4.1l-8.3 7.5L19 17h-4.3l-6.6-7-1.9 1.8V17H3z" />
-				<path fill="currentColor" d="M16.6 18.4h4.4v4.4h-4.4z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "cline") {
-		// Cline：自绘「方括号 C + 光标横条」标记，与 CodeBuddy 的圆环 C 区分。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M20.4 4.4H7.6a3.2 3.2 0 0 0-3.2 3.2v8.8a3.2 3.2 0 0 0 3.2 3.2h12.8v-3.2H8.6V7.6h11.8z" />
-				<path fill="currentColor" d="M11 10.6h6.8v2.8H11z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "antigravity") {
-		// 沿用离线单色字母标记，以「A」区分 Antigravity 与 Gemini。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" fillRule="evenodd" d="M10.2 3h3.6l8.1 18h-3.8l-1.6-3.8h-9L5.9 21H2.1L10.2 3Zm1.8 4.8-3.1 6.1h6.2L12 7.8Z" />
-			</svg>
-		);
-	}
-
-	// 以下三个品牌（Gemini / Qwen / CodeBuddy）没有随包官方 SVG，沿用 zcode/workbuddy 的自绘字母惯例。
-	if (props.brand === "gemini") {
-		// Gemini 四角星（sparkle）：等距尖角 + 内凹边，14px 上仍能认出是 Gemini 星。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" d="M12 2c.6 3.3 1.8 5.4 3.6 6.4 1 .55 2.3.9 3.9 1.1l2.5.3-2.5.3c-1.6.2-2.9.55-3.9 1.1-1.8 1-3 3.1-3.6 6.4-.6-3.3-1.8-5.4-3.6-6.4-1-.55-2.3-.9-3.9-1.1L2 9.8l2.5-.3c1.6-.2 2.9-.55 3.9-1.1C10.2 7.4 11.4 5.3 12 2Z" />
-				<path fill="currentColor" d="M18.6 15.4c.3 1.5.8 2.5 1.6 3 .5.25 1.05.4 1.8.5l-1.8.5c-.75.1-1.3.25-1.8.5-.8.5-1.3 1.5-1.6 3-.3-1.5-.8-2.5-1.6-3-.5-.25-1.05-.4-1.8-.5l1.8-.5c.75-.1 1.3-.25 1.8-.5.8-.5 1.3-1.5 1.6-3Z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "qwen") {
-		// Qwen Code：自绘「Q」字形（圆环 + 右下一笔出环），与 qoder 的 Q 区分在于尾笔走直线。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" fillRule="evenodd" d="M12 2.4a9.6 9.6 0 1 0 4.9 17.9l3 3 2.2-2.2-3-3A9.6 9.6 0 0 0 12 2.4Zm0 3.4a6.2 6.2 0 1 1 0 12.4 6.2 6.2 0 0 1 0-12.4Z" />
-			</svg>
-		);
-	}
-
-	if (props.brand === "codebuddy") {
-		// CodeBuddy（腾讯）：自绘「C」字形（等宽开口环），沿用中性色惯例。
-		return (
-			<svg viewBox="0 0 24 24" className={cls} aria-hidden="true" focusable="false">
-				<path fill="currentColor" fillRule="evenodd" d="M12 2a10 10 0 1 0 8.7 14.9l-3.3-1.7A6.3 6.3 0 1 1 17.4 8l3.3-1.7A10 10 0 0 0 12 2Z" />
-			</svg>
-		);
-	}
-
-	// pi 来源与后端标记共用入口，避免复制的旧 SVG 绕过 Logo 风格设置。
-	return <PiLogo className={cls} />;
+	return <AcpBrandLogo brand={props.brand} className={cls} />;
 }
 
 /**
@@ -267,8 +137,31 @@ export function PiLogo(props: { className?: string }) {
 	);
 }
 
+/** DeepSeek 官方品牌蓝（logo 原色）；暗色下提亮一档保证可辨识。 */
+export const DSH_LOGO_TONE = "text-[#4d6bfe] dark:text-[#8b9dff]";
+
 /**
- * Agent 预设官方 logo（三个圆点绕环）。
+ * DSH 官方 logo（DeepSeek 鲸鱼，取自 @deepseek-ai/dsh-web-frontend favicon.svg）。
+ *
+ * 品牌蓝写进组件本身而不是让调用方各传一遍：鲸鱼是品牌标，缺省就应为官方蓝。
+ * 2026-10 用户反馈「回复行头与输入框的鲸鱼是黑灰的、和侧栏/Tab 的蓝标不是同一个」
+ * ——正是各调用点漏传 tone、退回 currentColor 导致的。调用方仍可用 text-* 覆盖
+ * （cn 走 twMerge，后面的类胜出），尺寸类照常生效。
+ */
+export function DshLogo(props: { className?: string }) {
+	return (
+		<svg viewBox="0 0 50 50" className={cn(DSH_LOGO_TONE, props.className ?? "size-3.5")} aria-hidden="true" focusable="false">
+			<path
+				fill="currentColor"
+				fillRule="nonzero"
+				d="M48.8354 10.0479C48.3232 9.79199 48.1025 10.2798 47.8032 10.5278C47.7007 10.6079 47.6143 10.7119 47.5273 10.8076C46.7793 11.624 45.9048 12.1597 44.7622 12.0957C43.0923 12 41.666 12.5356 40.4058 13.8398C40.1377 12.2319 39.2476 11.272 37.8926 10.6558C37.1836 10.3359 36.4668 10.0156 35.9702 9.31982C35.6235 8.82373 35.5293 8.27197 35.356 7.72754C35.2456 7.3999 35.1353 7.06396 34.7651 7.00781C34.3633 6.94385 34.2056 7.2876 34.0479 7.57568C33.418 8.75195 33.1733 10.0479 33.1973 11.3599C33.2524 14.312 34.4736 16.6641 36.8999 18.3359C37.1758 18.5278 37.2466 18.7197 37.1597 19C36.9946 19.5757 36.7974 20.1357 36.624 20.7119C36.5137 21.0801 36.3486 21.1597 35.9624 21C34.6309 20.4321 33.481 19.5918 32.4644 18.5757C30.7393 16.8721 29.1792 14.9917 27.2334 13.52C26.7764 13.1758 26.3193 12.856 25.8467 12.5518C23.8618 10.584 26.1069 8.96777 26.627 8.77588C27.1704 8.57568 26.8159 7.8877 25.0591 7.896C23.3022 7.90381 21.6953 8.50391 19.647 9.30371C19.3477 9.42383 19.0322 9.51172 18.7095 9.58398C16.8501 9.22363 14.9199 9.14355 12.9033 9.37598C9.10596 9.80762 6.07275 11.6396 3.84326 14.7681C1.16455 18.5278 0.53418 22.7998 1.30664 27.2559C2.11768 31.9521 4.46582 35.8398 8.07373 38.8799C11.8159 42.0322 16.1255 43.5762 21.041 43.2803C24.0269 43.104 27.3516 42.6963 31.1016 39.4561C32.0469 39.936 33.0396 40.1279 34.686 40.272C35.9546 40.3921 37.1758 40.208 38.1211 40.0078C39.6021 39.688 39.4995 38.2881 38.9639 38.0322C34.623 35.9678 35.5762 36.8081 34.71 36.1279C36.9155 33.4639 40.2402 30.6958 41.54 21.728C41.6426 21.0161 41.5557 20.5679 41.54 19.9917C41.5322 19.6396 41.6108 19.5039 42.0049 19.4639C43.0923 19.3359 44.1479 19.0317 45.1167 18.4878C47.9292 16.9199 49.064 14.3438 49.3315 11.2559C49.3711 10.7837 49.3237 10.2959 48.8354 10.0479ZM24.3262 37.8398C20.1196 34.4639 18.0791 33.3521 17.2358 33.3999C16.4482 33.4482 16.5898 34.3682 16.7632 34.9678C16.9443 35.5601 17.1812 35.9683 17.5117 36.4878C17.7402 36.832 17.8979 37.3442 17.2832 37.728C15.9282 38.584 13.5728 37.4399 13.4624 37.3838C10.7207 35.7358 8.42822 33.5601 6.81348 30.584C5.25342 27.7197 4.34766 24.6479 4.19775 21.3677C4.1582 20.5757 4.38672 20.2959 5.15869 20.1519C6.17529 19.96 7.22314 19.9199 8.23926 20.0718C12.5327 20.7119 16.1885 22.6719 19.2529 25.7759C21.002 27.5439 22.3252 29.6558 23.6885 31.7202C25.1377 33.9121 26.6978 36 28.6831 37.7119C29.3843 38.312 29.9434 38.7681 30.479 39.104C28.8643 39.2881 26.1699 39.3281 24.3262 37.8398ZM26.3433 24.6001C26.3433 24.248 26.6191 23.9678 26.9658 23.9678C27.0444 23.9678 27.1152 23.9839 27.1782 24.0078C27.2651 24.04 27.3438 24.0879 27.4067 24.1602C27.5171 24.272 27.5801 24.4321 27.5801 24.6001C27.5801 24.9521 27.3042 25.2319 26.9575 25.2319C26.6108 25.2319 26.3433 24.9521 26.3433 24.6001ZM32.6064 27.8799C32.2046 28.0479 31.8027 28.1919 31.4165 28.208C30.8179 28.2397 30.1641 27.9922 29.8096 27.688C29.2583 27.2158 28.8643 26.9521 28.6987 26.1279C28.6279 25.7759 28.6675 25.2319 28.7305 24.9199C28.8721 24.248 28.7144 23.8159 28.2495 23.4238C27.8716 23.104 27.3911 23.0161 26.8633 23.0161C26.666 23.0161 26.4849 22.9277 26.3511 22.856C26.1304 22.7441 25.9492 22.4639 26.1226 22.1201C26.1777 22.0078 26.4458 21.7358 26.5088 21.688C27.2256 21.272 28.0527 21.4077 28.8169 21.7197C29.5259 22.0161 30.0615 22.5601 30.834 23.3281C31.6216 24.2559 31.7632 24.5117 32.2124 25.208C32.5669 25.752 32.8901 26.312 33.1104 26.9521C33.2446 27.3521 33.0713 27.6802 32.6064 27.8799Z"
+			/>
+		</svg>
+	);
+}
+
+/**
+ * Agent 预设官方 logo（三个圆点绕环，取自 dsh-web 的 IconAgentPresetOutline16）。
  * mask 用 useId 保证多实例不冲突。
  */
 export function AgentPresetLogo(props: { className?: string }) {
@@ -305,13 +198,22 @@ export function AgentPresetLogo(props: { className?: string }) {
 }
 
 /**
- * 后端标记：生图/ACP 用「图标 + 短文本」，避免与来源徽标重复（工具名在输入框/会话详情展示）。
+ * 后端标记：DSH 用官方鲸鱼 logo（品牌蓝），不再显示灰色「DSH」文本；
+ * 生图/ACP 仍是「图标 + 短文本」，避免与来源徽标重复（工具名在输入框/会话详情展示）。
  */
 export function SessionBackendBadge(props: { backend?: AgentBackend; className?: string }) {
-	const backend = props.backend;
+	const backend = props.backend ?? "dsh";
 	const isImageGen = backend === "imagegen";
 	const isAcp = backend === "acp";
-	const label = isImageGen ? t("sessionBackend.imagegen") : isAcp ? t("sessionBackend.acp") : "";
+	const label = isImageGen ? t("sessionBackend.imagegen") : isAcp ? t("sessionBackend.acp") : t("sessionBackend.dsh");
+	// DSH：会话列表 / Tab 上的品牌标识用图形而非文字（用户反馈文本徽标又灰又弱，认不出是哪个后端）。
+	if (backend === "dsh") {
+		return (
+			<span role="img" aria-label={label} title={label} data-backend={backend} className={cn("inline-flex shrink-0 items-center justify-center", props.className)}>
+				<DshLogo className="size-3.5" />
+			</span>
+		);
+	}
 	return (
 		<Badge
 			variant="outline"
@@ -320,8 +222,8 @@ export function SessionBackendBadge(props: { backend?: AgentBackend; className?:
 			data-backend={backend}
 			className={cn("h-4 rounded px-1 text-[9px] font-semibold leading-none tracking-wide", isImageGen ? "border-[var(--color-identity-agent-line)] text-[var(--color-identity-agent)]  " : "border-muted-foreground/40 text-muted-foreground", props.className)}
 		>
-			{isImageGen && <ImageIcon className="mr-0.5 size-2.5" aria-hidden="true" />}
-			{isAcp && <TerminalIcon className="mr-0.5 size-2.5" aria-hidden="true" />}
+			{isImageGen && <ImageIcon className="mr-1 size-2.5" aria-hidden="true" />}
+			{isAcp && <TerminalIcon className="mr-1 size-2.5" aria-hidden="true" />}
 			{label}
 		</Badge>
 	);
@@ -332,7 +234,7 @@ export function SessionBackendBadge(props: { backend?: AgentBackend; className?:
  * 这样保留来源信息的同时，避免每个普通 Pi 会话都增加一个视觉噪点。
  */
 export function SessionBackendMark(props: { backend?: AgentBackend; className?: string }) {
-	if (props.backend === "imagegen" || props.backend === "acp") {
+	if (props.backend === "dsh" || props.backend === "imagegen" || props.backend === "acp") {
 		return <SessionBackendBadge backend={props.backend} className={props.className} />;
 	}
 	return null;
@@ -345,7 +247,7 @@ export function SessionBackendMark(props: { backend?: AgentBackend; className?: 
  */
 export function AcpBackendMark(props: { acpToolId?: string | null; className?: string }) {
 	const tools = useAtomValue(acpToolsAtom);
-	const tool = props.acpToolId ? tools.find((item) => item.id === props.acpToolId) : undefined;
+	const tool = findAcpTool(tools, props.acpToolId);
 	return <AcpToolLogo tool={tool} className={props.className} />;
 }
 
@@ -364,7 +266,7 @@ export function SessionSourceBadge(props: { source: SessionSource; label?: strin
 
 /**
  * 生图过滤徽标（来源过滤菜单用）：与来源徽标同款描边徽标，但用图片图标而非品牌 logo，
- * 因为是独立后端而非品牌来源；tone 取紫色与来源徽标区分。
+ * 因为是独立后端而非品牌来源；tone 取紫色与 pi/dsh 区分。
  */
 export function ImageGenSourceBadge(props: { className?: string }) {
 	const label = t("sessionBackend.imagegen");
@@ -374,6 +276,16 @@ export function ImageGenSourceBadge(props: { className?: string }) {
 		</Badge>
 	);
 }
+export function DshSourceBadge(props: { className?: string }) {
+	const label = t("sessionBackend.dsh");
+	// 描边保持中性，logo 用 DeepSeek 官方品牌蓝：与列表/Tab 上的 DSH 标记同一观感。
+	return (
+		<Badge variant="outline" aria-label={label} title={label} data-source="dsh" className={cn("size-5 rounded-md border-border-strong p-0", props.className)}>
+			<DshLogo className="size-3" />
+		</Badge>
+	);
+}
+
 /**
  * ACP 过滤徽标（来源过滤菜单用）：ACP 会话 source 恒为 "pi"，按 backend 独立归类；
  * 用通用终端图标而非某个 CLI 品牌，避免把自定义 ACP 工具误标成品牌。

@@ -1,9 +1,9 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { useAtomValue } from "jotai";
 import type { AppSettings } from "../../../../../shared/types";
 import { HIDEABLE_MODULE_IDS, isModuleHidden, toggleHiddenModule, type HideableModuleId } from "../../../../../shared/hiddenModules";
 import { t, type TranslationKey } from "../../../i18n";
-import { automationActiveRunsAtom, imageGenConfigAtom, videoGenConfigAtom } from "../../../atoms";
+import { automationActiveRunsAtom, imageGenConfigAtom, videoGenConfigAtom, sessionRecordsAtom, sessionRuntimeByIdAtom } from "../../../atoms";
 import { useFeishuBridge } from "../../../hooks/useFeishuBridge";
 import { Badge } from "../../ui-shadcn/badge";
 import { SettingsSection } from "./SettingsStorageTab";
@@ -19,7 +19,7 @@ type ModuleVisibilitySectionProps = {
 	visionEnabled: boolean | undefined;
 };
 
-/** 各模块行的标题 key：设置 tab 直接复用侧栏标题（命令面板同源）。 */
+/** 各模块行的标题 key：设置 tab 直接复用侧栏标题（命令面板同源），dsh 用配置管理分页的名字。 */
 const MODULE_LABEL_KEYS: Record<HideableModuleId, TranslationKey> = {
 	im: SETTINGS_TAB_LABEL_KEYS.im,
 	pet: SETTINGS_TAB_LABEL_KEYS.pet,
@@ -32,6 +32,7 @@ const MODULE_LABEL_KEYS: Record<HideableModuleId, TranslationKey> = {
 	git: SETTINGS_TAB_LABEL_KEYS.git,
 	usage: SETTINGS_TAB_LABEL_KEYS.usage,
 	process: SETTINGS_TAB_LABEL_KEYS.process,
+	dsh: "settings.modules.dsh",
 	respondingTips: "settings.modules.respondingTips",
 	// 页面式工作区：标题与页面 Tab / 侧栏入口同源（automation.title / agentMarket.title）
 	automation: "automation.title",
@@ -52,6 +53,7 @@ const MODULE_DESC_KEYS: Record<HideableModuleId, TranslationKey> = {
 	git: "settings.modules.gitDesc",
 	usage: "settings.modules.usageDesc",
 	process: "settings.modules.processDesc",
+	dsh: "settings.modules.dshDesc",
 	respondingTips: "settings.modules.respondingTipsDesc",
 	automation: "settings.modules.automationDesc",
 	agents: "settings.modules.agentsDesc",
@@ -69,6 +71,7 @@ const MODULE_DESC_KEYS: Record<HideableModuleId, TranslationKey> = {
  *
  * 活动状态取自各模块现成的数据源，不新增 IPC：
  * - 飞书：Bridge 连接态（useFeishuBridge 内部订阅 IPC 推送）
+ * - DSH：有 backend=dsh 且 runtime 未关闭的会话
  * - 桌宠 / Web 服务 / Git：AppSettings 里对应的启用开关（读草稿，与本页其它项一致）
  * - 视觉桥：pi-deck-vision.json 的 enabled
  * - 生图：已配置至少一个供应商（生图按需请求，无「运行中」概念）
@@ -80,13 +83,19 @@ export const ModuleVisibilitySection = memo(function ModuleVisibilitySection(pro
 	const feishu = useFeishuBridge();
 	const imageGenConfig = useAtomValue(imageGenConfigAtom);
 	const videoGenConfig = useAtomValue(videoGenConfigAtom);
+	const sessionRecords = useAtomValue(sessionRecordsAtom);
+	const runtimeById = useAtomValue(sessionRuntimeByIdAtom);
 	// 定时任务：有正在执行的任务时挂「运行中」徽标（隐藏入口后仍提醒它还在跑）
 	const activeRuns = useAtomValue(automationActiveRunsAtom);
+	// 会话目录里带 DSH 后端且进程未关闭的会话数：closed/detached 的不算「还在跑」
+	const dshActive = useMemo(() => Object.values(sessionRecords).some((record) => record.backend === "dsh" && runtimeById[record.id] !== undefined && runtimeById[record.id]?.status !== "closed" && runtimeById[record.id]?.status !== "detached"), [sessionRecords, runtimeById]);
 
 	const activeBadge = (moduleId: HideableModuleId): TranslationKey | null => {
 		switch (moduleId) {
 			case "im":
 				return feishu.status.status === "connected" ? "settings.modules.statusConnected" : null;
+			case "dsh":
+				return dshActive ? "settings.modules.statusRunning" : null;
 			case "pet":
 				return draft.petEnabled ? "settings.modules.statusEnabled" : null;
 			case "web":
@@ -118,7 +127,7 @@ export const ModuleVisibilitySection = memo(function ModuleVisibilitySection(pro
 		<SettingsSection
 			id="settings-section-appearance-modules"
 			title={
-				<span className="inline-flex items-center gap-1.5">
+				<span className="inline-flex items-center gap-1">
 					{t("settings.modules.title")}
 					{/* 整组开关共用一个 AppSettings 字段，黄点挂在分区标题而非逐行（逐行会在改一项时全部亮起） */}
 					<DirtyMarker dirty={isDirty("hiddenModules")} label={t("settings.modules.title")} />

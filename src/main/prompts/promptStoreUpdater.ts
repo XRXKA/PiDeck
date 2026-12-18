@@ -11,6 +11,7 @@
  */
 
 import { BuiltinContentUpdater, type BuiltinContentUpdaterOptions } from "../updates/builtinContentUpdater";
+import type { UpdateSourceId } from "../../shared/types/settings";
 
 /** 覆盖层目录名（userData 下）。 */
 export const PROMPT_OVERLAY_DIR_NAME = "prompt-overlay";
@@ -29,6 +30,7 @@ export class PromptStoreUpdater {
 	constructor(options: {
 		userDataDir: string;
 		builtinPromptsDir: string;
+		source?: () => UpdateSourceId;
 		fetchImpl?: typeof fetch;
 	}) {
 		this.updater = new BuiltinContentUpdater({
@@ -41,6 +43,7 @@ export class PromptStoreUpdater {
 			fileNamePattern: PROMPT_FILE_PATTERN,
 			// 官方模板是内容不是注入代码：允许远端新增模板（以新 slug 出现在商店）
 			allowNewFiles: true,
+			source: options.source,
 			fetchImpl: options.fetchImpl,
 		});
 	}

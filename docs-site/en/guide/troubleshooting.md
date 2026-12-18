@@ -183,11 +183,11 @@ Settings → Storage & logs:
 ### Where are sessions stored / how to back up
 
 - Session files: Settings → Storage & logs → Open data directory; the chat record directory is changeable via the Chat section `⋯` menu;
-- Export a single session: session menu → Export HTML.
+- Export a single session: session menu → Export HTML (not for DSH).
 
-### Privacy
+### Privacy & telemetry
 
-PiDeck sends **no** usage statistics or telemetry (no heartbeat); project paths, code, and message content stay on your machine. Review the diagnostic report before sharing (it's sanitized, but check anyway).
+PiDeck sends an **anonymous, low-frequency** `app_heartbeat` (version spread/platform/active installs) by default; no project paths, code, or message content. Disable in Settings → Dev → Privacy → telemetry. Review the diagnostic report before sharing (it's sanitized, but check anyway).
 
 ---
 
@@ -212,6 +212,7 @@ Settings → Dev → Update source: switch gateway (ghfast / ghproxy.net / CN mi
 | Generate images | Settings → Imagegen (provider/model/reference-image mode) |
 | Feishu bot | Settings → Feishu bot (the "Usage guide" dialog has the full flow) |
 | Usage/balance queries | Usage-query button (generic / New API templates), or Settings → Usage stats |
+| DSH backend | Settings dialog → Config → DSH (install/version/models/permissions) |
 | External editors | Settings → External editors (detect/path/enable) |
 | LAN access (phone preview) | Settings → Web service (port/QR code) |
 
@@ -220,6 +221,7 @@ Settings → Dev → Update source: switch gateway (ghfast / ghproxy.net / CN mi
 ## 10. Still stuck?
 
 1. Generate a **diagnostic report** (Settings → Dev → Diagnostics);
-2. Search or open an Issue at [GitHub Issues](https://github.com/XRXKA/PiDeck/issues) (attach report + version + repro steps).
+2. Search or open an Issue at [GitHub Issues](https://github.com/ayuayue/PiDeck/issues) (attach report + version + repro steps);
+3. Join the community **QQ group: 1026218644** or add the author's **WeChat: caoayu97**.
 
 > When debugging, confirm the version first, then cross-check the [changelog](/en/changelog) for known issues.

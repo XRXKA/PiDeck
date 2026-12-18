@@ -1,14 +1,31 @@
 import { createHash } from "node:crypto";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AppSettings, Project, SessionRecord } from "../../shared/types.ts";
-import type { CloudSyncFileBundle, CloudSyncExtensionSource, CloudSyncProject, CloudSyncProjectResources, CloudSyncSessionRef, PiDeckSyncIndexV1 } from "../../shared/types/cloudSync.ts";
-import { resolvePiAgentDir } from "../pi/piAgentDir.ts";
+import type { CloudSyncFileBundle, CloudSyncExtensionSource, CloudSyncProject, CloudSyncProjectResources, CloudSyncResourceCategory, CloudSyncSessionRef, PiDeckSyncIndexV1 } from "../../shared/types/cloudSync.ts";
 
 export const GLOBAL_SYNC_PROJECT_ID = "__global__";
 export const GLOBAL_SYNC_PROJECT_NAME = "Global";
+/** DSH 会话 selectionId 的命名空间（会话本身按所属项目归组，不再单列 __dsh__ 项目节点）。 */
+export const DSH_SYNC_PROJECT_ID = "__dsh__";
+export const DSH_SESSION_OBJECT_KEY_PREFIX = "pideck-dsh-sessions";
 export const SESSION_OBJECT_KEY_PREFIX = "pideck-sessions";
 export const FILE_OBJECT_KEY_PREFIX = "pideck-files";
 export const DEFAULT_INLINE_FILE_BYTES = 256 * 1024;
+
+/** 选择树和配置写回以同一个作用域、类别和相对路径识别资源。 */
+export function resourceSelectionId(projectId: string, category: CloudSyncResourceCategory, relativePath: string): string {
+	return `resource:${projectId}:${category}:${relativePath}`;
+}
+
+export function piSettingsRelativePath(projectId: string): string {
+	return projectId === GLOBAL_SYNC_PROJECT_ID ? "settings.json" : ".pi/settings.json";
+}
+
+/** DSH 会话对象 key：内容始终以解压后的文本 JSONL 形式加密上传。 */
+export function dshSessionObjectKey(sessionId: string): string {
+	assertStableSessionId(sessionId);
+	return `${DSH_SESSION_OBJECT_KEY_PREFIX}/${sessionId}.jsonl.enc`;
+}
 
 /** Device-local runtime and path fields are intentionally absent from this list. */
 export const SYNCABLE_DESKTOP_SETTING_KEYS = [
@@ -42,6 +59,8 @@ export const SYNCABLE_DESKTOP_SETTING_KEYS = [
 	"disabledExtensions",
 	"piRpcNoExtensions",
 	"defaultAgentBackend",
+	"dshApprovalAutoAllow",
+	"dshAutoImportSessions",
 	"securityConfig",
 ] satisfies readonly (keyof AppSettings)[];
 
@@ -115,7 +134,7 @@ export function resolvePortablePath(root: string, relativePath: string): string 
 }
 
 export function resolveGlobalSessionPath(homeDir: string, relativePath: string): string {
-	return resolvePortablePath(join(resolvePiAgentDir(homeDir), "sessions"), relativePath);
+	return resolvePortablePath(join(homeDir, ".pi", "agent", "sessions"), relativePath);
 }
 
 export function resolveProjectSessionPath(projectPath: string, relativePath: string, sessionDirectory = ".pi/sessions"): string {
@@ -184,7 +203,7 @@ export function createTextFileBundle(relativePath: string, content: string, inli
 
 export interface SessionRefInput {
 	sessionId: string;
-	scope: "global" | "project";
+	scope: "global" | "project" | "dsh";
 	projectId?: string;
 	filePath: string;
 	rootPath: string;
@@ -215,7 +234,7 @@ export function createSessionRef(input: SessionRefInput): CloudSyncSessionRef {
 		size: input.size,
 		mtimeMs: input.mtimeMs,
 		contentHash: input.contentHash,
-		objectKey: sessionObjectKey(input.sessionId),
+		objectKey: input.scope === "dsh" ? dshSessionObjectKey(input.sessionId) : sessionObjectKey(input.sessionId),
 	};
 }
 
@@ -256,7 +275,7 @@ export function buildGlobalCloudSyncProject(options: CloudSyncProjectOptions = {
 	};
 }
 
-/** 合成项目节点：本机未注册的归属项目，只作载荷组织维度。 */
+/** 合成项目节点：本机未注册的归属项目（DSH 工作区目录等），只作载荷组织维度。 */
 export function buildSyntheticCloudSyncProject(projectId: string, name: string, options: CloudSyncProjectOptions = {}): CloudSyncProject {
 	return {
 		projectId,
@@ -293,6 +312,7 @@ export function buildCatalogSyncEntry(record: SessionRecord, relativePath?: stri
 	if (record.permissionPreset !== undefined) result.permissionPreset = record.permissionPreset;
 	if (record.proxy !== undefined) result.proxy = record.proxy;
 	if (record.importedSourceId !== undefined) result.importedSourceId = record.importedSourceId;
+	if (record.dshSessionId !== undefined) result.dshSessionId = record.dshSessionId;
 	if (record.codexSessionId !== undefined) result.codexSessionId = record.codexSessionId;
 	if (record.codexThreadSource !== undefined) result.codexThreadSource = record.codexThreadSource;
 	if (record.codexParentThreadId !== undefined) result.codexParentThreadId = record.codexParentThreadId;
@@ -309,6 +329,7 @@ export interface BuildIndexInput {
 	syncedAt: number;
 	settings?: AppSettings;
 	pi?: PiDeckSyncIndexV1["pi"];
+	dsh?: PiDeckSyncIndexV1["dsh"];
 	projects: CloudSyncProject[];
 	imageGen?: PiDeckSyncIndexV1["imageGen"];
 	extensionState?: PiDeckSyncIndexV1["extensionState"];
@@ -328,6 +349,7 @@ export function buildPiDeckSyncIndex(input: BuildIndexInput): PiDeckSyncIndexV1 
 		},
 		...(input.settings ? { settings: pickSyncableDesktopSettings(input.settings) } : {}),
 		...(input.pi ? { pi: input.pi } : {}),
+		...(input.dsh ? { dsh: input.dsh } : {}),
 		projects: input.projects,
 		...(input.imageGen ? { imageGen: input.imageGen } : {}),
 		...(input.extensionState ? { extensionState: input.extensionState } : {}),

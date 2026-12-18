@@ -14,7 +14,7 @@
 | 路径 | 作用 |
 |------|------|
 | `WORKFLOW.md` | 本说明：怎么跑通、怎么复用 |
-| `publish-copy.md` | 分集标题 / 简介 / 公共链接 |
+| `publish-copy.md` | 分集标题 / 简介 / 公共链接 / QQ 群 |
 | `requirements.txt` | Python 依赖 |
 | `templates/deck_index.html` | 幻灯片聚合壳（概览墙 + 翻页） |
 | `decks/generate_decks.py` | **幻灯片内容源**：每集结构、文案、版式 CSS |
@@ -23,7 +23,7 @@
 | `pipeline/render_episode.py` | 整集渲染：旁白脚本 + 批量合成 |
 | `pipeline/concat_series.py` | 多集成片拼接合集 |
 | `EP0X-narration.md`（可选） | 纯旁白长文稿，便于改词 |
-| `cover/*.html` + `shot.cjs` + `check*.cjs` | **视频封面源**：`cover.html`（EP 系列），改文字/比例 → 导出 16:9（1920×1080）/ 3:4（1080×1440）封面 |
+| `cover/*.html` + `shot.cjs` + `check*.cjs` | **视频封面源**：`cover.html`（EP 系列）/ `pi-or-dsh.html`（介绍片「Pi Or Dsh？我全都要」），改文字/比例 → 导出 16:9（1920×1080）/ 3:4（1080×1440）封面 |
 | `poster/` | 与正片无关、作者自用：充值价目海报生成器（`price.mjs` 改价 → 出图） |
 
 ### 不要提交（生成物）
@@ -36,6 +36,7 @@
 | `pipeline/*.mp4` | 合集等输出 |
 | `pipeline/demo/` | 早期单页试验输出 |
 | `cover/*.png` | 封面出图（源是 `cover/cover.html`，图随时重出） |
+| `poster/*.png` ⚠️ 例外要提交 | 价目海报成品图：根 README 引用了它（`docs/images/gpt-recharge-price.png` 同源） |
 
 产品**源截图**放在仓库已有目录：`docs/images/`（例如 `files.png`、`piEnvCheck.png`）。
 
@@ -190,7 +191,7 @@ sync 截图 → generate HTML → TTS + screenshot → ffmpeg 分片 → concat 
 
 ## 9. 发布文案
 
-分集标题、简介、标签、公共 GitHub 信息见：
+分集标题、简介、标签、公共 GitHub / QQ 群信息见：
 
 **`video-series/publish-copy.md`**
 

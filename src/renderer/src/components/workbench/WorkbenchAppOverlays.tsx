@@ -10,8 +10,10 @@ import type { PiEnvironmentGuide } from "../../hooks/usePiEnvironmentGuide";
 import type { PiUpdateController } from "../../hooks/usePiUpdate";
 import type { useWorkspacePanels } from "../../hooks/useWorkspacePanels";
 import { t } from "../../i18n";
+import { DSH_INSTALL_SETTINGS_TARGET } from "../../utils/dshRuntimeHint";
 import type { NoticeKind } from "../../utils/notice";
 import { EnvironmentDialog, ImagePreviewModal } from "../app/AppParts";
+import { AcpImportModal } from "../app/AcpImportModal";
 import { AskPanelOverlay } from "../overlays/AskPanelOverlay";
 import { EnvironmentOverlay } from "../overlays/EnvironmentOverlay";
 import { ImportOverlayHost } from "../overlays/ImportOverlayHost";
@@ -20,6 +22,7 @@ import { HostPluginPanelHost } from "../plugins/HostPluginPanelHost";
 import { SelectionToolHost } from "../selectionTool/SelectionToolHost";
 import { SessionProxyDialog } from "../session/SessionProxyDialog";
 import { RemoteProjectEnrollDialog } from "../sidebar/RemoteProjectEnrollDialog";
+import { ConnectedWorkbenchDialog } from "./ConnectedWorkbenchDialog";
 import { WslProjectPickerDialog } from "../sidebar/WslProjectPickerDialog";
 import { NoticeHistoryDialog } from "../ui-shadcn/notice-history-dialog";
 import { ExternalEditorOverlay } from "../workspace/ExternalEditorOverlay";
@@ -30,7 +33,7 @@ type DrawerWorkspace = ReturnType<typeof useWorkspacePanels>;
 type EnvironmentDialogProps = ComponentProps<typeof EnvironmentDialog>;
 
 export interface WorkbenchAppOverlaysProps {
-	/** 环境检测弹窗：pi 的检测快照与两个控制器（安装引导 + 更新/自定义路径校验）。 */
+	/** 环境检测弹窗：pi/DSH 的检测快照与两个控制器（安装引导 + 更新/自定义路径校验）。 */
 	environment: {
 		environmentDialog: boolean;
 		setEnvironmentDialog: (open: boolean) => void;
@@ -38,6 +41,7 @@ export interface WorkbenchAppOverlaysProps {
 		piChecking: boolean;
 		piGuide: PiEnvironmentGuide;
 		piUpdate: PiUpdateController;
+		dshRuntimeStatus: Pick<EnvironmentDialogProps["dsh"], "state" | "runtimeVersion">;
 		settings: AppSettings;
 		store: ReturnType<typeof useStore>;
 		setSettings: (next: AppSettings) => void;
@@ -47,6 +51,7 @@ export interface WorkbenchAppOverlaysProps {
 		refreshProjects: () => Promise<Project[]>;
 		selectProjectCommand: (projectId: string) => void;
 		requestSidebarRevealProject: (projectId: string) => void;
+		syncDshForeignSessionsIfEnabled: () => Promise<void>;
 		announceProjectAdded: (project: Project) => void;
 		importFlow: ImportFlowController;
 		directoryImport: DirectoryImportController;
@@ -82,8 +87,8 @@ export interface WorkbenchAppOverlaysProps {
  * enrollment / session / events 四组接 props；条件渲染顺序与被搬走的内联版本逐个一致。
  */
 export function WorkbenchAppOverlays({ environment, enrollment, session, events }: WorkbenchAppOverlaysProps) {
-	const { environmentDialog, setEnvironmentDialog, piStatus, piChecking, piGuide, piUpdate, settings, store, setSettings } = environment;
-	const { refreshProjects, selectProjectCommand, requestSidebarRevealProject, announceProjectAdded, importFlow, directoryImport } = enrollment;
+	const { environmentDialog, setEnvironmentDialog, piStatus, piChecking, piGuide, piUpdate, dshRuntimeStatus, settings, store, setSettings } = environment;
+	const { refreshProjects, selectProjectCommand, requestSidebarRevealProject, syncDshForeignSessionsIfEnabled, announceProjectAdded, importFlow, directoryImport } = enrollment;
 	const {
 		codexImportProject,
 		setCodexImportProject,
@@ -131,6 +136,26 @@ export function WorkbenchAppOverlays({ environment, enrollment, session, events 
 					checking={piChecking}
 					guide={piGuide}
 					setupPreview={piUpdate.environmentSetupPreview}
+					dsh={{
+						state: dshRuntimeStatus.state,
+						runtimeVersion: dshRuntimeStatus.runtimeVersion,
+						isDefault: settings.defaultAgentBackend === "dsh",
+						onOpenInstall: () => {
+							// 安装/修复入口就是配置管理 → DSH 分页（未装时那页即安装引导），关窗避免两层弹层叠压
+							setEnvironmentDialog(false);
+							store.set(openSettingsAtom, DSH_INSTALL_SETTINGS_TARGET);
+						},
+						onUseAsDefault: () => {
+							void (async () => {
+								// 手动选择：置 manual 后自动选择不再改写；同时标记 pi 环境已确认，
+								// 否则只装 DSH 的用户每次启动都会被打一次「没有 pi」。
+								const next = await api.settings.update({ defaultAgentBackend: "dsh", defaultAgentBackendManual: true, piEnvironmentChecked: true });
+								setSettings(next);
+								setEnvironmentDialog(false);
+								showToast(t("environment.dshSwitched"));
+							})();
+						},
+					}}
 					onClose={() => {
 						setEnvironmentDialog(false);
 						// 预览标记只在本次打开有效：下次（含启动检测）回到真实检测结果
@@ -203,10 +228,11 @@ export function WorkbenchAppOverlays({ environment, enrollment, session, events 
 						.catch(() => undefined);
 				}}
 			/>
-			{/* WSL 目录选择器：同上，唯一挂载点；登记后直接选中新项目。 */}
+			{/* WSL 目录选择器：同上，唯一挂载点；WSL 侧没有「外部会话按 cwd 归位」的问题，登记后直接选中新项目。 */}
 			<WslProjectPickerDialog
 				onAdded={(projectId) => {
-					void refreshProjects()
+					void syncDshForeignSessionsIfEnabled()
+						.then(() => refreshProjects())
 						.then((next) => {
 							selectProjectCommand(projectId);
 							const added = next.find((project) => project.id === projectId);
@@ -250,6 +276,10 @@ export function WorkbenchAppOverlays({ environment, enrollment, session, events 
 			{kimiWorkImportProject && <ImportOverlayHost kind="kimiwork" project={kimiWorkImportProject} controller={kimiWorkImportController} onClose={() => setKimiWorkImportProject(null)} />}
 			{minimaxImportProject && <ImportOverlayHost kind="minimax" project={minimaxImportProject} controller={minimaxImportController} onClose={() => setMinimaxImportProject(null)} />}
 			{directoryImportProject && <ImportOverlayHost kind="directory" project={directoryImportProject} controller={directoryImportController} onClose={() => setDirectoryImportProject(null)} />}
+			<AcpImportModal showToast={events.showToast} />
+
+			{/* 连接工作台：本机/远程只读浏览选择器；全应用唯一挂载点，不写入本地选中态。 */}
+			<ConnectedWorkbenchDialog />
 
 			{/* 划词工具：全局唯一挂载点（划选浮出按钮 + 原地工具栏） */}
 			<SelectionToolHost onSendToSession={handleAgentSendToSession} />

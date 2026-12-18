@@ -14,6 +14,7 @@ const sessionTree = readFileSync("src/renderer/src/components/sidebar/SessionTre
 const childRows = readFileSync("src/renderer/src/components/sidebar/SessionChildRows.tsx", "utf8");
 const activeSessionsTree = readFileSync("src/renderer/src/components/sidebar/ActiveSessionsTree.tsx", "utf8");
 const recentSessionSection = readFileSync("src/renderer/src/components/sidebar/RecentSessionsSection.tsx", "utf8");
+const dshSearchResults = readFileSync("src/renderer/src/components/sidebar/DshSearchResults.tsx", "utf8");
 const projectTree = readFileSync("src/renderer/src/components/sidebar/ProjectTree.tsx", "utf8");
 const rowStyles = readFileSync("src/renderer/src/components/sidebar/sidebarRowStyles.ts", "utf8");
 const agentListDisplay = readFileSync("src/renderer/src/agentListDisplay.ts", "utf8");
@@ -24,8 +25,9 @@ const sourceBadge = readFileSync("src/renderer/src/components/session/SessionSou
 test("sidebar child rows use shared official hover/active classes", () => {
 	// 62b741a1e：浅色下 muted/60 反向变亮不可见，hover 底改用 --color-bg-hover。
 	assert.match(rowStyles, /hover:border-border-subtle hover:bg-bg-hover hover:text-foreground/);
-	// 选中态：只有叶子会话灰底，无 accent / 描边 / 阴影。
-	assert.match(rowStyles, /SESSION_ROW_SELECTED_CLASS = "active bg-bg-active text-foreground"/);
+	// 选中态对标 dsh-web：只有叶子会话灰底，无 accent / 描边 / 阴影；
+	// hover/focus 保持 bg-active，避免悬停已选中行时掉回更浅的 bg-hover。
+	assert.match(rowStyles, /SESSION_ROW_SELECTED_CLASS = "active bg-bg-active text-foreground hover:bg-bg-active focus-visible:bg-bg-active"/);
 	assert.doesNotMatch(sessionTree, /bg-accent\/20/);
 	assert.match(sessionTree, /sessionRowClass/);
 	assert.match(projectTree, /treeRowClass/);
@@ -56,6 +58,8 @@ test("sidebar child titles use the shared width clamp and hover-scroll component
 	assert.match(sessionTree, /标题被截断时 hover 滚动展示全文/);
 	assert.match(activeSessionsTree, /import \{ TitleScrollText \} from "\.\/TitleScrollText"/);
 	assert.match(activeSessionsTree, /<TitleScrollText text=\{displayTitle\} className="font-medium" \/>/);
+	assert.match(dshSearchResults, /import \{ TitleScrollText \} from "\.\/TitleScrollText"/);
+	assert.match(dshSearchResults, /text=\{record\.title\}/);
 	assert.doesNotMatch(titleScrollText, /title=\{overflowing \? text : undefined\}/);
 	assert.match(titleScrollText, /titleScrollDurationMs\(overflow\)/);
 	assert.match(titleScrollText, /titleScrollTiming/);
@@ -63,13 +67,11 @@ test("sidebar child titles use the shared width clamp and hover-scroll component
 	assert.match(projectTree, /truncate font-medium/);
 });
 
-test("all sidebar session rows allow hover scrolling while tab strategy stays scoped", () => {
+test("all sidebar session rows allow hover scrolling even when selected", () => {
 	// 选中背景仍由行 class 保留；TitleScrollText 不应因聚焦/选中而禁用，便于查看完整标题。
-	for (const source of [sessionTree, activeSessionsTree]) {
+	for (const source of [sessionTree, activeSessionsTree, dshSearchResults]) {
 		assert.doesNotMatch(source, /<TitleScrollText\b[^>]*\bdisabled\b/);
 	}
-	// 顶部 Tab 保留独立的激活态禁用和 500ms 防抖策略。
-	assert.match(tabBar, /<TitleScrollText[\s\S]*?disabled=\{active\}[\s\S]*?hoverDelayMs=\{500\}/);
 });
 
 test("session status indicators stay on the concrete session row", () => {
@@ -112,7 +114,7 @@ test("sidebar omits the redundant projects heading and tabs shrink to their titl
 	assert.match(sidebarContent, /<TabsTrigger[\s\S]{0,500}value="projects"[\s\S]{0,500}\{t\("app\.sidebarProjects"\)\}/);
 	// 固定 Tab 与普通 Tab 同宽策略：不再用 w-20 固定宽度（Pin 图标挤占标题空间）
 	// 宽度上限改为外观设置可调（sessionTabMaxWidth）：会话 Tab 与工作台文件/Diff Tab 同栏同源，
-	// 统一读根节点注入的 CSS 变量 --session-tab-max-w；带前置徽章（Pin/plan chip）的 Tab
+	// 统一读根节点注入的 CSS 变量 --session-tab-max-w；带前置徽章（Pin/DSH/plan chip）的 Tab
 	// 读 +SESSION_TAB_BADGE_EXTRA_WIDTH 的 --session-tab-max-w-badged（见 shared/sessionTabWidth.ts）。
 	assert.match(tabBar, /"w-fit max-w-\(--session-tab-max-w\)",/);
 	assert.match(tabBar, /hasLeadingBadges \? "w-fit max-w-\(--session-tab-max-w-badged\)" : "w-fit max-w-\(--session-tab-max-w\)",/);
@@ -128,6 +130,10 @@ test("sidebar omits the redundant projects heading and tabs shrink to their titl
 	assert.match(sessionTree, /历史会话不是运行中的 Agent/);
 	assert.match(sessionTree, /flex flex-col gap-0/);
 	assert.match(styles, /\.chat-list-pane\.v3-braun \.sidebar-body \.session-row[\s\S]*?margin: 0;/);
+	// 项目是组间：12px，大于组内会话行距 0。半步 mb-1.5 会和会话行糊成同一层。
+	assert.match(projectTree, /project-group mb-3/);
+	assert.doesNotMatch(projectTree, /project-group mb-1\.5/);
+	assert.match(styles, /\.chat-list-pane\.v3-braun \.sidebar-body \.project-group \{[\s\S]*?margin-bottom: var\(--space-3\);/);
 	const conversationTitleSpan = styles.match(/\.conversation-title span \{([\s\S]*?)\n\}/)?.[1];
 	assert.ok(conversationTitleSpan, "conversation title span styles must exist");
 	assert.doesNotMatch(conversationTitleSpan, /color:/);
@@ -141,7 +147,7 @@ test("sidebar omits the redundant projects heading and tabs shrink to their titl
 });
 
 test("text backend badge keeps its width instead of covering tab actions", () => {
-	// 生图后端标记是文字徽标，不能继续复用图标徽标的固定正方形宽度；否则文本会溢出并覆盖右侧操作按钮。
+	// DSH 标记是文字徽标，不能继续复用图标徽标的固定正方形宽度；否则文本会溢出并覆盖右侧操作按钮。
 	assert.doesNotMatch(tabBar, /SessionBackendBadge className=\"size-4 shrink-0\"/);
 	assert.match(sourceBadge, /h-4 rounded px-1/);
 });

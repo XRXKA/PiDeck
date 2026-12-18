@@ -68,24 +68,32 @@ test("中转站命中的家族与官方目录一致", () => {
 
 // ── 2. 权威取值：不被平台的异常容量带偏 ──
 
-test("DeepSeek V4.1 Flash 取官方量级并保留图片能力", () => {
-	// 旧实现取 baseten（provider 字典序 b 最早）的 maxTokens=32768，比官方小一个数量级
+test("DeepSeek V4.1 Flash 的线路窗口冲突时忽略 free-tier 限制并保留输出与图片能力", () => {
+	const freeEntry = catalogEntry("opencode", "deepseek-v4.1-flash-free");
+	assert.equal(freeEntry?.contextWindow, 200000, "目录中的 200000 来自 OpenCode free-tier 变体");
 	for (const modelId of ["deepseek-v4.1-flash", "deepseek-ai/DeepSeek-V4.1-Flash", "cbcn/deepseek-v4.1-flash", "deepseek-v4.1-flash:batch"]) {
 		const spec = resolve(modelId);
 		assert.ok(spec, modelId);
-		assert.ok(spec.contextWindow !== undefined && spec.contextWindow >= 1000000, `${modelId} ctx=${spec.contextWindow}`);
-		assert.ok(spec.maxTokens !== undefined && spec.maxTokens >= 262144, `${modelId} max=${spec.maxTokens}`);
+		assert.equal(spec.contextWindow, 1000000, `${modelId} 应忽略 free-tier 限制并采用常规线路的最小上下文窗口`);
+		assert.equal(spec.maxTokens, 384000, `${modelId} 的最大输出按常规目录共识补全`);
 		assert.deepEqual(JSON.parse(JSON.stringify(spec.input)), ["text", "image"], modelId);
 	}
 });
 
-test("厂商自己的条目在上下文窗口上压过平台的 SKU 值", () => {
-	// 同一家族里 azure/cloudflare 等平台条目给出自家 SKU 的窗口，openai 自己的条目才是标准 API 值
+test("内置供应商保留自身窗口，自定义中转在冲突时取保守窗口", () => {
+	// 精确供应商命中有明确来源；只凭模型名不能判断自定义中转使用哪条线路。
 	const vendorEntry = catalogEntry("openai", "gpt-5.6-luna");
 	assert.ok(vendorEntry, "目录应含 openai 的 gpt-5.6-luna");
-	const spec = resolve("gpt-5.6-luna");
+	const spec = resolve("gpt-5.6-luna", "openai");
 	assert.equal(spec?.contextWindow, vendorEntry.contextWindow);
 	assert.equal(spec?.maxTokens, vendorEntry.maxTokens);
+	assert.equal(resolve("gpt-5.6-luna")?.contextWindow, 272000);
+});
+
+test("目录窗口冲突时自定义供应商取最小值，且最大输出仍按目录共识补全", () => {
+	const spec = resolve("gpt-6.1-sol", "test", "GPT-6.1 Sol");
+	assert.equal(spec?.contextWindow, 272000);
+	assert.equal(spec?.maxTokens, 128000);
 });
 
 test("视觉变体声明图片能力，text-only 家族不被顶替", () => {
@@ -99,7 +107,9 @@ test("视觉变体声明图片能力，text-only 家族不被顶替", () => {
 
 test("容量护栏：maxTokens 不得超过上下文窗口", () => {
 	for (const modelId of ["deepseek-v4.1-flash", "deepseek-v3.2", "gpt-5.6-luna", "kimi-k3", "glm-5.3"]) {
-		const spec = resolve(modelId);
+		const entry = entries.find((candidate) => modelFamilyKey(candidate.id) === modelFamilyKey(modelId) && candidate.contextWindow > 0);
+		assert.ok(entry, modelId);
+		const spec = resolve(entry.id, entry.provider);
 		assert.ok(spec?.contextWindow, modelId);
 		assert.ok(spec.maxTokens === undefined || spec.maxTokens <= spec.contextWindow, `${modelId} max=${spec.maxTokens} ctx=${spec.contextWindow}`);
 	}
@@ -114,7 +124,7 @@ test("中转新行不会被写成 pi 的兜底值（128K / 16.4K / 不支持思�
 	assert.notEqual(patches.get("contextWindow"), 128000);
 	assert.notEqual(patches.get("maxTokens"), 16400);
 	assert.notEqual(patches.get("reasoning"), false);
-	assert.ok(Number(patches.get("contextWindow")) >= 1000000);
+	assert.equal(patches.get("contextWindow"), 1000000, "free-tier 路线窗口不得压低常规模型补全值");
 	assert.deepEqual(JSON.parse(JSON.stringify(patches.get("input"))), ["text", "image"]);
 });
 

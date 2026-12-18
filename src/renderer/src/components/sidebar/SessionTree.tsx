@@ -15,7 +15,7 @@ import { Button } from "../ui-shadcn/button";
 import type { SidebarActions } from "./SidebarContent";
 import { PendingAskBadge } from "./PendingAskBadge";
 import { SessionRuntimeStatusDot } from "./SidebarStatusDot";
-import { AcpBackendMark, SessionBackendMark, SessionChannelMark, SessionSourceBadge, SideTaskMark } from "../session/SessionSourceBadge";
+import { AcpBackendMark, AcpImportedCopyMark, SessionBackendMark, SessionChannelMark, SessionSourceBadge, SideTaskMark } from "../session/SessionSourceBadge";
 import { SessionActivityIndicator } from "../session/SessionActivityIndicator";
 import { SessionHoverCard } from "./SessionHoverCard";
 import { SidebarRowTime } from "./SidebarRowTime";
@@ -43,7 +43,7 @@ const selectedRowClass = SESSION_ROW_SELECTED_CLASS;
 const rowMoreActionsClass = ROW_MORE_ACTIONS_CLASS;
 
 // 操作按钮是 absolute 浮层，出现时所有宽度的标题都必须让出一个按钮位，
-// 不能只依赖窄侧栏断点，否则中等宽度下尾部标记仍会被按钮覆盖。
+// 不能只依赖窄侧栏断点，否则中等宽度下 DSH 等尾部标记仍会被按钮覆盖。
 
 /** 菜单打开期间保持点亮：菜单弹出后行 hover 会丢失（鼠标移向菜单），
  * 若不加此态按钮会瞬间熄灭，用户会误以为菜单与按钮无关。 */
@@ -53,7 +53,7 @@ function rowMoreMenuActiveClass(menuOpen: boolean) {
 
 /** 会话/Agent 行容器：内容行占满 + 三个点按钮浮层（button 不能嵌 button，
  * 且浮层不占位——窄侧栏时标题文字不会被按钮挤窄）。
- * mt-0.5：行间距 2px，参考紧凑会话列表的行距。 */
+ * mt-1：行间距 2px，参考 dsh-web 会话列表的紧凑行距。 */
 const rowContainerClass = ROW_CONTAINER_CLASS;
 
 function matchesSearch(value: string, search: string) {
@@ -260,12 +260,13 @@ export function SessionTree(props: {
 							>
 								{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={child.agent.status} sessionId={agentSession?.id} /> : <SessionRuntimeStatusDot status={child.agent.status} />}
 								<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
-									<div className="conversation-title flex min-w-0 items-center gap-1.5">
+									<div className="conversation-title flex min-w-0 items-center gap-1">
 										{/* 后端身份标放标题左侧（与顶部 Tab 一致）。 */}
 										{child.agent.backend === "acp" ? <AcpBackendMark acpToolId={agentSession?.acpToolId} /> : <SessionBackendMark backend={child.agent.backend} />}
 										{/* 运行中 Agent 行：标题常被 truncate（如 "JZSSC40..."），悬浮展示完整标题；
                     选中背景仍保留，聚焦行也允许 hover 查看完整标题。 */}
 										<TitleScrollText text={displayTitle} className="font-medium" />
+										<AcpImportedCopyMark session={agentSession} />
 										{/* 待确认 ask：运行中 Agent 行同样按会话粒度标记，避免多会话同时等待时分不清。 */}
 										{hasPendingAskForSession(agentSession?.id, sessionRuntimeUiById) && <PendingAskBadge count={1} />}
 										{agentSession?.sideTask && <SideTaskMark />}
@@ -340,15 +341,16 @@ export function SessionTree(props: {
 							{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={runtimeSnapshot?.status} sessionId={child.session.id} /> : <SessionRuntimeStatusDot status={runtimeSnapshot?.status} />}
 							{pinned && <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
 							<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
-								<div className="conversation-title flex min-w-0 items-center gap-1.5">
+								<div className="conversation-title flex min-w-0 items-center gap-1">
 									{/* 后端/来源身份标放标题左侧（与顶部 Tab 一致，用户反馈原先在标题右侧）：
-                      ACP 用工具品牌图标、生图用后端标、其余来源用来源徽标。 */}
-									{child.session.backend === "acp" ? <AcpBackendMark acpToolId={child.session.acpToolId} /> : child.session.backend === "imagegen" && <SessionBackendMark backend={child.session.backend} />}
+                      ACP 用工具品牌图标、DSH/生图用后端标、其余来源用来源徽标。 */}
+									{child.session.backend === "acp" ? <AcpBackendMark acpToolId={child.session.acpToolId} /> : (child.session.backend === "dsh" || child.session.backend === "imagegen") && <SessionBackendMark backend={child.session.backend} />}
 									{child.session.source && child.session.source !== "pi" && <SessionSourceBadge source={child.session.source} />}
 									{/* 历史会话（无运行态）文字降一级，与活跃 Agent/运行中会话形成层级差；
                   标题被截断时 hover 滚动展示全文（TitleScrollText，未溢出则静止）；
                   选中背景仍保留，聚焦行也允许 hover 查看完整标题。 */}
 									<TitleScrollText text={child.session.name || t("common.untitled")} className={cn(runtime ? "font-medium" : "font-normal text-muted-foreground/90")} />
+									<AcpImportedCopyMark session={child.session} />
 									{/* 待确认 ask：挂在会话行本身，用户一眼看出是哪个会话在等回答
                   （项目/标题栏徽章只给汇总数，多会话同时等待时分不清）。
                   与 ActiveSessionsTree、项目行共用 PendingAskBadge，语义与视觉一致。 */}
@@ -423,7 +425,7 @@ export function SessionTree(props: {
 										{...sessionDragProps(session.id)}
 									>
 										<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
-											<div className="conversation-title flex min-w-0 items-center gap-1.5">
+											<div className="conversation-title flex min-w-0 items-center gap-1">
 												{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={runtime?.status} sessionId={session.id} /> : <SessionRuntimeStatusDot status={runtime?.status} />}
 												{/* 后端身份标放标题左侧（与顶部 Tab 一致）。 */}
 												{session.backend === "acp" ? <AcpBackendMark acpToolId={session.acpToolId} /> : <SessionBackendMark backend={session.backend} />}

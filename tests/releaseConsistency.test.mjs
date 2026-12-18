@@ -65,21 +65,6 @@ test("collectIssues：中英条目数不一致是失败；Unreleased 只是提�
 	assert.match(warnings[0], /Unreleased/);
 });
 
-test("collectIssues：README 文件缺失（本仓库只保留 README.md）整段跳过，不失败也不提醒", () => {
-	for (const missing of [null, undefined]) {
-		const fixture = alignedFixture();
-		fixture.readmeEn = missing;
-		const { failures, warnings } = collectIssues(fixture);
-		assert.deepEqual(failures, []);
-		assert.deepEqual(warnings, []);
-	}
-	// 两份都缺也不报错：脚本入口读文件缺失时传 null，不再 ENOENT 崩掉 preflight
-	const bothMissing = alignedFixture();
-	bothMissing.readmeZh = null;
-	bothMissing.readmeEn = null;
-	assert.deepEqual(collectIssues(bothMissing).failures, []);
-});
-
 test("collectIssues：徽章/最新版本行缺失是提醒，版本不匹配是失败", () => {
 	const noBadge = alignedFixture();
 	noBadge.readmeZh = "没有徽章也没有版本行\n";

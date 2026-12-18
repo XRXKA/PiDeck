@@ -137,6 +137,7 @@ test("SSH uses the normal top save and save-all flow, stopping on failed writes"
 	const deps = {
 		configTarget: { kind: "ssh", hostId: HOST },
 		configTargetOption: { target: { kind: "ssh", hostId: HOST } },
+		dshUi: {},
 		saving: false,
 		backendPane: "pi",
 		section: "config",
@@ -178,6 +179,7 @@ test("save-and-close waits for the provider page and does not close when its dis
 	const dirtyTabs = new Set(["config:models"]);
 	const deps = {
 		configTarget: { kind: "ssh", hostId: HOST },
+		dshUi: {},
 		backendPane: "pi",
 		section: "config",
 		tab: "models",

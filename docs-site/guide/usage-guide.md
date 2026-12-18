@@ -50,7 +50,7 @@ pi --version
 
 访问 PiDeck 的 GitHub Releases 页面：
 
-[https://github.com/XRXKA/PiDeck/releases](https://github.com/XRXKA/PiDeck/releases)
+[https://github.com/ayuayue/PiDeck/releases](https://github.com/ayuayue/PiDeck/releases)
 
 找到最新版本，根据你的操作系统选择：
 
@@ -210,7 +210,7 @@ Agent 关闭后，它会在左侧栏消失，重新变为可点击的历史会�
 
 ### 选择模型
 
-模型选择器中的「清空预选」用于引导页或尚未启动的会话：清除当前后端的模型预选，恢复默认模型解析。运行中的会话不显示此入口，仍需选择具体模型。
+模型选择器中的「清空预选」用于引导页或尚未启动的会话：清除当前后端的模型预选，恢复默认模型解析。Pi 与 DSH 的引导页偏好互不影响；运行中的会话不显示此入口，仍需选择具体模型。
 
 不同任务适合不同的模型：
 

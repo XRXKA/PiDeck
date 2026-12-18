@@ -78,7 +78,7 @@ export function AutomationWorkspace(props: AutomationWorkspaceProps) {
 				}
 				actions={
 					activeTab === "tasks" && scopedTasks.length > 0 ? (
-						<Button size="sm" className="h-8 gap-1.5 text-xs" onClick={openCreate}>
+						<Button size="sm" className="h-8 gap-1 text-xs" onClick={openCreate}>
 							<Plus className="size-3.5" />
 							{t("automation.createTask")}
 						</Button>
@@ -88,22 +88,22 @@ export function AutomationWorkspace(props: AutomationWorkspaceProps) {
 
 			<Tabs value={activeTab} onValueChange={handleTabChange} className="flex min-h-0 flex-1 flex-col gap-3 px-5 pb-5 pt-3">
 				<TabsList className="w-auto self-start">
-					<TabsTrigger value="tasks" className="gap-1.5">
+					<TabsTrigger value="tasks" className="gap-1">
 						<ListFilter className="size-3.5" />
 						{t("automation.tasksTab")}
 					</TabsTrigger>
-					<TabsTrigger value="history" className="gap-1.5">
+					<TabsTrigger value="history" className="gap-1">
 						<History className="size-3.5" />
 						{t("automation.historyTab")}
 					</TabsTrigger>
 					{!props.projectId && (
-						<TabsTrigger value="settings" className="gap-1.5">
+						<TabsTrigger value="settings" className="gap-1">
 							<Sliders className="size-3.5" />
 							{t("automation.settingsTab")}
 						</TabsTrigger>
 					)}
 					{activeTab === "editor" && (
-						<TabsTrigger value="editor" className="gap-1.5">
+						<TabsTrigger value="editor" className="gap-1">
 							{editingTask ? t("automation.editTask") : t("automation.createTask")}
 						</TabsTrigger>
 					)}
@@ -111,17 +111,17 @@ export function AutomationWorkspace(props: AutomationWorkspaceProps) {
 
 				{/* scroll-ok: nested —— 这个滚动窗里挂的是四个互斥 TabsContent（任务列表 / 编辑器 / 历史 / 设置），行由各自子组件渲染，本文件没有可交给 VirtualStack 的数组。 */}
 				<div className="min-h-0 flex-1 overflow-y-auto pr-1">
-					<TabsContent value="tasks" className="m-0 focus-visible:outline-none">
+					<TabsContent value="tasks" className="m-0 animate-pideck-surface-in focus-visible:outline-none">
 						<AutomationTaskList projectId={props.projectId} onEditTask={openEdit} onCreateTask={openCreate} />
 					</TabsContent>
-					<TabsContent value="editor" className="m-0 focus-visible:outline-none">
+					<TabsContent value="editor" className="m-0 animate-pideck-surface-in focus-visible:outline-none">
 						<AutomationTaskEditor key={editingTask?.id ?? "new"} task={editingTask} defaultProjectId={props.projectId} lockProject={Boolean(props.projectId)} onSave={returnToTasks} onCancel={returnToTasks} />
 					</TabsContent>
-					<TabsContent value="history" className="m-0 focus-visible:outline-none">
+					<TabsContent value="history" className="m-0 animate-pideck-surface-in focus-visible:outline-none">
 						<AutomationHistoryList projectId={props.projectId} onViewSession={props.onViewSession} />
 					</TabsContent>
 					{!props.projectId && (
-						<TabsContent value="settings" className="m-0 focus-visible:outline-none">
+						<TabsContent value="settings" className="m-0 animate-pideck-surface-in focus-visible:outline-none">
 							<AutomationSettingsTab />
 						</TabsContent>
 					)}

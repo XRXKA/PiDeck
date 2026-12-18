@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { CodexImportReport, CodexImportResult, CodexImportStatus, CodexSessionSummary } from "../../shared/types";
 import { getCodexSessionThreadInfo } from "../../shared/codexSessionMeta";
 import { codexProjectPathKey } from "./codexProjectPath";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { assertSourceWithinRoot } from "./importPathGuard";
 import { readJsonlObjects, renameWithRetry } from "./sessionSourceHead";
@@ -130,7 +129,7 @@ type ParsedCodexSession = {
 export class CodexSessionImporter {
 	private readonly codexRoot = join(app.getPath("home"), ".codex", "sessions");
 	private readonly codexHome = join(app.getPath("home"), ".codex");
-	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
+	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
 
 	constructor(private readonly translate: SessionImportCopy = defaultSessionImportCopy) {}
 

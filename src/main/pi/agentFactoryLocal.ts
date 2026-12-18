@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { isRemoteProject } from "../../shared/projectLocation";
+import { advanceAgentActivity } from "../../shared/agentActivity";
 import type { AgentTab, CreateAgentInput, RemoteProject } from "../../shared/types";
+import { ensureSessionWorkspace, selectChatSessionCwd } from "../projects/chatSessionWorkspace";
 import { looksLikePiSessionFileStem } from "./agentUtils";
 import type { AgentFactoryHost, CreateHandshake } from "./agentFactoryHost";
 
@@ -37,6 +39,10 @@ export class AgentFactoryLocal {
 
 	private get messages() {
 		return this.host.messages;
+	}
+
+	private get settingsStore() {
+		return this.host.settingsStore;
 	}
 
 	private get getProject() {
@@ -150,6 +156,31 @@ export class AgentFactoryLocal {
 		const sessionIdentityDefaults = this.getAgentSessionIdentityDefaults();
 		const sessionEnvironment = input.environment ?? sessionIdentityDefaults.environment;
 		const id = randomUUID();
+		// 每会话独立聊天工作区（settings.chatPerSessionWorkspace，默认关闭）：
+		// 内置聊天项目只有一个 cwd，长期使用会把所有临时产物堆到同一目录。开启后
+		// 新会话 cwd 改为 `<chat-workspace>/<sessionId>/`；已有会话不动，避免历史文件失联。
+		// 仅本机聊天会话适用：WSL / 远端项目的路径语义不同，一律沿用项目根。
+		let sessionCwd =
+			(project.kind === "chat" && sessionEnvironment !== "wsl" && !input.standby
+				? await selectChatSessionCwd(
+						{
+							chatRoot: project.path,
+							sessionId: input.deckSessionId ?? id,
+							enabled: this.settingsStore.get().chatPerSessionWorkspace === true,
+						},
+						input.sessionPath,
+					)
+				: undefined) ?? project.path;
+		if (sessionCwd !== project.path && !(await ensureSessionWorkspace(sessionCwd))) {
+			// 工作区建不出来（权限 / 磁盘 / 路径被占）时必须回退：否则会把不存在的 cwd 交给 spawn，
+			// 会话要到启动后期才失败，表现为「一直转圈起不来」。
+			void this.appLogger?.warn("agent", "Chat session workspace unavailable; falling back to project root", {
+				agentId: id,
+				sessionCwd,
+				projectPath: project.path,
+			});
+			sessionCwd = project.path;
+		}
 		void this.appLogger?.info("agent", "Agent create requested", {
 			agentId: id,
 			projectId: input.projectId,
@@ -170,9 +201,10 @@ export class AgentFactoryLocal {
 		const tab: AgentTab = {
 			id,
 			projectId: project.id,
-			cwd: project.path,
+			cwd: sessionCwd,
 			title: input.title || `${project.name} agent`,
 			status: "starting",
+			activity: advanceAgentActivity(undefined, "activating", Date.now()),
 			deckSessionId: input.deckSessionId,
 			sessionPath: input.sessionPath,
 			sessionEnvironment,
@@ -186,8 +218,9 @@ export class AgentFactoryLocal {
 		};
 
 		const t1 = Date.now();
-		const trustOverride = await this.projectTrust.ensureProjectTrust(project);
+		const trustOverride = await this.projectTrust.ensureProjectTrust(project, input.deckSessionId);
 		const t2 = Date.now();
+		tab.activity = advanceAgentActivity(tab.activity, "starting_process", t2);
 
 		void this.appLogger?.info("agent", "Agent pi process start", { agentId: id });
 		// 每次 spawn 前异步刷新模型列表缓存（不等完成，避免阻塞 Agent 启动）：
@@ -196,14 +229,15 @@ export class AgentFactoryLocal {
 		// 第 12 步：WSL 会话把档案里的 distro/user 作为本次 spawn 的覆盖值，
 		// 让 PiProcess 用正确发行版解析命令与路径；缺字段才回退全局设置。
 		const wslSpawnOverride = sessionEnvironment === "wsl" && tab.wslDistro !== undefined && tab.wslUser !== undefined ? { wslEnabled: true, wslDistro: tab.wslDistro, wslUser: tab.wslUser } : undefined;
-		this.agents.set(id, { tab, process: this.createPiProcess(project.path, input.sessionPath, input.deckSessionId, wslSpawnOverride, id) });
+		// 派生工作区时进程也必须在那个目录起：cwd 决定 agent 相对路径的解析基准。
+		this.agents.set(id, { tab, process: this.createPiProcess(sessionCwd, input.sessionPath, input.deckSessionId, wslSpawnOverride, id) });
 		this.messages.set(id, []);
 		this.emitState();
 
 		let handshake: CreateHandshake;
 		try {
 			handshake = await this.handshakePiProcess(id, {
-				projectPath: project.path,
+				projectPath: sessionCwd,
 				sessionPath: input.sessionPath,
 				deckSessionId: input.deckSessionId,
 				trustOverride,
@@ -213,6 +247,7 @@ export class AgentFactoryLocal {
 		} catch (error) {
 			// start() 同步失败（非法 cwd、spawn 抛错等）也要落到会话错误卡，而不是 IPC 裸抛。
 			tab.status = "error";
+			tab.activity = undefined;
 			const rawMessage = error instanceof Error ? error.message : String(error);
 			const failedProcess = this.agents.get(id)?.process;
 			void this.appLogger?.error("agent", "Agent pi process start threw", {
@@ -255,10 +290,12 @@ export class AgentFactoryLocal {
 			});
 			const data = state.data as { sessionId?: string; sessionFile?: string; sessionName?: string } | undefined;
 			tab.sessionId = data?.sessionId;
-			tab.sessionPath = this.reportSessionPathFromPi(data?.sessionFile ?? input.sessionPath, project.id, sessionEnvironment, project.path);
+			tab.sessionPath = this.reportSessionPathFromPi(data?.sessionFile ?? input.sessionPath, project.id, sessionEnvironment, sessionCwd);
 			const piSessionName = data?.sessionName && !looksLikePiSessionFileStem(data.sessionName) ? data.sessionName : undefined;
 			tab.title = input.title || piSessionName || (input.sessionPath ? this.translate("session.historyTitle", { project: project.name }) : `${project.name} agent`);
 			tab.status = "idle";
+			tab.activity = undefined;
+			this.emitState();
 			// 历史一律从 JSONL 尾部读最近 N 轮，禁止 get_messages：
 			// pi 会把整段历史打成单行 JSON，主进程 JSON.parse 会冻住窗口按钮。
 			// Agent 可用只依赖 get_state；历史后台加载，加载期间新消息由 preserveMessagesAfter 保护。
@@ -315,6 +352,7 @@ export class AgentFactoryLocal {
 			});
 		} catch (error) {
 			tab.status = "error";
+			tab.activity = undefined;
 			const rawMessage = error instanceof Error ? error.message : String(error);
 			const failedProcess = this.agents.get(id)?.process;
 			void this.appLogger?.error("agent", "Agent create failed", {

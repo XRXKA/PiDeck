@@ -30,7 +30,7 @@ description: PiDeck（pi desktop 桌面工作台）从安装到精通的完全�
   - [3.4 消息队列、忙碌投递与 BTW（顺便说一句）](#34-消息队列忙碌投递与-btw顺便说一句)
   - [3.5 零损坏检查点（Rewind Checkpoints）安全回滚体系](#35-零损坏检查点rewind-checkpoints安全回滚体系)
   - [3.6 外部会话无缝导入：Cursor、Claude、OpenCode、Codex](#36-外部会话无缝导入cursorclaudedeopencodecodex)
-  - [3.7 全链路网络代理架构：桌面端代理 vs 会话代理](#37-全链路网络代理架构桌面端代理-vs-会话代理)
+  - [3.7 全链路网络代理架构：桌面端代理 vs 会话代理 vs DSH 代理](#37-全链路网络代理架构桌面端代理-vs-会话代理-vs-dsh-代理)
   - [3.8 十三大内置官方扩展（插件）全景工作原理](#38-十三大内置官方扩展插件全景工作原理)
   - [3.9 跨端联动与桌面宠物：飞书机器人与局域网 Web 服务](#39-跨端联动与桌面宠物飞书机器人与局域网-web-服务)
 - [第四部分：开发与定制篇 —— 扩展技能开发与工程架构](#第四部分开发与定制篇--扩展技能开发与工程架构)
@@ -107,7 +107,7 @@ pi --version
 ```
 
 #### 步骤二：下载并运行 PiDeck 客户端
-从 [GitHub Releases](https://github.com/XRXKA/PiDeck/releases) 下载适合操作系统的安装包：
+从 [GitHub Releases](https://github.com/ayuayue/PiDeck/releases) 下载适合操作系统的安装包：
 - **Windows**：推荐下载 `PiDeck-Setup-x.x.x.exe`（支持自动静默检查更新）或绿色免安装便携版 `PiDeck-x.x.x.zip`。
 - **macOS**：
   - Apple Silicon 芯片（M1/M2/M3/M4）：下载 `PiDeck-x.x.x-arm64.dmg`。
@@ -242,7 +242,8 @@ PiDeck 的输入框基于 TipTap 深度定制，不仅支持纯文本输入，�
 
 | 界面指标项 | 计算公式 / 算法细节 | 数据归属（谁算的？） | 业务工程意义 |
 |---|---|---|---|
-| **轮数 (Turns)** | 统计该会话中用户输入条目的总数（以发言周期为口径）。 | **PiDeck 统计** | 衡量用户与 AI 针对该任务的往返交互深度。 |
+| **轮数 (Turns)** | 统计该会话中用户输入条目的总数（以发言周期为口径）。 | **PiDeck 统计** (pi 模式)<br>**DSH 投影** (DSH 模式) | 衡量用户与 AI 针对该任务的往返交互深度。 |
+| **步数 (Steps)** | DSH 官方投影完成的原子执行步数（LLM 推理 + 单次工具调用）。 | **DSH 上报** | 真实反映 Agent 在底层拆解执行了多少个动作。 |
 | **首字时延 (TTFT)** | 从发送消息到从模型流式通道接收到首个文本/思考 Token 的耗时（ms）。 | **模型与 pi 协同记录**<br>（存于 `runtimeState.ttftMs`） | 衡量供应商网关响应延迟与大模型排队用时。低于 800ms 为优秀。 |
 | **回合总耗时 (Total)** | 当前轮次从触发到彻底收尾（`agent_settled`）的累计墙钟总时间。 | **pi 上报** (`totalMs`) | 了解复杂任务的执行总效率。 |
 | **生成吞吐率 (TPS)** | `TPS = outputTokens / (totalMs - ttftMs)` | **PiDeck 计算** | **真实输出速率**。剔除首字网络排队时间，纯粹衡量该模型每秒能生成多少 tokens。 |
@@ -256,8 +257,9 @@ PiDeck 的输入框基于 TipTap 深度定制，不仅支持纯文本输入，�
 #### 上下文圆环（ContextMeter）是如何工作的？
 - **占用百分比**：`percent = contextTokens / contextWindow * 100%`。
   - `contextTokens` 来自模型每次交互后实际占用的 Token 总体积；`contextWindow` 来自 `models.json` 配置的模型窗口上限。
-- **两段图例解析**：
+- **两段/三段图例解析**：
   - **pi 模式（两段）**：系统与工具指令占比（紫色） vs 实际对话历史占比（蓝色）。由于 pi 接口不细分 prompt 构成，PiDeck 在主进程按消息字符折算估算对话，准确率高达 95% 以上。
+  - **DSH 模式（三段）**：系统提示（蓝灰） + 工具定义（紫） + 会话对话（蓝）。
 
 #### 压缩（Compaction）背后的原子操作
 当对话太长时，必须进行压缩：
@@ -350,21 +352,23 @@ PiDeck 内置了基于 Git 专有引用的轻量快照系统（移植自 `pi-rew
 
 ---
 
-### 3.7 全链路网络代理架构：桌面端代理 vs 会话代理
+### 3.7 全链路网络代理架构：桌面端代理 vs 会话代理 vs DSH 代理
 
-遇到国外大模型连接超时或需要内网穿透？PiDeck 将代理清晰地分为两层：
+遇到国外大模型连接超时或需要内网穿透？PiDeck 将代理清晰地分为三层：
 
 ```
-        ┌───────────────────────────────┐
-        │          桌面端代理            │
-        │ (影响渲染进程、内置浏览器、更新检测)│
-        └───────────────────────────────┘
-
-┌───────────────────────┐
-│     pi 子进程代理      │
-│ (按环境变量注入子进程)  │
-│ - 支持单个会话右键覆盖   │
-│ - 支持按模型白名单直连   │
+                ┌───────────────────────────────┐
+                │          桌面端代理            │
+                │ (影响渲染进程、内置浏览器、更新检测)│
+                └──────────────┬────────────────┘
+                               │
+            ┌──────────────────┴──────────────────┐
+            ▼                                     ▼
+┌───────────────────────┐             ┌───────────────────────┐
+│     pi 子进程代理      │             │       DSH 代理        │
+│ (按环境变量注入子进程)  │             │ (注入 NODE_USE_ENV_   │
+│ - 支持单个会话右键覆盖   │             │  PROXY 使 undici 生效) │
+│ - 支持按模型白名单直连   │             └───────────────────────┘
 └───────────────────────┘
 ```
 
@@ -375,6 +379,9 @@ PiDeck 内置了基于 Git 专有引用的轻量快照系统（移植自 `pi-rew
    - 通过在启动 pi 子进程时注入 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 环境变量实现。
    - **单会话覆盖**：在会话右键菜单选择【会话代理】，可以单独指定某个会话必须直连（如访问本地部署的 Ollama）或必须走代理。
    - **模型白名单**：在设置中支持配置仅让指定的模型走代理，其余国内模型自动直连。
+3. **DSH 代理（NODE_USE_ENV_PROXY）**：
+   - DSH 宿主运行在 Electron 的 utilityProcess 内，其 LLM 客户端使用 Node 内置的 `undici`。
+   - 默认情况下 Node 的 `fetch` 是不读取 `HTTP_PROXY` 环境变量的！PiDeck 在底层强制注入了 `NODE_USE_ENV_PROXY=1`，确保 DSH 会话的代理能够真实生效。
 
 ---
 
@@ -457,7 +464,7 @@ src/
 #### 快速启动本地源码
 ```bash
 # 克隆仓库
-git clone https://github.com/XRXKA/PiDeck.git
+git clone https://github.com/ayuayue/PiDeck.git
 cd PiDeck
 
 # 安装依赖
@@ -530,7 +537,7 @@ Extension 是基于 Node.js/TypeScript 编写的具备真实钩子能力的逻�
 
 内置扩展出了 Bug，难道必须等重新发版发安装包吗？
 PiDeck 实现了优雅的**热更新机制**：
-1. 主进程通过 GitHub API 读取最新清单 `extensions-manifest.json`。
+1. 主进程通过 AtomGit / GitHub API 读取最新清单 `extensions-manifest.json`。
 2. 逐文件比对 SHA-256 哈希值。
 3. 当检测到更新时，将新文件原子写入 `<userData>/builtin-extensions/` 覆盖层，并自动携带打包好的 `node_modules` 运行时依赖。
 4. 下次启动或重启会话时，PiDeck 会优先加载覆盖层扩展，实现零版本发布的秒级 Bug 修复！
@@ -577,7 +584,7 @@ PiDeck 实现了优雅的**热更新机制**：
 ### 5.3 从 Issue 到 PR 的完整标准流程
 
 1. **在 GitHub 上 Fork 仓库**：
-   - 将 `https://github.com/XRXKA/PiDeck` Fork 到你的个人账号。
+   - 将 `https://github.com/ayuayue/PiDeck` Fork 到你的个人账号。
 2. **检出开发分支**：
    - 基于主仓库的 `main`（或进行中的开发分支）拉出你的功能分支：
      ```bash

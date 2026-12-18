@@ -1,14 +1,118 @@
-## v0.14.4 (Unreleased)
+## v0.14.6 (2026-12-18)
 
-PiDeck 0.14.4 is an independent build of this repository: the DSH backend and anonymous usage reporting are gone, and update checks, links and release tooling point only at this project.
+PiDeck 0.14.6 connects phones through an optional official relay, keeps connection history, and uses the local network when the phone and desktop are on the same LAN.
 
-### ✨ Improvements
-- **DSH backend and anonymous usage reporting removed** — `AgentBackend` is now `pi | acp | imagegen | videogen`; every `dsh:*` IPC channel, setting, dependency, test and doc page is gone, and a stale config value falls back to pi instead of failing.
-- **Project identity and update channel consolidated** — app id, author, publisher, updater feed and announcement links now resolve only to this repository; the AtomGit mirror, the update-source picker and the old donation flow are removed, and an old `updateSource` value normalizes to GitHub.
+### 🚀 New Features
+- **See how each paired phone is connected** — the paired-device list shows a temporary tunnel, a named tunnel, Tailscale, or the official relay.
+- **Optional official relay without extra setup** — the desktop connects outward and the phone scans a code. It stays off until chosen, and the host secret never leaves the desktop.
+- **Reconnect from connection history** — disconnect without revoking the desktop, then pick a saved computer or scan again. Forgetting a record revokes that pairing.
+- **Prefer the local network and fall back** — after pairing, the phone probes private addresses with a short-lived ticket. Reads use the LAN when it answers; failure returns to the original channel. Pairing exchange stays off the LAN. Existing installs need a rebuilt phone app before probing is available.
+- **Clearer mobile start and notifications** — show the cached session list first, pick a project for a new session, rename a paired phone, and receive native ask and completion notifications.
+- **Configurable agent thinking intensity** — set a thinking level on an agent profile and carry it into new sessions, existing sessions, and one-shot calls.
 
 ### 🐛 Fixes
-- **pi agent directory honors `PI_CODING_AGENT_DIR`** — settings, skills, prompts, extensions and sessions resolve the same profile directory pi itself uses, instead of a hardcoded `~/.pi/agent`.
-- **A broken built-in extension no longer aborts startup** — `pi-deck-retry-no-body.ts` carried a stray comment terminator, so pi rejected the file and exited 1 on first start; the file is fixed and a new test parses every bundled extension source, so a syntax slip fails the suite instead of a launch.
+- **Usage logs resume after a truncated read** — continue from the bytes already consumed instead of skipping unread records.
+- **Scheduled tasks reach the scheduler only after a successful save** — a failed write releases its concurrency slot and does not publish an unsaved definition.
+- **Session outline search stays accurate** — skip oversized user lines, and keep hits, order, and jumps aligned in long sessions.
+- **macOS Dock icons follow Apple's icon grid** — Dock icons no longer appear larger than neighboring apps.
+- **Quit waits until cleanup finishes** — a second quit is ignored while the first cleanup is still running.
+- **Layout spacing stays on the 4px grid** — space inside a group is smaller than space between groups, and the streaming status bar stays inside the content column.
+- **Windows notifications no longer depend on the app process** — system toasts use an out-of-process host, and development builds do not launch the bare Electron toast host.
+- **Long session trees no longer overflow the stack** — branch walks use an explicit stack.
+- **Skill and Markdown links stay unambiguous** — a project skill is not also listed as an ancestor discovery row, and inline code with spaces can still become a local file link.
+- **ACP and composer edge cases stay bounded** — a closed import dialog stops working, replayed slash commands stay on their own turns, and composer probes check their bounds.
+- **Single-column tab switches keep the previous column** — switching tabs no longer fades out the whole area or rebuilds the timeline.
+- **External ACP history stays out of the sidebar by default** — only PiDeck-managed sessions are listed until an external CLI session is opened on demand.
+
+### ✨ Improvements
+- **Title-bar controls animate with the window** — maximize and minimize use a short zoom animation.
+- **Project packages can be toggled per skill** — resource sync sends the project package delta, and the built-in model catalog is refreshed. Pi CLI remains separately installed.
+
+Thanks to **ayuayue**, **bfzha**, **CJLY-0915**, **CMSMortal-chen**, **imssurya**, **lamugu**, **op15066212** and **ZedingZhang** for contributing to this release.
+
+Thanks also to **橘子** and **微时** for providing model services.
+
+## v0.14.5 (2026-12-14)
+
+PiDeck 0.14.5 lets you resume native Codex and CodeBuddy sessions, check Antigravity quotas, and choose which metrics appear below the composer.
+
+### 🚀 New Features
+- **Discover and resume durable Codex and CodeBuddy sessions** — find existing sessions from configured ACP tools and reopen them through their original backend. Child sessions stay nested under their parent.
+- **Antigravity usage quotas and reset countdowns** — show available quota and when it resets for the configured Antigravity tool.
+- **A more capable session-start composer** — use the same responsive composer for welcome and empty sessions, with project selection, remote-file access, and clearer no-project actions.
+- **Customizable composer metrics** — hide or show context and usage metrics, save your selection, and inspect provider usage details. The status bar fits as many complete metrics as the window allows.
+- **Clearer action feedback across the workbench** — show lifecycle and completion feedback for cloud sync, terminal, automation, Git, settings, favorites, plugins and session search actions.
+
+### 🐛 Fixes
+- **ACP session discovery and switching are more reliable** — isolate discovery from active ACP sessions, normalize CodeBuddy session data, serialize CLI changes with runtime activation, and keep unsent sessions switchable across backend previews.
+- **ACP tool usage and streaming state stay accurate** — preserve compaction state, stream ACP peer markdown correctly, and avoid misreporting discovery-only child intent as a dispatched task.
+- **Automation cancellation preserves its terminal state** — ignore cancellation-triggered idle events so a stopped run is not shown as active again.
+- **Editor limits preserve unsaved work** — retain dirty editor contents when changing the file-size limit.
+- **Portable startup preserves the portable data root** — avoid redirecting portable installs to the standard user-data directory.
+- **External GUI editors remain visible** — keep launched editor windows available instead of hiding them behind PiDeck.
+- **Provider model discovery handles larger catalogs and output limits** — paginate model requests and read output limits more accurately. Model settings now label the maximum output token count explicitly.
+- **Provider usage polling recovers across refresh boundaries** — keep automatic usage updates running after provider references change.
+- **Session navigation and response rendering remain stable** — preserve send-scroll ownership, improve timeline transitions, and animate streamed Markdown without moving work onto per-frame JavaScript.
+- **Cloud authorization reports its actual state** — show busy and failure feedback consistently for GitHub, OneDrive and Google sign-in.
+- **Workspace colors and scaling adapt correctly** — unify the three-column surfaces across light and dark palettes and retain Chromium resources needed by Windows display scaling.
+
+### ✨ Improvements
+- **Pi compatibility follows pi 1.10.0** — refresh the built-in model catalog and compatibility notes; Pi CLI remains separately installed and updated.
+- **More responsive workspace interactions** — refine transitions, overlays, prompt suggestions, attachment layout, sidebar controls and session widgets.
+
+Thanks to **ayuayue**, **bfzha**, **CMSMortal-chen**, **hetingyi** and **ZedingZhang** for contributing to this release.
+
+Thanks also to **橘子** and **微时** for providing model services.
+
+## v0.14.4 (2026-12-11)
+
+PiDeck 0.14.4 adds native Codex App Server sessions, improves ACP tasks and queued prompts, and fixes session reads, RPC event ordering and subagent status display.
+
+### 🚀 New Features
+- **Native Codex App Server sessions** — configure an installed and authenticated Codex CLI as an ACP tool. Sessions support resume, model and reasoning-level selection, streaming, approvals and stop requests; PiDeck does not install the CLI or manage its credentials.
+
+- **Discover and resume native ACP sessions** — supported configured tools can list their existing sessions in the project sidebar and resume them through their original backend, without importing a second conversation copy.
+
+### 🐛 Fixes
+- **Linked sessions inherit the parent session's model and reasoning level** — `start_session` inherits explicitly configured parent model and reasoning-level fields; absent parent fields still use the existing default fallback (#650).
+- **Local pi scheduled tasks activate the selected mode** — activate the selected plan/goal mode when running a task instead of leaving the mode selection unapplied (#704, fix merged via #705).
+- **Session-header repair preserves the original file** — write to a same-volume temporary file before replacement; interruptions and write failures leave the original intact and allow retry (#697).
+- **Pi RPC events retain input order** — small messages wait behind a large message that is still being parsed, so responses and turn-end events cannot overtake it (#701).
+- **Waiting for a subagent no longer appears as a new task** — `acp_delegate_wait` is no longer inferred as a dispatch, preventing an extra in-progress entry after completion (#694).
+- **Out-of-range session cursors are recalculated** — the UI no longer receives an empty message snapshot (#691).
+- **Large timelines load newer history in smaller pages** — advancing through a dense conversation no longer skips unseen messages or jumps straight to the latest turn (#700, timeline pagination).
+- **Tray icons no longer include the window frame**.
+
+### ✨ Improvements
+- **The pending prompt queue no longer stops at 10 items** — continue queuing until the session ends or the queue is cleared (#695).
+- **Google Antigravity steps populate the task list** — convert ACP `update_steps` into session todos (#696).
+- **More accurate startup activity** — distinguish agent startup, execution and waiting states to keep the UI aligned with the process.
+- **Pi compatibility and model catalog aligned with 1.9.1** — update the pi-ai catalog to 1,896 entries, add Google Interactions protocol selection and a Google AI Ultra OAuth preset, and align MCP codemode budget descriptions with the upstream semantics. Pi CLI remains separately installed and updated.
+- **Less unnecessary background work** — avoid idle microphone capture in voice settings, reduce redundant session-cache scans, and release stale virtual-list measurement references.
+
+## v0.14.3 (2026-12-06)
+
+PiDeck 0.14.3 improves session reopening and execution-process display, unifies ACP permission levels, strengthens settings and cloud-sync data protection, and fixes custom-model capacity, device memory and release resource checks.
+
+### 🚀 New Features
+- **Unified permission levels for ACP tools** — distinguish read-only, ask, accept-edits, auto review and bypass in settings, adapting to each tool's native levels and delivery methods. PiDeck only answers permission requests automatically when the user explicitly selects bypass and the native level has not taken effect; requests without an allow option still require manual approval.
+- **Control the prompt-enhancement button from general settings** — show or hide the composer entry using the same settings draft as the appearance page, while configuring the model, context and template separately.
+
+### 🐛 Fixes
+- **Reopening a long session stays at the latest message (#679)** — briefly repin the virtual list to the bottom while its initial layout settles instead of stopping midway through history; saved history-reading positions still follow the existing restore logic.
+- **Custom relay models no longer borrow conflicting context capacities (#689)** — when sources disagree about the same model's capacity, imports leave it unset and template resets preserve manually entered values. Explicit endpoint capacities and exact built-in provider matches still take priority, without changing thinking levels.
+- **Device memory appears in lists and statistics, and undo restores the original scope (#684)** — distinguish global, project and device entries; undo restores the original device or project and preserves failure categories instead of writing to the current device or a same-named project.
+- **Apply runtime settings only after a successful write** — failed saves no longer change in-memory settings or start and stop related features prematurely, and the same change can be retried once writing is possible again.
+- **Cloud sync merges pi settings by selected resource (#651)** — include pi settings in content-change detection and three-way merges, recheck local contents before writing, and preserve unselected resources and concurrent edits instead of silently overwriting conflicts.
+- **Confirm unsaved edits before closing the file content pane** — close shortcuts and pane-close actions share the editor's confirmation flow; cancelling preserves the contents, and only the current target is closed.
+- **Check Go sidecar completeness during release builds** — stop formal packaging on build failures, missing modules or platform and architecture mismatches; show an explicit fallback notice when content search is unavailable instead of treating it as no matches.
+- **Keep Chromium scaling resources required by Windows packages** — retain necessary resource files during package cleanup instead of omitting resources used at different scale factors.
+
+### ✨ Improvements
+- **Execution processes use groups and stay collapsed by default** — remove the flat display option and add an off-by-default switch to automatically expand the latest group. Turning it off does not collapse manually opened groups.
+- **The Pi model catalog follows pi-ai 1.8.0** — refresh available models and capability metadata, with an updated Pi compatibility record.
+
+Thanks to **ZedingZhang**, **bfzha** and the other contributors to this release.
 
 ## v0.14.2 (2026-12-02)
 
@@ -284,7 +388,7 @@ PiDeck grows from managing pi sessions into a workbench for several backends and
 - **Agent memory shared by pi and ACP sessions** — a built-in local MCP server (`memory_search` / `memory_get` / `session_search` / `memory_status`), registered for pi via `mcp.json` and mounted for ACP through `session/new` mcpServers; memory lives as Markdown with retrieval on a local full-text index, and DSH sessions serve only as an indexing source for `session_search`. The settings page gains a Memory tab where memory and lessons share one reverse-chronological timeline, each row badged with its scope (global / project / this device) or its user-preference target, with the backing file and budget in the badge tooltip and one-click delete per entry.
 - **Memory export / import with preview and conflict policy** — export is grouped by scope and file; import first shows a read-only preview marking every entry as new / duplicate / conflict / tombstone / invalid, conflicts can keep both versions or take the packaged one, tombstones propagate both ways so deleted entries are not resurrected, and the device scope stays local.
 - **Projects inside WSL distributions can be added and edited normally** — Add Project uses in-distribution directory browsing, file reads run as the profile user inside the distribution, and the 9P credential prompt is no longer a blocker.
-- **Host plugin market** — Settings → PiDeck Plugins gains a Plugin Market with two sources (the curated index and a GitHub topic search across the whole network) and one-click install; curated entries download from GitHub, falling back automatically.
+- **Host plugin market** — Settings → PiDeck Plugins gains a Plugin Market with two sources (the curated index and a GitHub topic search across the whole network) and one-click install; curated entries download from GitHub or the AtomGit mirror, falling back automatically.
 - **CodeBuddy session import** — same format as WorkBuddy (`~/.codebuddy/projects/…`), converting history messages, tool calls and titles.
 - **The timeline's right-edge scale expands into a full session directory** — the expanded view lists every prompt with search and jump-by-count.
 - **Built-in TokenDance provider shows discount / free badges** — current prices are compared against reference prices, and all-zero unit prices mark the model as free.
@@ -321,7 +425,7 @@ PiDeck grows from managing pi sessions into a workbench for several backends and
 
 ### 🙏 Thanks
 
-Thanks to **op15066212** for fixing the timeline paging window start (#465), history-page anchor lookup (#467), non-interactive release-asset pulls (#469) and the load-more button (#473); to **bfzha** for remote SFTP transfers (progress, cancellation and transaction safety), remote-project root pooling, and closing the file-drawer / Git-panel service contracts; to **fengxinzi1814** for making the composer submit key follow the "send shortcut" setting (#462) and adding reload to the file viewer (#489); and to **san-ren** for fixing the ghost tab on guide bootstrap (#470).
+Thanks to **op15066212** for fixing the timeline paging window start (#465), history-page anchor lookup (#467), non-interactive AtomGit mirror pulls (#469) and the load-more button (#473); to **bfzha** for remote SFTP transfers (progress, cancellation and transaction safety), remote-project root pooling, and closing the file-drawer / Git-panel service contracts; to **fengxinzi1814** for making the composer submit key follow the "send shortcut" setting (#462) and adding reload to the file viewer (#489); and to **san-ren** for fixing the ghost tab on guide bootstrap (#470).
 
 Special thanks to **罪**, **橙子** and **微时** for the model services that power this project 🎉
 
@@ -353,6 +457,7 @@ This release takes ACP from "it connects" to "it works every day": per-tool conf
 - **Settings changelog renders only the latest version by default** — The 400KB full CHANGELOG no longer enters the render pipeline at once; "show all N versions" renders the rest and mounts it in chunks.
 - **Multi-instance local services** — The status panel lists every live instance (pid plus its own loopback UI URL), and `service.openUi` can target one by pid; plugins can point at an instance but never inject an address.
 - **Desktop pet and notifications cover ACP / DSH** — They fire only when a turn really settles successfully (user stops and failed turns don't count), and a disabled Ask notification switch no longer consumes the per-turn dedupe slot.
+- **A "buy the author a coffee" entry** — The support entry is wired in.
 - **Screen-reader and keyboard reachability** — Running/waiting indicators, MCP connection dots and shortcut hints are now exposed to screen readers and keyboard users.
 - **Thinking-level slider responds to the wheel** — Scrolling over the slider or its tick labels steps the level one notch per wheel line and resets after 150ms of idle; Ctrl/Cmd + wheel is left to the system zoom.
 - **Session tabs drop by display order (#453)** — Gaps in the tab strip, the empty space at the end and the "+" button all accept a drop, positions resolve from screen rectangles, and a cross-project insert the order cannot express no longer updates the array behind an unchanged picture.
@@ -594,7 +699,7 @@ The through-line of this release is finding things, seeing them clearly, and rea
 - **ACP tools available on stable builds** — The ACP entry point used to be dev-only. It is now gated purely by the Settings → ACP Tools switch (off by default, takes effect after a restart), so stable builds can create Gemini CLI / Claude Agent / Codex CLI and other external CLI sessions too.
 - **Synced with pi 1.3.0** — The model catalog moves to pi-ai 1.3.0, including the opencode gateway rename and kimi-coding switching to the OpenAI protocol at `/v1`; models.json accepts the official new fields, and `sessionShareDestination` passes through as-is (deliberately without a dedicated control, via the "other settings" JSON escape hatch).
 - **DSH runtime upgraded to 0.2.1** — The bundled DeepSeek Harness moves to 0.2.1-rc.2: all 29 `@deepseek-ai/dsh*` dependencies and the lockfile are rebuilt, the merged-away dsh-invariants / dsh-subagent-in-process-driver packages are dropped, PeerScope is wired up, and the pwsh plugin is pinned to an exact version.
-- **Prompt library as a remote asset, with millisecond search** — The library is no longer bundled (saving about 4.3 MB). It downloads from Release assets into userData, requiring the sha256 and db to come from the same source as a pair, and checks for updates hourly. Retrieval moves to the `xue-index` sidecar (4012 entries held in memory), hitting Chinese in milliseconds across titles, descriptions and bodies — the old sql.js LIKE query ran against gzipped BLOBs and never matched Chinese at all.
+- **Prompt library as a remote asset, with millisecond search** — The library is no longer bundled (saving about 4.3 MB). It downloads from Release assets into userData, AtomGit first with GitHub as fallback, requiring the sha256 and db to come from the same source as a pair, and checks for updates hourly. Retrieval moves to the `xue-index` sidecar (4012 entries held in memory), hitting Chinese in milliseconds across titles, descriptions and bodies — the old sql.js LIKE query ran against gzipped BLOBs and never matched Chinese at all.
 - **Usage queries cover MiniMax Coding Plan** — A new built-in probe parses both the new `/v1/token_plan/remains` and the legacy `/v1/api/openplatform/coding_plan/remains` endpoints and reports the remaining 5-hour rolling window and weekly window on either `minimaxi.com` or `minimax.io`.
 - **Ctrl/Cmd+W closes the current session tab** — It follows the tab context menu's "Close" semantics: a running session asks first, confirming stops it and then closes it, and the session record is kept (not deleted). The shortcut can be rebound in Settings.
 - **Git status colors in the file tree** — Files and directories now carry IDEA-style added / modified / deleted / untracked / conflict colors: the immediate parent gets the solid tone, deeper ancestors fade to 65% (with a 2.5 contrast floor), keys match case-insensitively with a Windows / macOS fallback, visible files reload automatically when `refs` change, untracked is amber-brown and conflicts are red. Data is refetched only when content actually changed — no polling.
@@ -611,7 +716,7 @@ The through-line of this release is finding things, seeing them clearly, and rea
 
 ### 🐛 Fixes
 - **macOS app would not launch on Apple Silicon** — The 0.9.0 macOS packages silently skipped code signing (since electron-builder 26.15 there is no automatic fallback to an ad-hoc signature when no certificate is found), so the app opened no window, the process stalled at `_dyld_start`, and no "Open Anyway" option was offered. Packaging now signs explicitly with an ad-hoc signature, and the release workflow verifies it — a missing signature fails the packaging job instead of shipping a broken build. Reinstalling this build fixes existing 0.9.0 installations; as a stopgap, the installed app can be re-signed manually (`codesign --force --deep --sign -`) to restore launching — repeat it after every reinstall.
-- **Local network access and terminal SSH work again** — The same signing regression also degraded the signature identifier to `Electron`. macOS records the Local Network permission against the signature identifier, so a grant previously given to `com.xrxka.pi-desktop` no longer applied: on 0.9.0 LAN model services failed (`Connection error` / `EHOSTUNREACH`) and `ssh` inside the PiDeck terminal reported `No route to host`, even though the Local Network switch looked enabled. The signature identifier now matches the app's own bundle ID again, nested helpers are signed with their own identifiers, and the app declares `NSLocalNetworkUsageDescription`. If local network access is still blocked after upgrading, remove the stale `Electron` entry in System Settings → Privacy & Security → Local Network and allow PiDeck again.
+- **Local network access and terminal SSH work again** — The same signing regression also degraded the signature identifier to `Electron`. macOS records the Local Network permission against the signature identifier, so a grant previously given to `com.ayuayue.pi-desktop` no longer applied: on 0.9.0 LAN model services failed (`Connection error` / `EHOSTUNREACH`) and `ssh` inside the PiDeck terminal reported `No route to host`, even though the Local Network switch looked enabled. The signature identifier now matches the app's own bundle ID again, nested helpers are signed with their own identifiers, and the app declares `NSLocalNetworkUsageDescription`. If local network access is still blocked after upgrading, remove the stale `Electron` entry in System Settings → Privacy & Security → Local Network and allow PiDeck again.
 - **DSH backends on the Web no longer feel like they never finish** — The Web page only subscribed to pi events, so a DSH backend produced no SSE frames at all: output arrived only through 3-second polling and a stop was invisible. A new `DshChannelToPiEvents` translates channel payloads into pi event shapes and reuses the same streaming adapter, giving non-pi backends live events and an explicit turn-end frame too.
 - **Ctrl+Tab follows the tab-bar order** — It used to walk the internal session order, so after dragging tabs into a split the shortcut stopped matching what you see; tab-bar expansion and flattening now share a single source (#346).
 - **The history skeleton no longer stays forever after a restart** — The first history load captured `runtimeGeneration` as undefined, so the request cancelled itself and the UI sat on the skeleton (#350).
@@ -996,7 +1101,7 @@ Thanks to **@bfzha** for the process-group timeline, quote-overlay fixes, voice 
 - **The built-in web service binds loopback by default, with mandatory token auth off-loopback** - Exposing it to the LAN is no longer wide open, and JSON bodies are capped at 2MiB (413 beyond that, the connection is dropped past 16MiB) so a single request cannot blow up the main process (thanks @bfzha).
 - **Concurrent image-gen writes no longer lose lines** - Old-format migration and appends are serialized per file, so two concurrent snapshots can no longer overwrite each other, and images that cannot be stored are no longer dropped silently during migration (a count mismatch keeps the original line intact). Image-gen responses are capped at 32MB with a streaming abort that reports `responseTooLarge`, and extension-updater downloads stream with the same early abort.
 - **Timeline scroll races** - Fixes occasional jumps to top / bottom when switching sessions, cold restore pinning the view to the top, slow upward scrolling being unable to escape (keeping the 30% quiet-collapse and the two-stage escape), and the inverted ordering between restore-to-bottom and asynchronous transcript reads (thanks @xiaYuTian11, PR #224).
-- **Update checks 404 on macOS** - The check now reads the version from the OpenAPI, restoring update detection for macOS builds.
+- **AtomGit update checks 404 on macOS** - The check now reads the version from the OpenAPI, restoring update detection for macOS builds.
 - **The main process is no longer frozen by login-shell PATH probing** - Probing moved to asynchronous warm-up with a process-level cache, so a first launch or a new terminal no longer stalls the app.
 - **Multi-pane (split) performance** - Composer subscriptions are isolated per `sessionId` through an atomFamily, the background-ask patrol collapses into a single App-level mount, and the timeline controller subscribes to a per-session `loadState` slice: streaming in one pane no longer re-renders the other.
 - **A custom Git executable path now applies everywhere** - Only some Git operations honoured the configured path while 11 read paths still used bare `git`; every one goes through `currentGitExecutable` now, so a custom Git (portable, or installed outside PATH) works for reads too.
@@ -1004,7 +1109,7 @@ Thanks to **@bfzha** for the process-group timeline, quote-overlay fixes, voice 
 - **The skill and prompt pages can create resources again** - An earlier cleanup that removed the old forms took the whole creation path with it, leaving both pages unable to create anything. Reinstated selectively for the current architecture: the new-skill card (name / location / description) and the new-prompt card are back, routed to the global or project-level API by scope, and project-level creation still validates the project boundary. The card labels had also been flattened into one character per line by a legacy `display: grid` rule overriding the shared Label's flex layout - they now use a native label with full-width fields, and the dead styling plus its dark-mode / narrow-screen overrides are gone.
 - **The sidebar segmented control no longer leaves an empty track** - Only the buttons stretched before, so widening the sidebar exposed a blank stretch on the right; the three segments (Activities / Chats / Projects) now split the track evenly, adapt to the width, and truncate labels that would overflow.
 - **A disabled vision bridge no longer reports a fake "conversion failed"** - When the bridge was off and the current model had not declared image input, the old code applied the failure marker outright: users saw a red "vision bridge conversion failed: vision bridge not configured" and were sent to check their key and endpoint, which pointed the investigation in the wrong direction. In reality pi degrades unsupported images to "(image omitted: model does not support images)" before the request leaves the process, so the original image never reaches the provider and cannot 400 - "bridge is off" is a configuration fact, not a fault. It is now a neutral "[image #N not sent to the model: <reason>]" marker with an amber card and an actionable next step per cause (no image selected / stale model catalogue, restart the session / no vision model chosen), while genuine failures (unresolvable endpoint, call failed or timed out) keep the failure text; the catalogue check reads `models.json` and compares it by path + mtime.
-- **The remote update source now actually fetches files** - Two independent layers of breakage. First, the `raw/<ref>/<path>` route of the release host had been taken over by the CDN frontend, so a programmatic request came back as an SPA HTML shell (captcha SDK included) and `JSON.parse` on it could only fail. Second, even with the right URL the contents API answers with a **base64 envelope** (`{type,encoding,content}`) that the model-catalogue chain handed straight to the JSON parser without ever decoding it. Both are fixed together: URL construction (per-segment path encoding, ref moved into the query) and the base64 decoding now live in one shared module under `src/main/update/` used by all four chains that pull files out of the repository - built-in extension hot update, built-in prompts/skills hot update, the changelog and the model catalogue - and every chain keeps GitHub raw as its fallback half, so the source choice changes speed, not success. Verified against the live API (`checkRemote ok`, `remoteVersion 0.86.0`, `update ok`), with a source-scan regression guard that turns red if `${host}/.../raw/` concatenation reappears anywhere under `src/`.
+- **The AtomGit update source now actually fetches files** - Two independent layers of breakage. First, `atomgit.com/<owner>/<repo>/raw/<ref>/<path>` had been taken over by GitCode's frontend, so a programmatic request came back as an SPA HTML shell (captcha SDK included) and `JSON.parse` on it could only fail. Second, even with the right URL the official AtomGit contents API answers with a **base64 envelope** (`{type,encoding,content}`) that the model-catalogue chain handed straight to the JSON parser without ever decoding it. Both are fixed together: URL construction (per-segment path encoding, ref moved into the query) and the base64 decoding now live in one shared module (`src/main/update/atomGitContents.ts`) used by all four chains that pull files out of the repository - built-in extension hot update, built-in prompts/skills hot update, the changelog and the model catalogue - and every source pair keeps GitHub raw as its fallback half, so choosing AtomGit changes speed, not success. Verified against the live API (`source: atomgit` → `checkRemote ok`, `remoteVersion 0.86.0`, `update ok`), with a source-scan regression guard that turns red if `${host}/.../raw/` concatenation reappears anywhere under `src/`.
 - **Per-model User-Agent no longer takes up a whole column** - Most models never need their own UA override, so an inline input on every row wasted width and looked cluttered; it collapses into a fingerprint icon in the actions column - grey when unset, accent-highlighted with the current value in its tooltip when set, opening a dialog for edits (reusing the preset dropdown, groups included) with a one-click clear for overrides. Two adjacent bugs went with it: the UA dropdown rendered its group heading as the literal `section.group` (missing JSX braces), and the empty-table column count comment disagreed with the real column count.
 - **The files drawer's search entry actually opens now** - The magnifier button in the files panel toolbar never rendered: the drawer passed the current project only to the session-history panel, so the files panel always received an empty project, the button's conditional render never held and no search could be issued. And even inside the search view an empty query returned `null` for the whole panel, leaving blank space with no input box in sight. The drawer now passes the current project through to the files panel and adds two keyboard entries: `Ctrl+F` (`⌘F` on macOS) and type-to-search, where the first character is carried into the query of an input that focuses itself on open; leaving search returns focus to the panel so keystrokes keep working. Search itself is unchanged (full-depth name scan, 250ms debounce, 200 results / 8s cap).
 - **The ask card is pinned to the bottom of the column with full-width option rows, and the composer stays visible (#230)** - A blocking question no longer scrolls away with the timeline content: the card moved to the bottom of the timeline column, side by side with the composer, so it stays in view while you scroll back for context. Ask and the composer each take their own space, so the input box stays visible and focusable (the Ask card's height ceiling reserves the composer's minimum height, long Ask content scrolls inside the card, and the two bottom bars cannot overlap in a narrow window). Options are full-width rows everywhere (the 2/4-column grid and its 72px minimum-height heuristic are gone), so long option text is no longer squeezed into a narrow strip; single-value answers (single select / confirm) advance to the next question automatically and submit on the last one, multi_select / input / editor still advance explicitly, and single-question batches deliberately do not auto-advance so "click the option = submit" cannot misfire (thanks @bfzha).
@@ -1046,13 +1151,14 @@ Thanks to all group members who submitted suggestions and bug reports! 🙏
 
 Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 
+> 💬 **QQ feedback group: 1026218644** | **Author's WeChat: caoayu97** (mention "PiDeck"; WeChat group invites available)
 
 ## v0.7.6 - 2026-09-17
 
 ### 🚀 New Features
 - **Customizable global shortcuts** - Settings gains a Shortcuts tab: Open Settings / New Session / Search / DevTools can all be rebound. Click Edit to record a key, Esc to cancel, Delete to restore the default; conflicting bindings disable save. Matching lives in the main process and applies immediately after save or backup restore; sidebar kbd hints follow the real binding, and the built-in browser webview forwards the same shortcuts.
 - **Ctrl/Cmd+P command palette** - A new global command palette: fuzzy-search and jump to every settings tab plus the configuration pages (models / auth / MCP / trust / raw file), or run actions directly - restart / stop the current agent, reload the session, copy the agent ID, start a new session, open settings. Matched characters are highlighted; ↑↓ to move, Enter to run, Esc to close. Rebindable in Settings (Ctrl+P by default). It is deliberately separate from session search (Ctrl+F): the palette searches configuration and commands, Ctrl+F searches projects and sessions. Specific settings fields are searchable too: the palette jumps straight to an individual setting item (wherever an anchor is annotated) and briefly highlights the landing spot; an anchor-list-vs-source test keeps renamed fields from silently scrolling to nothing.
-- **Hot updates for official prompt templates and built-in skills** - Official templates and bundled skills reuse the built-in-extension overlay (read-only `resources` → userData overlay): remote manifest + per-file sha256, atomic replace, dual remote sources; writes take effect without a restart. The settings store panel can check and one-click update.
+- **Hot updates for official prompt templates and built-in skills** - Official templates and bundled skills reuse the built-in-extension overlay (read-only `resources` → userData overlay): remote manifest + per-file sha256, atomic replace, AtomGit / GitHub dual sources; writes take effect without a restart. The settings store panel can check and one-click update.
 - **WB enhancement prompt templates in the store** - Ships "general enhancement" and "deep enhancement" WB templates, available directly from the prompt store.
 - **Project-scoped scheduled tasks, management as a modal** - Automation tasks can be scoped to a project. The manager is now a modal instead of covering the session workspace, so opening it does not interrupt the current session or split panes.
 - **Session tab "current session actions"** - The ⋯ menu gains the same actions as the sidebar context menu: rename / duplicate / export HTML / copy session file path / open session file. When search lands on a session the sidebar has not rendered, the ⋯ menu is the stable entry.
@@ -1061,8 +1167,8 @@ Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 - **DSH permission button unified with the pi security-level menu (#214)** - The DSH permission preset trigger is now icon-only, using the same shield-strength iconography as pi's security-level menu; the current preset is shown via tooltip.
 - **Ask cards submit on Enter** - Single and batch cards submit with Enter after an answer (including "select then Enter"). IME composition Enter only confirms a candidate and never submits; the editor still uses Enter for newline and Ctrl/Cmd+Enter to submit.
 - **Import Cursor Agent sessions** - The project context menu scans the agent transcripts under `~/.cursor/projects` and converts them into native pi sessions (toolCall and toolResult paired up), with import, source filtering, and a source badge in the sidebar.
-- **Official installer no longer ships DSH runtime** - The default pack is lite: extraResources stays empty. First DSH use downloads the platform archive from the current latest app Release (GitHub), same sidecar pattern as runner-node. Offline / intranet builds still use `--full`. npm leftover hashed dirs from old DSH upgrades are no longer packed into the tarball.
-- **Manual DSH runtime publish** - New `Publish DSH runtime` Action: packs tgz + per-platform indexes on 6 native runners (win/mac/linux × x64/arm64) and attaches them to the current latest app Release (`v*`), or an explicitly chosen tag so a patched runtime can land on an older release. No standalone sidecar tag. Re-run the release-asset sync after attaching; the workflow caches node_modules keyed by the lockfile hash, cutting the ~10-minute dependency install on windows-11-arm when unchanged.
+- **Official installer no longer ships DSH runtime** - The default pack is lite: extraResources stays empty. First DSH use downloads the platform archive from the current latest app Release (AtomGit / GitHub), same sidecar pattern as runner-node. Offline / intranet builds still use `--full`. npm leftover hashed dirs from old DSH upgrades are no longer packed into the tarball.
+- **Manual DSH runtime publish** - New `Publish DSH runtime` Action: packs tgz + per-platform indexes on 6 native runners (win/mac/linux × x64/arm64) and attaches them to the current latest app Release (`v*`), or an explicitly chosen tag so a patched runtime can land on an older release. No standalone sidecar tag. Re-run AtomGit sync after attaching; the workflow caches node_modules keyed by the lockfile hash, cutting the ~10-minute dependency install on windows-11-arm when unchanged.
 - **Manual three-platform builds and collaboration templates** - New Windows / macOS / Linux manual build workflows (x64 / arm64 matrices off `main`, artifacts uploaded, `publish=never`), plus Bug report / feature request issue templates and a PR checklist template.
 - **Compaction is handed off to extensions that own the context window** - When a session extension takes over the context window by cancelling pi's compaction through the `session_before_compact` hook (e.g. Magic Context), the ring's compact action and `/compact` no longer send a compact request that is guaranteed to be rejected: PiDeck detects the owner (its command is confirmed registered in this session via `get_commands`, the takeover switch is read from user-level config), rewrites the action into that extension's own compaction command (Magic Context → `/ctx-wrapup`) and says so; when the owner has no usable entry point it explains why (historian model not configured, several owners installed at once) instead of appearing to do nothing.
 
@@ -1081,7 +1187,7 @@ Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 - **"Extensions disabled" now tells you why** - The timeline diagnostic card and the toast share one reason resolution: the Settings → Developer "start without extensions" switch (a persistent cause inherited by every new session, which used to be completely silent) and a one-shot startup fallback (this run only) each get their own copy, and each cause's toast fires once per run instead of on every session.
 - **Windows now always launches pi via node (fallback is no longer silent)** - Locally installed `node_modules/.bin/*.cmd` shims used to always go through `cmd.exe /d /s /c`; like npm global shims they are now reduced to `node <entry>` (extension-less entries are recognized by shebang), which also restores the command-line budget from 8191 to 32767. Only a missing shim / unrecognized shape / missing entry falls back to cmd.exe, and the fallback reason plus launch channel are written into the diagnostic card.
 - **Packaged DSH black console window (koffi)** - koffi is now an app dependency with a complete runtime resolve chain, so host/runner can hide the console after packaging and no longer spawn a visible black window.
-- **DSH sandbox runner uses local Node 24** - On Windows the sandbox runner no longer starts as electron.exe (GUI). It reuses the machine's `node.exe` (detect / set the path in Developer settings, including nvm/fnm/mise/Scoop). The installer does not ship Node; if none is found you can one-click download a PiDeck-only copy from the current latest app Release (GitHub). PATH stays unchanged.
+- **DSH sandbox runner uses local Node 24** - On Windows the sandbox runner no longer starts as electron.exe (GUI). It reuses the machine's `node.exe` (detect / set the path in Developer settings, including nvm/fnm/mise/Scoop). The installer does not ship Node; if none is found you can one-click download a PiDeck-only copy from the current latest app Release (AtomGit/GitHub). PATH stays unchanged.
 - **DSH runtime downloads follow the matching app release** - Runtime archives are resolved against a specific app tag: packaged builds fetch the runtime paired with their own version, dev follows latest (or an explicitly configured tag), instead of always pulling latest and risking a runtime/app version mismatch. Dev and packaged installs now share the same external-runtime probe / install chain; the bundled node_modules fallback only serves pre-partition installers.
 - **Broken DSH runtime archives can no longer ship silently** - The v0.7.5 sidecar archive contained a local `file:` package with `src/` but no compiled `lib/`, and the archive gate mistook the always-present `exports["./package.json"]` metadata export for a resolvable entry, so CI stayed green. Packing now pre-checks every closure package's on-disk entries (file: packages are built automatically when their entry is missing), and the gate ignores metadata / wildcard exports.
 - **Installer payload trim** - Drops unused Electron shader DLLs (`dxcompiler` / `dxil` / SwiftShader), the Lark SDK ESM copy (`es/`), and node-pty compile-time trees (`src` / `third_party` / `build` / `deps`). Windows PTY still ships `prebuilds/<platform>/conpty`. Renderer Shiki now aliases a web+coding language set instead of the 346-lang full bundle.
@@ -1094,8 +1200,8 @@ Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 - **Scrolling back through history is no longer yanked around by window growth** - Expansion and pagination now compensate the position of the turn you are reading relative to the viewport top instead of a whole-page height delta; late syntax highlighting and images still pin that position, and wheel-up scrolling is not locked.
 - **Auto-title works again on reasoning models** - The title sidecar's output budget was too small and got spent entirely on thinking. Budget 64→512, with one retry at 2048 when truncated with no visible text.
 - **Empty automation budgets stay unlimited** - Saving "unlimited" no longer silently snaps back to 30min / 200K / 200 steps on the next edit.
-- **Announcements drop jsDelivr** - Fetch goes through the GitHub raw endpoint with a local cache, so a CDN snapshot (up to 24h stale) can no longer hide new announcements even after a manual refresh.
-- **Release asset sync no longer skips same-named artifacts silently** - The release-asset sync upgraded from "dedupe by file name" to "file name + remote size" validation, treating same-name-different-size as a conflict; `--force-resync` now deletes every attachment of that tag and re-uploads everything (the release API only exposes deletion by attachment id and has no delete-whole-release endpoint). After the v0.7.5 re-tag, the new artifacts used to be skipped entirely by name, which left users upgrading to the old build even once the update check was fixed. A follow-up fixed the size probe itself - the download CDN answers HEAD with 401, which had left remote sizes unknown and the conflict check inert - by falling back to a `Range: bytes=0-0` request; the sync script also gains `--only` / `--select` / `--force-upload` / `--dry-run` for re-uploading a hand-picked subset instead of wiping the whole release.
+- **Announcements drop jsDelivr** - Fetch prefers the AtomGit contents API with GitHub raw as fallback, so a CDN snapshot (up to 24h stale) can no longer hide new announcements even after a manual refresh.
+- **Release asset sync no longer skips same-named artifacts silently** - The AtomGit sync upgraded from "dedupe by file name" to "file name + remote size" validation, treating same-name-different-size as a conflict; `--force-resync` now deletes every attachment of that tag and re-uploads everything (AtomGit only exposes deletion by attachment id and has no delete-whole-release API). After the v0.7.5 re-tag, the new artifacts used to be skipped entirely by name, which left mirror users upgrading to the old build even once the update check was fixed. A follow-up fixed the size probe itself - the AtomGit download CDN answers HEAD with 401, which had left remote sizes unknown and the conflict check inert - by falling back to a `Range: bytes=0-0` request; the sync script also gains `--only` / `--select` / `--force-upload` / `--dry-run` for re-uploading a hand-picked subset instead of wiping the whole release.
 - **Idle animations no longer burn CPU / GPU** - The desktop pet switched from a 60fps rAF spin to on-demand scheduling (zero painting while idle, a 100ms low-frequency fallback, and 1/4 frame rate under reduced-motion); the tool-card sheen sweeps once on entry instead of looping forever, the timeline node halo uses a static ring with opacity breathing instead of a box-shadow spread, and a batch of unreferenced animation components was removed.
 - **Brand shimmer no longer occupies the GPU while idle** - The wordmark now sweeps once every 5 minutes and drops `bg-clip-text` to a flat color while resting; a hidden window or a reduced-motion preference stops it entirely, and the sidebar π logo plays on click instead of on session start.
 - **Cancelled compaction no longer looks like "nothing happened"** - An extension that owns context management in the session (e.g. a context-compression plugin) rejects pi's compaction before summarization starts via the `session_before_compact` hook; that `Compaction cancelled` used to be classified as silent, so clicking the ring's compact action or `/compact` just appeared to do nothing. The main process now resolves the source from evidence (hook rejected before summarization → extension owns compaction; our own stop was pressed during the window → interrupted) and throws a stable message the renderer turns into an actionable notice; the `Compaction ended` log gained start→end elapsed time and `Compact failed` carries the resolution evidence.
@@ -1122,6 +1228,7 @@ Thanks to all group members who submitted suggestions and bug reports! 🙏
 
 Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 
+> 💬 **QQ feedback group: 1026218644** | **Author's WeChat: caoayu97** (mention "PiDeck"; WeChat group invites available)
 
 ## v0.7.5 - 2026-09-12
 
@@ -1129,13 +1236,13 @@ Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 - **Inline reference chips and self-contained persistence** - Composer and bubble reference chips now share one skeleton (tinted background, same-hue text and icon, no border, baseline aligned); file chips show only the file name, directory references use a folder icon, and only the `@` prefix remains since the icon conveys the type. Bubble reference chips render back at their original position so multiple references are no longer reordered. Reference / session / skill / prompt-template blocks persist self-containedly: switching sessions or restarting still restores chips, and edit-resend or fork replay no longer leaks raw XML. The file-tree context menu "add to conversation reference" now supports directories (`@dir/`, the trailing slash distinguishing a directory from a mention) and reuses the same reference format as drag-and-drop and the editor context menu.
 - **Sidebar session hover preview card** - Hovering a sidebar session row for 1.5s opens a preview card (debounced against races), so you can confirm a session's content without opening it first.
 - **Configurable Git executable path with detection** - A new `gitExecutablePath` setting: empty means auto-resolve (PATH → common install locations), and a configured value applies to every Git operation (GitService / WorktreeService / checkpoint / git init). The Git tab gains a path input with detect / browse / reset buttons showing source, version and path; saving applies immediately without a restart.
-- **Built-in prompt templates restored** - Built-in prompt templates are back in the prompt store.
+- **Built-in prompt templates restored and AtomGit mirror added** - Built-in prompt templates are back in the prompt store; the README and docs-site link to the AtomGit mirror.
 - **DeepSeek DSH runtime upgraded to 0.1.5 (Typert Remote)** - The bundled DSH backend runtime moves from 0.1.1-rc.2 to 0.1.5-rc.1 and adopts the new Connection / Gateway Remote transport. Every domain the desktop talks to (session, settings, credentials, LLM, workspace, skills, goals, subagents) is re-mapped onto the new wire contract, with a descriptor-level payload checker (`npm run check:dsh-wire`) guarding field names, nesting and required fields against the runtime's own schemas. The bundled agent-preset roster works again - standard / code / minimal compose with the subagent model-selection host service mounted, the static plugin inventory lists the loader entries of the host composition, and the composition file now lives inside the runtime install so preset package rows resolve from the right `node_modules`.
 - **DSH sessions stream their thinking again, and tool cards show results** - Assistant deltas no longer live in the session log in 0.1.5; the follow stream now opts into the live assistant channel, so the thinking process streams in real time and long answers appear incrementally. Tool results carry their content again (the new `tool-result` wrapper block is unwrapped), so tool cards show what actually came back instead of only which tool ran.
 - **DSH runtime version gate** - If the installed runtime does not match the version this PiDeck build pairs with, DSH is disabled outright with a guided reinstall prompt - no more starting a runtime whose bridge protocol may have changed underneath, which previously surfaced as loader or plugin-tree crashes.
 - **Scheduled tasks (Automation)** - Cron-based scheduled tasks with a visual cron editor, entry point moved to the sidebar, run-history management, stop, and floating status cards; each task runs in normal / plan / goal mode, completion detection was rewritten (fixing blank sessions, runs that never ended and missing notifications), and DSH-backed sessions can run scheduled tasks as well.
-- **In-app update log** - A changelog viewer fetches `CHANGELOG.md` / `CHANGELOG.zh-CN.md` from the repository with a local cache, reachable from two entry points.
-- **Update source points at GitHub Releases** - Releases sync automatically (or manually, with tag batching and hosts-accelerated transfers), and existing users' `updateSource` migrates to the GitHub source once.
+- **In-app update log** - A changelog viewer fetches `CHANGELOG.md` / `CHANGELOG.zh-CN.md` from the AtomGit OpenAPI with a local cache, reachable from two entry points.
+- **Update source now prefers AtomGit** - The update source order becomes AtomGit (first choice) plus GitHub official; releases sync to AtomGit automatically (or manually, with tag batching and hosts-accelerated transfers), and existing users' `updateSource` migrates from GitHub to AtomGit once.
 - **Per-session proxy settings** - Proxy can be configured for a single session (follow global / on / off) without affecting others; saving applies immediately, entries were added to the session tab bar and the Agent menu, and the dialog host is consolidated into the App layer.
 - **`pi-deck-trash-guard` built-in extension** - File deletions are backed up to the system recycle bin first, so an agent's over-eager delete is recoverable.
 - **Built-in extension remote hot updates** - Built-in extensions can now be updated without shipping a new release: the repo maintains an `extensions-manifest.json` (per-file sha256, package-level version gating); the client fetches and verifies it, writes a userData overlay with atomic replacement and a `.bak` fallback, validates the overlay as a complete set (partial overlays never activate), and the extension manager gains an update-check / one-click-update panel.
@@ -1143,7 +1250,7 @@ Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 - **Smaller UI polish** - Notice toasts truncate long messages with a details dialog; the sidebar "show more" row splits its counts into right-aligned columns; dock entry tooltips are unified; extension-backed models no longer hydrate by default (restore via the refresh button), and saving a model gives instant feedback.
 
 ### 🐛 Fixes
-- **Update checks no longer return 404** - Some `releases/download` routes reject any query string, while electron-updater always appends a `?noCache=` cache-buster when checking for updates, so the check could never reach `latest.yml` and always failed with a 404. Update requests are now stripped of the `noCache` parameter at the session level via `webRequest` interception on the updater's own partition session (electron-updater sends requests on a dedicated `"electron-updater"` partition, not the default session), so a strict route no longer breaks update detection; the official GitHub update source is unaffected.
+- **AtomGit mirror update checks no longer return 404** - The AtomGit/GitCode `releases/download` route rejects any query string, while electron-updater always appends a `?noCache=` cache-buster when checking for updates, so the AtomGit update source could never reach `latest.yml` and always failed with a 404. Update requests are now stripped of the `noCache` parameter at the session level via `webRequest` interception on the updater's own partition session (electron-updater sends requests on a dedicated `"electron-updater"` partition, not the default session); the official GitHub update source is unaffected.
 - **DSH sandbox hang and console window fixed** - The runtime environment for the two-level sandbox runners previously only reached the first level: the second-level ACL runner lacked `ELECTRON_RUN_AS_NODE` and loaded as a GUI app whose event loop never exits (commands returned correct output but every call burned the full 120s timeout), and it spawned pwsh with a newly created visible console. Node run-mode and the runner preload are now installed into the host process environment at boot and passed down the chain, so the second-level runner inherits the hidden console - both the hang and the black window are gone.
 - **Second and subsequent DSH sessions respond again** - An early return on the shared event pump's startup path swallowed the per-session journal follow pump (the sole source of session events in 0.1.5), so a second session streamed nothing, never completed, and logged no error. Every runtime now ensures its follow pump is created (idempotent, safe to call repeatedly).
 - **DSH journal replay no longer duplicates messages and traces** - During journal snapshot replay (the tail snapshot sent when a follow pump opens), messages and process events are deduplicated by id, eliminating React duplicate-key warnings in the timeline and trace list (`dsh:*` / `process:dsh-process:*`).
@@ -1184,6 +1291,7 @@ Thanks to all group members who submitted suggestions and bug reports! 🙏
 
 Thanks to everyone who filed issues and feature requests on GitHub! 🙏
 
+> 💬 **QQ feedback group: 1026218644**
 
 ## v0.7.4 - 2026-09-08
 
@@ -1250,6 +1358,7 @@ code contributions 🙏
 
 Thanks to all group members who submitted suggestions and bug reports! 🙏
 
+> 💬 **QQ feedback group: 1026218644**
 
 ## v0.7.3 - 2026-09-03
 
@@ -1606,6 +1715,14 @@ Thanks to all group members who submitted suggestions and bug reports! 🙏
   full appearance theme redraw (Classic / Forest Green / Graphite Gray /
   Seafoam Blue / Warm Sun), selection-to-quote chips, and cross-session scroll
   anchor preservation (#163).
+- **@ayuayue** - Usage-probe enhancements with balance/Boost, Ask
+  main-context, sidebar segmentation & search, PreviewRail ruler, theme
+  cycling, card toasts, editor/file-manager detection, image-gen skill
+  template, tab-bar & timeline polish, plus the model capability pipeline,
+  usage query, restart/reload, agent-mode pill, retry-no-body, the DSH
+  dual-backend core, dedicated imagegen backend, dsh-web restyle and 40+
+  fixes.
+
 Special thanks to **微时佬友** for providing the Grok model service used in our
 community testing environment 🎉
 
@@ -2002,6 +2119,7 @@ community testing environment 🎉
 Special thanks to community members **微时、kylin、Island、PieDriver** for
 providing model services for our software development 🎉
 
+> 💬 **Join our QQ group for feedback & discussion: 1026218644**
 
 Thanks to all group members who submitted suggestions and bug reports! 🙏
 
@@ -2140,6 +2258,7 @@ Thanks to all contributors for their PRs, issues, and feedback in this release:
 Special thanks to **微时佬友** for providing the Grok model service used in our
 community testing environment 🎉
 
+> 💬 **Join our QQ group for feedback & discussion: 1026218644**
 
 Thanks to all users who submitted suggestions and bug reports for PiDeck! 🙏
 
@@ -2565,6 +2684,7 @@ community testing environment 🎉
 ### 📖 Documentation
 
 - Add pet-only PR description document
+- Add QQ community group info to READMEs and docs-site
 
 ### 🔁 CI
 
@@ -2572,7 +2692,7 @@ community testing environment 🎉
 
 ### 🤝 Contributors
 
-Thanks to @1900EasonJin, @zx3022448 for their contributions!
+Thanks to @ayuayue, @1900EasonJin, @zx3022448 for their contributions!
 
 ## v0.6.2 - 2026-06-22
 

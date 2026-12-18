@@ -6,6 +6,7 @@
  */
 import { ipcMain } from "electron";
 import { agentEventTags, ipcChannels } from "../../shared/ipc";
+import { isDshPermissionPreset } from "../../shared/types/agent";
 import { isRewindRestoreScope } from "../../shared/types/rewind";
 import { readRuntimePromptTemplateBodies } from "../prompts/runtimeTemplateBodies";
 import type { SendSessionPromptInput, SessionUiResponseInput, SessionRuntimeTarget, SessionRecord, RewindCheckpointPageParams } from "../../shared/types";
@@ -13,10 +14,8 @@ import { applyBoundAgentPersona } from "../agents/agentPersonaInstruction";
 import type { SettingsStore } from "../settings/SettingsStore";
 import { appendSessionForkSuffix } from "../sessions/sessionForkTitle";
 import { handleSessionCommandResult } from "./sessionIpcInputGuards";
+import type { VisibleSessionUnion } from "../sessions/visibleSessionRegistry";
 import type { SessionIpcDeps } from "./sessionIpc";
-
-/** 运行时权限预设白名单（IPC 边界校验，不只靠选择器 UI）。 */
-const PERMISSION_PRESETS = new Set(["read-only", "workspace-write", "danger-full-access"]);
 
 export type SessionRunIpcDeps = Pick<
 	SessionIpcDeps,
@@ -27,6 +26,7 @@ export type SessionRunIpcDeps = Pick<
 	| "appLogger"
 	| "getMainWindow"
 	| "visibleSessions"
+	| "windowVisibleSessions"
 	| "emitLiveSnapshot"
 	| "emitSessionRuntimeEvent"
 	| "emitSessionActivating"
@@ -37,12 +37,30 @@ export type SessionRunIpcDeps = Pick<
 >;
 
 export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
-	const { settingsStore, sessionCatalog, sessionRuntimeCoordinator, agentManager, appLogger, getMainWindow, visibleSessions, emitLiveSnapshot, emitSessionRuntimeEvent, emitSessionActivating, emitSessionActivationFailed, emitSessionActivationCancelled, emitReplacementState, resolveSessionAgentInstruction } = deps;
+	const {
+		settingsStore,
+		sessionCatalog,
+		sessionRuntimeCoordinator,
+		agentManager,
+		appLogger,
+		getMainWindow,
+		visibleSessions,
+		windowVisibleSessions,
+		emitLiveSnapshot,
+		emitSessionRuntimeEvent,
+		emitSessionActivating,
+		emitSessionActivationFailed,
+		emitSessionActivationCancelled,
+		emitReplacementState,
+		resolveSessionAgentInstruction,
+	} = deps;
 	/**
 	 * 已成功注入角色设定的会话（本进程内）：catalog 的 draft→active 是首条 prompt 被接受后
 	 * 异步回写，这一小段窗口里再发一条不能重复注入；发送失败不记账，重试仍可补上。
 	 */
 	const personaInjectedSessions = new Set<string>();
+	/** 已接管可见性上报的窗口：只在首次上报时挂 destroyed 清理，避免重复监听。 */
+	const visibilitySenders = new Set<number>();
 	ipcMain.handle(ipcChannels.sessionsSendPrompt, async (_event, input: SendSessionPromptInput) => {
 		const startedAt = Date.now();
 		void appLogger.info("session", "Session prompt IPC received", {
@@ -57,14 +75,14 @@ export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
 			// 流程建立，因此 draft = 还没成功发过首条消息。注入点是「发送前」的唯一收口，
 			// 所有来源（桌面输入框/排队投递/Web）都经过这里，渲染层无需每个入口各拼一次。
 			// 只改本轮载荷，不写会话文件：pi 的 agentMessage 对时间线不可见，
-			// acp 没有该通道，退化为可见前缀。
+			// dsh/acp 没有该通道，退化为可见前缀。
 			const persona = resolveSessionAgentInstruction?.(input.sessionId);
 			const boundRecord = persona ? sessionCatalog.get(input.sessionId) : undefined;
 			let promptInput: SendSessionPromptInput = input;
 			let injected = false;
 			if (persona && boundRecord) {
-				// 组合判据（首轮注入 + ACP 丢弃隐藏载荷）与 Web 发送入口共用同一份纯函数，
-				// 避免两套实现漂移：ACP 曾因这里只认隐藏载荷而把 agentMessage 发出去被整条拒收。
+				// 组合判据（首轮注入 + DSH/ACP 丢弃隐藏载荷）与 Web 发送入口共用同一份纯函数，
+				// 避免两套实现漂移：ACP 曾因这里只认 DSH 而把 agentMessage 发出去被整条拒收。
 				const applied = applyBoundAgentPersona({
 					prompt: input,
 					persona,
@@ -88,11 +106,11 @@ export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
 			}
 			// 消息被接受才记「最后一次使用」（选而未发不算）：写入 desktop settings.lastUsedModel，
 			// 新会话默认解析（launchDefaults）以它优先。fire-and-forget，不阻塞发送响应。
-			// ACP 会话跳过：其模型归属 CLI 设置，不在 models.json 中，记录会污染 pi 侧解析。
+			// DSH 会话跳过：其模型归属 host 设置，不在 models.json 中，记录会污染 pi 侧解析。
 			// 同时维护 recentProviders（最新在前，去重截断 8）：模型选择器按此优先排列供应商分组。
 			if (result.accepted) {
 				const record = sessionCatalog.get(input.sessionId);
-				if (record?.backend !== "acp" && record?.model?.provider && record?.model?.modelId) {
+				if (record?.backend !== "dsh" && record?.backend !== "acp" && record?.model?.provider && record?.model?.modelId) {
 					const provider = record.model.provider;
 					const current = settingsStore.get().recentProviders ?? [];
 					// 当前供应商提到首位，其余保持原有相对顺序；SettingsStore 会做去重/截断/无变化早退。
@@ -172,12 +190,24 @@ export function registerSessionRunIpc(deps: SessionRunIpcDeps): void {
 	});
 	// 渲染层切换会话时汇报聚焦会话；主进程据此判断 Ask 类请求是否需要桌面通知
 	ipcMain.handle(ipcChannels.sessionsSetFocusedSession, (_event, sessionId: unknown) => {
-		sessionRuntimeCoordinator.setFocusedSession(typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : undefined);
+		const focusedId = typeof sessionId === "string" && sessionId.trim() ? sessionId.trim() : undefined;
+		sessionRuntimeCoordinator.setFocusedSession(focusedId);
 	});
 	// 可见会话登记：决定哪些会话的 live 正文/思考值得跨进程推送（discussion #446）。
-	// 只接受主窗口上报——极简浮窗是独立渲染进程，它显示的会话在主窗口不一定可见；
+	// 主窗口的上报另喂 live 门控；所有窗口（含极简浮窗等独立渲染进程）的上报都汇入
+	// 跨窗口并集，供自动回收判断「是否还有窗口正在展示这个会话」。
 	// 新可见的会话立即补一帧全量 live，避免切回来先看到半截内容。
 	ipcMain.handle(ipcChannels.sessionsSetVisibleSessions, (event, input: unknown) => {
+		const senderId = event.sender.id;
+		if (!visibilitySenders.has(senderId)) {
+			visibilitySenders.add(senderId);
+			// 浮窗关闭会销毁其 webContents：不摘掉最后一份上报，那些会话会永久豁免回收。
+			event.sender.once("destroyed", () => {
+				visibilitySenders.delete(senderId);
+				windowVisibleSessions.remove(senderId);
+			});
+		}
+		windowVisibleSessions.update(senderId, input);
 		const window = getMainWindow();
 		if (!window || window.isDestroyed() || event.sender !== window.webContents) return;
 		for (const sessionId of visibleSessions.update(input)) {
@@ -325,21 +355,21 @@ export function registerSessionRuntimeCommandIpc(deps: SessionRuntimeCommandIpcD
 	});
 	ipcMain.handle(ipcChannels.sessionsRuntimeSetThinking, (_event, target: SessionRuntimeTarget, level: string) => sessionRuntimeCoordinator.setRuntimeThinking(target, level));
 	ipcMain.handle(ipcChannels.sessionsRuntimeSetPermission, (_event, target: SessionRuntimeTarget, preset: string) => {
-		// Renderer input is untrusted: reject values outside the finite preset
+		// Renderer input is untrusted: reject values outside DSH's finite preset
 		// set before they can reach the backend or be persisted in the catalog.
-		if (!PERMISSION_PRESETS.has(preset)) {
+		if (!isDshPermissionPreset(preset)) {
 			return Promise.resolve({
 				ok: false as const,
 				error: {
 					code: "SESSION_COMMAND_FAILED" as const,
-					debugDetails: `Unsupported permission preset: ${String(preset)}`,
+					debugDetails: `Unsupported DSH permission preset: ${String(preset)}`,
 				},
 			});
 		}
 		return sessionRuntimeCoordinator.setRuntimePermission(target, preset);
 	});
 	// fork/clone 命令链已收口到 sessionForkCommands（与 Web HTTP 同源）：重发/编辑
-	// fork 化（mutationFork/branchMode）、supersededBy 隐藏、catalog 刷新广播
+	// fork 化（mutationFork/branchMode）、supersededBy 隐藏、DSH 分流、catalog 刷新广播
 	// 都在那一层维护，两端行为必须一致（Web 重发后出现两个重复会话的教训）。
 	// 命令失败一律经 handleSessionCommandResult 落 session-command 日志。fork 尤其不能静默：
 	// 它前面可能刚花十几秒激活 runtime，失败后渲染层只弹一条 5s 就消失的 toast，

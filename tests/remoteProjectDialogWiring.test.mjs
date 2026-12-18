@@ -169,6 +169,7 @@ test("保存分发：MCP 页只有 WSL 走文本保存，其余走 McpTab 自己
 	const deps = {
 		configTarget: { kind: "ssh", hostId: "11111111-1111-4111-8111-111111111111" },
 		configTargetOption: undefined,
+		dshUi: { showDshConfigForms: false },
 		saving: false,
 		backendPane: "pi",
 		section: "config",
@@ -196,6 +197,7 @@ test("保存分发：MCP 页只有 WSL 走文本保存，其余走 McpTab 自己
 		saveGlobalSkillEditor: noSave,
 		handleSaveEditPrompt: noSave,
 		securitySectionRef: { current: null },
+		dshConfigRef: { current: null },
 		mcpTabRef: {
 			current: {
 				save: async () => {

@@ -17,7 +17,7 @@ const sha256Revision = (text) => "sha256:" + createHash("sha256").update(Buffer.
 const digestStub = { subtle: { digest: async (_algorithm, bytes) => createHash("sha256").update(Buffer.from(bytes)).digest() } };
 
 /** 执行真实编辑器的 effects/listener，以真实 CM state 处理文本，不依赖浏览器布局。 */
-function editorHarness(initialProps) {
+function editorHarness(initialProps, find) {
 	const host = quickMessageHookHost();
 	const views = [];
 	class EditorView {
@@ -27,7 +27,7 @@ function editorHarness(initialProps) {
 		static lineWrapping = cmView.EditorView.lineWrapping;
 		constructor({ state }) {
 			this.state = state;
-			this.dom = { addEventListener() {}, removeEventListener() {} };
+			this.dom = find?.editor ?? { addEventListener() {}, removeEventListener() {} };
 			views.push(this);
 		}
 		dispatch(spec) {
@@ -37,6 +37,7 @@ function editorHarness(initialProps) {
 				listener({ state: this.state, transactions: [transaction], docChanged: transaction.docChanged });
 			}
 		}
+		focus() {}
 		destroy() {}
 	}
 	const { CodeMirrorEditor } = loadTsCommonJs("src/renderer/src/components/app/CodeMirrorEditor.tsx", {
@@ -52,9 +53,8 @@ function editorHarness(initialProps) {
 		stubs: {
 			react: { ...host.react, memo: (component) => component },
 			"@codemirror/view": { ...cmView, EditorView },
+			...(find && { "../../utils/editorFindBridge": find.bridge, "@codemirror/search": find.search }),
 			"../../utils/codemirrorSetup": { baseEditorExtensions: () => [], resolveEditorLanguage: () => null, foldMarkerDOM: () => null },
-			"../../utils/editorFindShortcut": { isEditorFindShortcut: () => false },
-			"../../utils/fileSearchTrigger": { isEditableTarget: () => false },
 			"../../i18n": { t: (key) => key },
 			"../ui-shadcn/dropdown-menu": {},
 		},
@@ -89,7 +89,7 @@ function findElement(tree, predicate) {
 }
 
 /** 执行 FileDiffViewer 的真实 load/change/save 与清理，替换的只有 UI 叶子和计时器。 */
-function viewerHarness(initialProps = {}) {
+function viewerHarness(initialProps = {}, find) {
 	const host = quickMessageHookHost();
 	const timers = new Map();
 	const listeners = new Map();
@@ -123,6 +123,8 @@ function viewerHarness(initialProps = {}) {
 		stubs: {
 			react: { ...host.react, lazy: () => "L" + ++lazyId, Suspense: "suspense" },
 			jotai: { useSetAtom: () => setPreflight },
+			...(find && { "../../utils/editorFindBridge": find.bridge }),
+			"../../i18n": { t: (key) => key },
 			"../../atoms/update-install-preflight": { updateInstallPreflightTasksAtom: {} },
 			"../ui-shadcn/button": { Button: "button" },
 			"../ui-shadcn/ConfirmDialog": { ConfirmDialog: "confirm" },
@@ -153,7 +155,11 @@ function viewerHarness(initialProps = {}) {
 	let tree;
 	const render = (patch = {}) => {
 		props = { ...props, ...patch };
-		tree = host.render(() => FileDiffViewer(props));
+		tree = host.render(() => {
+			const result = FileDiffViewer(props);
+			if (find && result.props.ref) result.props.ref.current = find.root;
+			return result;
+		});
 		return tree;
 	};
 	return {
@@ -179,6 +185,45 @@ function viewerHarness(initialProps = {}) {
 		},
 		unmount: host.unmount,
 	};
+}
+
+/** 同一窗口内先挂真实预览，收到查找请求后再挂懒加载的编辑器。 */
+function findWindow() {
+	const calls = [];
+	const root = { isConnected: true, checkVisibility: () => true, contains: (node) => node?.root === root };
+	const editor = { root, isConnected: true, checkVisibility: () => true, contains: (node) => node?.editor === editor, querySelector: () => ({ focus: () => calls.push("focus"), select: () => calls.push("select") }), addEventListener() {}, removeEventListener() {} };
+	const body = { closest: () => null };
+	const document = { body, activeElement: body };
+	const window = new EventTarget();
+	const bridge = loadTsCommonJs("src/renderer/src/utils/editorFindBridge.ts", { globals: { document, window } });
+	const search = { ...require("@codemirror/search"), openSearchPanel: () => calls.push("open") };
+	return { calls, root, editor, document, window, bridge, search };
+}
+
+for (const ext of ["md", "html", "svg", "csv"]) {
+	test(`#667 ${ext} 预览：一次查找即切源码，懒加载完成打开并聚焦查找，不写盘`, async (t) => {
+		const find = findWindow();
+		const viewer = viewerHarness({ filePath: `demo.${ext}`, readContent: async () => "needle", saveContent: undefined }, find);
+		t.after(viewer.unmount);
+		viewer.render();
+		await viewer.settle();
+		assert.equal(viewer.editor(), undefined);
+		find.document.activeElement = { root: find.root, tagName: ext === "html" ? "IFRAME" : "DIV", closest: () => null };
+		if (ext === "md" || ext === "csv") {
+			const event = Object.assign(new Event("keydown", { cancelable: true }), { key: "f", metaKey: true });
+			find.window.dispatchEvent(event);
+			assert.equal(event.defaultPrevented, true);
+		} else assert.equal(find.bridge.shouldOpenSessionSearch("Cmd+F", "darwin"), false);
+		viewer.render();
+		assert.equal(viewer.editor().props.value, "needle");
+		assert.equal(viewer.editor().props.readOnly, true);
+		const cm = editorHarness(viewer.editor().props, find);
+		t.after(cm.unmount);
+		assert.deepEqual(find.calls, ["open", "focus", "select"]);
+		cm.render({ language: "typescript" });
+		assert.equal(find.calls.length, 3, "重建不重放");
+		assert.deepEqual(viewer.writes, []);
+	});
 }
 
 test("外部 value 同步不是用户编辑：CRLF 载入和重读不触发 onChange", () => {
@@ -323,7 +368,49 @@ test("CRLF 编辑成单行后自动保存：保留编辑器实例和撤销历史
 	}
 });
 
-test("重读失败取消旧防抖，Ctrl+S/过期timer不得保存旧缓冲，脏状态保留", async () => {
+test("调整文件大小上限不打断待保存的编辑", async () => {
+	const viewer = viewerHarness();
+	try {
+		viewer.render();
+		await viewer.settle();
+		viewer.editor().props.onChange("pending edit");
+		viewer.render({ maxFileSizeMB: 10 });
+		await viewer.settle();
+		assert.equal(viewer.editor().props.value, "pending edit");
+		await viewer.advance();
+		assert.equal(viewer.writes.length, 1);
+		assert.equal(viewer.writes[0][1], "pending edit");
+		assert.deepEqual(viewer.dirtyChanges, [true, false]);
+	} finally {
+		viewer.unmount();
+	}
+});
+
+test("提高文件大小上限会重试之前被上限拦下的文件", async () => {
+	const limits = [];
+	const viewer = viewerHarness({
+		maxFileSizeMB: 1,
+		readContent: async (_path, limit) => {
+			limits.push(limit);
+			if (limit < 2 * 1024 * 1024) throw new Error("FILE_TOO_LARGE:2097152:1048576");
+			return "loaded";
+		},
+	});
+	try {
+		viewer.render();
+		await viewer.settle();
+		assert.equal(viewer.editor(), undefined);
+		viewer.render({ maxFileSizeMB: 2 });
+		await viewer.settle();
+		await viewer.settle();
+		assert.equal(viewer.editor().props.value, "loaded");
+		assert.deepEqual(limits, [1024 * 1024, 2 * 1024 * 1024]);
+	} finally {
+		viewer.unmount();
+	}
+});
+
+test("确认重读失败取消旧防抖，Ctrl+S/过期timer不得保存旧缓冲，脏状态保留", async () => {
 	const viewer = viewerHarness();
 	try {
 		viewer.render();
@@ -331,12 +418,15 @@ test("重读失败取消旧防抖，Ctrl+S/过期timer不得保存旧缓冲，�
 		viewer.editor().props.onChange("unsaved edit");
 		viewer.render();
 		const staleTimer = [...viewer.timers.values()][0];
-		viewer.render({
+		const tree = viewer.render({
 			maxFileSizeMB: 1,
 			readContent: async () => {
 				throw new Error("FILE_ACCESS_DENIED:EACCES");
 			},
 		});
+		findElement(tree, (element) => element.props?.["aria-label"] === "editor.reload").props.onClick();
+		findElement(viewer.render(), (element) => element.type === "confirm").props.onConfirm();
+		viewer.render();
 		assert.equal(viewer.timers.size, 0);
 		await viewer.settle();
 		assert.equal(viewer.editor(), undefined);
@@ -388,6 +478,11 @@ test("保存被拒绝后展示可读错误并保留编辑内容和dirty，显式
 		assert.deepEqual(viewer.dirtyChanges, [true]);
 		assert.ok(viewer.alert());
 		assert.equal(JSON.stringify(viewer.alert()).includes("FILE_ACCESS_DENIED"), false);
+		viewer.render({ maxFileSizeMB: 10 });
+		await viewer.settle();
+		assert.equal(viewer.editor().props.value, "keep unsaved content");
+		assert.deepEqual(viewer.dirtyChanges, [true]);
+		assert.ok(viewer.alert());
 		viewer.listeners.get("keydown")({ key: "s", ctrlKey: true, preventDefault() {} });
 		await viewer.settle();
 		assert.equal(attempts, 2);

@@ -14,8 +14,7 @@ import type { CloudSyncInternalResource, CloudSyncInternalSession, CloudSyncScan
 import { CLOUD_SYNC_SCANNER_LIMITS } from "../CloudSyncScanner.ts";
 import type { CloudSyncManagerOptions } from "../CloudSyncManager.ts";
 import { buildCatalogSyncEntry, buildCloudSyncProject, buildGlobalCloudSyncProject, buildPiDeckSyncIndex, buildSyntheticCloudSyncProject, createSessionRef, createTextFileBundle, extractExtensionSources, GLOBAL_SYNC_PROJECT_ID, toPortableRelativePath, type CloudSyncProjectOptions } from "../payload.ts";
-import { ensureNoSymlinkEscape, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
-import { resolvePiAgentDir } from "../../pi/piAgentDir.ts";
+import { ensureNoSymlinkEscape, hashDshSessionText, hashFile, readTextBounded, writeFileAtomic } from "./objectIo.ts";
 
 /** 索引构建域的窄接口：全是宿主已有单一事实的只读入口（不引入新状态）。 */
 export interface CloudSyncLocalIndexHost {
@@ -39,7 +38,8 @@ export class CloudSyncLocalIndexBuilder {
 		const content = this.host.selectionContent();
 		const sessionsByProject = new Map<string, CloudSyncInternalSession[]>();
 		for (const item of selectedSessions) {
-			const group = item.candidate.scope === "project" ? item.candidate.projectId : GLOBAL_SYNC_PROJECT_ID;
+			// DSH 会话按扫描器解析出的所属项目归组（cwd/catalog 匹配），不再单列 __dsh__ 合成节点。
+			const group = item.candidate.scope === "project" || item.candidate.scope === "dsh" ? item.candidate.projectId : GLOBAL_SYNC_PROJECT_ID;
 			const list = sessionsByProject.get(group) ?? [];
 			list.push(item);
 			sessionsByProject.set(group, list);
@@ -89,7 +89,7 @@ export class CloudSyncLocalIndexBuilder {
 			}
 		}
 		projects.unshift(buildGlobalCloudSyncProject(globalOptions));
-		// 本机未注册项目的会话：按扫描树里的节点名发出，保持「以项目组织」。
+		// 本机未注册项目的会话（DSH 工作区合成节点等）：按扫描树里的节点名发出，保持「以项目组织」。
 		for (const [projectId, sessions] of sessionsByProject) {
 			if (emittedProjectIds.has(projectId) || sessions.length === 0) continue;
 			const nodeName = scan.tree.projects.find((node) => node.projectId === projectId)?.name ?? projectId;
@@ -117,7 +117,7 @@ export class CloudSyncLocalIndexBuilder {
 	/** M8：按分类开关收集 pi 模型配置与认证（密钥进加密载荷，默认开）。 */
 	private async buildPiSyncContent(content: CloudSyncSelectionPreferences["content"]): Promise<PiDeckSyncIndexV1["pi"] | undefined> {
 		const pi: PiDeckSyncIndexV1["pi"] = {};
-		const agentDir = resolvePiAgentDir(this.options.homeDir);
+		const agentDir = join(this.options.homeDir, ".pi", "agent");
 		if (content.piCredentials) {
 			const auth = await this.readJsonFile(join(agentDir, "auth.json"));
 			if (auth) pi.auth = auth as NonNullable<PiDeckSyncIndexV1["pi"]>["auth"];
@@ -150,7 +150,7 @@ export class CloudSyncLocalIndexBuilder {
 	/** M8：按分类开关恢复 pi auth/models 与 ImageGen 配置（本地优先，缺失取远端）。 */
 	async restoreSensitiveContent(merged: PiDeckSyncIndexV1, remote: PiDeckSyncIndexV1): Promise<void> {
 		const content = this.host.selectionContent();
-		const agentDir = resolvePiAgentDir(this.options.homeDir);
+		const agentDir = join(this.options.homeDir, ".pi", "agent");
 		if (content.piCredentials) {
 			const auth = merged.pi?.auth ?? remote.pi?.auth;
 			if (auth) await this.writeJsonSafe(join(agentDir, "auth.json"), auth);
@@ -172,11 +172,12 @@ export class CloudSyncLocalIndexBuilder {
 	}
 
 	private async buildSessionRef(item: CloudSyncInternalSession): Promise<import("../../../shared/types/cloudSync.ts").CloudSyncSessionRef> {
-		const contentHash = await hashFile(item.filePath);
+		// DSH 会话：hash 基于解压后文本（与上传/恢复一致）。
+		const contentHash = item.candidate.scope === "dsh" ? await hashDshSessionText(item.filePath) : await hashFile(item.filePath);
 		return createSessionRef({
 			sessionId: item.candidate.sessionId,
 			scope: item.candidate.scope,
-			...(item.candidate.projectId && item.candidate.scope === "project" ? { projectId: item.candidate.projectId } : {}),
+			...(item.candidate.projectId && (item.candidate.scope === "project" || item.candidate.scope === "dsh") ? { projectId: item.candidate.projectId } : {}),
 			filePath: item.filePath,
 			rootPath: item.rootPath,
 			size: item.candidate.size,
@@ -225,7 +226,7 @@ export class CloudSyncLocalIndexBuilder {
 		if (!record.filePath) return undefined;
 		try {
 			if (projectId === GLOBAL_SYNC_PROJECT_ID) {
-				return toPortableRelativePath(join(resolvePiAgentDir(this.options.homeDir), "sessions"), record.filePath);
+				return toPortableRelativePath(join(this.options.homeDir, ".pi", "agent", "sessions"), record.filePath);
 			}
 			const project = this.options.listProjects().find((candidate) => candidate.id === projectId);
 			if (!project) return undefined;

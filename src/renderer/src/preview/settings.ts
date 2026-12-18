@@ -59,6 +59,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",
 		gitExecutablePath: "",
+		dshRunnerNodePath: "",
 		closeToTray: true,
 		singleInstance: true,
 		enableNotifications: true,
@@ -78,8 +79,8 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		showThinking: true,
 		// 流式对话行为：与主进程 SettingsStore 默认一致（预览窗口保持相同观感）
 		expandInterimDuringStream: true,
-		// 过程组显示默认开启：与主进程 SettingsStore 默认一致（预览窗口按过程组渲染）
-		processGroupDisplay: true,
+		// 最新过程组默认不自动展开：与主进程 SettingsStore 默认一致（预览窗口同样保持折叠）
+		expandLatestProcessGroup: false,
 		showDevTools: false,
 		developerDiagnostics: false,
 		electronChromiumSandbox: false,
@@ -99,6 +100,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		wslEnabled: false,
 		wslDistro: "Ubuntu",
 		wslUser: "root",
+		telemetryEnabled: true,
 		webServiceEnabled: false,
 		webServiceHost: "0.0.0.0",
 		webServicePort: 8765,
@@ -128,8 +130,8 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		floatingBallSnapToEdge: true,
 		// 闲置 agent 自动释放（预览模式不真实释放，仅保持设置项可用）
 		idleAgentAutoRelease: true,
-		idleAgentKeepCount: 5,
-		idleAgentTimeoutMin: 60,
+		idleAgentKeepCount: 1,
+		idleAgentTimeoutMin: 5,
 		// CUA 默认关闭：预览壳与主进程 SettingsStore 默认保持一致
 		cuaEnabled: false,
 		cuaAutoApprove: true,
@@ -164,6 +166,7 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 		catalogAutoUpdate: true,
 		// 与主进程 defaultSettings 保持一致：更新源默认 GitHub 官方，自定义镜像前缀留空
 		updateSource: "github",
+		customUpdateSourceUrl: "",
 		// 与主进程 defaultSettings 保持一致：offline 默认关，让模型目录随启动刷新
 		piRpcOffline: false,
 		piRpcNoExtensions: false,
@@ -210,6 +213,12 @@ export function createSettingsPreview(): Pick<PiDesktopApi, "editors" | "setting
 				return { ...previewSettings };
 			},
 			restartWebService: async () => undefined,
+			mobilePairing: async () => ({ state: "disabled" as const, devices: [] }),
+			mobileApk: async () => ({ ready: false }),
+			pendingMobilePairingApproval: async () => null,
+			answerMobilePairingApproval: async () => false,
+			onMobilePairingApproval: () => () => undefined,
+			onMobilePairingApprovalDismiss: () => () => undefined,
 			webServiceStatus: async () => ({
 				running: false,
 				host: "",

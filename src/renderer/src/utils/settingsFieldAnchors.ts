@@ -113,6 +113,7 @@ const SETTINGS_ROW_ANCHORS = [
 		labelKey: "settings.piInstallationsTitle",
 		keywords: ["pi 路径", "自定义路径", "pi path", "nvm", "fnm", "找不到 pi", "多个 pi", "选择 pi", "浏览"],
 	},
+	{ tab: "dev", slug: "dsh-runner-node", labelKey: "settings.dshRunnerNode", keywords: ["dsh", "runner node", "node 路径", "沙箱 node", "本机 node"] },
 	{
 		tab: "dev",
 		slug: "dev-auto-download-updates",
@@ -268,9 +269,9 @@ const SETTINGS_ROW_ANCHORS = [
 	},
 	{
 		tab: "common",
-		slug: "common-process-group-display",
-		labelKey: "settings.processGroupDisplay",
-		keywords: ["过程组", "分组显示", "process group", "平铺", "实验特性"],
+		slug: "common-expand-latest-process-group",
+		labelKey: "settings.expandLatestProcessGroup",
+		keywords: ["过程组", "自动展开", "最新过程组", "分组显示", "process group", "auto expand"],
 	},
 	{
 		tab: "common",
@@ -542,12 +543,6 @@ const SETTINGS_ROW_ANCHORS = [
 		slug: "web-token-expires",
 		labelKey: "settings.webTokenExpiresInLabel",
 		keywords: ["令牌有效期", "token 过期", "多久过期", "token expires"],
-	},
-	{
-		tab: "web",
-		slug: "web-mobile-clients",
-		labelKey: "settings.webMobileClients",
-		keywords: ["手机端", "手机客户端", "移动端", "客户端推荐", "mobile", "android", "pocketdeck"],
 	},
 	{
 		tab: "web",

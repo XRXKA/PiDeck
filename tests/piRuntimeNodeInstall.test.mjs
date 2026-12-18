@@ -10,7 +10,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 import { systemIpcSource } from "./helpers/systemIpcSources.mjs";
 import { preloadSource } from "./helpers/preloadSources.mjs";
 import { mainIpcSource } from "./helpers/mainIpcSources.mjs";
-// runtimeNodeInstall 依赖 fs/archiveIo（sha256OfFile / IO 类型），后者 import electron
+// runtimeNodeInstall 依赖 DshRuntimeManager（sha256OfFile / IO 类型），后者 import electron
 // 仅用于常量与类型；测试里给最小替身即可加载。
 const { installPiRuntimeNode, detectPiRuntimeNode, piRuntimeNodeExePath, piRuntimeNodeBinDir, piRuntimeRootDir, probeNodeVersion, copyDirEntryVerbatim, repairPortableNodeLinks } = loadTsCommonJs("src/main/pi/runtimeNodeInstall.ts", {
 	stubs: { electron: { app: {} } },
@@ -57,12 +57,13 @@ test("契约：版本、哈希表、镜像回退链与 URL 拼接", () => {
 	// 回退链：npmmirror → 自有 Release（win32 才有）→ 华为云 → 官方（国内网络优先）。
 	// 逐元素断言：vm 沙箱跨 realm 下 deepEqual 比较原型会误报。
 	const urls = piRuntimeNodeDownloadUrls("win32", "x64");
-	assert.equal(urls.length, 4);
+	assert.equal(urls.length, 5);
 	assert.equal(urls[0], "https://npmmirror.com/mirrors/node/v24.13.0/node-v24.13.0-win-x64.zip");
-	// 自有 Release 资产：与官方完整 zip 同一份（sha256 与官方一致）
-	assert.equal(urls[1], "https://github.com/XRXKA/PiDeck/releases/latest/download/node-v24.13.0-win-x64.zip");
-	assert.equal(urls[2], "https://mirrors.huaweicloud.com/nodejs/v24.13.0/node-v24.13.0-win-x64.zip");
-	assert.equal(urls[3], officialPiRuntimeNodeUrl("win32", "x64"));
+	// 自有 Release 资产：与 DSH runner node 共用同一份官方完整 zip（sha256 与官方一致）
+	assert.equal(urls[1], "https://atomgit.com/ayuayue/PiDeck/releases/download/latest/node-v24.13.0-win-x64.zip");
+	assert.equal(urls[2], "https://github.com/ayuayue/PiDeck/releases/latest/download/node-v24.13.0-win-x64.zip");
+	assert.equal(urls[3], "https://mirrors.huaweicloud.com/nodejs/v24.13.0/node-v24.13.0-win-x64.zip");
+	assert.equal(urls[4], officialPiRuntimeNodeUrl("win32", "x64"));
 	// 非 Windows：Release 上没有对应资产，回退链不含自有源
 	const darwinUrls = piRuntimeNodeDownloadUrls("darwin", "arm64");
 	assert.equal(darwinUrls.length, 3);
@@ -104,8 +105,8 @@ test("installPiRuntimeNode：镜像失败自动回退下一个源，最终成功
 		const originalDownload = deps.download;
 		deps.download = async (url, destPath) => {
 			attempted.push(url);
-			// 前 3 个源（npmmirror/GitHub Release/华为云）都模拟网络不可达，官方源成功
-			if (attempted.length < 4) throw new Error("network unreachable");
+			// 前 4 个源（npmmirror/AtomGit/GitHub/华为云）都模拟网络不可达，官方源成功
+			if (attempted.length < 5) throw new Error("network unreachable");
 			await originalDownload(url, destPath);
 		};
 		const result = await installPiRuntimeNode(
@@ -120,11 +121,12 @@ test("installPiRuntimeNode：镜像失败自动回退下一个源，最终成功
 			deps,
 		);
 		assert.equal(result.ok, true, result.error);
-		assert.equal(attempted.length, 4, "should try all 4 mirrors");
+		assert.equal(attempted.length, 5, "should try all 5 mirrors");
 		assert.match(attempted[0], /npmmirror\.com/);
-		assert.match(attempted[1], /github\.com/);
-		assert.match(attempted[2], /huaweicloud\.com/);
-		assert.match(attempted[3], /nodejs\.org/);
+		assert.match(attempted[1], /atomgit\.com/);
+		assert.match(attempted[2], /github\.com/);
+		assert.match(attempted[3], /huaweicloud\.com/);
+		assert.match(attempted[4], /nodejs\.org/);
 		assert.equal(result.path, piRuntimeNodeExePath(root, "win32"));
 		assert.equal(result.version, EXPECTED_VERSION);
 		assert.equal(result.source, "download");
@@ -163,7 +165,7 @@ test("installPiRuntimeNode：sha256 不匹配时拒绝解压并换下一个源",
 		assert.equal(result.ok, false);
 		assert.match(result.error ?? "", /sha256 mismatch/);
 		assert.equal(extractCalled, 0, "tampered archives must never be extracted");
-		assert.equal(downloads, 4, "all mirrors must be tried before giving up");
+		assert.equal(downloads, 5, "all mirrors must be tried before giving up");
 		// 失败后不得在 userData 留下半截安装
 		assert.equal(existsSync(piRuntimeNodeExePath(root, "win32")), false);
 	} finally {
@@ -432,9 +434,9 @@ test("IPC / preload 三处同步注册 pi 环境引导通道", () => {
 	assert.match(body, /useMirror === true/);
 });
 
-test("安装器复用 fs/archiveIo，index.ts 装配真实下载/解压实现", () => {
+test("安装器复用 DSH runtime IO，index.ts 装配真实下载/解压实现", () => {
 	const installer = readFileSync("src/main/pi/runtimeNodeInstall.ts", "utf8");
-	assert.match(installer, /from "\.\.\/fs\/archiveIo"/);
+	assert.match(installer, /from "\.\.\/dsh\/runtime\/DshRuntimeManager"/);
 	const index = mainIpcSource;
 	assert.match(index, /piRuntimeNodeInstaller:\s*\{/);
 	assert.match(index, /createNetDownloader/);

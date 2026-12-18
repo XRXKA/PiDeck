@@ -4,13 +4,15 @@ import { dirname } from "node:path";
 import { getAppLogger } from "../../logging/sharedLogger";
 import { acquireStoreFileLock, currentBootId, defaultIsProcessAlive } from "../../persistence/StoreFileLock";
 import { renameWithRetry } from "../../utils/fsRetry";
-import type { ArchivedRemoteSessionEntry, DismissedRemoteSessionEntry, SessionCatalogEntry, SessionCatalogFile } from "../SessionCatalog";
+import type { ArchivedRemoteSessionEntry, DismissedAcpSessionEntry, DismissedRemoteSessionEntry, SessionCatalogEntry, SessionCatalogFile } from "../SessionCatalog";
 import { cloneEntry, isRecord, isSessionLocator, normalizeEntryLocator } from "./catalogEntryProjection";
 import { SESSION_CATALOG_BUSY, SESSION_CATALOG_LOCK_UNWRITABLE, SESSION_CATALOG_REVISION_CONFLICT } from "./catalogStoreCodes";
 
 /** 落盘时要写进去的非会话状态（墓碑 / 归档索引 / 备份轮换位）：宿主持有，写盘时按值取一份。 */
 export type CatalogSnapshotState = {
+	readonly dismissedDshSessionIds: ReadonlySet<string>;
 	readonly dismissedRemoteSessionIds: ReadonlySet<string>;
+	readonly dismissedAcpSessionIds?: ReadonlySet<string>;
 	readonly archivedRemoteSessions: ReadonlyMap<string, ArchivedRemoteSessionEntry>;
 	readonly skipNextBackup: boolean;
 };
@@ -62,9 +64,25 @@ export function readRemoteDismissalKey(key: string): DismissedRemoteSessionEntry
 	return { hostId: key.slice(0, index), remoteSessionId: key.slice(index + 1) };
 }
 
+export function acpDismissalKey(namespace: string, acpSessionId: string): string {
+	return JSON.stringify([namespace, acpSessionId]);
+}
+
+export function readAcpDismissalKey(key: string): DismissedAcpSessionEntry | undefined {
+	try {
+		const parsed: unknown = JSON.parse(key);
+		if (!Array.isArray(parsed) || parsed.length !== 2) return undefined;
+		const [namespace, acpSessionId] = parsed;
+		if (typeof namespace !== "string" || typeof acpSessionId !== "string" || !namespace.trim() || !acpSessionId.trim()) return undefined;
+		return { namespace, acpSessionId };
+	} catch {
+		return undefined;
+	}
+}
+
 /** `readCatalogState` 的结果：ok/empty 是正常形态，另两种由调用方决定怎么 fail closed。 */
 export type CatalogStateRead =
-	| { kind: "ok"; entries: SessionCatalogEntry[]; dismissedRemoteSessionIds: Set<string>; archivedRemoteSessions: Map<string, ArchivedRemoteSessionEntry>; revision: number; locatorNormalizationNeeded: boolean; skipNextBackup: boolean }
+	| { kind: "ok"; entries: SessionCatalogEntry[]; dismissedDshSessionIds: Set<string>; dismissedRemoteSessionIds: Set<string>; dismissedAcpSessionIds: Set<string>; archivedRemoteSessions: Map<string, ArchivedRemoteSessionEntry>; revision: number; locatorNormalizationNeeded: boolean; skipNextBackup: boolean }
 	| { kind: "empty" }
 	| { kind: "unsupported"; error: UnsupportedSessionCatalogVersionError | UnsupportedSessionCatalogLocatorError }
 	| { kind: "unreadable"; primary: string; backup: string };
@@ -108,7 +126,9 @@ export async function readCatalogState(filePath: string): Promise<CatalogStateRe
 		return {
 			kind: "ok",
 			entries: snapshot.entries,
+			dismissedDshSessionIds: snapshot.dismissedDshSessionIds,
 			dismissedRemoteSessionIds: snapshot.dismissedRemoteSessionIds,
+			dismissedAcpSessionIds: snapshot.dismissedAcpSessionIds,
 			archivedRemoteSessions: snapshot.archivedRemoteSessions,
 			revision: snapshot.revision,
 			locatorNormalizationNeeded: snapshot.locatorNormalizationNeeded,
@@ -126,7 +146,9 @@ export async function readCatalogState(filePath: string): Promise<CatalogStateRe
 		return {
 			kind: "ok",
 			entries: snapshot.entries,
+			dismissedDshSessionIds: snapshot.dismissedDshSessionIds,
 			dismissedRemoteSessionIds: snapshot.dismissedRemoteSessionIds,
+			dismissedAcpSessionIds: snapshot.dismissedAcpSessionIds,
 			archivedRemoteSessions: snapshot.archivedRemoteSessions,
 			revision: snapshot.revision,
 			locatorNormalizationNeeded: snapshot.locatorNormalizationNeeded,
@@ -173,7 +195,9 @@ export function backupFilePath(filePath: string): string {
 
 export async function readCatalogFile(filePath: string): Promise<{
 	entries: SessionCatalogEntry[];
+	dismissedDshSessionIds: Set<string>;
 	dismissedRemoteSessionIds: Set<string>;
+	dismissedAcpSessionIds: Set<string>;
 	archivedRemoteSessions: Map<string, ArchivedRemoteSessionEntry>;
 	locatorNormalizationNeeded: boolean;
 	revision: number;
@@ -208,6 +232,7 @@ export async function readCatalogFile(filePath: string): Promise<{
 		}
 		return entry.locator?.kind === "local" && (entry.filePath !== entry.locator.filePath || entry.environment !== entry.locator.environment || entry.wslDistro !== entry.locator.wslDistro || entry.wslUser !== entry.locator.wslUser);
 	});
+	const dismissed = Array.isArray(parsed.dismissedDshSessionIds) ? parsed.dismissedDshSessionIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0) : [];
 	// 远端墓碑同样宽容读出：单条身份残缺（缺 hostId / 缺 remoteSessionId）只丢弃那一条，不让整份
 	// catalog 变成不可用——墓碑只是「别再列出来」的排除提示，丢一条的代价是列表多一条，不是数据丢失。
 	const dismissedRemote = (Array.isArray(parsed.dismissedRemoteSessions) ? parsed.dismissedRemoteSessions : []).flatMap((value) => {
@@ -215,6 +240,12 @@ export async function readCatalogFile(filePath: string): Promise<{
 		const hostId = typeof value.hostId === "string" ? value.hostId.trim() : "";
 		const remoteSessionId = typeof value.remoteSessionId === "string" ? value.remoteSessionId.trim() : "";
 		return hostId.length === 0 || remoteSessionId.length === 0 ? [] : [remoteDismissalKey(hostId, remoteSessionId)];
+	});
+	const dismissedAcp = (Array.isArray(parsed.dismissedAcpSessions) ? parsed.dismissedAcpSessions : []).flatMap((value) => {
+		if (!isRecord(value)) return [];
+		const namespace = typeof value.namespace === "string" ? value.namespace.trim() : "";
+		const acpSessionId = typeof value.acpSessionId === "string" ? value.acpSessionId.trim() : "";
+		return namespace.length === 0 || acpSessionId.length === 0 ? [] : [acpDismissalKey(namespace, acpSessionId)];
 	});
 	// 归档索引同样宽容读出：单条残缺（缺身份/缺路径）只丢弃那一条，不让整份 catalog 不可用。
 	const archivedRemoteSessions = new Map<string, ArchivedRemoteSessionEntry>();
@@ -224,7 +255,9 @@ export async function readCatalogFile(filePath: string): Promise<{
 	}
 	return {
 		entries: entries.map(normalizeEntryLocator),
+		dismissedDshSessionIds: new Set(dismissed),
 		dismissedRemoteSessionIds: new Set(dismissedRemote),
+		dismissedAcpSessionIds: new Set(dismissedAcp),
 		archivedRemoteSessions,
 		locatorNormalizationNeeded,
 		revision,
@@ -238,9 +271,15 @@ export async function writeCatalogSnapshot(filePath: string, entries: SessionCat
 		// 单调递增的写版本（INV-5a）：写者必须先读过同一版本才能提交，见 enqueueMutation。
 		revision,
 		sessions: entries.map(cloneEntry),
+		// 旧 catalog 没有该字段；空数组也写出，重启后删除墓碑不丢。
+		dismissedDshSessionIds: [...state.dismissedDshSessionIds],
 		// 同上：远端墓碑也持久化，否则重启后「移除过的会话」会重新出现在可导入列表里。
 		dismissedRemoteSessions: [...state.dismissedRemoteSessionIds].flatMap((key) => {
 			const identity = readRemoteDismissalKey(key);
+			return identity === undefined ? [] : [identity];
+		}),
+		dismissedAcpSessions: [...(state.dismissedAcpSessionIds ?? [])].flatMap((key) => {
+			const identity = readAcpDismissalKey(key);
 			return identity === undefined ? [] : [identity];
 		}),
 		// 归档索引同样持久化：丢它就是「归档了的远端会话既看不到也恢复不了」。

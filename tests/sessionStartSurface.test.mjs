@@ -28,15 +28,16 @@ test("start surface reuses the session bottom composer, not a second input imple
 	assert.doesNotMatch(surface, /waitRuntimeReady|sendPrompt|getComposerEnterIntent/);
 });
 
-test("start surface centers the composer", () => {
-	// DeepSeek 式居中：flex 列 + 重心下移；2027-02 起两屏共用 StartSurfaceShell 骨架，
-	// 布局值只在这一处定义（无项目卡天然对齐）：860px 列 / pt-[23vh] 重心 / 15.5px 输入字号。
-	assert.match(surface, /pt-\[23vh\]/);
+test("start surface keeps the brand and composer in a centered, bounded flow", () => {
+	assert.match(surface, /flex-col justify-center gap-\[clamp\(/);
+	assert.match(surface, /font-normal italic/);
+	assert.match(surface, /\[container-type:size\]/);
+	assert.doesNotMatch(surface, /absolute|\d+vh/);
 	assert.match(surface, /max-w-\[860px\]/);
 	assert.match(surface, /\[--chat-content-pct-set:100%\]/);
 	assert.doesNotMatch(surface, /defaultHeight=/);
 	assert.match(surface, /session-start-surface/);
-	// 起步提示只填草稿不直接发送；不存在一键直发残留
+	// 起始页不再提供快捷建议；共享快捷消息与输入联想仍由 ComposerArea 负责。
 	assert.doesNotMatch(surface, /QUICK_ACTIONS/);
 	assert.doesNotMatch(surface, /insertQuickPrompt/);
 });
@@ -73,7 +74,7 @@ test("ACP history restore window mounts the bottom composer instead of the cente
 	assert.match(view, /<SessionAcpRestoreStrip sessionId=\{sessionId\} \/>/);
 });
 
-test("pi keeps the existing behavior (no restore window)", () => {
+test("pi and DSH keep the existing behavior (no restore window)", () => {
 	// 只有 ACP 会话（有 acpSessionId 且尚未激活）才判为待恢复；其他后端 hint 为 undefined
 	const hint = readFileSync("src/renderer/src/utils/acpSessionRestore.ts", "utf8");
 	assert.match(hint, /if \(!record \|\| record\.backend !== "acp"\) return undefined;/);
@@ -81,7 +82,7 @@ test("pi keeps the existing behavior (no restore window)", () => {
 
 test("shouldMountBottomComposer: 空消息 + 历史待恢复时挂底部栏，否则保持原语义", () => {
 	const { shouldMountBottomComposer } = loadTsCommonJs("src/renderer/src/rendererUtils.ts");
-	// pi/生图的历史首帧就有消息，或处于 loading：沿用原行为
+	// pi/dsh 的历史首帧就有消息，或处于 loading：沿用原行为
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 0, isConversationLoading: true }), true);
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 3, isConversationLoading: false }), true);
 	assert.equal(shouldMountBottomComposer({ hasActiveConversation: true, messageCount: 0, isConversationLoading: false }), false);

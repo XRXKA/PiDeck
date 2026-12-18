@@ -54,6 +54,7 @@ export interface MorphingSearchProps {
 	/** 面板结果区最大高度（px，默认 288）。 */
 	maxHeight?: number;
 	emptyMessage?: string;
+	resultsNotice?: string;
 	resultsLabel?: string;
 	closeLabel?: string;
 	/** 外部可见入口：受控打开时内部锚点可能不可见，关闭后焦点应回到这里。 */
@@ -85,6 +86,7 @@ export function MorphingSearch({
 	maxWidth = 448,
 	maxHeight = 288,
 	emptyMessage = "No results found.",
+	resultsNotice,
 	resultsLabel = "Search results",
 	closeLabel = "Close search",
 	returnFocusRef,
@@ -132,7 +134,8 @@ export function MorphingSearch({
 	const measureAnchor = useCallback(() => {
 		const rect = anchorRef.current?.getBoundingClientRect();
 		if (!rect || !isPlausibleAnchorRect(rect, { width: window.innerWidth, height: window.innerHeight })) return;
-		setAnchorRect({ top: rect.top, left: rect.left, width: rect.width });
+		const { top, left, width } = rect;
+		setAnchorRect((previous) => (previous.top === top && previous.left === left && previous.width === width ? previous : { top, left, width }));
 	}, []);
 
 	const openSearch = useCallback(() => {
@@ -168,7 +171,9 @@ export function MorphingSearch({
 	}, [open]);
 
 	useEffect(() => {
-		measureAnchor();
+		// 关闭时没有浮层要跟随锚点。捕获全页 scroll 会让聊天滚动重测侧栏，
+		// 还会重绘 Motion 投影并迫使主线程结算时间线布局。
+		if (!open) return;
 		const anchor = anchorRef.current;
 		const observer = anchor && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureAnchor) : null;
 		if (anchor) observer?.observe(anchor);
@@ -183,7 +188,7 @@ export function MorphingSearch({
 			window.visualViewport?.removeEventListener("resize", measureAnchor);
 			window.visualViewport?.removeEventListener("scroll", measureAnchor);
 		};
-	}, [measureAnchor]);
+	}, [measureAnchor, open]);
 
 	// 受控打开（侧栏入口、Ctrl+F 广播）不走 openSearch()：首帧补测落点，
 	// 并记住原焦点供没有外部可见入口的调用方恢复。
@@ -392,14 +397,15 @@ export function MorphingSearch({
 													opacity: SEARCH_MORPH,
 												}
 									}
-									className="pointer-events-auto fixed z-20 overflow-hidden rounded-xl"
+									className="pointer-events-auto fixed z-20 flex flex-col overflow-hidden rounded-xl"
 									style={{
 										top: geometry.top,
 										left: geometry.left,
 										width: geometry.width,
+										maxHeight: MORPHING_SEARCH_HEADER_HEIGHT + contentHeight,
 									}}
 								>
-									<div className={cn("flex h-12 items-center gap-2.5 border-b border-border", iconOnly ? "px-4" : "px-3.5")}>
+									<div className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-border", iconOnly ? "px-4" : "px-3")}>
 										<span className="shrink-0">
 											<Search className="size-4 text-muted-foreground" />
 										</span>
@@ -420,6 +426,11 @@ export function MorphingSearch({
 										</div>
 										<kbd className="flex h-7 shrink-0 items-center rounded-md border border-border px-2 text-xs text-muted-foreground">Esc</kbd>
 									</div>
+									{resultsNotice && filteredItems.length > 0 ? (
+										<p role="status" className="shrink-0 px-4 pt-2 text-xs text-muted-foreground">
+											{resultsNotice}
+										</p>
+									) : null}
 									{/* scroll-ok: bounded —— 行数有硬上限（受控分页 / 上限常量 / 固定枚举），不随数据无限增长。 */}
 									<motion.div
 										ref={listRef}
@@ -474,7 +485,7 @@ export function MorphingSearch({
 														onMouseMove={() => moveTo(item.id)}
 														onFocus={() => moveTo(item.id)}
 														onClick={() => selectItem(item)}
-														className="relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+														className="relative flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 													>
 														{active ? <motion.span layoutId={`${uid}-active-result`} className="absolute inset-0 rounded-lg bg-foreground/5" transition={transition} /> : null}
 														{Icon ? <Icon className="relative size-4 shrink-0 text-muted-foreground" /> : null}
@@ -490,7 +501,7 @@ export function MorphingSearch({
 																) : null}
 															</span>
 															{item.context ? (
-																<span title={item.context.title ?? item.context.label} className="max-w-[40%] min-w-0 shrink-0 truncate rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-xs text-muted-foreground">
+																<span title={item.context.title ?? item.context.label} className="max-w-[40%] min-w-0 shrink-0 truncate rounded-md border border-border/60 bg-muted/50 px-1 py-1 text-xs text-muted-foreground">
 																	{item.context.label}
 																</span>
 															) : null}
@@ -499,7 +510,9 @@ export function MorphingSearch({
 												);
 											})
 										) : (
-											<p className="px-3 py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+											<p className="px-3 py-8 text-center text-sm text-muted-foreground" role="status">
+												{resultsNotice ?? emptyMessage}
+											</p>
 										)}
 									</motion.div>
 								</motion.div>
@@ -530,7 +543,7 @@ export function MorphingSearch({
 						}}
 						className={cn(
 							"flex size-full items-center rounded-xl bg-background/60 text-left backdrop-blur-md outline-none [--search-trigger-stroke:var(--color-border)] hover:[--search-trigger-stroke:var(--color-border-strong)] focus-visible:ring-2 focus-visible:ring-ring",
-							iconOnly ? "cursor-pointer justify-center" : "cursor-text px-3.5",
+							iconOnly ? "cursor-pointer justify-center" : "cursor-text px-3",
 						)}
 					></motion.button>
 				) : null}
@@ -547,7 +560,7 @@ export function MorphingSearch({
 									ease: EASE_OUT,
 								}
 					}
-					className={cn("pointer-events-none absolute inset-0 flex items-center", backgroundScrollLocked && "z-[60]", iconOnly ? "justify-center" : "gap-2.5 px-3.5")}
+					className={cn("pointer-events-none absolute inset-0 flex items-center", backgroundScrollLocked && "z-[60]", iconOnly ? "justify-center" : "gap-2 px-3")}
 				>
 					<Search className="size-4 shrink-0 text-muted-foreground" />
 					{iconOnly ? null : (

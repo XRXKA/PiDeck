@@ -9,7 +9,7 @@ import { linter, lintGutter } from "@codemirror/lint";
 import { jsonParseLinter } from "@codemirror/lang-json";
 import { baseEditorExtensions, foldMarkerDOM, resolveEditorLanguage } from "../../utils/codemirrorSetup";
 import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
-import { setEditorFindHandler } from "../../utils/editorFindBridge";
+import { registerEditorFind, setEditorFindHandler } from "../../utils/editorFindBridge";
 import { setEditorHighlightHandlers } from "../../utils/editorHighlightBridge";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { t } from "../../i18n";
@@ -45,14 +45,7 @@ type SelectionMenu = {
 	endLine: number;
 };
 
-// —— 全局 Ctrl/Cmd+F 兜底 ——
-// CM 的 searchKeymap 只在编辑器持有 DOM 焦点时才生效：从文件树/标签栏/会话文件链接打开
-// 文件后焦点还停在原处，按键既进不了编辑器 keymap，也没有别的监听者（窗口没有原生菜单，
-// Electron 不提供内置查找栏），用户看到的就是「Ctrl+F 完全没反应」。
-// 这里登记已挂载的 EditorView，焦点不在编辑器时把 Ctrl+F 转给最近活动的那一个实例。
 const EXTERNAL_VALUE_SYNC = Annotation.define<boolean>();
-const mountedViews: EditorView[] = [];
-let activeView: EditorView | null = null;
 
 /** 首次打开查找面板时 CM 只建 DOM 不聚焦输入框，不手动聚焦会让下一次击键打进正文。 */
 function focusSearchField(view: EditorView) {
@@ -108,6 +101,8 @@ function countUserHighlightDecorations(view: EditorView): number {
 	return count;
 }
 
+let activeView: EditorView | null = null;
+
 /** 在最近活动的编辑器里打开查找面板；没有可用实例返回 false（快捷键交回调用方）。 */
 export function openActiveEditorFind(): boolean {
 	const view = activeView;
@@ -147,7 +142,6 @@ setEditorHighlightHandlers({
 		return 0;
 	},
 });
-
 /** 统一封装：与旧 MonacoEditor 的 props 完全兼容（value/onChange/language/height/readOnly），
  * 外部切换时零成本替换。EditorView 生命周期由本组件托管：卸载 dispose、外部 value 变化
  * 以「与当前文档不同才替换」的方式同步，避免覆盖用户正在输入的内容。 */
@@ -232,13 +226,12 @@ export const CodeMirrorEditor = memo(function CodeMirrorEditor({ value, onChange
 			}),
 		});
 		viewRef.current = view;
-		// 登记为「最近活动的编辑器」：挂载即认领，用户不必先点进编辑器才能用 Ctrl+F
-		mountedViews.push(view);
 		activeView = view;
-		const claimActive = () => {
-			activeView = view;
-		};
-		view.dom.addEventListener("focusin", claimActive);
+		const unregisterFind = registerEditorFind(view.dom, () => {
+			view.focus();
+			openSearchPanel(view);
+			focusSearchField(view);
+		});
 		// 文档就绪即定位（值为空时跳过：真实内容到达后由 value effect 再定位一次）
 		const targetLine = initialLineRef.current;
 		if (targetLine !== undefined && view.state.doc.lines > 0) {
@@ -249,11 +242,8 @@ export const CodeMirrorEditor = memo(function CodeMirrorEditor({ value, onChange
 			});
 		}
 		return () => {
-			view.dom.removeEventListener("focusin", claimActive);
-			const index = mountedViews.indexOf(view);
-			if (index >= 0) mountedViews.splice(index, 1);
-			// 销毁的正是活动实例时退回到仍在挂载的最后一个，别让 Ctrl+F 指向死 view
-			if (activeView === view) activeView = mountedViews.at(-1) ?? null;
+			unregisterFind();
+			if (activeView === view) activeView = null;
 			view.destroy();
 			viewRef.current = null;
 		};

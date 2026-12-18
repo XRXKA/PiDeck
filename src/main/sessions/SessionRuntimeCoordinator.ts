@@ -1,3 +1,4 @@
+import { SessionContextUpdateGate } from "./SessionContextUpdateGate";
 import type {
 	AgentBackend,
 	AgentGatewayCapability,
@@ -40,23 +41,21 @@ import { createSessionModelPreference } from "../../shared/modelDisplayName";
 import { isRewindCheckpointId, isRewindRestoreScope } from "../../shared/types";
 import { resolveSupersededSessionId } from "./supersededSession";
 import type { SessionCatalogEntry } from "./SessionCatalog";
+import { acpAgentCreateFields } from "./catalog/catalogAcpDiscovery";
 import { StoppedMessageIdentityCache } from "../pi/stoppedMessageIdentity";
 import type { RemoteSessionMessageMutationResolver, SessionAgentGateway, SessionCatalogGateway, SessionProjectLocatorResolver, SessionRuntimeLogger } from "./runtime/sessionRuntimeGateways";
 
 // 网关契约（catalog / agent / logger）搬进了 `runtime/sessionRuntimeGateways.ts`；
-// 这里只作 re-export，调用方（AgentManager / ACP / CompositeAgentGateway…）的 import 路径不变。
+// 这里只作 re-export，调用方（AgentManager / DSH / ACP / CompositeAgentGateway…）的 import 路径不变。
 export type { RemoteSessionMessageMutationResolver, SessionAgentGateway, SessionCatalogGateway, SessionProjectLocatorResolver, SessionRuntimeLogger };
 import { type AppliedSessionPreferences, SessionRuntimePreferences, snapshotPreferences } from "./runtime/sessionRuntimePreferences";
 import { RemoteMessageMutation } from "./runtime/remoteMessageMutation";
 import { RuntimeBinding } from "./runtime/runtimeBinding";
 import { buildRuntimeInfo } from "./runtime/runtimeInfo";
 import { SessionRuntimeCommandError } from "./runtime/sessionRuntimeCommandError";
+import { RuntimeStopReclaim, type StopReservation } from "./runtime/runtimeStopReclaim";
 
-type DeliveryCacheEntry = {
-	createdAt: number;
-	settled: boolean;
-	promise: Promise<SendSessionPromptResult>;
-};
+import { PromptDelivery, pruneDeliveryCache } from "./runtime/promptDelivery";
 
 export type PendingUiRequestSnapshot = {
 	sessionId: string;
@@ -88,16 +87,12 @@ export type SessionRuntimeBinding = {
  */
 export type SessionRuntimeDetachNotifier = (binding: SessionRuntimeBinding) => void;
 
-type RuntimeReplacement = SessionRuntimeBinding & {
-	replacementId: number;
-};
+type RuntimeReplacement = StopReservation;
 
 type DispatchLease = SessionRuntimeBinding & {
 	leaseId: number;
 };
 
-const DELIVERY_CACHE_TTL_MS = 10 * 60_000;
-const DELIVERY_CACHE_MAX_ENTRIES = 500;
 const AGENT_READY_TIMEOUT_MS = 60_000;
 /** 删除前等 agent 进程退出的上限：超时也放行删除，由扫描层重试与结构化错误兜底。 */
 const DELETE_STOP_TIMEOUT_MS = 3000;
@@ -120,15 +115,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isInteractiveUiMethod(method: unknown): boolean {
-	return method === "select" || method === "confirm" || method === "input" || method === "editor" || method === "batch_ask";
-}
-
 export class SessionRuntimeCoordinator {
+	private readonly contextUpdates = new SessionContextUpdateGate();
 	private readonly activationBySession = new Map<string, Promise<AgentTab>>();
 	/** SSH live ID 不能在远端文件中直接定位；停止前只留受限摘要（32 会话 × 256 消息），不留正文。 */
 	private readonly remoteStoppedMessageIdentities = new StoppedMessageIdentityCache();
-	private readonly deliveryByRequest = new Map<string, DeliveryCacheEntry>();
+	private readonly deliveryByRequest = new Map<string, PromptDelivery>();
 	private readonly agentIdBySession = new Map<string, string>();
 	private readonly sessionIdByAgent = new Map<string, string>();
 	private readonly generationBySession = new Map<string, number>();
@@ -176,6 +168,8 @@ export class SessionRuntimeCoordinator {
 	private readonly messageMutation: RemoteMessageMutation;
 	/** 绑定表读取与代数（stale 拒绝）判定的协作对象；见 `runtime/runtimeBinding.ts`。 */
 	private readonly bindings: RuntimeBinding;
+	/** 停止收尾与闲置回收准入判定的协作对象；见 `runtime/runtimeStopReclaim.ts`。 */
+	private readonly stopReclaim: RuntimeStopReclaim;
 	private detachedNotifier: SessionRuntimeDetachNotifier | undefined;
 
 	constructor(
@@ -198,6 +192,25 @@ export class SessionRuntimeCoordinator {
 			(sessionId) => this.isActivating(sessionId),
 		);
 		this.bindings = new RuntimeBinding(this.catalog, this.sessionIdByAgent, this.agentIdBySession, this.generationBySession);
+		this.stopReclaim = new RuntimeStopReclaim({
+			catalog: this.catalog,
+			agents: this.agents,
+			logger: this.logger,
+			messageMutation: this.messageMutation,
+			stoppedMessageIdentities: this.remoteStoppedMessageIdentities,
+			replacementByAgent: this.replacementByAgent,
+			getRuntimeBinding: (agentId) => this.getRuntimeBinding(agentId),
+			getSessionId: (agentId) => this.getSessionId(agentId),
+			hasLiveRuntime: (sessionId) => this.hasLiveRuntime(sessionId),
+			hasDispatchLease: (sessionId, agentId) => this.hasDispatchLease(sessionId, agentId),
+			hasReplacement: (sessionId, agentId) => this.replacementByAgent.has(agentId) || this.replacementBySession.has(sessionId),
+			reserveBoundRuntime: (sessionId, agentId) => this.reserveBoundRuntime(sessionId, agentId),
+			requireCurrentReservation: (reservation) => this.requireCurrentReservation(reservation),
+			releaseRuntimeReplacement: (reservation) => this.releaseRuntimeReplacement(reservation),
+			unbindAgentUnchecked: (agentId) => this.unbindAgentUnchecked(agentId),
+			reviveTerminalAgent: (agentId) => this.reviveTerminalAgent(agentId),
+			stopRuntime: (target) => this.stopRuntime(target),
+		});
 	}
 
 	/** 偏好重放留在宿主：调用点（激活/重启/换绑）只认这个方法名，实现见协作对象。 */
@@ -227,7 +240,15 @@ export class SessionRuntimeCoordinator {
 		};
 	}
 
-	send(input: SendSessionPromptInput): Promise<SendSessionPromptResult> {
+	mobileDeliveryStatus(sessionId: string, requestId: string, deviceId: string, cancel: boolean) {
+		pruneDeliveryCache(this.deliveryByRequest);
+		const entry = this.deliveryByRequest.get(`${this.canonicalSessionId(sessionId)}\u0000${requestId}`);
+		if (!entry || !deviceId || entry.deviceId !== deviceId) return "missing";
+		if (cancel) entry.cancel?.();
+		return entry.status;
+	}
+
+	send(input: SendSessionPromptInput, deviceId?: string): Promise<SendSessionPromptResult> {
 		const sessionId = input.sessionId.trim();
 		const requestId = input.requestId.trim();
 		if (!sessionId) return Promise.resolve(this.rejected(input, "Session ID is required"));
@@ -247,23 +268,17 @@ export class SessionRuntimeCoordinator {
 			}
 		}
 
-		this.pruneDeliveryCache();
+		pruneDeliveryCache(this.deliveryByRequest);
 		// #354：渲染层可能还抱着已被身份归并的历史会话 ID。投递去重与后续整个状态机
 		// （activation gate / dispatch lease / catalog attach）必须统一用现存 ID，否则同一
 		// requestId 经别名与现存 ID 各投递一次，且 acquireDispatchLease 会在旧 ID 上失败。
 		const canonicalSessionId = this.canonicalSessionId(sessionId);
 		const cacheKey = `${canonicalSessionId}\u0000${requestId}`;
 		const existing = this.deliveryByRequest.get(cacheKey);
+		if (existing && existing.deviceId !== deviceId) return Promise.resolve(this.rejected(input, "Request ID unavailable"));
 		if (existing) return existing.promise;
 
-		const cacheEntry: DeliveryCacheEntry = {
-			createdAt: Date.now(),
-			settled: false,
-			promise: Promise.resolve(this.rejected(input, "Request was not started")),
-		};
-		cacheEntry.promise = this.sendOnce({ ...input, sessionId: canonicalSessionId, requestId }).finally(() => {
-			cacheEntry.settled = true;
-		});
+		const cacheEntry = new PromptDelivery(deviceId, (delivery) => this.sendOnce({ ...input, sessionId: canonicalSessionId, requestId }, delivery));
 		this.deliveryByRequest.set(cacheKey, cacheEntry);
 		return cacheEntry.promise;
 	}
@@ -422,16 +437,12 @@ export class SessionRuntimeCoordinator {
 		return this.cancelledActivationReports.has(this.canonicalSessionId(sessionId));
 	}
 
-	/**
-	 * 作废这条会话进行中的激活（换后端 / 换 ACP 工具的专用出口）。
-	 *
-	 * 为什么不能交给「改完 catalog 再让激活自己发现」：ACP 预热是一次完整握手（npx 拉包 + 会话
-	 * 创建，秒级），用户改完后端后既不想等它握手完、也不该收下它的迟到绑定。所以这里主动做四件事：
-	 * 1. 标记取消，`activate` 的 bind 检查点据此拒绑（否则记录已切走，运行时还挂在旧后端进程上）；
-	 * 2. 停掉已 spawn 的启动中进程——只等它自然结束的话用户仍要等握手超时；
-	 * 3. 等激活 promise 收敛，保证本方法返回时不会再有后续副作用；
-	 * 4. 收尾：激活在信号之前已越过检查点时会留下绑定，解绑并停掉（迟到绑定不得存活）。
-	 */
+	/** Hold new activations through cancellation, detach events and the catalog commit. */
+	withRuntimeContextUpdate<T>(sessionId: string, update: () => Promise<T>): Promise<T> {
+		return this.contextUpdates.run(this.canonicalSessionId(sessionId), update);
+	}
+
+	/** Cancel old handshakes and drop late bindings; context writes hold the outer activation gate. */
 	async cancelActivation(sessionId: string): Promise<void> {
 		const canonicalSessionId = this.canonicalSessionId(sessionId);
 		this.cancelledActivations.add(canonicalSessionId);
@@ -518,7 +529,7 @@ export class SessionRuntimeCoordinator {
 
 	/**
 	 * 删除路径的停进程收尾：有等待能力的网关必须等进程真正退出再返回。
-	 * 老网关（或 ACP 这类无进程池实现）退回只发 stop，超时也不挡删除。
+	 * 老网关（或 DSH 这类无进程池实现）退回只发 stop，超时也不挡删除。
 	 */
 	private async stopForDelete(agentId: string): Promise<void> {
 		const stopAndWait = this.agents.stopAndWaitForExit;
@@ -640,7 +651,7 @@ export class SessionRuntimeCoordinator {
 	/**
 	 * 热重载 pi 资源（扩展/技能/提示词/主题/上下文文件）。
 	 * 与 `listRuntimeCommands` 同为会话内命令，但会改动扩展运行时，因此只对 live idle
-	 * 进程开放；ACP 没有对应能力，UI 按 backend 隐藏入口。
+	 * 进程开放；DSH/ACP 没有对应能力，UI 按 backend 隐藏入口。
 	 */
 	reloadResources(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionTargetedValue<PiCommand[]>>> {
 		return this.runTargetCommand(target, async (agentId) => {
@@ -671,7 +682,7 @@ export class SessionRuntimeCoordinator {
 
 	listRuntimeThinkingLevels(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionTargetedValue<string[] | undefined>>> {
 		return this.runTargetCommand(target, async (agentId) => {
-			// ACP does not own this Pi-specific RPC; callers use its own catalog instead.
+			// DSH does not own this Pi-specific RPC; callers use its host catalog instead.
 			if (typeof this.agents.getAvailableThinkingLevels !== "function") return undefined;
 			return this.agents.getAvailableThinkingLevels(agentId);
 		});
@@ -898,9 +909,9 @@ export class SessionRuntimeCoordinator {
 	}
 
 	/**
-	 * Apply a permission preset through the active runtime command path.
-	 * The preset is persisted only after the runtime accepts it, so catalog state
-	 * cannot claim a restricted mode while the live runtime is still unrestricted.
+	 * Apply a DSH permission preset through the active runtime command path.
+	 * The preset is persisted only after the host accepts it, so catalog state
+	 * cannot claim a restricted mode while the live host is still unrestricted.
 	 */
 	setRuntimePermission(target: SessionRuntimeTarget, preset: string): Promise<SessionCommandResult<SessionTargetedValue<AgentRuntimeState>>> {
 		return this.runTargetCommand(target, async (agentId) => {
@@ -922,7 +933,6 @@ export class SessionRuntimeCoordinator {
 	}
 
 	async stopRuntime(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionRuntimeTarget>> {
-		let reservation: RuntimeReplacement | undefined;
 		try {
 			// 停止以「活着的进程」为准：定时任务草稿会话被扫描合并 remap 后，渲染层可能
 			// 仍持有旧 sessionId/generation。只要 agentId 仍有 live 绑定，就用 live 绑定
@@ -933,56 +943,24 @@ export class SessionRuntimeCoordinator {
 			// 的恢复出口。跳过 lease 等待与断言，直接占 replacement 槽（新 dispatch 会被
 			// acquireDispatchLease 的 replacement 检查拒绝），dispatch 侧对「stop 期间回合死亡」
 			// 已有 unknownDelivery 收尾路径。
-			reservation = this.reserveBoundRuntime(stopTarget.sessionId, stopTarget.agentId, { ignoreDispatchLease: true });
-			const locator = this.catalog.getLocator(stopTarget.sessionId);
-			if (locator?.kind === "ssh") {
-				// stop 会销毁 gateway 消息缓存；必须在它之前捕获，且不能把远端路径交给本机 fs。
-				this.remoteStoppedMessageIdentities.capture(this.remoteMessageIdentityKey(locator), this.agents.getMessages(stopTarget.agentId));
-			}
-			await this.agents.stop(stopTarget.agentId);
-			this.requireCurrentReservation(reservation);
-			this.releaseRuntimeReplacement(reservation);
-			reservation = undefined;
-			this.unbindAgentUnchecked(stopTarget.agentId);
-			void this.logger?.info("session-runtime", "Runtime stopped", {
-				sessionId: stopTarget.sessionId,
-				agentId: stopTarget.agentId,
-				runtimeGeneration: stopTarget.runtimeGeneration,
-				// 渲染层原始目标仅入日志，便于排查「停止报会话不存在」类反馈。
-				requestedSessionId: target.sessionId,
-			});
-			return { ok: true, value: stopTarget };
+			const reservation = this.reserveBoundRuntime(stopTarget.sessionId, stopTarget.agentId, { ignoreDispatchLease: true });
+			return await this.stopReclaim.finishStop(stopTarget, reservation, target.sessionId);
 		} catch (error) {
 			return this.commandFailure(error);
-		} finally {
-			if (reservation && this.replacementByAgent.get(target.agentId) === reservation) {
-				this.releaseRuntimeReplacement(reservation);
-			}
 		}
 	}
 
+	/** 按 agentId 停止 agent（进程监控「停止」入口用）；实现见 `runtime/runtimeStopReclaim.ts`。 */
+	stopAgentById(agentId: string): Promise<SessionCommandResult<SessionRuntimeTarget | undefined>> {
+		return this.stopReclaim.stopAgentById(agentId);
+	}
+
 	/**
-	 * 按 agentId 停止 agent（进程监控「停止」入口用，调用方只有 agentId）。
-	 * 通过 sessionIdByAgent 反查会话并构造完整 target，复用 stopRuntime 的
-	 * 保留/解绑收尾，确保会话运行时状态同步；无会话绑定（游离 agent）时幂等直停。
+	 * 自动回收入口（IdleAgentReleaser 专用）：只停「确实空闲且不在发送」的 agent。
+	 * 判定与收尾见 `runtime/runtimeStopReclaim.ts`（尊重在途 dispatch lease）。
 	 */
-	async stopAgentById(agentId: string): Promise<SessionCommandResult<SessionRuntimeTarget | undefined>> {
-		try {
-			const binding = this.getRuntimeBinding(agentId);
-			if (!binding) {
-				await this.agents.stop(agentId);
-				void this.logger?.info("session-runtime", "Agent stopped (unbound)", { agentId });
-				return { ok: true, value: undefined };
-			}
-			const target: SessionRuntimeTarget = {
-				sessionId: binding.sessionId,
-				agentId,
-				runtimeGeneration: binding.runtimeGeneration,
-			};
-			return await this.stopRuntime(target);
-		} catch (error) {
-			return this.commandFailure(error);
-		}
+	stopAgentIfIdle(agentId: string): Promise<SessionCommandResult<SessionRuntimeTarget | undefined>> {
+		return this.stopReclaim.stopIfIdle(agentId);
 	}
 
 	async restartRuntime(target: SessionRuntimeTarget): Promise<SessionCommandResult<SessionRuntimeReplacement>> {
@@ -1076,7 +1054,7 @@ export class SessionRuntimeCoordinator {
 			this.pendingUiRequests.delete(key);
 			return;
 		}
-		if (!isInteractiveUiMethod(event.payload.method)) return;
+		if (typeof event.payload.method !== "string" || !["select", "confirm", "input", "editor", "batch_ask"].includes(event.payload.method)) return;
 		const options = Array.isArray(event.payload.options) ? event.payload.options.filter((option): option is string => typeof option === "string") : undefined;
 		const batchQuestions = Array.isArray(event.payload.batchQuestions) ? (event.payload.batchQuestions as AgentUiBatchQuestion[]) : undefined;
 		const batchReview = event.payload.batchReview === true;
@@ -1116,14 +1094,18 @@ export class SessionRuntimeCoordinator {
 	}
 
 	async respondToUi(input: SessionUiResponseInput): Promise<void> {
-		// 回答只经 `agents.sendUIResponse` 写回该 runtime 的 stdin（AgentManager 侧是纯 stdio 写，
-		// 没有本机路径参与）：远端 runtime 与本地走同一条链路，所以不再按 ssh locator 拒绝。
 		const binding = this.getRuntimeBinding(input.agentId);
 		if (!binding || binding.sessionId !== input.sessionId || binding.runtimeGeneration !== input.runtimeGeneration || this.agentIdBySession.get(input.sessionId) !== input.agentId) {
 			throw new Error("Session runtime binding changed before UI response");
 		}
 		const key = this.uiRequestKey(input.sessionId, input.requestId);
 		const pending = this.pendingUiRequests.get(key);
+		// 等待提示不占用审批队列。仅 ACP 可接收，由该次派发的计时器同步核验并消费 ID。
+		if (!pending && input.requestId.startsWith("codex-wait-") && this.agents.list().some((tab) => tab.id === input.agentId && tab.backend === "acp")) {
+			const result = await this.agents.sendUIResponse(input.agentId, input.requestId, input.response);
+			if (!isRecord(result) || result.accepted !== true) throw new Error("Codex wait request expired");
+			return;
+		}
 		if (!pending || pending.agentId !== input.agentId || pending.runtimeGeneration !== input.runtimeGeneration) {
 			throw new Error("Session UI request is not pending");
 		}
@@ -1280,7 +1262,8 @@ export class SessionRuntimeCoordinator {
 			this.unbindAgentUnchecked(agentId);
 			const runtimeGeneration = this.bind(sessionId, tab.id);
 			tab.runtimeGeneration = runtimeGeneration;
-			// C9：attach patch 收拢 backend 特判（重启后 attach 恢复依赖回写的运行时身份）。
+			// C9：attach patch 收拢 backend 特判（DSH 文件配对分支同时写 dshSessionId，
+			// 标题同步与重启后 attach 恢复依赖它）。
 			const restartPatch = this.buildAttachPatch(sessionId, tab, entry);
 			if (restartPatch) {
 				await this.catalog.attachRuntime(restartPatch);
@@ -1306,8 +1289,8 @@ export class SessionRuntimeCoordinator {
 		const entry = this.catalog.get(sessionId);
 		const expected = entry?.model;
 		if (!entry || !expected?.provider || !expected.modelId) return undefined;
-		// ACP 的模型由各自 CLI 管，catalog 里的 model 不代表运行时选择，只核对 pi。
-		if (entry.backend === "acp") return undefined;
+		// DSH/ACP 的模型由各自 host 管，catalog 里的 model 不代表运行时选择，只核对 pi。
+		if (entry.backend === "dsh" || entry.backend === "acp") return undefined;
 		let actual: SessionRuntimeModelSelection | undefined;
 		try {
 			actual = await this.agents.getRuntimeModelThinkingState?.(agentId);
@@ -1319,7 +1302,7 @@ export class SessionRuntimeCoordinator {
 		return { expected: `${expected.provider}/${expected.modelId}`, actual: `${actual.provider}/${actual.modelId}` };
 	}
 
-	private async sendOnce(input: SendSessionPromptInput): Promise<SendSessionPromptResult> {
+	private async sendOnce(input: SendSessionPromptInput, delivery: PromptDelivery): Promise<SendSessionPromptResult> {
 		const pipelineStartedAt = Date.now();
 		void this.logger?.info("session-perf", "Prompt pipeline started", {
 			sessionId: input.sessionId,
@@ -1331,7 +1314,10 @@ export class SessionRuntimeCoordinator {
 				sessionId: input.sessionId,
 				requestId: input.requestId,
 			});
-			tab = await this.ensureRuntime(input.sessionId);
+			const activation = this.ensureRuntime(input.sessionId);
+			const ready = delivery.deviceId ? await delivery.waitForActivation(activation) : await activation;
+			if (!ready) return this.rejected(input, "Cancelled before dispatch");
+			tab = ready;
 			void this.logger?.info("session-perf", "Runtime activation completed", {
 				sessionId: input.sessionId,
 				requestId: input.requestId,
@@ -1412,21 +1398,20 @@ export class SessionRuntimeCoordinator {
 					delivery: "unknown",
 				};
 			}
-			if (!this.isCurrentDispatchLease(lease)) {
-				return this.unknownDelivery(input, "Session runtime binding changed during prompt dispatch");
-			}
+			if (!this.isCurrentDispatchLease(lease)) return this.unknownDelivery(input, "Session runtime binding changed during prompt dispatch");
 			const currentTab = this.agents.list().find((candidate) => candidate.id === lease.agentId && !isTerminalAgent(candidate));
 			if (!currentTab) {
+				if (!result.accepted && result.delivery === "unknown" && result.i18nKey) return { ...result, sessionId: input.sessionId, requestId: input.requestId };
 				return this.unknownDelivery(input, "Session runtime stopped during prompt dispatch");
 			}
-			// C9：attach patch 收拢 backend 特判（回写运行时身份）。
+			// C9：attach patch 收拢 backend 特判（DSH 文件配对分支同时回写 dshSessionId）。
 			const dispatchEntry = this.catalog.get(input.sessionId);
 			const dispatchPatch = dispatchEntry ? this.buildAttachPatch(input.sessionId, currentTab, dispatchEntry) : null;
-			if (dispatchPatch) {
+			if (dispatchPatch && result.accepted) {
 				// Prompt acceptance is the latency-sensitive boundary. Catalog persistence is
 				// recovery metadata and must not keep the composer in a sending state; failures
 				// are intentionally isolated from the already accepted prompt.
-				// ACP 预热只绑会话 id、保持 draft；真正发出去才 promoteToActive。
+				// DSH 预热只绑 host id、保持 draft；真正发出去才 promoteToActive。
 				void this.catalog
 					.attachRuntime({
 						...dispatchPatch,
@@ -1455,6 +1440,8 @@ export class SessionRuntimeCoordinator {
 		// 迟到请求）。先进原有激活/绑定状态机前统一归一化，否则同一会话会在旧 ID 上另起一个
 		// runtime（两个进程、两份历史，且旧 ID 在 catalog 里已经不存在）。
 		const canonicalSessionId = this.canonicalSessionId(sessionId);
+		const updating = this.contextUpdates.wait(canonicalSessionId);
+		if (updating) return updating.then(() => this.ensureRuntime(canonicalSessionId));
 		const existing = this.activationBySession.get(canonicalSessionId);
 		if (existing) return existing;
 		const activation = this.activate(canonicalSessionId).finally(() => {
@@ -1536,11 +1523,11 @@ export class SessionRuntimeCoordinator {
 		const created = !tab;
 		if (!tab) {
 			// standby 池认领（仅 pi 网关实现，其余返回 null）：只服务「无既有会话文件」的新会话——
-			// 历史会话必须 --session 恢复；ACP 会话与 pi 进程形态不同，回退正常创建。
+			// 历史会话必须 --session 恢复，dsh 会话与 pi 进程形态不同，都回退正常创建。
 			// 认领到的进程模型/扩展是 spawn 时快照：模型/思考档由下面的 applyLatestPreferences
 			// 按 catalog 最新值热补；扩展/代理等 spawn-only 输入靠 AgentManager 的指纹比对，
 			// 不一致根本不会被认领。created 保持 true：认领的进程归本次激活所有，失败清理必须能停掉它。
-			if (entry.backend !== "acp" && !entry.filePath) {
+			if (entry.backend !== "dsh" && entry.backend !== "acp" && !entry.filePath) {
 				tab = (await this.agents.claimStandbyAgent?.({ projectId: entry.projectId, sessionId, noSession: entry.noSession }).catch(() => null)) ?? undefined;
 			}
 		}
@@ -1558,10 +1545,11 @@ export class SessionRuntimeCoordinator {
 				environment: entry.environment,
 				source: entry.source,
 				backend: entry.backend,
-				// ACP：acpSessionId 存在则 session/load 恢复旧会话；工具选择复用 agentPreset
-				// 字段（AcpToolConfig.id），草稿预选优先 acpToolId。
-				acpSessionId: entry.backend === "acp" ? entry.acpSessionId : undefined,
-				...(entry.backend === "acp" ? { agentPreset: entry.acpToolId ?? entry.agentPreset, additionalDirectories: entry.additionalDirectories } : {}),
+				dshSessionId: entry.backend === "dsh" ? entry.dshSessionId : undefined,
+				// DSH agent 预设（会话「模式」）：草稿期预选，新建 host 会话时随 sessions.create
+				// 应用；attach 已有会话时由 DshAgentManager 从 host list 行读回（本字段被忽略）。
+				agentPreset: entry.backend === "dsh" ? entry.agentPreset : undefined,
+				...acpAgentCreateFields(entry),
 				wslDistro: entry.wslDistro,
 				wslUser: entry.wslUser,
 				importedSourceId: entry.importedSourceId,
@@ -1584,8 +1572,14 @@ export class SessionRuntimeCoordinator {
 			await this.applyLatestPreferences(sessionId, tab.id);
 		} catch (error) {
 			if (created) {
-				// 激活失败兜底：ACP 的 agent 侧会话可能已创建，先落 acpSessionId 再停，
-				// 避免每次重试新建孤儿。
+				// 激活失败兜底：DSH 的 host 会话已在 $DSH_HOME 创建，先落 dshSessionId
+				// 再停运行时，避免每次重试新建孤儿。保持 draft——还没开聊，不能抬成 active。
+				if (tab.backend === "dsh" && tab.sessionId) {
+					// 连同 host 实际 preset 一起回写：host 会话已存在，胶囊要展示真实模式而不是
+					// 回落默认值（否则界面显示一种、重试时用的又是另一种）。
+					await this.catalog.attachRuntime({ sessionId, dshSessionId: tab.sessionId, ...(tab.agentPreset ? { agentPreset: tab.agentPreset } : {}) }).catch(() => undefined);
+				}
+				// ACP 同理：agent 侧会话可能已创建，先落 acpSessionId 再停，避免重试新建孤儿。
 				if (tab.backend === "acp" && tab.sessionId) {
 					await this.catalog.attachRuntime({ sessionId, acpSessionId: tab.sessionId }).catch(() => undefined);
 				}
@@ -1607,8 +1601,8 @@ export class SessionRuntimeCoordinator {
 
 		const runtimeGeneration = this.bind(sessionId, tab.id);
 		tab.runtimeGeneration = runtimeGeneration;
-		// C9：attach patch 收拢 backend 特判——非 pi 后端没有本机会话文件，运行时会话 id
-		// 回写 catalog 后重启 activate 走 attach 恢复。
+		// C9：attach patch 收拢 backend 特判——DSH 会话没有 pi 会话文件，DSH sessionId
+		// 由 host 持久化（$DSH_HOME），回写 catalog 后重启 activate 走 attach 恢复。
 		const activatePatch = this.buildAttachPatch(sessionId, tab, entry);
 		if (activatePatch) {
 			await this.catalog.attachRuntime(activatePatch);
@@ -1617,8 +1611,8 @@ export class SessionRuntimeCoordinator {
 		// 且在偏好应用（setModel/setThinking）之后执行，渲染层底栏拿到的是真实模型而不是旧残留。
 		await this.agents.publishRuntimeState(tab.id).catch(() => undefined);
 		// standby 补热：本次激活可能消耗了池化进程（或用户正连续开新会话），后台补一个待命。
-		// 仅 pi 后端补（ACP 无进程池概念）；ensure 自身幂等，且受 standbyRuntimeEnabled 设置闸。
-		if (entry.backend !== "acp") this.agents.ensureStandbyAgent?.(entry.projectId);
+		// 仅 pi 后端补（dsh 无进程池概念）；ensure 自身幂等，且受 standbyRuntimeEnabled 设置闸。
+		if (entry.backend !== "dsh" && entry.backend !== "acp") this.agents.ensureStandbyAgent?.(entry.projectId);
 		return tab;
 	}
 
@@ -1626,7 +1620,9 @@ export class SessionRuntimeCoordinator {
 	 * 会话运行时身份 → catalog attach patch（C9 收拢点）。**按 locator 路由**，三条互斥分支：
 	 * - 远端会话（ssh 条目，或属于远端项目的会话）：只回写 ssh 身份（hostId + pi 上报的远端会话文件），
 	 *   **绝不**把远端路径写进本机 `filePath`（那会让同一远端会话在 catalog 里出现两条记录）；
-	 * - ACP：只回写 acpSessionId，**绝不写 filePath/piSessionId**（历史在 agent 侧，无本地文件）；
+	 * - DSH：只回写 dshSessionId，**绝不写 filePath/piSessionId**（2026-08 兼容期教训：
+	 *   dsh 的 tab.sessionPath 是 host 的 zstd 会话文件，曾随文件分支落盘导致 pi 侧把
+	 *   zstd 文件当 pi 会话文件启动（pi exited code=1））；
 	 * - 通用/pi 本机：sessionPath + piSessionId 落「文件配对」分支（行为与以前逐字一致）。
 	 * 返回 null 表示无需回写（匿名会话等）。
 	 */
@@ -1634,7 +1630,18 @@ export class SessionRuntimeCoordinator {
 		sessionId: string,
 		tab: Pick<AgentTab, "sessionPath" | "sessionId" | "backend" | "agentPreset">,
 		entry: Pick<SessionCatalogEntry, "noSession" | "backend" | "projectId">,
-	): { sessionId: string; filePath?: string; piSessionId?: string; acpSessionId?: string; agentPreset?: string; promoteToActive?: boolean; remoteLocator?: SshSessionLocator } | null {
+	): { sessionId: string; filePath?: string; piSessionId?: string; dshSessionId?: string; acpSessionId?: string; agentPreset?: string; promoteToActive?: boolean; remoteLocator?: SshSessionLocator } | null {
+		if (entry.backend === "dsh") {
+			return tab.sessionId && !entry.noSession
+				? {
+						sessionId,
+						dshSessionId: tab.sessionId,
+						// DSH 会话的 preset 只在 host 会话 header 里（草稿预选可能被 host 修正），
+						// attach/新建后把实际值回写 catalog，头部胶囊展示真实模式。
+						...(tab.agentPreset ? { agentPreset: tab.agentPreset } : {}),
+					}
+				: null;
+		}
 		// ACP：只回写 acpSessionId（历史在 agent 侧，无本地文件）；agentPreset（工具 id）
 		// 回写作展示镜像。
 		if (entry.backend === "acp") {
@@ -1699,7 +1706,7 @@ export class SessionRuntimeCoordinator {
 	 * error 终态 agent 的原进程复活：进程仍存活（回复级错误不会杀进程）时把状态
 	 * 回复为 idle 并复用，避免「激活即抛启动失败」或「发消息就杀掉活进程重建」
 	 * （重建在扩展有问题时还会触发无插件回退，Issue #218）。
-	 * 网关未实现该能力（acp）或进程确已死亡时返回 false，调用方走原终态路径。
+	 * 网关未实现该能力（dsh）或进程确已死亡时返回 false，调用方走原终态路径。
 	 */
 	private reviveTerminalAgent(agentId: string): boolean {
 		if (typeof this.agents.reviveIfProcessAlive !== "function") return false;
@@ -1710,6 +1717,11 @@ export class SessionRuntimeCoordinator {
 			});
 		}
 		return revived;
+	}
+
+	/** 闲置释放器专用的 error → idle 复原；准入判定见 `runtime/runtimeStopReclaim.ts`。 */
+	reviveIdleErrorAgent(agentId: string): boolean {
+		return this.stopReclaim.reviveErrorAgent(agentId);
 	}
 
 	private async waitUntilReady(initialTab: AgentTab): Promise<AgentTab> {
@@ -1979,7 +1991,7 @@ export class SessionRuntimeCoordinator {
 	}
 
 	/**
-	 * pi 历史会话文件改写：未落盘 / 仍在运行一律拒绝。
+	 * pi 历史会话文件改写：DSH / 未落盘 / 仍在运行一律拒绝。
 	 * 运行中改文件再 switch_session 会和用户「先停再改、下次发送才激活」的产品规则冲突。
 	 * 实现见 `runtime/remoteMessageMutation.ts`（catalog 写面与错误分类同域）。
 	 */
@@ -2076,7 +2088,7 @@ export class SessionRuntimeCoordinator {
 		return `${sessionId}\u0000${requestId}`;
 	}
 
-	private hasPendingUiRequest(sessionId: string, agentId: string): boolean {
+	hasPendingUiRequest(sessionId: string, agentId: string): boolean {
 		for (const pending of this.pendingUiRequests.values()) {
 			if (pending.sessionId === sessionId && pending.agentId === agentId) return true;
 		}
@@ -2088,21 +2100,6 @@ export class SessionRuntimeCoordinator {
 			if (pending.sessionId === sessionId && (!agentId || pending.agentId === agentId)) {
 				this.pendingUiRequests.delete(key);
 			}
-		}
-	}
-
-	private pruneDeliveryCache(): void {
-		const now = Date.now();
-		for (const [key, entry] of this.deliveryByRequest) {
-			if (entry.settled && now - entry.createdAt > DELIVERY_CACHE_TTL_MS) {
-				this.deliveryByRequest.delete(key);
-			}
-		}
-		if (this.deliveryByRequest.size <= DELIVERY_CACHE_MAX_ENTRIES) return;
-		for (const [key, entry] of this.deliveryByRequest) {
-			if (!entry.settled) continue;
-			this.deliveryByRequest.delete(key);
-			if (this.deliveryByRequest.size <= DELIVERY_CACHE_MAX_ENTRIES) break;
 		}
 	}
 

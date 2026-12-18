@@ -12,7 +12,7 @@ import { SelectionInlineToolbar } from "./SelectionInlineToolbar";
 
 export type SelectionToolHostProps = {
 	/**
-	 * 「发送到会话」：由 App 装配层实现（新建草稿会话 + 注入角色设定）。
+	 * 「发送到会话」：由 App 装配层实现（新建草稿会话 + 注入角色设定：pi 隐藏 / dsh 可见前缀）。
 	 * 返回 false 表示宿主已 toast 过具体失败原因；工具栏只在 Promise reject 时补通用错误。
 	 */
 	onSendToSession: (input: { agentId: string; text: string }) => Promise<boolean>;
@@ -125,7 +125,7 @@ export function SelectionToolHost({ onSendToSession }: SelectionToolHostProps) {
 								onMouseDown={(event) => event.preventDefault()}
 								onClick={openToolbarFromSelection}
 								aria-label={toolbarTitle}
-								className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-border bg-popover px-3 text-xs font-medium text-popover-foreground shadow-md transition-colors hover:bg-accent-soft"
+								className="inline-flex h-[30px] items-center gap-1 rounded-full border border-border bg-popover px-3 text-xs font-medium text-popover-foreground shadow-md transition-colors hover:bg-accent-soft"
 							>
 								<span className="text-sm leading-none" aria-hidden="true">
 									<AgentIcon icon={defaultAgent?.icon ?? ""} />

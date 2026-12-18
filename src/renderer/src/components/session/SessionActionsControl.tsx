@@ -13,8 +13,8 @@ import { SessionMenuItems, type SessionMenuModel, type SessionMenuRunControl } f
  * - 常驻可见：hover 才出现等于右键菜单，不是快捷入口；
  * - 小体量：28px 高（与头部常规图标齐平），两个动作图标 + 一个下拉箭头，不是带边框的一排按钮；
  * - 功能收口：原来 Tab 栏右上角的「⋯」全部菜单项搬进这个「⋯」，Tab 栏不再有第二个菜单钮；
- * - 只对 pi 显示运行/重载快捷钮（ACP 外部 CLI 没有会话级进程语义），
- *   但「⋯」对所有后端保留，否则 ACP 会丢掉重命名/导出/工具开关等入口。
+ * - 只对 pi 显示运行/重载快捷钮（DSH 共享 host、ACP 外部 CLI 没有会话级进程语义），
+ *   但「⋯」对所有后端保留，否则 DSH/ACP 会丢掉重命名/导出/工具开关等入口。
  *
  * 视觉上无外框、无底色、无阴影；hover 只有一个小圆角反馈块。
  */
@@ -60,7 +60,11 @@ export function SessionActionsControl(props: { runControl?: SessionMenuRunContro
 					type="button"
 					variant="ghost"
 					size="icon-sm"
-					className="h-7 w-7 min-w-0 rounded-md rounded-r-none border-0 bg-transparent px-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+					// 红色只留给「停止回答」这个打断动作；启动/重启是常规操作，红色会被读成「出错了」。
+					className={cn(
+						"h-7 w-7 min-w-0 rounded-md rounded-r-none border-0 bg-transparent px-0 transition-[color,background-color,transform] duration-fast ease-out-quint active:scale-90",
+						primaryAction === "abort" ? "text-destructive hover:bg-destructive/10 hover:text-destructive" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+					)}
 					disabled={primaryDisabled}
 					title={primaryLabel}
 					aria-label={primaryLabel}
@@ -74,7 +78,7 @@ export function SessionActionsControl(props: { runControl?: SessionMenuRunContro
 					type="button"
 					variant="ghost"
 					size="icon-sm"
-					className="h-7 w-7 min-w-0 rounded-none border-0 bg-transparent px-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+					className="h-7 w-7 min-w-0 rounded-none border-0 bg-transparent px-0 text-muted-foreground transition-[color,background-color,transform] duration-fast ease-out-quint hover:bg-accent hover:text-foreground active:scale-90"
 					disabled={reloadDisabled}
 					// 悬停提示只用短文案「重载」：长句说明放在菜单项里，工具条上不铺一长串。
 					title={reloadLabel}
@@ -90,7 +94,7 @@ export function SessionActionsControl(props: { runControl?: SessionMenuRunContro
 						type="button"
 						variant="ghost"
 						size="icon-sm"
-						className={cn("h-7 min-w-0 border-0 bg-transparent px-0 text-muted-foreground hover:bg-accent hover:text-foreground", isPiRuntime ? "w-5 rounded-md rounded-l-none" : "w-7 rounded-md")}
+						className={cn("h-7 min-w-0 border-0 bg-transparent px-0 text-muted-foreground transition-[color,background-color,transform] duration-fast ease-out-quint hover:bg-accent hover:text-foreground active:scale-90", isPiRuntime ? "w-5 rounded-md rounded-l-none" : "w-7 rounded-md")}
 						aria-label={t("runControl.moreActions")}
 						title={t("runControl.moreActions")}
 					>

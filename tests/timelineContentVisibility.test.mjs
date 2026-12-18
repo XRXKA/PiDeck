@@ -24,8 +24,9 @@ test("long-session window governance stays via turn-based history loading", () =
 	const controller = sessionTimelineControllerSource;
 	assert.doesNotMatch(controller, /useMessagePagination/);
 	assert.match(controller, /resolveHistoryPageSize\(source\)/);
-	assert.match(controller, /const \{ before, beforeEntryId \} = earlierHistoryCursor;/);
-	assert.match(controller, /readRecordMessagePage\(sessionId, before \?\? undefined, pageSize, \{ beforeEntryId \}\)/);
+	assert.match(controller, /const before = diskPage \? diskPage.nextBefore : earlierHistoryCursor\?\.before;/);
+	assert.match(controller, /const beforeEntryId = diskPage \? diskPage.nextBeforeEntryId : earlierHistoryCursor\?\.beforeEntryId;/);
+	assert.match(controller, /readRecordMessagePage\(sessionId, before \?\? undefined, pageSize, pageOptions\)/);
 });
 
 test("single-turn DOM stays light via default-collapsed process group", () => {
@@ -63,7 +64,7 @@ test("user messages fold long text beyond 8 lines with an expand toggle", () => 
 });
 
 test("compaction card stays retired: no dashed summary card, no compaction copy", () => {
-	// 压缩摘要卡片按产品决策下线：压缩进行态由 RespondingIndicator
+	// 压缩摘要卡片按产品决策下线（与 dsh 后端行为对齐）：压缩进行态由 RespondingIndicator
 	// 「正在压缩」承担，compaction system 消息在 SessionMessageTimeline 里不渲染。
 	// 旧卡专用的 Minimize 图标行、虚线摘要框、app.compactionExpand 文案已一并移除；
 	// 此断言固化下线事实，防止卡片未走评审悄悄回来。

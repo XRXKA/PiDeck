@@ -2112,6 +2112,41 @@ test("same-generation snapshots keep flowing while the binding is alive", () => 
 	assert.equal(store.get(atoms.sessionMessagesCacheAtom)["session-a"].messages[1].text, "final");
 });
 
+test("scroll pages retain nine turns and can reverse direction at either edge", () => {
+	const atoms = loadAtoms();
+	const store = createStore();
+	const all = Array.from({ length: 40 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: "body", meta: { entryId: "e" + i } }));
+	const sessionId = "session-a";
+	const entry = () => store.get(atoms.sessionMessagesCacheAtom)[sessionId];
+	store.set(atoms.cacheSessionMessagesAtom, { sessionId, source: "disk", messages: all.slice(22), page: { total: 40, nextBefore: 22, nextBeforeEntryId: "e22" } });
+	assert.equal(store.set(atoms.prependSessionMessagePageAtom, { sessionId, before: 22, expectedRevision: entry().revision, scrolling: true, page: { total: 40, messages: all.slice(18, 22), nextBefore: 18, nextBeforeEntryId: "e18" } }), true);
+	assert.equal(entry().page.nextAfterEntryId, "e35");
+	assert.deepEqual(
+		Array.from(entry().messages, (m) => m.id),
+		all.slice(18, 36).map((m) => m.id),
+	);
+	assert.equal(store.set(atoms.appendSessionMessagePageAtom, { sessionId, afterEntryId: "e35", expectedRevision: entry().revision, scrolling: true, page: { total: 40, messages: all.slice(36), nextBefore: 36 } }), true);
+	assert.equal(entry().page.nextBeforeEntryId, "e22");
+	assert.deepEqual(
+		Array.from(entry().messages, (m) => m.id),
+		all.slice(22).map((m) => m.id),
+	);
+});
+
+test("forward disk paging evicts complete turns and retains the previous cursor", () => {
+	const atoms = loadAtoms(),
+		store = createStore();
+	const all = Array.from({ length: 40 }, (_, i) => ({ id: "m" + i, role: i % 2 ? "assistant" : "user", text: "body", meta: { entryId: "e" + i } }));
+	store.set(atoms.cacheSessionMessagesAtom, { sessionId: "session-a", messages: all.slice(0, 36), source: "disk", page: { total: 40, nextBefore: null, nextAfterEntryId: "e35" } });
+	const entry = () => store.get(atoms.sessionMessagesCacheAtom)["session-a"];
+	assert.equal(store.set(atoms.appendSessionMessagePageAtom, { sessionId: "session-a", expectedRevision: entry().revision, afterEntryId: "e35", page: { messages: all.slice(36), total: 40, nextBefore: 36 } }), true);
+	assert.deepEqual(
+		Array.from(entry().messages, (m) => m.id),
+		all.slice(4).map((m) => m.id),
+	);
+	assert.equal(entry().page.nextBeforeEntryId, "e4");
+});
+
 test("disk history sliding window preserves requested pages and both recovery edges", () => {
 	const atoms = loadAtoms(),
 		store = createStore();
@@ -2175,6 +2210,32 @@ test("bidirectional disk page merge advances only the entry anchor and preserves
 	assert.equal(entry().page.nextBefore, 2);
 	assert.equal(entry().page.nextAfterEntryId, "e4");
 	assert.equal(store.set(atoms.appendSessionMessagePageAtom, { sessionId: "session-a", afterEntryId: "e2", expectedRevision: entry().revision, page: { total: 6, nextBefore: 2, messages: [{ id: "duplicate", role: "user", text: "q2", meta: { entryId: "e3" } }] } }), false);
+});
+
+test("an oversized newer page cannot skip its unseen prefix or consume a stalled cursor", () => {
+	const atoms = loadAtoms();
+	const store = createStore();
+	const entry = () => store.get(atoms.sessionMessagesCacheAtom)["session-a"];
+	const message = (index, text) => ({ id: `m${index}`, role: "assistant", text, meta: { entryId: `e${index}` } });
+	store.set(atoms.cacheSessionMessagesAtom, { sessionId: "session-a", source: "disk", messages: [message(1, "old")], page: { total: 4, nextBefore: null, nextAfterEntryId: "e1" } });
+	const largeText = "x".repeat(3 * 1024 * 1024);
+	const append = (page) => store.set(atoms.appendSessionMessagePageAtom, { sessionId: "session-a", expectedRevision: entry().revision, afterEntryId: entry().page.nextAfterEntryId, page });
+	const before = entry();
+	assert.equal(append({ total: 4, nextBefore: 1, nextAfterEntryId: "e1", messages: [] }), false);
+	assert.strictEqual(entry(), before);
+	assert.equal(append({ total: 4, nextBefore: 1, messages: [message(2, largeText), message(3, largeText), message(4, "tail")] }), true);
+	assert.deepEqual(
+		Array.from(entry().messages, (item) => item.id),
+		["m1", "m2"],
+	);
+	assert.equal(entry().page.nextAfterEntryId, "e2");
+	assert.equal(append({ total: 4, nextBefore: 2, messages: [message(3, largeText), message(4, "tail")] }), true);
+	assert.deepEqual(
+		Array.from(entry().messages, (item) => item.id),
+		["m3", "m4"],
+	);
+	assert.equal(entry().page.nextBeforeEntryId, "e3");
+	assert.equal(entry().page.nextAfterEntryId, undefined);
 });
 
 test("prependSessionMessagePageAtom dedupes overlapping pages by entryId", () => {

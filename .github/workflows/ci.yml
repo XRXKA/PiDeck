@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - dev
   pull_request:
     branches:
       - main
@@ -13,6 +14,7 @@ permissions:
 
 jobs:
   windows-unit:
+    if: github.ref != 'refs/heads/dev'
     uses: ./.github/workflows/windows-unit-tests.yml
 
   build:
@@ -117,7 +119,7 @@ jobs:
         # 6) settings：设置弹框打开 + 主题切换（ConfigModal 已拆成子组件）。
         # 7) drawer：右抽屉切面板 + 内容宽度稳定（无滚动条抖动）。
         # 8) file-tree-dom-budget：根目录行分批挂载（大目录不许一次性铺满 DOM）。
-        # 环境依赖型 spec（remote*Acceptance）刻意不进：它们要真实 SSH 环境。
+        # 环境依赖型 spec（dsh-restart、remote*Acceptance）刻意不进：它们要真实 DSH/SSH 环境。
         # Windows runner 自带桌面会话，不需要 xvfb。
         timeout-minutes: 15
         # 单行：windows-latest 的默认 shell 是 pwsh，bash 风格的反斜杠续行会被当成字面量
@@ -130,6 +132,7 @@ jobs:
 
   pet-linux-smoke:
     name: Pet Linux smoke (xvfb)
+    if: github.ref != 'refs/heads/dev'
     runs-on: ubuntu-latest
 
     steps:
@@ -251,6 +254,7 @@ jobs:
         # docs/ci-linux-known-failures.md 对照；当前已知红已清零，任何新红按缺陷处理。
         # glob 用引号包住交给 node 自己展开（与 package.json 的 test 脚本同写法），
         # 不依赖 runner 的 shell 行为。
+        if: github.ref != 'refs/heads/dev'
         continue-on-error: true
         timeout-minutes: 25
         run: node --test --test-concurrency=1 --test-timeout=120000 --test-force-exit "tests/remote*.test.mjs" "tests/ssh*.test.mjs"

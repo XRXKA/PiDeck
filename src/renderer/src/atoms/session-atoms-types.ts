@@ -6,12 +6,13 @@
  * 编译后不产生 require，不会给测试的手写 vm 加载器添依赖。
  * 入口 `session-atoms.ts` 用 `export *` 转出，所有既有 import 不变。
  */
-import type { AgentBackend, AgentRuntimeState, AgentStatus, AgentUiRequest, ChatMessage, RemoteSessionExtensions, SessionHistoryUnavailableReason, SessionMessagePage } from "../../../shared/types";
+import type { AgentActivity, AgentBackend, AgentRuntimeState, AgentStatus, AgentUiRequest, ChatMessage, RemoteSessionExtensions, SessionHistoryUnavailableReason, SessionMessagePage } from "../../../shared/types";
 
 export type SessionRuntimeViewState = {
 	agentId?: string;
 	runtimeGeneration: number;
 	status: AgentStatus | "detached";
+	activity?: AgentActivity;
 	state?: AgentRuntimeState;
 	updatedAt: number;
 	projectId?: string;
@@ -28,7 +29,7 @@ export type SessionRuntimeViewState = {
 	 * 远端会话标记（agents:state 载荷透传自 `AgentTab.remoteTrustUnhandled`）：这条会话的远端项目
 	 * trust 由 PiDeck 的决策表管理（P4.4b）。它只决定**是否**显示 trust 提示；四种展示态由决策表合成
 	 * （见 `remote-trust-atoms.ts` 的 `sessionRemoteTrustStateAtomFamily`），不以 pi 事件为准。
-	 * undefined/false = 本地/WSL/生图会话，或旧 main 的载荷没带这个字段；
+	 * undefined/false = 本地/WSL/DSH/生图会话，或旧 main 的载荷没带这个字段；
 	 * 消费端（RemoteSessionTrustNotice）按「无标记 = 不显示提示」处理，不报错。
 	 */
 	remoteTrustUnhandled?: boolean;
@@ -37,7 +38,7 @@ export type SessionRuntimeViewState = {
 	 * 只认它的 `applied`；空数组 + reason = 本轮降级，UI 必须禁用入口而不是让用户选了没反应。
 	 */
 	remoteExtensions?: RemoteSessionExtensions;
-	/** 运行时后端：agents:state 事件透传，侧栏徽章/配对用。 */
+	/** 运行时后端（pi/dsh）：agents:state 事件透传，侧栏徽章/配对用。 */
 	backend?: AgentBackend;
 };
 
@@ -55,7 +56,7 @@ export type SessionLoadState = {
 	error?: string;
 	/**
 	 * 结构化不可用原因（与 status:"error" 配合）：区分「读盘真的失败」与
-	 * 「历史暂时读不了但用户可恢复」。
+	 * 「历史暂时读不了但用户可恢复」。当前只有 DSH host 被手动停止一种。
 	 */
 	reason?: SessionHistoryUnavailableReason;
 };

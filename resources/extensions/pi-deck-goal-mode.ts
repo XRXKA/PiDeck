@@ -1,7 +1,7 @@
 /**
  * PiDeck Goal Mode Extension
  *
- * 为 composer「目标模式」提供 pi 侧实现：
+ * 为 composer「目标模式」提供 pi 侧实现（DSH 走 host ctx.goals，不走本扩展）：
  * - renderer 在 agentMessage 里加入隐藏标记，input 钩子识别后进入目标态；
  * - 围绕一条 objective 自动续轮（agent_end → followUp），直到完成 / 暂停 / 阻塞 / 轮次上限；
  * - 切回普通模式发出的下一条无标记消息会暂停目标（不清除，可再切回恢复）。
@@ -151,7 +151,7 @@ export default function piDeckGoalModeExtension(pi: ExtensionAPI): void {
 	}
 
 	/**
-	 * 派发一轮目标续跑：agent_end 自动续轮与 /goal resume 手动恢复共用。
+	 * 派发一轮目标任务：/goal 首轮、手动恢复与 agent_end 自动续轮共用。
 	 * deliverAs "followUp"（流式中排队）/ triggerTurn（空闲时直接起一轮）
 	 * 让「恢复」真正驱动一轮模型，而不是只把 phase 标回 active 后空转。
 	 */
@@ -204,8 +204,9 @@ export default function piDeckGoalModeExtension(pi: ExtensionAPI): void {
 				return;
 			}
 			if (raw) {
-				state = { ...state, roundsStarted: 0 };
 				setActive(ctx, raw);
+				// 斜杠命令会消费输入，不像 composer 的 transform 会自然启动首轮。
+				kickOffContinuation();
 				return;
 			}
 			if (!state.objective) {

@@ -28,6 +28,8 @@ import { ipcChannels } from "../../../shared/ipc";
 import { openSystemPath } from "../../fs/openPath";
 import type { AcpAgentManager } from "../../acp/AcpAgentManager";
 import { registerAcpIpc } from "../../ipc/acpIpc";
+import { managedProcessEnv } from "../../process/managedProcessOwner";
+import { resolveAcpProxySettings } from "../../sessions/sessionProxyPolicy";
 import type { PiLocator } from "../../pi/PiLocator";
 import type { PiAuthService } from "../../pi/auth/PiAuthService";
 import type { EnhancePromptService } from "../../pi/enhance/EnhancePromptService";
@@ -163,6 +165,7 @@ export function registerAgentsStack(ctx: AgentsStackContext): void {
 	// quitApp 先置 ctx.getIsQuitting()，与托盘「退出」菜单同一写法，避免 closeToTray 把退出吞成隐藏到托盘。
 	registerAcpIpc({
 		settingsStore,
+		localTools: acpAgentManager.localTools,
 		// 会话级配置桥惰性取 manager:注册时(此处)尚未实例化(4786 行 opt-in 段),
 		// 与生命周期依赖同一条惰性模式。查询/下发两个出口都补模型倍率注解。
 		getSessionManager: () =>
@@ -177,6 +180,12 @@ export function registerAgentsStack(ctx: AgentsStackContext): void {
 		getLifecycleDeps: () => ({
 			createInvocation: (command, args) => piLocator.createInvocation(command, args),
 			spawn: (command, args, options) => spawn(command, args, { timeout: options.timeout, windowsHide: true }),
+		}),
+		// 用量探针复用 ACP 进程同款 env（全局/ACP 代理 + 工具级 env），值不进日志。
+		getUsageDeps: () => ({
+			createInvocation: (command, args) => piLocator.createInvocation(command, args),
+			createEnv: (tool) => managedProcessEnv({ ...piLocator.createProcessEnv(resolveAcpProxySettings(settingsStore.get())), ...(tool.env ?? {}) }),
+			spawn: (command, args, options) => spawn(command, args, options),
 		}),
 	});
 	registerDataEnvIpc({

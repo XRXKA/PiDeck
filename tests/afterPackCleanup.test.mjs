@@ -98,7 +98,7 @@ test("repack unpack glob keeps native binaries, hostEntry and runnerConsolePrelo
 		"node_modules/node-pty/prebuilds/win32-x64/pty.node",
 		"node_modules/sql.js/dist/sql-wasm.wasm",
 		"node_modules/@img/sharp-win32-x64/lib/libvips-42.dll",
-		"node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.3",
+		"node_modules/@deepseek-ai/dsh-attachment-local/node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.3",
 	]);
 	assert.match(String(glob), /hostEntry\.js/);
 	assert.match(String(glob), /runnerConsolePreload\.js/);
@@ -107,12 +107,17 @@ test("repack unpack glob keeps native binaries, hostEntry and runnerConsolePrelo
 	assert.match(String(glob), /\*\.dll/);
 	assert.match(String(glob), /\*\.so\*/);
 	assert.doesNotMatch(String(glob), /\*\.js/);
+	// asar 用 minimatch(绝对路径, unpack, {matchBase:true}) 匹配，带路径分隔符的 ** 模式
+	// 在祖先目录以 . 开头时（TMPDIR=~/.config/alma/scratch、~/.cache/build 等）整段失配，
+	// 原生模块静默留在 asar 内、打包版终端不可用。unpack 模式必须只按 basename。
+	assert.doesNotMatch(String(glob), /[\\/]/, "unpack 模式不能带路径分隔符，否则点目录下的构建路径会静默失配");
 });
 
 test("package.json unpacks node-pty, hostEntry and runnerConsolePreload", () => {
 	const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 	const unpack = pkg.build?.asarUnpack ?? [];
 	assert.ok(unpack.includes("node_modules/node-pty/**"), "asarUnpack must list node-pty; otherwise terminal:ensure fails in the installed app (#154)");
+	assert.ok(unpack.includes("node_modules/@deepseek-ai/dsh-subprocess-local/node_modules/node-pty/**"), "asarUnpack must list the nested DSH node-pty 1.2 prebuild used by dsh-subprocess-local");
 	assert.ok(unpack.includes("out/main/runnerConsolePreload.js"), "asarUnpack must list runnerConsolePreload.js so fallback plain node spawns can --require it");
 });
 
@@ -194,19 +199,19 @@ test("afterPack cleanup keeps versioned libvips shared objects unpacked", async 
 	try {
 		const sourceDir = join(appOutDir, "fixture");
 		const archive = join(appOutDir, "resources", "app.asar");
-		const libvipsPath = join(sourceDir, "node_modules", "@img", "sharp-libvips-linux-x64", "lib", "libvips-cpp.so.8.18.3");
+		const libvipsPath = join(sourceDir, "node_modules", "@deepseek-ai", "dsh-attachment-local", "node_modules", "@img", "sharp-libvips-linux-x64", "lib", "libvips-cpp.so.8.18.3");
 		await put(libvipsPath, "ELF_SHARED_LIBRARY");
 		await put(join(dirname(libvipsPath), "README.md"), "fixture documentation that forces a repack\n");
 		await mkdir(dirname(archive), { recursive: true });
 		await createAsarPackageWithOptions(sourceDir, archive, { unpack: "*.so*" });
 
-		const relativeLibvipsPath = "node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.3";
+		const relativeLibvipsPath = "node_modules/@deepseek-ai/dsh-attachment-local/node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.3";
 		assert.equal(isUnpackedInHeader(archive, relativeLibvipsPath), true, "fixture must start with libvips outside app.asar");
 
 		await afterPackCleanup({ appOutDir, verifyNodePtyRuntime: false });
 
 		assert.equal(isUnpackedInHeader(archive, relativeLibvipsPath), true, "repacking asar must preserve versioned ELF libraries outside app.asar");
-		assert.equal(normalizedEntries(archive).includes("node_modules/@img/sharp-libvips-linux-x64/lib/README.md"), false, "the fixture must exercise a real afterPack cleanup and repack");
+		assert.equal(normalizedEntries(archive).includes("node_modules/@deepseek-ai/dsh-attachment-local/node_modules/@img/sharp-libvips-linux-x64/lib/README.md"), false, "the fixture must exercise a real afterPack cleanup and repack");
 	} finally {
 		await rm(appOutDir, { recursive: true, force: true });
 	}
@@ -279,8 +284,11 @@ test("afterPack cleanup removes node-pty build only when a target prebuild remai
 		await put(join(ptyDir, "README.md"), "fixture documentation that forces a repack\n");
 		await mkdir(dirname(archive), { recursive: true });
 		// 生产 asarUnpack 是 node-pty/**；这里用后缀匹配把 .node/.dll 标 unpacked。
+		// 不能写成 **/*.node：@electron/asar 用 minimatch(绝对路径, unpack, {matchBase:true})
+		// 判定，`**` 不跨越以 . 开头的目录段（minimatch dot:false）。夹具目录落在
+		// TMPDIR=~/.config/alma/scratch 这类点目录下时，所有原生文件都会静默留在 asar 内。
 		await createAsarPackageWithOptions(sourceDir, archive, {
-			unpack: "{**/*.node,**/*.dll,hostEntry.js,runnerConsolePreload.js}",
+			unpack: "{*.node,*.dll,hostEntry.js,runnerConsolePreload.js}",
 		});
 		const unpackedPty = join(appOutDir, "resources", "app.asar.unpacked", "node_modules", "node-pty");
 		// asarUnpack 影子目录：源码树也会出现在 unpacked，afterPack 必须两边都清。
@@ -321,7 +329,7 @@ test("afterPack cleanup removes node-pty build only when a target prebuild remai
 	}
 });
 
-test("afterPack cleanup drops unused Electron shader DLLs but keeps ffmpeg/vulkan/ANGLE", async () => {
+test("Windows afterPack keeps the Electron scale-factor packs and required DLLs while dropping unused shader files", async () => {
 	const appOutDir = await mkdtemp(join(tmpdir(), "pideck-after-pack-dll-"));
 	try {
 		await writeFile(join(appOutDir, "dxcompiler.dll"), "x".repeat(100), "utf8");
@@ -334,7 +342,12 @@ test("afterPack cleanup drops unused Electron shader DLLs but keeps ffmpeg/vulka
 		await writeFile(join(appOutDir, "libGLESv2.dll"), "keep", "utf8");
 		await writeFile(join(appOutDir, "d3dcompiler_47.dll"), "keep", "utf8");
 
-		await afterPackCleanup({ appOutDir });
+		const scalePacks = ["chrome_100_percent.pak", "chrome_200_percent.pak"];
+		for (const name of scalePacks) await put(join(appOutDir, name), name);
+
+		await afterPackCleanup({ appOutDir, electronPlatformName: "win32", arch: 1 });
+
+		for (const name of scalePacks) assert.equal(readFileSync(join(appOutDir, name), "utf8"), name);
 
 		const { existsSync } = await import("node:fs");
 		assert.equal(existsSync(join(appOutDir, "dxcompiler.dll")), false);

@@ -1,12 +1,12 @@
 import { Button } from "./components/ui-shadcn/button";
 import { WorkbenchFileTabs } from "./components/workspace/WorkbenchFileTabs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useAcpToolDiscovery } from "./hooks/useAcpToolDiscovery";
 import { toggleThemeMode } from "./themeAppearance";
 import { DURATION_SLOW_MS, EASE_OUT_QUINT_CSS } from "./lib/motionTokens";
 import { configureNoticeDefaults, showNotice, type NoticeKind } from "./utils/notice";
 import { copyTextWithCopiedNotice } from "./utils/clipboardNotice";
-import { normalizeLegacySettings } from "./utils/legacyBackend";
 import { buildSettingsCommands, type PaletteCommand } from "./utils/commandPaletteCommands";
 import { desktopApi as api, isLanWeb, missingElectronPreload } from "./desktopApi";
 import { useSyncUiSettingsAtoms } from "./hooks/app/useSyncUiSettingsAtoms";
@@ -25,6 +25,7 @@ import {
 	enhanceIncludeContextAtom,
 	promptSuggestionEnabledAtom,
 	promptSuggestionModelAtom,
+	dshRuntimeStatusAtom,
 	openSettingsAtom,
 	settingsOpenAtom,
 	openAutomationPageAtom,
@@ -71,6 +72,7 @@ import { useDirectoryImport } from "./hooks/useDirectoryImport";
 import { useQueuedPrompt } from "./hooks/useQueuedPrompt";
 import { useComposerStateSessionPrune } from "./hooks/useComposerStateSessionPrune";
 import { useStoppedSessionCacheTrim } from "./hooks/useStoppedSessionCacheTrim";
+import { useIdleSessionReclaim } from "./hooks/useIdleSessionReclaim";
 import { activeAgentIdAtom } from "./hooks/useSessionRuntimeController";
 import { useUserMessageEditReplay } from "./hooks/useUserMessageEditReplay";
 import { isLiveRuntimeStatus } from "./utils/sessionCommands";
@@ -140,8 +142,6 @@ import {
 	setSessionDraftAtom,
 	cacheSessionMessagesAtom,
 	upsertSessionAtom,
-	acpToolsAtom,
-	acpEnabledAtom,
 	sessionRuntimeByIdAtom,
 } from "./atoms";
 import { isSameSessionPath } from "./agentListDisplay";
@@ -152,8 +152,14 @@ import type { SessionFilterPill } from "./sessionFilterPills";
 import { useResize } from "./hooks/useResize";
 import { ARCHIVED_SESSION_TOAST_MS, archivedSessionToastMessage, useSessionActions } from "./hooks/useSessionActions";
 import { useScratchPad } from "./hooks/useScratchPad";
+import { useDshRuntimeStatusSync } from "./hooks/useDshRuntimeStatusSync";
+import { useAutoDefaultAgentBackend } from "./hooks/useAutoDefaultAgentBackend";
+import { useDshRuntimeMigrationNotice } from "./hooks/useDshRuntimeMigrationNotice";
+import { useDshRuntimeInstallProgressSync } from "./hooks/useDshRuntimeInstallProgressSync";
 import { useWorktreeActions } from "./hooks/useWorktreeActions";
 import { ChatSessionPane } from "./components/session/ChatSessionPane";
+import { SoloSessionPane } from "./components/session/SoloSessionPane";
+import { shouldAnimateSessionPaneSwitch } from "./components/session/sessionPaneSwitchMotion";
 import { SessionSplitStage } from "./components/session/SessionSplitStage";
 import { splitLayoutSessionIds } from "./utils/sessionSplitEdge";
 import { flattenFiles } from "./components/app/AppUtils";
@@ -366,7 +372,7 @@ export function App() {
 		kind: "file" | "directory";
 	} | null>(null);
 	const [creatingFileInput, setCreatingFileInput] = useState("");
-	/** 历史会话来源过滤（按项目）：undefined=显示全部，Record 含项目ID对应 Set（含 ACP 类别） */
+	/** 历史会话来源过滤（按项目）：undefined=显示全部，Record 含项目ID对应 Set（含 DSH 类别） */
 	const [sessionSourceFilter] = useState<Record<string, Set<SessionFilterPill> | null>>(() => loadSessionSourceFilter());
 	/** 编辑器展示模式：弹框或侧栏 */
 	// showToast 必须是稳定回调：文件树 / overlay 等 effect 若把它当依赖，
@@ -384,28 +390,7 @@ export function App() {
 			})
 			.catch(() => undefined);
 	}, [showToast]);
-	// ACP 工具表（settings.acpTools 快照）：挂载时拉一次供新建会话菜单/设置页共享；
-	// 后续变更由设置页保存后整表回写 acpToolsAtom，不做事件订阅（改动频率极低）。
-	// 同一次拉取顺带同步 acpEnabled 快照：菜单组仅在开关开启时渲染（主进程在 create 边界同规则门控）。
-	// 开关的后续变更由设置页开关直接回写 acpEnabledAtom，无需重启应用。
-	useEffect(() => {
-		let cancelled = false;
-		void api.acp
-			.listTools()
-			.then((tools) => {
-				if (!cancelled) store.set(acpToolsAtom, tools);
-			})
-			.catch(() => undefined);
-		void api.settings
-			.get()
-			.then((settings) => {
-				if (!cancelled) store.set(acpEnabledAtom, settings.acpEnabled === true);
-			})
-			.catch(() => undefined);
-		return () => {
-			cancelled = true;
-		};
-	}, [store]);
+	useAcpToolDiscovery();
 	// 历史命令：按 agent 隔离，agent 关闭即清除（不持久化）
 	const promptHistoryRef = useRef<Record<string, string[]>>({});
 
@@ -480,7 +465,24 @@ export function App() {
 	const sessions = useAtomValue(sessionSummariesByProjectIdAtomFamily(sessionsProjectId ?? ""));
 
 	// ===== 项目同步 hook (H3) =====
-	const { worktreesByProject, branchByProject, setBranchByProject, files, fileTreeContentRevision, setFiles, gitInfo, setGitInfo, setSessionLoadingByProject, setVisibleProjectChildCountByProject, refreshProjects, refreshAllProjects, refreshWorktrees, refreshProjectSessions, refreshProjectTree } = useProjectSync({
+	const {
+		worktreesByProject,
+		branchByProject,
+		setBranchByProject,
+		files,
+		fileTreeContentRevision,
+		setFiles,
+		gitInfo,
+		setGitInfo,
+		setSessionLoadingByProject,
+		setVisibleProjectChildCountByProject,
+		refreshProjects,
+		refreshAllProjects,
+		refreshWorktrees,
+		refreshProjectSessions,
+		refreshProjectTree,
+		syncDshForeignSessionsIfEnabled,
+	} = useProjectSync({
 		projects,
 		activeProjectId,
 		setProjects,
@@ -489,10 +491,12 @@ export function App() {
 		dropSessionRuntimes,
 		api: {
 			projects: { list: api.projects.list },
+			settings: { get: api.settings.get },
 			git: { worktreeList: api.git.worktreeList, branches: api.git.branches },
 			sessions: {
 				listCatalog: api.sessions.listCatalog,
 				onCatalogRefreshed: api.sessions.onCatalogRefreshed,
+				syncDshForeignSessions: api.sessions.syncDshForeignSessions,
 			},
 			files: {
 				list: (project: string | ProjectFileTarget, options?: { maxDepth?: number; directory?: string }) => api.files.list(project, options),
@@ -607,13 +611,7 @@ export function App() {
 	// localStorage 只负责首屏；展开项目的权威设置必须等首次 settings.get 返回后才参与迁移。
 	const [settingsLoaded, setSettingsLoaded] = useState(false);
 	const [expandedProjectsReady, setExpandedProjectsReady] = useState(false);
-	// 设置唯一的写入口：读盘/回写都要过兼容层——旧配置里可能残留已下线的后端标识，
-	// 直接原样进状态会让界面按不存在的后端分支渲染。
-	const [rawSettings, setRawSettings] = useState<AppSettings>(createDefaultAppSettings);
-	const settings = useMemo(() => normalizeLegacySettings(rawSettings), [rawSettings]);
-	const setSettings = useCallback<Dispatch<SetStateAction<AppSettings>>>((value) => {
-		setRawSettings((current) => normalizeLegacySettings(typeof value === "function" ? (value as (prev: AppSettings) => AppSettings)(current) : value));
-	}, []);
+	const [settings, setSettings] = useState<AppSettings>(createDefaultAppSettings);
 
 	// 流式对话行为设置同步给 turn 组件（TurnRow 直接订阅 atom，避免 5 层 props 透传；
 	// 设置变化低频，全局订阅成本可忽略）。
@@ -621,13 +619,13 @@ export function App() {
 	useEffect(() => {
 		setTurnFlowSettings({
 			expandInterimDuringStream: settings.expandInterimDuringStream,
-			processGroupDisplay: settings.processGroupDisplay,
+			expandLatestProcessGroup: settings.expandLatestProcessGroup,
 		});
-	}, [settings.expandInterimDuringStream, settings.processGroupDisplay, setTurnFlowSettings]);
+	}, [settings.expandInterimDuringStream, settings.expandLatestProcessGroup, setTurnFlowSettings]);
 
 	// 新建会话默认后端与文件/编辑器行为同步给根级 atom 快照。
 	useSyncUiSettingsAtoms(settings);
-	// 派生出「有效」后端：所有新建会话入口统一读这个值，避免各处各自解析设置项。
+	// 派生出「有效」后端：设置值经 DSH runtime 安装态钳制（runtime 不可用时 dsh → pi）。
 	const effectiveAgentBackend = useAtomValue(effectiveAgentBackendAtom);
 
 	// 忙碌时发送的默认投递行为同步给发送链路（composer/App 决策时刻从 atom 读取，
@@ -643,7 +641,7 @@ export function App() {
 		setScrollToLatestOnSend(settings.scrollToLatestOnSend !== false);
 	}, [settings.scrollToLatestOnSend, setScrollToLatestOnSend]);
 
-	// 隐藏的功能模块同步给不持有 settings props 的消费方（ConfigModal、composer 后端下拉），
+	// 隐藏的功能模块同步给不持有 settings props 的消费方（ConfigModal Pi/DSH 分页、composer 后端下拉），
 	// 与 defaultAgentBackend 同一模式。
 	const setHiddenModules = useSetAtom(hiddenModulesAtom);
 	useEffect(() => {
@@ -703,8 +701,17 @@ export function App() {
 		void checkGuideNode();
 		void checkGuideNpm();
 	}, [environmentDialog, checkGuideNode, checkGuideNpm, settings.wslEnabled]);
-	// 默认后端：设置项 defaultAgentBackend 直接生效（
-	// 旧配置残留的已下线后端由 setSettings 的兼容层回落成 pi）。
+	// 默认后端自动选择：没有手动选过时，只装了 DSH runtime（没有 pi）就用 dsh，否则 pi。
+	// piInstalled 用实时检测优先、持久化缓存兜底：首次引导前 piStatus 还是 null。
+	const dshRuntimeStatus = useAtomValue(dshRuntimeStatusAtom);
+	useAutoDefaultAgentBackend({
+		api,
+		settings,
+		setSettings,
+		dshState: dshRuntimeStatus.state,
+		// 环境检测完成前用持久化缓存顶一下（缓存只说明上次装过 pi），避免启动瞬间因 piStatus 为空误判成「只有 DSH」。
+		piInstalled: piStatus ? piStatus.installed : Boolean(settings.piInstall),
+	});
 	// 抽屉宽度状态由 useWorkspacePanels 统一管理（全局 localStorage 持久化，键 pid:drawer-width），
 	// AppShell 拖拽提交经 setDrawerWidth 回写；此处不再持有独立 useState，避免双份状态漂移。
 	const drawerWidth = workspace.drawerWidth;
@@ -800,7 +807,14 @@ export function App() {
 	const scratchPad = useScratchPad({ ...workspace, scope: scratchPadScope });
 	// CUA 操作审批：根级订阅主进程推送的审批请求并渲染确认弹框（事件驱动，全局唯一一份）。
 	const cuaApproval = useCuaApproval();
-	// runtime 安装态同步由主进程推送，渲染层不再单独订阅。
+	// DSH runtime 安装态同步：全进程只挂这一份（IPC 拉取 + 变更订阅 → dshRuntimeStatusAtom）。
+	// 必须早于任何按安装态门控的 UI 计算，否则首帧会用 checking 初值渲染。
+	useDshRuntimeStatusSync();
+	// DSH runtime 安装进度同步：App 级订阅（常驻，不随 DshRuntimeSection 卸载），
+	// 保证切配置分页/关弹窗后进度仍保留；完成/失败时弹全局 toast。
+	useDshRuntimeInstallProgressSync();
+	// 存量 dsh 用户升级后 runtime 不在时给一次直达提示（有 dsh 会话才提示，只提示一次）。
+	useDshRuntimeMigrationNotice();
 
 	const activeProjectRuntimeCapabilities = useProjectRuntimeCapabilities(activeProjectId);
 	// 远端项目没有本机路径：本地文件树/Git/会话扫描一律不得对它触发（各 IPC 也已按 locator 拒绝）。
@@ -831,7 +845,7 @@ export function App() {
 	// 查看器已移除：activeAgent 直接从 displayAgents / pendingAgents 取，不再有伪 Agent。
 	const activeAgent = activeAgentId ? [...displayAgents, ...pendingAgents].find((agent) => agent.id === activeAgentId) : undefined;
 	// rewind（检查点）是 pi 后端能力：抽屉 rail 与底栏按钮同口径门控
-	// （imagegen 会话不展示入口）。
+	// （dsh/imagegen 会话不展示入口）。与 Injector 的 isDshBackend 同源判定。
 	const rewindBackend = activeAgent?.backend ?? currentSessionRecord?.backend;
 	const rewindSupported = rewindBackend === undefined || rewindBackend === "pi";
 
@@ -879,6 +893,8 @@ export function App() {
 	useComposerStateSessionPrune(store);
 	// 运行时已停止的会话离开视野（切走 / 关 Tab）后立刻回收消息缓存（#519）。
 	useStoppedSessionCacheTrim(store);
+	// 空闲会话（关掉的 Tab、已 detach）按时间兜底回收，补 LRU 名额不下沉的缺口。
+	useIdleSessionReclaim(store);
 	useSessionRuntimeBridge({
 		// 「停止响应较慢」→ 重启会话：会杀掉当前 pi 进程重建（丢正在跑的那一轮），
 		// 因此走 overlays 确认框，和 Tab ⋯ 菜单的「重启进程」同一份文案与判定。
@@ -912,7 +928,7 @@ export function App() {
 	});
 	// 激活 Agent 数量告警：受设置 agentCountReminderEnabled 控制（默认开启），每个启动周期提示一次
 	useAgentLoadNotice(settings.agentCountReminderEnabled);
-	useTpsDisplayMode(settings.tpsDisplayMode);
+	useTpsDisplayMode(settings.tpsDisplayMode, settings.hiddenComposerMetrics);
 	useSendShortcut(settings.sendShortcut);
 
 	// 架构错包检测：x64 包跑在 Apple Silicon（Rosetta）下时提示换装 arm64 原生包（可永久关闭）
@@ -942,7 +958,7 @@ export function App() {
 				message: snapshot.message,
 				displayText: snapshot.displayText,
 				images: snapshot.images,
-				// 未指定行为时按「忙碌时投递行为」设置兜底（不再按后端分叉）。
+				// 未指定行为时按「忙碌时投递行为」设置兜底（pi/dsh 统一，不再按后端分叉）。
 				behavior: snapshot.behavior ?? store.get(busySendDeliveryAtom),
 				agentMode: snapshot.agentMode as ComposerAgentMode,
 				timestamp: Date.now(),
@@ -1043,7 +1059,6 @@ export function App() {
 		gitDiffDisplayMode,
 		gitDrawerDiff,
 		toggleGitDiffDisplayMode,
-		closeEditor,
 	} = useFileEditor({
 		activeProjectId,
 		activeProjectIdRef,
@@ -1139,7 +1154,7 @@ export function App() {
 		refreshProjectSessions,
 		api,
 		showToast,
-		// 新建会话默认后端：跟随设置项（pi / acp / 生图）。
+		// 新建会话默认后端：跟随设置项（默认 pi，可切换 dsh），经 DSH runtime 安装态钳制。
 		// 不再沿用「上次选择」——侧栏「+」等入口一律按设置默认建会话。
 		defaultBackend: effectiveAgentBackend,
 	});
@@ -1438,6 +1453,7 @@ export function App() {
 		revealProjectInSidebar: requestSidebarRevealProject,
 		setWslProjectPicker,
 		settings,
+		syncDshForeignSessionsIfEnabled,
 		refreshProjects,
 		refreshProjectSessions,
 		removeSessionState,
@@ -1530,7 +1546,7 @@ export function App() {
 		setBranchByProject,
 	});
 
-	// 侧栏会话归档/删除族收口到 useSidebarArchiveActions（删除/归档/恢复）
+	// 侧栏会话归档/删除族收口到 useSidebarArchiveActions（删除/归档/恢复 + DSH 归档）
 	const archiveActions = useSidebarArchiveActions({
 		activeProjectId,
 		showToast,
@@ -1648,33 +1664,34 @@ export function App() {
 	// M7：后台 Ask 巡检全应用单点挂载（原寄生在每栏 runtime 控制器，全局订阅拖垮分屏）
 	useBackgroundAskPatrol({ onFocusSession: jumpToAskSession });
 
-	// 切会话过渡：会话区整体做一次 160ms 淡入+微位移（Web Animations API，
-	// 不卸载树/不动布局，避免整树重建的卡顿与瞬间替换的生硬）；
-	// 首次挂载不播，prefers-reduced-motion 下跳过。
+	// 只在进出分屏时淡入。单栏切 Tab 的内容已经留着，从 opacity 0 淡入会把准备好的时间线闪没。
 	const chatPaneContentRef = useRef<HTMLDivElement>(null);
 	const prevSessionIdRef = useRef(currentSessionId);
 	useEffect(() => {
 		const el = chatPaneContentRef.current;
-		if (!el || prevSessionIdRef.current === currentSessionId) return;
 		const prev = prevSessionIdRef.current;
+		if (!el || prev === currentSessionId) return;
 		prevSessionIdRef.current = currentSessionId;
-		// 简洁模式直接切内容：整区位移会越过面板边界，制造额外滚动条。
-		if (settings.navigationMode === "simple") return;
-		// 分屏内面板间聚焦切换：各栏都已渲染、内容未变，只有聚焦边框亮起；
-		// 整区重播淡入微位移会造成「抖/闪」，静默跳过（边框高亮由
-		// .session-split-pane-focused 类切换承担，无动画）。
 		const layout = workspaceChrome.splitLayout;
 		const splitIds = layout ? splitLayoutSessionIds(layout) : [];
-		const prevInSplit = Boolean(layout && prev && splitIds.includes(prev));
-		const nextInSplit = Boolean(layout && currentSessionId && splitIds.includes(currentSessionId));
-		if (prevInSplit && nextInSplit) return;
-		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const inSplit = (id: string | undefined) => Boolean(layout && id && splitIds.includes(id));
+		if (
+			!shouldAnimateSessionPaneSwitch({
+				previousSessionId: prev,
+				nextSessionId: currentSessionId,
+				previousInSplit: inSplit(prev),
+				nextInSplit: inSplit(currentSessionId),
+				navigationMode: settings.navigationMode,
+				reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+			})
+		)
+			return;
 		const anim = el.animate(
 			[
 				{ opacity: 0, transform: "translateY(4px)" },
 				{ opacity: 1, transform: "none" },
 			],
-			// 切会话属面板级（tailwind.css 三档文档明确列了「切会话/抽屉」→ slow 320ms）；
+			// 进出分屏属面板级（tailwind.css 三档文档的 slow 320ms）；
 			// 曲线走 --ease-out-quint 的 JS 孪生（lib/motionTokens，与 CSS 侧同值互钉）
 			{ duration: DURATION_SLOW_MS, easing: EASE_OUT_QUINT_CSS },
 		);
@@ -1795,7 +1812,7 @@ export function App() {
 						}
 						draggingSessionId={workspaceChrome.draggingSessionId}
 						onDropSplit={workspaceChrome.dropSplit}
-						solo={<ChatSessionPane sessionId={currentSessionId} focused onFocusPane={() => focusSessionPane(currentSessionId)} splitPane={false} />}
+						solo={<SoloSessionPane activeSessionId={currentSessionId} retainIds={workspaceChrome.sessionTabIds} onFocusPane={focusSessionPane} />}
 						soloSessionId={currentSessionId}
 						tabCount={workspaceChrome.sessionTabIds.length}
 						renderSession={(sessionId) => <ChatSessionPane key={sessionId} sessionId={sessionId} focused={currentSessionId === sessionId} onFocusPane={() => focusSessionPane(sessionId)} splitPane />}
@@ -1965,10 +1982,7 @@ export function App() {
 			activeTab={activeTab}
 			editorMode={simpleMode ? workbench.layout : editorMode}
 			onToggleEditorMode={workbench.onToggleEditorMode}
-			onCloseEditor={() => {
-				if (simpleMode && activeTab) requestCloseEditorTab(activeTab.id);
-				else closeEditor();
-			}}
+			onCloseEditor={requestCloseEditorTab}
 			readContent={readEditorFileContent}
 			readOriginalContent={readEditorOriginalContent}
 			saveContent={saveEditorFileContent}
@@ -2125,8 +2139,8 @@ export function App() {
 					events={{ setFileMenu, setCreatingFile, setCreatingFileInput, setRenamingFile, setRenamingFileInput, setProjectResourcesProject, refreshVisibleFiles, showToast, overlays }}
 				/>
 				<WorkbenchAppOverlays
-					environment={{ environmentDialog, setEnvironmentDialog, piStatus, piChecking, piGuide, piUpdate, settings, store, setSettings }}
-					enrollment={{ refreshProjects, selectProjectCommand, requestSidebarRevealProject, announceProjectAdded, importFlow, directoryImport }}
+					environment={{ environmentDialog, setEnvironmentDialog, piStatus, piChecking, piGuide, piUpdate, dshRuntimeStatus, settings, store, setSettings }}
+					enrollment={{ refreshProjects, selectProjectCommand, requestSidebarRevealProject, syncDshForeignSessionsIfEnabled, announceProjectAdded, importFlow, directoryImport }}
 					session={{ overlays, handleFeedbackCreateSession, previewImage, setPreviewImage, externalPathOpenDialog, proxyDialogSessionId, setProxyDialogSessionId, activeProject, currentSessionId, handleAgentSendToSession, editorsOpen, externalEditors, editorsAnchor, editorsTargetPath, workspace }}
 					events={{ showToast }}
 				/>

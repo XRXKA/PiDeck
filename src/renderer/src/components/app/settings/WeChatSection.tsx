@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { useAtomValue } from "jotai";
 import { ArrowDown, ArrowUp, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { Button } from "../../ui-shadcn/button";
 import { Input } from "../../ui-shadcn/input";
@@ -20,6 +21,8 @@ import { ConfirmDialog } from "../../app/AppParts";
 import { ModelPicker } from "../../session/ComposerComponents";
 import type { AvailableModel, ImChannelBackend, WeChatBindingModel, WeChatBindingView, WeChatBridgeStatus, WeChatIpcResult, WeChatLoginState, WeChatModelChainEntry, WeChatSettings, WeChatSettingsSnapshot } from "../../../../../shared/types";
 import { parseImChannelBackend } from "../../../../../shared/types";
+import { dshUiVisibilityFor } from "../../../../../shared/types/dshRuntime";
+import { dshRuntimeStatusAtom } from "../../../atoms/dsh-atoms";
 import { formatI18nDateTime, t, type TranslationKey } from "../../../i18n";
 import { desktopApi } from "../../../desktopApi";
 import { useFavoriteModels } from "../../../hooks/useFavoriteModels";
@@ -101,7 +104,7 @@ function currentSessionModelLabel(bindings: WeChatBindingView[]): string | undef
  * 纯数据拼接（工作区 id、品牌名、模型 id 都不翻译），所以不占 i18n key。
  */
 function describeBinding(binding: WeChatBindingView): string {
-	const parts = [binding.workspaceId, binding.backend];
+	const parts = [binding.workspaceId, binding.backend === "dsh" ? "DSH" : "pi"];
 	if (binding.currentModel) parts.push(`${binding.currentModel.provider}/${binding.currentModel.modelName ?? binding.currentModel.modelId}`);
 	return parts.join(" · ");
 }
@@ -123,6 +126,8 @@ export function WeChatSection() {
 
 	const api = (window as unknown as { piDesktop?: { wechat?: WeChatApiRaw } }).piDesktop?.wechat;
 	const qrDataUrl = useQrDataUrl(loginState.qrcodeContent ?? "");
+	// 钩子必须在任何提前 return 之前调用（本组件有 loading / api 不可用两条早退路径）。
+	const dshRuntimeState = useAtomValue(dshRuntimeStatusAtom).state;
 
 	const loadSnapshot = useCallback(async () => {
 		if (!api?.snapshot) {
@@ -327,6 +332,7 @@ export function WeChatSection() {
 	const currentSessionModel = currentSessionModelLabel(bindings);
 	// 渠道后端：只作用于新会话（老绑定自带后端）；未设置时与历史行为一致——pi。
 	const backend: ImChannelBackend = settings?.backend ?? "pi";
+	const dshAvailable = dshUiVisibilityFor(dshRuntimeState).canCreateDshSession;
 	const loginInProgress = loginState.phase !== "idle" && loginState.phase !== "confirmed";
 
 	return (
@@ -459,6 +465,9 @@ export function WeChatSection() {
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="pi">{t("settings.defaultAgentBackendPi")}</SelectItem>
+							<SelectItem value="dsh" disabled={!dshAvailable}>
+								{dshAvailable ? t("settings.defaultAgentBackendDsh") : t("settings.defaultAgentBackendDshUnavailable")}
+							</SelectItem>
 						</SelectContent>
 					</Select>
 					<span className="text-muted-foreground text-xs">{t("config.wechat.backendHint")}</span>
@@ -481,7 +490,7 @@ export function WeChatSection() {
 						</>
 					) : (
 						modelChain.map((entry, index) => (
-							<div key={`${entry.provider}/${entry.modelId}`} className="border-border flex items-center justify-between gap-2 rounded-md border px-3 py-1.5">
+							<div key={`${entry.provider}/${entry.modelId}`} className="border-border flex items-center justify-between gap-2 rounded-md border px-3 py-1">
 								<span className="text-foreground flex min-w-0 flex-1 items-center gap-2 text-xs">
 									<span className="text-muted-foreground">{index + 1}</span>
 									{/* 同名模型可能来自不同供应商：名称后面始终跟供应商，避免只看到模型名分不出条目 */}
@@ -504,13 +513,13 @@ export function WeChatSection() {
 							</div>
 						))
 					)}
-					<span className="text-muted-foreground text-xs">{t("config.wechat.modelChainHint")}</span>
+					<span className="text-muted-foreground text-xs">{backend === "dsh" ? t("config.wechat.modelChainDshHint") : t("config.wechat.modelChainHint")}</span>
 				</div>
 			) : null}
 
 			{/* 操作指志：微信侧只有纯文本命令，桌面上没有入口提示，不写在这里用户就不知道 /new 能开新会话。 */}
 			{account ? (
-				<div className="border-border bg-muted/30 flex flex-col gap-1.5 rounded-md border px-3 py-2">
+				<div className="border-border bg-muted/30 flex flex-col gap-1 rounded-md border px-3 py-2">
 					<span className="text-foreground text-xs font-medium">{t("config.wechat.guideTitle")}</span>
 					<ul className="text-muted-foreground flex list-disc flex-col gap-1 pl-4 text-xs">
 						<li>{t("config.wechat.guideNewSession")}</li>

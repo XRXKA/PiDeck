@@ -1,11 +1,13 @@
 import { agentEventTags } from "../../shared/ipc";
 import { applyBoundAgentPersona } from "../agents/agentPersonaInstruction";
+import { createAcpModelRateAnnotator } from "../acp/acpModelRates";
 import { downgradeRunningStartedBefore, downgradeStaleRunning } from "../pi/derivedSubagents";
+import type { AcpSessionConfigOption } from "../../shared/types/acp";
 import type { WebServiceDependencies } from "../web/WebServiceManager";
 import type { WebServiceContext } from "./webServiceContext";
 
 /**
- * Web 服务依赖装配（第二部分）：发送/智能体绑定/运行时命令/安全等级/fork/子代理。
+ * Web 服务依赖装配（第二部分）：发送/智能体绑定/运行时命令/DSH 工具与插件/安全等级/fork/子代理。
  *
  * 自 index.ts 的 `new WebServiceManager({...})` 对象字面量就地外移（2027-02 拆分），
  * 与 webServiceDepsWeb.ts 相接，键顺序与代码逐字保持；晚装配的单例（catalog / 运行时协调器 /
@@ -13,12 +15,32 @@ import type { WebServiceContext } from "./webServiceContext";
  * 已注入集合，随本段一起搬走（创建时机仍在装配点，闭包捕获同一份 Set）。
  */
 export function createWebRuntimeDeps(ctx: WebServiceContext) {
-	const { appLogger, agentManager, securityStore, sessionForkCommands, getSessionCatalog, getSessionRuntimeCoordinator, getAgentProfileStore, getTerminalManager, emitSessionRuntimeEvent, emitSessionRuntimeDetach, emitReplacementState, stopSessionRuntime } = ctx;
+	const { appLogger, agentManager, dshAgentManager, dshHost, securityStore, sessionForkCommands, getSessionCatalog, getSessionRuntimeCoordinator, getAgentProfileStore, getAcpAgentManager, getTerminalManager, emitSessionRuntimeEvent, emitSessionRuntimeDetach, emitReplacementState, stopSessionRuntime } = ctx;
+	const annotateAcpConfig = createAcpModelRateAnnotator();
+
+	const acpAgentIdForSession = (sessionId: string): string | null =>
+		getSessionRuntimeCoordinator()
+			.listRuntimes()
+			.find((runtime) => runtime.sessionId === sessionId)?.agentId ?? null;
+
+	const readAcpConfig = (sessionId: string): AcpSessionConfigOption[] => {
+		const agentId = acpAgentIdForSession(sessionId);
+		if (!agentId) return [];
+		try {
+			return annotateAcpConfig(getAcpAgentManager().getSessionConfigOptions(agentId)) ?? [];
+		} catch {
+			return [];
+		}
+	};
 
 	const webPersonaInjectedSessions = new Set<string>();
 	return {
-		sendSessionPrompt: async (input) => {
-			// 绑定智能体的会话：仅在首轮把角色设定拼进载荷（pi 走隐藏通道，acp 退化为可见前缀）。
+		mobileDeliveryStatus: (sessionId, requestId, deviceId, cancel) => {
+			const status = getSessionRuntimeCoordinator().mobileDeliveryStatus(sessionId, requestId, deviceId, cancel);
+			return status === "pending" && agentManager.isWaitingForProjectTrust(sessionId) ? "trust" : status;
+		},
+		sendSessionPrompt: async (input, deviceId) => {
+			// 绑定智能体的会话：仅在首轮把角色设定拼进载荷（pi 走隐藏通道，dsh/acp 退化为可见前缀）。
 			// 桌面 IPC 是另一个发送入口，两边共用 applyBoundAgentPersona 的判定与组合语义；
 			// 注入点必须在 send 之前——会话首条一旦落盘，角色设定就随上下文生效。
 			const persona = getAgentProfileStore()?.getBoundAgent(input.sessionId)?.systemPrompt;
@@ -35,7 +57,7 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 			}
 			// 晚装配单例在回调入口取一次当前实例（本块构造时协调器还未赋值）。
 			const sessionRuntimeCoordinator = getSessionRuntimeCoordinator();
-			const result = await sessionRuntimeCoordinator.send(applied.prompt);
+			const result = await sessionRuntimeCoordinator.send(applied.prompt, deviceId);
 			if (result.accepted && applied.injected) webPersonaInjectedSessions.add(input.sessionId);
 			if (result.agentId) {
 				const tab = agentManager.list().find((candidate) => candidate.id === result.agentId);
@@ -67,6 +89,18 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 			const target = getSessionRuntimeCoordinator().getTarget(sessionId);
 			return target ? agentManager.liveStream.getDisplayText(target.agentId) : "";
 		},
+		// S6.3：Web 端 DSH 工具面板（goals/subagents/skills）——与桌面 IPC 同源
+		listDshSubagents: (agentId) => dshAgentManager.listSubagents(agentId),
+		readDshSubagentHistory: (agentId, childSessionId, beforeSeq, maxMessages) => dshAgentManager.readSubagentHistory(agentId, childSessionId, beforeSeq, maxMessages),
+		listDshSkills: (agentId) => dshAgentManager.listSkills(agentId),
+		// S6.5：Web 端 DSH 插件管理（动态 Cordis 插件，与桌面配置页同源）
+		listDshDynamicPlugins: () => dshHost.listDynamicPlugins(),
+		listDshStaticPlugins: () => dshHost.listStaticPlugins(),
+		uninstallDshUserPlugin: (input) => dshHost.uninstallUserPlugin(input),
+		installDshPlugin: (input) => dshHost.installDynamicPlugin(input),
+		runDshPlugin: (input) => dshHost.runDynamicPlugin(input),
+		stopDshPlugin: (input) => dshHost.stopDynamicPlugin(input),
+		uninstallDshPlugin: (input) => dshHost.uninstallDynamicPlugin(input),
 		listSessionRuntimeModels: (target) => getSessionRuntimeCoordinator().listRuntimeModels(target),
 		stopSessionRuntime: stopSessionRuntime,
 		abortSessionRuntime: (target) => getSessionRuntimeCoordinator().abortRuntime(target),
@@ -131,9 +165,18 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 		},
 		listSessionTodo: (sessionId) => {
 			const entry = getSessionCatalog().get(sessionId);
-			// 生图会话无 pi 会话文件，无 todo 快照
-			if (!entry?.filePath || entry.backend === "imagegen") return Promise.resolve(undefined);
+			// DSH/生图会话无 pi 会话文件，无 todo 快照
+			if (!entry?.filePath || entry.backend === "dsh" || entry.backend === "imagegen") return Promise.resolve(undefined);
 			return agentManager.readSessionTodo(entry.filePath);
+		},
+		getAcpSessionConfig: readAcpConfig,
+		setAcpSessionConfig: async (sessionId, optionId, value) => {
+			const agentId = acpAgentIdForSession(sessionId);
+			if (!agentId) throw new Error("ACP runtime is not ready");
+			const current = getAcpAgentManager().getSessionConfigOptions(agentId);
+			const option = current?.find((item) => item.id === optionId);
+			const coerced = option?.type === "boolean" ? value === true || value === "true" : value;
+			return annotateAcpConfig(await getAcpAgentManager().applyConfigOption(agentId, optionId, coerced)) ?? [];
 		},
 	} satisfies Partial<WebServiceDependencies>;
 }

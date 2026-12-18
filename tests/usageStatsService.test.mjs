@@ -250,3 +250,149 @@ test("legacy cache without schemaVersion is discarded and triggers full rescan",
 		await rm(base, { recursive: true, force: true });
 	}
 });
+
+function dshLine(tsMs, sid, usd) {
+	return JSON.stringify({
+		time: tsMs,
+		sessionId: sid,
+		provider: "deepseek",
+		model: "deepseek-v4-flash",
+		inputTokens: 80,
+		outputTokens: 20,
+		cacheReadTokens: 0,
+		cacheWriteTokens: 0,
+		usd,
+		priced: true,
+	});
+}
+
+test("detect and get merge pi-tracker with dsh-bill records", async () => {
+	const { base, agentDir, userDataDir, logPath } = await makeEnv();
+	try {
+		const dshHome = join(base, "dsh-home");
+		await mkdir(join(dshHome, "dsh-bill"), { recursive: true });
+		await writeFile(logPath, line(1710000000000, "pi-s1", 0.01) + "\n");
+		await writeFile(join(dshHome, "dsh-bill", "records.jsonl"), dshLine(1710001000000, "dsh-s1", 0.04) + "\n");
+
+		const Service = loadService(userDataDir);
+		const service = new Service({
+			agentDir,
+			userDataDir,
+			getDshHomeDir: () => dshHome,
+		});
+
+		const detect = await service.detect();
+		assert.equal(detect.installed, true);
+		assert.equal(detect.piInstalled, true);
+		assert.equal(detect.dshInstalled, true);
+		assert.equal(detect.dshAvailable, true);
+		assert.match(detect.logPath, /usage\.jsonl/);
+		assert.match(detect.logPath, /records\.jsonl/);
+
+		const view = await service.getAggregated();
+		assert.equal(view.recordCount, 2);
+		assert.equal(view.totals.tokens, 250); // 150 pi + 100 dsh
+		assert.equal(view.totals.cost, 0.05);
+		assert.equal(view.totals.sessions.length, 2);
+		assert.ok(view.byProject.some((row) => row.project === "DSH"));
+		assert.ok(view.byModel.some((row) => row.model === "deepseek/deepseek-v4-flash"));
+	} finally {
+		await rm(base, { recursive: true, force: true });
+	}
+});
+
+test("dsh-only log still reports installed when pi-tracker is missing", async () => {
+	const { base, agentDir, userDataDir } = await makeEnv();
+	try {
+		const dshHome = join(base, "dsh-home");
+		await mkdir(join(dshHome, "dsh-bill"), { recursive: true });
+		await writeFile(join(dshHome, "dsh-bill", "records.jsonl"), dshLine(1710000000000, "dsh-s1", 0.02) + "\n");
+
+		const Service = loadService(userDataDir);
+		const service = new Service({
+			agentDir,
+			userDataDir,
+			getDshHomeDir: () => dshHome,
+		});
+
+		const detect = await service.detect();
+		assert.equal(detect.installed, true);
+		assert.equal(detect.piInstalled, false);
+		assert.equal(detect.dshInstalled, true);
+		const view = await service.getAggregated();
+		assert.equal(view.recordCount, 1);
+		assert.equal(view.totals.cost, 0.02);
+	} finally {
+		await rm(base, { recursive: true, force: true });
+	}
+});
+
+test("switching DSH_HOME invalidates the dsh cursor and reads the new file", async () => {
+	const { base, agentDir, userDataDir } = await makeEnv();
+	try {
+		const homeA = join(base, "dsh-a");
+		const homeB = join(base, "dsh-b");
+		await mkdir(join(homeA, "dsh-bill"), { recursive: true });
+		await mkdir(join(homeB, "dsh-bill"), { recursive: true });
+		await writeFile(join(homeA, "dsh-bill", "records.jsonl"), dshLine(1710000000000, "a1", 0.01) + "\n");
+		await writeFile(join(homeB, "dsh-bill", "records.jsonl"), dshLine(1720000000000, "b1", 0.09) + "\n");
+
+		let current = homeA;
+		const Service = loadService(userDataDir);
+		const service = new Service({
+			agentDir,
+			userDataDir,
+			getDshHomeDir: () => current,
+		});
+		assert.equal((await service.getAggregated()).totals.cost, 0.01);
+
+		current = homeB;
+		const view = await service.getAggregated();
+		assert.equal(view.recordCount, 1);
+		assert.equal(view.totals.cost, 0.09);
+		assert.equal(view.totals.sessions[0], "b1");
+	} finally {
+		await rm(base, { recursive: true, force: true });
+	}
+});
+
+test("the same pi and DSH model returns stable daily details on repeated queries", async (t) => {
+	const { base, agentDir, userDataDir, logPath } = await makeEnv();
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const dshHome = join(base, "dsh-home");
+	await mkdir(join(dshHome, "dsh-bill"), { recursive: true });
+	const ts = 1710000000000;
+	const dsh = { ...JSON.parse(dshLine(ts, "dsh", 0.04)), provider: "anthropic", model: "claude-sonnet-4" };
+	await writeFile(logPath, line(ts, "pi", 0.01) + "\n");
+	await writeFile(join(dshHome, "dsh-bill", "records.jsonl"), JSON.stringify(dsh) + "\n");
+
+	const Service = loadService(userDataDir);
+	const service = new Service({ agentDir, userDataDir, getDshHomeDir: () => dshHome });
+	for (let query = 0; query < 2; query++) {
+		const view = await service.getAggregated();
+		assert.equal(view.daily[0].byProvider[0].tokens, 250);
+		assert.equal(view.daily[0].byModel[0].tokens, 250);
+		assert.equal(view.daily[0].totals.tokens, 250);
+	}
+});
+
+test("an unchanged capped log resumes from disk cache on the next refresh", async (t) => {
+	const { base, agentDir, userDataDir, logPath } = await makeEnv();
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const Service = loadService(userDataDir);
+	const service = new Service({ agentDir, userDataDir });
+	const first = line(1710000000000, "s1", 0.01) + "\n";
+	await writeFile(logPath, first + line(1710000001000, "s2", 0.02) + "\n");
+	service.piSource.reader.maxBytes = Buffer.byteLength(first);
+	assert.equal((await service.refresh()).parsedRecords, 1);
+	await service.piSource.cache.flush();
+	const restored = new Service({ agentDir, userDataDir });
+	const refresh = await restored.refresh();
+	assert.equal(refresh.fullRescan, false);
+	assert.equal(refresh.parsedRecords, 1);
+	const view = await restored.getAggregated();
+	assert.equal(view.recordCount, 2);
+	assert.equal(view.totals.tokens, 300);
+	assert.equal((await restored.refresh()).parsedRecords, 0);
+	await restored.piSource.cache.flush();
+});

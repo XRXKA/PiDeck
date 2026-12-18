@@ -8,12 +8,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-const { initialAcpProjection, projectAcpSessionUpdate, settleAcpTurn, appendAcpUserPrompt, rollbackAcpUserPrompt, ACP_TOOL_RESULT_MAX_CHARS } = loadTsCommonJs("src/main/acp/AcpEventProjector.ts");
+const { initialAcpProjection, projectAcpSessionUpdate, settleAcpTurn, appendAcpUserPrompt, rollbackAcpUserPrompt, acpPromptBlocks, ACP_TOOL_RESULT_MAX_CHARS } = loadTsCommonJs("src/main/acp/AcpEventProjector.ts");
 
 const AGENT = "agent-1";
 
 function step(state, update) {
 	return projectAcpSessionUpdate(state, update, AGENT);
+}
+
+/** 注入时钟的变体：ACP wire 不带每帧时间戳，思考区间由投影器本地计时，
+ * 断言区间必须显式控制到达时刻（否则同毫秒内的两个 chunk 仍然是 0ms）。 */
+function stepAt(state, update, now) {
+	return projectAcpSessionUpdate(state, update, AGENT, now);
 }
 
 test("user_message_chunk merges the blocks of one replayed prompt into a single message", () => {
@@ -86,6 +92,53 @@ test("thought chunks stream into thinking field, not message text", () => {
 	assert.equal(state.messages.length, 1);
 	assert.equal(state.messages[0].text, "answer");
 	assert.equal(state.messages[0].thinking, "thinking...");
+});
+
+test("thought → text closes the thinking interval at the first non-thought chunk", () => {
+	// 回归：ACP 曾只写 thinkingStartedAt 不写 thinkingEndedAt，渲染层回落到 message.timestamp
+	// 与起点同值 → 用户看到「思考了 0ms」（Antigravity / Codex CLI 实测）。
+	let state = stepAt(initialAcpProjection(), { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "想" } }, 1_000);
+	state = stepAt(state, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "一下" } }, 1_400);
+	assert.equal(state.messages[0].thinkingStartedAt, 1_000, "起点是首帧 thought 到达时刻");
+	assert.equal(state.messages[0].thinkingEndedAt, undefined, "思考仍在进行时不得封口");
+	state = stepAt(state, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "答案" } }, 3_500);
+	assert.equal(state.messages[0].thinkingStartedAt, 1_000);
+	assert.equal(state.messages[0].thinkingEndedAt, 3_500, "正文到达 = 思考终点");
+});
+
+test("thought → tool_call closes the interval at the tool card arrival", () => {
+	// 工具调用之间没有正文时，终点只能由工具卡封口（思考行与工具行之交错的实际顺序）。
+	let state = stepAt(initialAcpProjection(), { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "先看文件" } }, 2_000);
+	state = stepAt(state, { sessionUpdate: "tool_call", toolCallId: "tc1", title: "Read", kind: "read", status: "in_progress" }, 2_800);
+	assert.equal(state.messages[0].thinkingEndedAt, 2_800);
+	// 下一段思考另起一条 assistant，起点是新段首帧而不是沿用上段
+	state = stepAt(state, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "再看一处" } }, 3_000);
+	const second = state.messages[state.messages.length - 1];
+	assert.equal(second.thinkingStartedAt, 3_000);
+	assert.equal(second.thinkingEndedAt, undefined);
+	assert.equal(state.messages[0].thinkingEndedAt, 2_800, "封口后不再被新段改写");
+});
+
+test("settle closes a still-running thinking interval (abort included)", () => {
+	let state = stepAt(initialAcpProjection(), { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "思考中被打断" } }, 5_000);
+	assert.equal(state.messages[0].thinkingEndedAt, undefined);
+	state = settleAcpTurn(state, "cancelled", 5_700);
+	assert.equal(state.messages[0].thinkingEndedAt, 5_700);
+	assert.equal(state.messages[0].stopReason, "aborted");
+	// 已封口的回合再结算不重叠改写
+	const again = settleAcpTurn(state, "end_turn", 9_999);
+	assert.equal(again.messages[0].thinkingEndedAt, 5_700);
+});
+
+test("thinking start is the first thought arrival, not the message timestamp", () => {
+	// 正文先到、思考后到（部分 agent 先吐 preamble）：起点不能回落到 message.timestamp，
+	// 否则区间被拉长到「正文开始 → 思考结束」。
+	let state = stepAt(initialAcpProjection(), { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "先说明一句" } }, 1_000);
+	state = stepAt(state, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "然后思考" } }, 2_200);
+	assert.equal(state.messages[0].timestamp, 1_000);
+	assert.equal(state.messages[0].thinkingStartedAt, 2_200);
+	state = stepAt(state, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "继续" } }, 2_900);
+	assert.equal(state.messages[0].thinkingEndedAt, 2_900);
 });
 
 test("tool_call updates the same card by toolCallId across status transitions", () => {
@@ -331,6 +384,20 @@ test("appendAcpUserPrompt keeps image blocks and skips empty prompts", () => {
 	assert.equal(withImage.messages[0].images[0].mimeType, "image/png");
 });
 
+test("empty image data is dropped from ACP user projections and prompt blocks", () => {
+	const state = appendAcpUserPrompt(initialAcpProjection(), "看图", [{ type: "image", mimeType: "image/png", data: "" }], AGENT);
+	assert.equal(state.messages[0].images, undefined);
+	const textOnly = acpPromptBlocks("看图", [{ type: "image", mimeType: "image/png", data: "" }]);
+	assert.equal(textOnly.length, 1);
+	assert.equal(textOnly[0].type, "text");
+	assert.equal(textOnly[0].text, "看图");
+	const withImage = acpPromptBlocks("看图", [{ type: "image", mimeType: "image/png", data: "abcd" }]);
+	assert.equal(withImage.length, 2);
+	assert.equal(withImage[1].type, "image");
+	assert.equal(withImage[1].data, "abcd");
+	assert.equal(withImage[1].mimeType, "image/png");
+});
+
 test("un-echoed prompts do not accumulate pending echo entries", () => {
 	let state = appendAcpUserPrompt(initialAcpProjection(), "first", null, AGENT);
 	state = appendAcpUserPrompt(state, "second", null, AGENT);
@@ -411,7 +478,7 @@ test("final text after a tool card opens a new assistant bubble below the tool",
 	assert.equal(state.messages[1].thinking, "让我先检查一下…");
 	assert.equal(state.messages[1].text, "");
 	// 切段旧段收口为 toolUse（中间回复），不是 stop：渲染层只把 stop 当「回合已收尾」，
-	// 标 stop 会在工具卡到达时把同一用户回合拆成多个 agent-run（pi 侧 2026-09-17 同款回归）；
+	// 标 stop 会在工具卡到达时把同一用户回合拆成多个 agent-run（DSH 2026-09-17 同款回归）；
 	// stop/aborted/error 只能由 settleAcpTurn 产出（回合真终态）。
 	assert.equal(state.messages[1].stopReason, "toolUse", "旧流式段必须收口为中间回复，不能永远停在 pending，也不能冒充回合终态");
 	assert.equal(state.messages[2].meta.toolName, "Read file");
@@ -486,7 +553,7 @@ test("prompt response between tool and final chunks still splits correctly", () 
 	assert.equal(state.messages[3].stopReason, "pending");
 });
 
-test("content diff 归一成 pi 同形的 meta.args（SDK 与 draft 两种字段名都吃）", () => {
+test("content diff 归一成 pi/DSH 同形的 meta.args（SDK 与 draft 两种字段名都吃）", () => {
 	let state = step(initialAcpProjection(), {
 		sessionUpdate: "tool_call",
 		toolCallId: "tc-diff",
@@ -535,4 +602,61 @@ test("多文件 diff：第一块进可见卡片，其余落隐藏工具消息且
 	// 同一 toolCall 的后续状态更新不得重复追加隐藏消息
 	state = step(state, update);
 	assert.equal(state.messages.length, 2);
+});
+
+test("replayed /compact and following user message stay separate bubbles", () => {
+	// 实测（Antigravity ACP v1.5.31 session/load）：/compact 是零输出原生命令且 user_message_chunk 不带 messageId，
+	// 重放时 /compact 与下一条用户消息紧挨到达，不得拼成 "/compact下一条消息"。
+	let state = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/compact" } });
+	state = step(state, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "先同步远程，然后检查历史记录" } });
+	assert.equal(state.messages.length, 2);
+	assert.equal(state.messages[0].text, "/compact");
+	assert.equal(state.messages[1].text, "先同步远程，然后检查历史记录");
+
+	// 带参数的 /compact 与英文续问同样断开
+	let withArgs = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/compact 保留最近两轮" } });
+	withArgs = step(withArgs, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "continue" } });
+	assert.equal(withArgs.messages.length, 2);
+	assert.equal(withArgs.messages[0].text, "/compact 保留最近两轮");
+	assert.equal(withArgs.messages[1].text, "continue");
+
+	// /compact 后紧跟纯图消息也断开，不把图片挂到 /compact 上
+	let withImage = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/compact" } });
+	withImage = step(withImage, { sessionUpdate: "user_message_chunk", content: { type: "image", data: "abcd", mimeType: "image/png" } });
+	assert.equal(withImage.messages.length, 2);
+	assert.equal(withImage.messages[0].text, "/compact");
+	assert.equal(withImage.messages[0].images, undefined);
+	assert.equal(withImage.messages[1].images?.[0].mimeType, "image/png");
+
+	// /compress、/clear 与「普通消息中止后紧跟 /compact」同样不粘连
+	let misc = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "排查构建报错" } });
+	misc = step(misc, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/compact" } });
+	misc = step(misc, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/clear" } });
+	misc = step(misc, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "新问题" } });
+	assert.deepEqual([...misc.messages.map((message) => message.text)], ["排查构建报错", "/compact", "/clear", "新问题"]);
+});
+
+test("user_message_chunk respects protocol messageId and preserves path/image-command merging", () => {
+	// 协议携带不同 messageId 时，连续两条普通用户消息必须拆成两条气泡
+	let byId = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", messageId: "u-1", content: { type: "text", text: "第一条" } });
+	byId = step(byId, { sessionUpdate: "user_message_chunk", messageId: "u-2", content: { type: "text", text: "继续" } });
+	assert.deepEqual([...byId.messages.map((message) => message.text)], ["第一条", "继续"]);
+
+	// 相同 messageId 的分片照常合并
+	let sameId = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", messageId: "u-1", content: { type: "text", text: "/compact " } });
+	sameId = step(sameId, { sessionUpdate: "user_message_chunk", messageId: "u-1", content: { type: "text", text: "focus" } });
+	assert.equal(sameId.messages.length, 1);
+	assert.equal(sameId.messages[0].text, "/compact focus");
+
+	// Unix 路径分片与非零输出斜杠命令带截图不得被误拆
+	let pathChunks = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/usr/local/bin " } });
+	pathChunks = step(pathChunks, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "not found" } });
+	assert.equal(pathChunks.messages.length, 1);
+	assert.equal(pathChunks.messages[0].text, "/usr/local/bin not found");
+
+	let slashWithImage = step(initialAcpProjection(), { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/review 这张图" } });
+	slashWithImage = step(slashWithImage, { sessionUpdate: "user_message_chunk", content: { type: "image", data: "abcd", mimeType: "image/png" } });
+	assert.equal(slashWithImage.messages.length, 1);
+	assert.equal(slashWithImage.messages[0].text, "/review 这张图");
+	assert.equal(slashWithImage.messages[0].images?.[0].mimeType, "image/png");
 });

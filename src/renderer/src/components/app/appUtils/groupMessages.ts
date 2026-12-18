@@ -213,7 +213,7 @@ export function groupToolMessages(messages: readonly ChatMessage[], options: { a
 			}
 			appendRunMessage(message);
 		} else if (message.role === "tool") {
-			// 隐藏工具卡（meta.ptcNested）：run_code 程序内部的文件类子调用（write/edit…）、
+			// 隐藏工具卡（meta.ptcNested）：DSH run_code 程序内部的文件类子调用（write/edit…）、
 			// ACP 多文件 diff 的其余文件——只喂文件聚合，不进时间线。
 			// 时间线仍只展示外层 run_code 卡——否则一轮 PTC 会凭空冒出几十张嵌套工具卡。
 			// 但**不能直接丢弃**：这类消息是 PTC 会话「修改的文件」的唯一数据源（run_code 永远
@@ -336,14 +336,14 @@ export function groupToolMessages(messages: readonly ChatMessage[], options: { a
 				flushRun();
 			}
 			// 用户消息到来时，当前 run 可能只有工具/思考、没有最终回答文本。
-			// 仅在「回答 ask_question」场景下暂存合并：上一条 result 是 system 消息。
+			// 仅在「回答 ask_question」场景下暂存合并：必须确实存在 ask 卡片。
 			// 普通新提问（上一轮未完成回答就发下一条）必须 flush 成独立 agent-run，
 			// 否则上一轮的工具/思考会混进下一轮回答块。
 			const hasToolsWithoutAssistant = currentRun.length > 0 && currentRun.every((i) => i.kind !== "message" || i.message.role !== "assistant");
 			const lastResult = result[result.length - 1];
-			// error 诊断卡也可能插在 ask 卡片之后（非 busy 路径），
-			// 用户回复时同样视为回答 ask，避免工具/思考串轮。
-			const isAnsweringAskQuestion = lastResult?.kind === "message" && (lastResult.message.role === "system" || lastResult.message.role === "error");
+			// 自动续跑、目标状态等系统消息并非提问。误合并会把上一轮工具移到新问题之后。
+			const ask = lastResult?.kind === "message" && lastResult.message.role === "error" ? result.at(-2) : lastResult;
+			const isAnsweringAskQuestion = ask?.kind === "message" && ask.message.role === "system" && ask.message.meta?.type === "askQuestion";
 			if (hasToolsWithoutAssistant && isAnsweringAskQuestion) {
 				flushTools();
 				flushThinking();

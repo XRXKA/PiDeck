@@ -65,6 +65,14 @@ const CANDIDATES: EditorCandidate[] = [
 		windowsRegistryNames: ["zed"],
 	},
 	{
+		id: "openidea",
+		name: "OpenIDEA",
+		commands: ["openidea"],
+		commonPaths: WINDOWS_PROGRAM_FILES.flatMap((root) => [join(root, "OpenIDEA", "openidea.exe"), join(root, "Programs", "OpenIDEA", "openidea.exe")]),
+		windowsExecutableNames: ["openidea.exe"],
+		windowsRegistryNames: ["openidea"],
+	},
+	{
 		id: "idea",
 		name: "IntelliJ IDEA",
 		commands: ["idea", "idea64.exe", "idea.bat"],
@@ -210,7 +218,8 @@ async function findInWindowsRegistry(candidate: EditorCandidate) {
 			if (!displayName || !names.some((name) => displayName.includes(name))) continue;
 			const displayIcon = normalizeDisplayIcon(parseRegValue(block, "DisplayIcon"));
 			if (displayIcon && isLaunchableRegistryPath(displayIcon, executableNames) && (await exists(displayIcon))) return displayIcon;
-			const installLocation = parseRegValue(block, "InstallLocation");
+			// Windows 安装器可能为整个 InstallLocation 路径加引号（如 OpenIDEA）。
+			const installLocation = parseRegValue(block, "InstallLocation").replace(/^"(.*)"$/, "$1");
 			if (!installLocation) continue;
 			for (const executableName of executableNames) {
 				const executablePath = join(installLocation, executableName);
@@ -419,20 +428,19 @@ function toWindowsCompatiblePath(path: string): string {
 
 /**
  * 打开外部编辑器的 spawn 选项。
- * win32 必须带 windowsHide：`.cmd` / `.bat` 垫片走 `cmd.exe /c start`，
- * 缺了会闪出控制台（即使用户最终看到的是 GUI 编辑器）。
+ * 仅隐藏 `.cmd` / `.bat` 使用的命令行启动器；GUI 主程序必须正常显示窗口。
  */
-export function editorLaunchSpawnOptions(): {
+export function editorLaunchSpawnOptions(needsCmd = false): {
 	detached: true;
 	stdio: "ignore";
 	shell: false;
-	windowsHide: true;
+	windowsHide: boolean;
 } {
 	return {
 		detached: true,
 		stdio: "ignore",
 		shell: false,
-		windowsHide: true,
+		windowsHide: needsCmd,
 	};
 }
 
@@ -463,7 +471,7 @@ export async function openProjectInEditor(editor: ExternalEditor, projectPath: s
 			needsCmd,
 		});
 
-		const child = spawn(command, args, editorLaunchSpawnOptions());
+		const child = spawn(command, args, editorLaunchSpawnOptions(needsCmd));
 		child.once("error", async (error) => {
 			console.error("[EditorDetector] failed to launch editor", {
 				editorId: editor.id,

@@ -10,6 +10,7 @@ import { isLiveRuntimeStatus } from "../utils/sessionCommands";
 import { isSessionTurnRunning } from "../utils/sessionActivityClock";
 import type { TrajectoryModelTraceSummary } from "../components/session/trajectory/buildTrajectory";
 import { resolveEarlierHistoryCursor } from "../components/session/timeline/historyPagePolicy";
+import { getCachedProcessFacts, rememberProcessFacts } from "./session/sessionProcessFactsCache";
 
 /** 与时间线 runtime 翻页对齐：一次补 3 轮，复用同一份消息缓存。 */
 const RUNTIME_HISTORY_TURN_PAGE_SIZE = 3;
@@ -19,28 +20,20 @@ const EMPTY_RECORD_ATOM = atom<SessionRecord | undefined>(undefined);
 const EMPTY_RUNTIME_ATOM = atom<SessionRuntimeViewState | undefined>(undefined);
 
 /**
- * 轨迹事实预热缓存（模块级，按会话 id，LRU 限量）。
+ * 轨迹事实预热（缓存本体在 session/sessionProcessFactsCache：条目数 + 估算字节双预算、
+ * LRU、惰性 TTL）。
  *
  * 为什么要有：面板挂载后才发 IPC，抽屉打开的第一帧必然只有消息、没有过程轨
  * （用户看到的就是「过程又空着」）。会话聚焦时先读一次存进来，抽屉一打开就能直接画。
  * 只存成功结果（暂时读不到 / 读取失败不入缓存），命中后仍由面板自己的 effect 刷新。
+ * 这里只保留「预热在途」去重集合：IPC 去重不属于缓存淘汰策略。
  */
-const PROCESS_FACTS_CACHE_LIMIT = 8;
-const processFactsCache = new Map<string, { events: SessionProcessEvent[]; coverage: SessionFactsCoverage }>();
 const processFactsInflight = new Set<string>();
-
-function rememberProcessFacts(sessionId: string, events: SessionProcessEvent[], coverage: SessionFactsCoverage): void {
-	processFactsCache.delete(sessionId);
-	processFactsCache.set(sessionId, { events, coverage });
-	for (const key of processFactsCache.keys()) {
-		if (processFactsCache.size <= PROCESS_FACTS_CACHE_LIMIT) break;
-		processFactsCache.delete(key);
-	}
-}
 
 /** 预热一次会话事实：已有缓存或已在路上直接返回（不重复发 IPC）。 */
 export function prefetchSessionProcessFacts(sessionId: string | undefined): void {
-	if (!sessionId || processFactsCache.has(sessionId) || processFactsInflight.has(sessionId)) return;
+	// getCachedProcessFacts 会顺带惰性清掉过期条目：过期后重新预热，不让旧缓存挡住刷新。
+	if (!sessionId || getCachedProcessFacts(sessionId) || processFactsInflight.has(sessionId)) return;
 	processFactsInflight.add(sessionId);
 	void desktopApi.sessions
 		.readProcessEvents(sessionId)
@@ -70,18 +63,19 @@ export function useSessionProcessFactsPrefetch(sessionId: string | undefined): v
  */
 export function useSessionTrajectorySource(sessionId: string | undefined) {
 	const cachedEntry = useAtomValue(sessionId ? sessionMessageCacheBySessionIdAtomFamily(sessionId) : EMPTY_CACHE_ATOM);
-	// 过程事件由运行时会话按 mux/重放收集，历史会话从磁盘事实流推导；
-	// 系统提示词快照都走同一条 processEvents 链路（不再单独读
+	// dsh 会话的过程事件由运行时会话按 mux/重放收集，历史会话从 host history 事件流
+	// 推导；两者的系统提示词快照都走同一条 processEvents 链路（不再单独读
 	// request/header 的「最后一份」文本——那条路径只能看到最新提示，看不到初始与变化）。
 	const record = useAtomValue(sessionId ? sessionRecordByIdAtomFamily(sessionId) : EMPTY_RECORD_ATOM);
+	const isDshSession = record?.backend === "dsh";
 	const runtime = useAtomValue(sessionId ? sessionRuntimeBySessionIdAtomFamily(sessionId) : EMPTY_RUNTIME_ATOM);
 	const prependMessagePage = useSetAtom(prependSessionMessagePageAtom);
 	const prependHistoryPage = useSetAtom(prependSessionHistoryPageAtom);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	// 初值取预热缓存：抽屉第一次渲染就带过程轨，不在挂载后的往返里空一帧。
-	const [processEvents, setProcessEvents] = useState<SessionProcessEvent[]>(() => (sessionId ? (processFactsCache.get(sessionId)?.events ?? []) : []));
+	const [processEvents, setProcessEvents] = useState<SessionProcessEvent[]>(() => (sessionId ? (getCachedProcessFacts(sessionId)?.events ?? []) : []));
 	// 事实覆盖范围：预算/祖先/窗口缺失时账本要能说明「没读到」而不是「没有」。
-	const [processCoverage, setProcessCoverage] = useState<SessionFactsCoverage | undefined>(() => (sessionId ? processFactsCache.get(sessionId)?.coverage : undefined));
+	const [processCoverage, setProcessCoverage] = useState<SessionFactsCoverage | undefined>(() => (sessionId ? getCachedProcessFacts(sessionId)?.coverage : undefined));
 	const [modelTraces, setModelTraces] = useState<TrajectoryModelTraceSummary[]>([]);
 	const loadSequenceRef = useRef(0);
 	const processSequenceRef = useRef(0);
@@ -110,7 +104,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 		// 切会话：先用预热缓存同步铺底，再发真实请求刷新。
 		if (seededSessionRef.current !== sessionId) {
 			seededSessionRef.current = sessionId;
-			const cached = processFactsCache.get(sessionId);
+			const cached = getCachedProcessFacts(sessionId);
 			setProcessEvents(cached?.events ?? []);
 			setProcessCoverage(cached?.coverage);
 			lastGoodProcessEventsRef.current = cached ? { sessionId, events: cached.events } : undefined;
@@ -119,7 +113,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 		let disposed = false;
 		let inflight = false;
 		let pending = false;
-		// 后端「暂时不可用」（未就绪、读取失败）不是「没有事实」：
+		// 后端「暂时不可用」（DSH host 未就绪、读取失败）不是「没有事实」：
 		// 面板开着时按 5 秒重试，最多 12 次（≈1 分钟），失败就停，不无限轮询。
 		let retries = 0;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -154,7 +148,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 					setProcessCoverage(Array.isArray(result) ? undefined : result?.coverage);
 					// 成功结果进预热缓存：下次打开抽屉（会话再次聚焦）第一帧就有过程轨。
 					if (!Array.isArray(result) && !unavailable && result.coverage) rememberProcessFacts(sessionId, events, result.coverage);
-					// 后端未就绪：稍后自动重试，避免「后端还在启动，轨迹永远空白」。
+					// 后端未就绪：稍后自动重试，避免「DSH host 还在启动，轨迹永远空白」。
 					if (!Array.isArray(result) && result?.coverage.reason === "unavailable" && retries < 12) {
 						retries += 1;
 						retryTimer = setTimeout(run, 5000);
@@ -186,7 +180,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 	}, [factsTriggerKey, sessionId, turnRunning, compacting]);
 
 	// 模型请求快照（model-trace）：pi 会话的账本补充数据源（拉取 effect 在 messages
-	// 之后声明，重拉触发器之一是 messages.length）。非 pi 请求体不走 pi 桥，无 trace。
+	// 之后声明，重拉触发器之一是 messages.length）。DSH 请求体不走 pi 桥，无 trace。
 	// 活运行时传 target（主进程校验后按 agent 过滤）；历史/已停止会话不传 target 会拿到
 	// 全部 agent 的日志，再按会话最后已知 agentId 客户端过滤（重启前的旧 agent 世代快照
 	// 暂无法归属，接受缺失——快照保留 30 天，近期会话不受影响）。
@@ -202,7 +196,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 	}, [cachedEntry]);
 
 	useEffect(() => {
-		if (!sessionId) {
+		if (!sessionId || isDshSession) {
 			setModelTraces([]);
 			return;
 		}
@@ -236,7 +230,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 				if (traceSequenceRef.current === sequence) setModelTraces([]);
 			});
 		// 与事实同口径：回合边界/代次变化才重拉，不跟 token 或消息条数刷新。
-	}, [factsTriggerKey, sessionId, runtime?.status, runtimeAgentId, runtime?.runtimeGeneration, lastKnownAgentId]);
+	}, [factsTriggerKey, sessionId, isDshSession, runtime?.status, runtimeAgentId, runtime?.runtimeGeneration, lastKnownAgentId]);
 
 	const diskPage = cachedEntry?.source === "disk" ? cachedEntry.page : undefined;
 	const runtimeHistory = cachedEntry?.source === "runtime" ? cachedEntry.history : undefined;
@@ -259,7 +253,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 				.readRecordMessagePage(sessionId, before, 100)
 				.then((page) => {
 					if (loadSequenceRef.current !== sequence) return;
-					// 后端被手动停止时返回「暂时读不了」的空页：不能当前缀写进缓存，
+					// DSH host 被手动停止时返回「暂时读不了」的空页：不能当前缀写进缓存，
 					// 否则 total 归零、游标被清空，「加载更多」消失且无法重试。保持现状即可，
 					// 恢复路径由时间线的「启动 host」专态给出。
 					if (sessionHistoryUnavailableState(page)) return;
@@ -294,6 +288,7 @@ export function useSessionTrajectorySource(sessionId: string | undefined) {
 		processEvents,
 		processCoverage,
 		modelTraces,
+		isDshSession,
 		hasMoreMessages: hasMore,
 		isLoadingMoreMessages: hasMore ? isLoadingMore : false,
 		loadMore,

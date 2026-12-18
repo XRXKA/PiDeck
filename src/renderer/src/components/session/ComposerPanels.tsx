@@ -26,26 +26,6 @@ import { isSessionRuntimeBusy } from "../../hooks/useSessionTimelineController";
 import { isLiveRuntimeStatus } from "../../utils/sessionCommands";
 import { ComposerWidgetFrame, useComposerWidgetCollapsed } from "./ComposerWidgetLayout";
 
-/**
- * 起始页的快捷提示行（输入框正下方）。
- *
- * 只做「把整句插入草稿」——不直接发送：起始页用户还没确认上下文和模型，
- * 一键发送比一键填充更容易造成误操作。细边框提供可点击边界，
- * 不加阴影或彩色图标，保持输入卡是唯一视觉主角。
- */
-export function ComposerStartPrompts(props: { prompts: readonly string[]; onPick: (text: string) => void }) {
-	if (props.prompts.length === 0) return null;
-	return (
-		<div className="flex flex-wrap items-center justify-center gap-2 pt-4">
-			{props.prompts.map((prompt) => (
-				<Button key={prompt} variant="ghost" size="sm" className="h-8 rounded-lg border border-border-default/70 bg-transparent px-3.5 text-caption font-normal text-text-secondary shadow-none hover:border-border-default hover:bg-muted/50 hover:text-text-primary" onClick={() => props.onPick(prompt)}>
-					{prompt}
-				</Button>
-			))}
-		</div>
-	);
-}
-
 export function ComposerAttachmentBar(props: {
 	images: ImageContent[];
 	onPreview: (image: ImageContent) => void;
@@ -60,13 +40,13 @@ export function ComposerAttachmentBar(props: {
 	const hasPasteFiles = Boolean(props.pasteFiles?.length);
 	if (!hasImages && !hasPasteFiles) return null;
 	return (
-		<div className="image-preview-area w-full">
+		<div className="image-preview-area w-full animate-pideck-tree-in">
 			{props.images.map((image, index) => {
 				// 附件栏图片来自内存（内联 base64）；重发历史生图时是落盘引用，统一解析
 				const src = imageContentSrc(image);
 				if (!src) return null;
 				return (
-					<div key={index} className="image-preview-item">
+					<div key={index} className="image-preview-item animate-pideck-pop-in">
 						<img src={src} alt={t("app.imageAlt", { index: index + 1 })} onClick={() => props.onPreview(image)} style={{ cursor: "pointer" }} />
 						{/* 缩略图只有 64px：删除钮用 20px 圆点（size-5 + 12px 字形），
 						   size="icon" 的 size-9 会盖掉 legacy 宽度，必须在这里用 utility 收窄 */}
@@ -77,7 +57,7 @@ export function ComposerAttachmentBar(props: {
 				);
 			})}
 			{props.pasteFiles?.map((file, index) => (
-				<div key={file.id} className="paste-file-chip" title={file.path}>
+				<div key={file.id} className="paste-file-chip animate-pideck-pop-in" title={file.path}>
 					<FileText size={14} strokeWidth={2} className="shrink-0" aria-hidden="true" />
 					<span className="paste-file-chip-name">{file.fileName}</span>
 					<span className="paste-file-chip-size">{formatBytes(file.bytes)}</span>
@@ -182,18 +162,18 @@ function QueuedPromptRow(props: {
 	const discardTitle = discardHint.disabled ? [t("app.retractDiscard"), t("app.queuedDiscardDisabledSending")].filter(Boolean).join("\n") : t("app.retractDiscard");
 	const followUpTitle = canChangeBehavior ? t("app.sendFollowUpHint") : t("app.queuedBehaviorLocked");
 	const askTitle = !canChangeBehavior ? t("app.queuedBehaviorLocked") : props.prompt.images?.length ? t("app.queuedAskUnsupported") : t("app.sendAskTitle");
-	// 立即发送：pi 忙时插进当前回合（不结束正在进行的回答）；ACP 协议只接受「新回合」，
+	// 立即发送：pi/dsh 忙时插进当前回合（不结束正在进行的回答）；ACP 协议只接受「新回合」，
 	// 忙时必须前置一步停止——把「停 + 发」合成一次点击，用户不用再先停再撤回进输入框。
 	const stopsTurn = props.agentBusy && !props.steerSupported;
 	const sendNowTitle = !canChangeBehavior ? t("app.queuedBehaviorLocked") : !props.runtimeLive ? t("app.queuedSendNowUnavailable") : stopsTurn ? t("app.queuedSendNowStopTurn") : props.agentBusy ? t("app.queuedSendNowInsertTurn") : t("app.queuedSendNow");
-	const rowTitle = [t("app.queuedOrder", { n: props.index + 1 }), isSteer ? t("app.sendSteerTitle") : t("app.sendFollowUpTitle"), previewText, props.prompt.error, status === "unknown" ? t("app.queuedUnknown") : ""].filter(Boolean).join("\n");
+	const rowTitle = [t("app.queuedOrder", { n: props.index + 1 }), isSteer ? t("app.sendSteerTitle") : t("app.sendFollowUpTitle"), previewText, props.prompt.error, status === "unknown" && !props.prompt.turnInterrupted ? t("app.queuedUnknown") : ""].filter(Boolean).join("\n");
 	const actionClass = "size-7 rounded-full text-text-tertiary hover:bg-muted/70 hover:text-foreground";
 	/**
 	 * 立即发送（置顶 + 马上投递）：队列行唯一的即时投递入口。
 	 *
-	 * pi 忙时由 sendQueuedPromptNow 切成 steer 插进当前回合，不需要先停；
+	 * pi/dsh 忙时由 sendQueuedPromptNow 切成 steer 插进当前回合，不需要先停；
 	 * ACP 没有 steer 通道，把「停 + 发」合成一次点击。两种后端共用这一个按钮。
-	 * 原先并列的「加入当前回合」在 pi 忙时与它同效（都落到 steer），已并入这里。
+	 * 原先并列的「加入当前回合」在 pi/dsh 下与它同效（都落到 steer），已并入这里。
 	 */
 	const sendNowButton = (
 		<Button
@@ -214,7 +194,7 @@ function QueuedPromptRow(props: {
 	);
 
 	return (
-		<RowTag role={RowTag === "div" ? "listitem" : undefined} className={`queued-row flex h-9 min-h-9 shrink-0 items-center gap-2.5 border-transparent px-3 transition-[border-color,background-color] duration-fast ${status} queued-behavior-${props.prompt.behavior}`} title={rowTitle}>
+		<RowTag role={RowTag === "div" ? "listitem" : undefined} className={`queued-row flex h-9 min-h-9 shrink-0 items-center gap-2 border-transparent px-3 transition-[border-color,background-color] duration-fast ${status} queued-behavior-${props.prompt.behavior}`} title={rowTitle}>
 			{props.showQueueGlyph ? <ListOrdered size={14} aria-hidden="true" className="shrink-0 text-text-tertiary" /> : <QueueStatusGlyph status={status} />}
 			<span className="min-w-0 flex-1 truncate text-control leading-5 text-text-secondary">{previewText}</span>
 			{props.prompt.images?.length ? <span className="shrink-0 font-mono text-micro leading-none text-text-tertiary">{t("app.queuedImageCount", { count: String(props.prompt.images.length) })}</span> : null}
@@ -223,11 +203,11 @@ function QueuedPromptRow(props: {
 			) : status === "failed" ? (
 				<span className="shrink-0 font-mono text-micro leading-none text-[var(--color-danger)]">{t("app.queuedFailed")}</span>
 			) : status === "unknown" ? (
-				<span className="shrink-0 font-mono text-micro leading-none text-[var(--color-warning)]">{t("app.queuedUnknownShort")}</span>
+				<span className="shrink-0 font-mono text-micro leading-none text-[var(--color-warning)]">{t(props.prompt.turnInterrupted ? "app.turnInterrupted" : "app.queuedUnknownShort")}</span>
 			) : (
 				<span className="shrink-0 font-mono text-micro leading-none text-text-tertiary">{isSteer ? t("app.queuedBehaviorSteerShort") : t("app.queuedBehaviorFollowUpShort")}</span>
 			)}
-			<div className="inline-flex shrink-0 items-center gap-0.5">
+			<div className="inline-flex shrink-0 items-center gap-1">
 				{/* 立即发送是唯一会「马上投递」的动作；行内「插入/排队」徽标说明这一条当前的档位。
 				    只有支持 steer 的后端才需要「排队到下一轮」这一格——ACP 的行为固定为下一回合，
 				    点了也没变化，所以不渲染。 */}
@@ -268,7 +248,7 @@ function QueuedPromptRow(props: {
 }
 
 /**
- * composer 上方的排队消息卡。
+ * composer 上方的排队消息卡（移植自 dsh-web QueueDock 的独立卡形态）。
  * 与 todo / goal 同列同宽：1 条直接一行；多条默认折叠计数头，展开后 180px 内滚动。
  * 行内操作：插入当前回合 / 排队下一轮 / 并行发送，以及撤回进输入框 / 丢弃。
  * ACP 没有 steer 通道：行内在原「加入当前回合」的位置固定改成立即发送，行为切换不再展示。
@@ -334,7 +314,7 @@ export function QueuedPromptPanel(props: {
 	return (
 		<ComposerWidgetFrame ref={props.trackRef} className="queued-track" data-testid="session-queue-strip" aria-label={t("app.queuedMessagesLabel")}>
 			{multiple ? (
-				<button type="button" className="flex h-9 w-full items-center gap-2.5 px-3 text-left" aria-controls={listId} aria-expanded={listVisible} onClick={toggleCollapsed}>
+				<button type="button" className="flex h-9 w-full items-center gap-2 px-3 text-left" aria-controls={listId} aria-expanded={listVisible} onClick={toggleCollapsed}>
 					<ListOrdered size={14} aria-hidden="true" className="shrink-0 text-text-tertiary" />
 					<span className="min-w-0 flex-1 truncate text-control font-medium leading-6 text-foreground">{t("sessionQueue.count", { n: visiblePrompts.length })}</span>
 					<span className="shrink-0 text-text-tertiary" aria-hidden="true">
@@ -382,7 +362,7 @@ export function QueuedPromptPanel(props: {
 	);
 }
 
-export function SessionDeliveryNotice(props: { status: "unknown" | "idle" | "activating" | "sending" | "error"; message?: string; images?: ImageContent[]; error?: string; onAcknowledge: () => void }) {
+export function SessionDeliveryNotice(props: { status: "unknown" | "idle" | "activating" | "sending" | "error"; message?: string; images?: ImageContent[]; error?: string; turnInterrupted?: boolean; onAcknowledge: () => void }) {
 	// Wave 4 状态统一：unknown（投递结果未知，消息可能已发出）与 error（明确被拒/发送失败）
 	// 都渲染常驻可确认条——此前 error 只写 sendState + 4s toast，toast 一闪而过用户无从追溯。
 	// role=alert：错误/未知投递是需要立即注意的状态变化，与 App 其它处（RemoteGitPanel 等）对齐。
@@ -406,9 +386,9 @@ export function SessionDeliveryNotice(props: { status: "unknown" | "idle" | "act
 	return (
 		<div className="session-delivery-notice" role="alert">
 			<div className="session-delivery-notice-copy">
-				<strong>{t("app.queuedUnknownShort")}</strong>
+				<strong>{t(props.turnInterrupted ? "app.turnInterrupted" : "app.queuedUnknownShort")}</strong>
 				{preview ? <span title={preview}>{preview}</span> : null}
-				<small>{t("app.queuedUnknown")}</small>
+				{!props.turnInterrupted ? <small>{t("app.queuedUnknown")}</small> : null}
 				{props.error ? <small>{props.error}</small> : null}
 			</div>
 			<Button variant="secondary" size="sm" onClick={props.onAcknowledge}>
@@ -468,7 +448,7 @@ export function ComposerSendControls(props: {
 			    ACP 没有 steer 通道，回合中想停就只能清空输入框。这里补一个独立停止钮，
 			    与主钮并列，不改变发送语义。 */}
 			{showInlineStop ? (
-				<Button variant="ghost" size="icon-sm" className="size-7 rounded-l-md text-[var(--color-danger)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_15%,transparent)] hover:text-[var(--color-danger)]" aria-label={t("app.stop")} title={t("app.stop")} onClick={props.onStop}>
+				<Button variant="ghost" size="icon-sm" className="size-7 rounded-l-md text-[var(--color-danger)] animate-pideck-icon-pop hover:bg-[color:color-mix(in_srgb,var(--color-danger)_15%,transparent)] hover:text-[var(--color-danger)]" aria-label={t("app.stop")} title={t("app.stop")} onClick={props.onStop}>
 					<Square size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
 				</Button>
 			) : null}
@@ -477,7 +457,7 @@ export function ComposerSendControls(props: {
 				size="icon-sm"
 				/* 停止态切 danger 红（用户约定：停止是「打断」动作，红色可打断感）；
 				   发送态维持主题色 accent。hover 同一配方（88% 混黑加深），只换基色。 */
-				className={`composer-send-primary size-7 rounded-l-md px-0 text-[var(--color-text-inverse)] shadow-none disabled:opacity-40 ${primaryStops ? "bg-[var(--color-danger)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_88%,black)]" : "bg-[var(--color-accent)] hover:bg-[color:color-mix(in_srgb,var(--color-accent)_88%,black)]"}`}
+				className={`composer-send-primary size-7 rounded-l-md px-0 text-[var(--color-text-inverse)] shadow-none ${primaryStops ? "bg-[var(--color-danger)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_88%,black)]" : "bg-[var(--color-accent)] hover:bg-[color:color-mix(in_srgb,var(--color-accent)_88%,black)]"}`}
 				/* 可访问名保持「发送」：键帽是鼠标悬停提示，塞进 aria-label 会让读屏念出 ↵/⇧ 符号，
 				   也会改掉 13 处 e2e 依赖的 aria-label。 */
 				aria-label={label}
@@ -485,7 +465,13 @@ export function ComposerSendControls(props: {
 				disabled={disabled}
 				onClick={primaryStops ? props.onStop : props.onSend}
 			>
-				{props.isGeneratingImage ? <LoaderCircle size={15} strokeWidth={2.4} className="animate-pideck-spin" aria-hidden="true" /> : primaryStops ? <Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" /> : <ArrowUp size={15} strokeWidth={2.4} aria-hidden="true" />}
+				{props.isGeneratingImage ? (
+					<LoaderCircle key="loading" size={15} strokeWidth={2.4} className="animate-pideck-spin" aria-hidden="true" />
+				) : primaryStops ? (
+					<Square key="stop" size={12} strokeWidth={0} fill="currentColor" className="animate-pideck-icon-pop" aria-hidden="true" />
+				) : (
+					<ArrowUp key="send" size={15} strokeWidth={2.4} className="animate-pideck-icon-pop" aria-hidden="true" />
+				)}
 			</Button>
 			{hasSplitMenu ? (
 				<DropdownMenu>
@@ -494,7 +480,7 @@ export function ComposerSendControls(props: {
 							variant="default"
 							size="icon-sm"
 							/* caret 与主钮同色（停止态一起切红，按钮组不裂成红黑两截）；停止态下 caret 必 disabled */
-							className={`h-7 rounded-r-md px-1.5 text-[var(--color-text-inverse)] shadow-none disabled:opacity-40 ${primaryStops ? "bg-[var(--color-danger)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_88%,black)]" : "bg-[var(--color-accent)] hover:bg-[color:color-mix(in_srgb,var(--color-accent)_88%,black)]"}`}
+							className={`h-7 rounded-r-md px-1 text-[var(--color-text-inverse)] shadow-none ${primaryStops ? "bg-[var(--color-danger)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_88%,black)]" : "bg-[var(--color-accent)] hover:bg-[color:color-mix(in_srgb,var(--color-accent)_88%,black)]"}`}
 							aria-label={t("app.sendBehaviorTitle")}
 							title={t("app.sendBehaviorTitle")}
 							disabled={splitDisabled}

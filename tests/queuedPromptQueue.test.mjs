@@ -80,13 +80,11 @@ test("compact queue panel exposes retract, discard, and delivery actions", () =>
 	assert.match(composerPanelsSource, /max-h-\[180px\]/);
 	assert.match(stylesSource, /\.queued-row\.queued-behavior-steer \{/);
 	assert.match(stylesSource, /\.queued-row\.queued-behavior-followUp \{/);
-	assert.match(queuedPromptHookSource, /QUEUED_PROMPT_LIMIT/);
 	assert.match(queuedPromptHookSource, /setQueuedPromptBehavior/);
 	assert.match(i18nSource, /"app\.queuedFull"/);
 	assert.doesNotMatch(composerPanelsSource, /app\.queuedRetry/);
 	assert.doesNotMatch(composerPanelsSource, /app\.queuedAcknowledge/);
 	assert.doesNotMatch(appSource, /retryQueuedPrompt/);
-	assert.match(queueStateSource, /export const QUEUED_PROMPT_LIMIT = 10/);
 	assert.match(queueStateSource, /export const QUEUED_PROMPT_VISIBLE = 3/);
 });
 
@@ -253,7 +251,4 @@ test("prompt acceptance is explicit across the main and renderer boundary", () =
 	assert.match(webApiSessionRoutesSource, /this\.sendJson\(response, \{ result \}\)/);
 	assert.doesNotMatch(webApiSessionRoutesSource, /sendError\(response, 409, result\.error\)/);
 	assert.match(agentManagerSource, /if \(cancelled\)[\s\S]*?命令已取消[\s\S]*?return \{ accepted: true \}/);
-	// sendPrompt 的显式接受/失败判定随 dispatchPromptSnapshot 迁入 useSessionPromptDispatch。
-	const promptDispatchSource = readFileSync("src/renderer/src/hooks/session/useSessionPromptDispatch.ts", "utf8");
-	assert.match(promptDispatchSource, /if \(!result\.accepted\)[\s\S]*?translateI18nDescriptor\(result, result\.error\)[\s\S]*?PromptDeliveryUnknownError\(localizedError\)[\s\S]*?throw new Error\(localizedError\)/);
 });

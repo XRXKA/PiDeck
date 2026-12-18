@@ -9,6 +9,14 @@ export function createConfigPreview(): Pick<PiDesktopApi, "config" | "configBack
 			replaceRemoteAuth: async () => {
 				throw new Error("REMOTE_CONFIG_UNAVAILABLE");
 			},
+			previewProviderMigration: async () => ({ direction: "pi-to-dsh" as const, providers: [] }),
+			applyProviderMigration: async (direction, provider) => ({
+				ok: true,
+				provider,
+				direction,
+				copiedKey: false,
+				wroteViaHost: false,
+			}),
 			getModels: async () => ({
 				raw: '{"providers":{}}',
 				parsed: { providers: {} },
@@ -40,6 +48,7 @@ export function createConfigPreview(): Pick<PiDesktopApi, "config" | "configBack
 			// 预览模式没有真实 settings.json：返回空摘要，开关操作直接失败。
 			piResourcesSummary: async () => ({ settingsPath: "", exists: false, revision: "preview", builtins: [], entries: { extensions: [], skills: [], prompts: [], themes: [] } }),
 			piResourcesSetBuiltin: async () => ({ ok: false, error: "preview" }),
+			piResourcesSetPackageResource: async () => ({ ok: false, error: "preview" }),
 			saveModels: async () => ({ valid: true, modelLoadOk: true, modelCount: 2, modelLoadReason: null, modelLoadDetail: "" }),
 			// 预览模式无主进程验证链路：返回空订阅函数保持 API 形状一致。
 			onModelsVerifyResult: () => () => {},
@@ -72,10 +81,12 @@ export function createConfigPreview(): Pick<PiDesktopApi, "config" | "configBack
 			tokendanceAuthCancel: async () => ({ ok: true }),
 			tokendanceAuthExchange: async () => ({ ok: false, error: "preview" }),
 			// 设计预览：充值接口不触真实网络（弹窗能看到完整链路，但创建会话必然失败）
+			watchaAccess: async () => ({ ok: false, code: "not-configured" }),
+			watchaOpenAlipay: async () => ({ ok: false, error: "unavailable in preview" }),
 			tokendanceTopUpCreate: async () => ({ ok: false, code: "not-configured" }),
 			tokendanceTopUpStatus: async () => ({ ok: false, code: "not-configured" }),
 			tokendanceTopUpOpenAlipay: async () => ({ ok: false, error: "preview" }),
-			installTokendance: async () => ({ ok: false, modelCount: 0, piSaved: false, error: "preview" }),
+			installTokendance: async () => ({ ok: false, modelCount: 0, piSaved: false, dshSaved: false, error: "preview" }),
 			testProvider: async () => ({
 				success: true,
 				model: "gpt-4o-mini",

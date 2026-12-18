@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AutomationRun, AutomationRunStatus, AutomationTask, SessionRuntimeEvent, SessionRuntimeTarget } from "../../shared/types";
 import { isAutomationRunTerminal } from "../../shared/types";
 import { isLocalProject } from "../../shared/projectLocation";
+import { mainProcessT, type MainProcessLocale } from "../../shared/i18n/mainProcessCopy";
 /**
  * 复用渲染层发送链路的模式标记构造函数，让「普通/计划/目标」的隐藏标记格式只有一份
  * 定义，避免主进程与渲染进程各写一套后悄悄漂移。
@@ -20,6 +21,13 @@ import type { AutomationStore } from "./AutomationStore";
 
 const RUNTIME_METRIC_THROTTLE_MS = 1_000;
 
+function buildAutomationAgentMessage(task: AutomationTask): string {
+	const instruction = `[Automation: ${task.name}] Please complete this task autonomously without waiting for follow-up inputs.`;
+	const { message, agentMessage } = buildComposerPromptSubmission(task.prompt, task.mode ?? "normal");
+	// pi 扩展从首字符识别模式标记。普通提示词和斜线命令沿用宿主指令在前的格式。
+	return agentMessage ? `${agentMessage}\n\n${instruction}` : `${instruction}\n\n${message}`;
+}
+
 type ActiveRunTracker = {
 	runId: string;
 	taskId: string;
@@ -37,10 +45,7 @@ type ActiveRunTracker = {
 	wasExecutingTool: boolean;
 	lastMetricUpdate: number;
 	completed: boolean;
-	/**
-	 * 完成收尾进行中（completeRun 已接管）：阻断 timeout/budget 竞态，
-	 * 防止指标采集 await 期间被并发置为 timed-out/budget-exhausted。
-	 */
+	/** 已有终态接管收尾，等待指标或中止运行时期间不再接受其他终态。 */
 	settling?: boolean;
 	/**
 	 * 回合确实开始过的证据（agent_start 边沿 isTurnActive=true 或工具调用边沿）。
@@ -50,11 +55,21 @@ type ActiveRunTracker = {
 	turnStarted: boolean;
 };
 
+type RunnableTaskCheck =
+	| { ok: true; task: AutomationTask }
+	| {
+			ok: false;
+			status: "failed" | "skipped";
+			error: string;
+			skippedReason?: "task-disabled";
+	  };
+
 export type AutomationRunCoordinatorDeps = {
 	store: AutomationStore;
 	catalog: SessionCatalog;
 	sessionRuntimeCoordinator: SessionRuntimeCoordinator;
 	projectStore: ProjectStore;
+	getLocale?: () => MainProcessLocale;
 	gitService?: GitService;
 	logger?: AppLogger;
 	notifyRunFinished?: (run: AutomationRun, task: AutomationTask) => void;
@@ -71,6 +86,7 @@ export class AutomationRunCoordinator {
 	private readonly catalog: SessionCatalog;
 	private readonly sessionRuntimeCoordinator: SessionRuntimeCoordinator;
 	private readonly projectStore: ProjectStore;
+	private readonly getLocale?: () => MainProcessLocale;
 	private readonly gitService?: GitService;
 	private readonly logger?: AppLogger;
 	private readonly notifyRunFinished?: (run: AutomationRun, task: AutomationTask) => void;
@@ -99,6 +115,7 @@ export class AutomationRunCoordinator {
 		this.catalog = deps.catalog;
 		this.sessionRuntimeCoordinator = deps.sessionRuntimeCoordinator;
 		this.projectStore = deps.projectStore;
+		this.getLocale = deps.getLocale;
 		this.gitService = deps.gitService;
 		this.logger = deps.logger;
 		this.notifyRunFinished = deps.notifyRunFinished;
@@ -144,13 +161,21 @@ export class AutomationRunCoordinator {
 	async abortRun(runId: string, reason = "Manual abort"): Promise<boolean> {
 		const run = this.store.getRun(runId);
 		if (!run || isAutomationRunTerminal(run.status)) return false;
+		return this.interruptRun(runId, "aborted", reason);
+	}
 
+	private async interruptRun(runId: string, status: "aborted" | "timed-out" | "budget-exhausted", message: string, budgetReason?: AutomationRun["budgetReason"]): Promise<boolean> {
 		const tracker = this.activeTrackers.get(runId);
-		if (tracker?.timeoutHandle) clearTimeout(tracker.timeoutHandle);
-
-		if (tracker?.target) await this.abortRunTarget(runId, tracker.target);
-
-		await this.finalizeRun(runId, "aborted", reason, { at: Date.now() });
+		if (this.disposed || this.finalizing.has(runId) || tracker?.completed || tracker?.settling) return false;
+		// 排队中的运行尚无 tracker，仍允许手动取消。
+		if (!tracker && status !== "aborted") return false;
+		if (tracker) {
+			// DSH 在 abortRuntime 返回前就会发出 idle；先接管收尾，避免它被当作正常完成。
+			tracker.settling = true;
+			if (tracker.timeoutHandle) clearTimeout(tracker.timeoutHandle);
+			if (tracker.target) await this.abortRunTarget(runId, tracker.target);
+		}
+		await this.finalizeRun(runId, status, message, { budgetReason });
 		return true;
 	}
 
@@ -178,39 +203,46 @@ export class AutomationRunCoordinator {
 		if (this.draining || this.disposed) return;
 		this.draining = true;
 		try {
-			const snapshot = this.store.getSnapshot();
-			const maxConcurrent = snapshot.settings.maxConcurrentRuns;
-			const runningCount = Array.from(this.activeTrackers.values()).length;
-			const availableSlots = Math.max(0, maxConcurrent - runningCount);
-			if (availableSlots <= 0) return;
-
-			const queuedRuns = snapshot.runs.filter((r) => r.status === "queued").sort(compareQueuedAutomationRuns);
+			const { runs, settings } = this.store.getSnapshot();
+			if (this.activeTrackers.size >= settings.maxConcurrentRuns) return;
+			const queuedRuns = runs.filter((r) => r.status === "queued").sort(compareQueuedAutomationRuns);
 
 			for (const run of queuedRuns) {
-				if (this.activeTrackers.size >= maxConcurrent) break;
+				if (this.disposed || this.activeTrackers.size >= settings.maxConcurrentRuns) break;
 				// Single-flight check: ensure no other run for this task is running
-				const isTaskRunning = Array.from(this.activeTrackers.values()).some((t) => t.taskId === run.taskId);
-				if (isTaskRunning) continue;
+				if (Array.from(this.activeTrackers.values()).some((t) => t.taskId === run.taskId)) continue;
 
-				const task = this.store.getTask(run.taskId);
-				if (!task) {
-					await this.finalizeRun(run.id, "failed", "Task definition was deleted", { at: Date.now() });
-					continue;
-				}
-
-				if (!task.enabled && run.trigger !== "manual") {
-					await this.finalizeRun(run.id, "skipped", "Task is disabled", {
+				const check = this.checkRunnableTask(run);
+				if (!check.ok) {
+					await this.finalizeRun(run.id, check.status, check.error, {
 						at: Date.now(),
-						skippedReason: "task-disabled",
+						...(check.skippedReason ? { skippedReason: check.skippedReason } : {}),
 					});
 					continue;
 				}
 
-				this.detach("executeRun", this.executeRun(run, task));
+				this.detach("executeRun", this.executeRun(run, check.task));
 			}
 		} finally {
 			this.draining = false;
 		}
+	}
+
+	/**
+	 * 同步核对最新任务定义是否仍与入队记录一致；不在判定与创建草稿间留出 await 窗口。
+	 */
+	private checkRunnableTask(run: AutomationRun): RunnableTaskCheck {
+		const task = this.store.getTask(run.taskId);
+		if (!task) {
+			return { ok: false, status: "failed", error: "Task definition was deleted" };
+		}
+		if (!task.enabled && run.trigger !== "manual") {
+			return { ok: false, status: "skipped", error: "Task is disabled", skippedReason: "task-disabled" };
+		}
+		if (task.projectId !== run.projectId) {
+			return { ok: false, status: "failed", error: mainProcessT(this.getLocale?.() ?? "en-US", "automation.queuedProjectChanged") };
+		}
+		return { ok: true, task };
 	}
 
 	dispose(): void {
@@ -237,17 +269,17 @@ export class AutomationRunCoordinator {
 		});
 	}
 
-	private async executeRun(run: AutomationRun, task: AutomationTask): Promise<void> {
+	private async executeRun(run: AutomationRun, initialTask: AutomationTask): Promise<void> {
 		const runId = run.id;
 		const now = Date.now();
 		const tracker: ActiveRunTracker = {
 			runId,
-			taskId: task.id,
-			projectId: task.projectId,
-			timeoutMs: task.budget.timeoutMs,
-			maxTokens: task.budget.maxTokens,
-			maxCostUsd: task.budget.maxCostUsd,
-			maxSteps: task.budget.maxSteps,
+			taskId: initialTask.id,
+			projectId: run.projectId,
+			timeoutMs: initialTask.budget.timeoutMs,
+			maxTokens: initialTask.budget.maxTokens,
+			maxCostUsd: initialTask.budget.maxCostUsd,
+			maxSteps: initialTask.budget.maxSteps,
 			stepCount: 0,
 			persistedStepCount: 0,
 			wasExecutingTool: false,
@@ -255,22 +287,39 @@ export class AutomationRunCoordinator {
 			completed: false,
 			turnStarted: false,
 		};
+		if (this.disposed) return;
 		this.activeTrackers.set(runId, tracker);
 
-		// dispose 后不再落库（见 disposed 字段注释）。
-		if (this.disposed) return;
+		try {
+			await this.startRun(run, tracker, now);
+		} catch (error) {
+			// 启动写盘失败时尚无超时保护。取消或收尾已接管的运行不能再次改判。
+			if (this.disposed || tracker.completed || tracker.settling) throw error;
+			await this.finalizeRun(runId, "failed", error instanceof Error ? error.message : String(error));
+		}
+	}
 
-		await this.store.updateRun(
-			runId,
-			{
-				status: "starting",
-				startedAt: now,
-				updatedAt: now,
-			},
-			{ type: "starting", at: now },
-		);
+	/** 从登记启动状态到发出提示词，共用同一个跟踪器与异常出口。 */
+	private async startRun(run: AutomationRun, tracker: ActiveRunTracker, now: number): Promise<void> {
+		const runId = run.id;
+		await this.store.updateRun(runId, { status: "starting", startedAt: now, updatedAt: now }, { type: "starting", at: now });
 		// 创建草稿和发送都可能跨越一次取消；每个启动阶段在接手下一步前重查同一个 tracker。
-		if (this.disposed || tracker.completed) return;
+		if (this.disposed || tracker.completed || tracker.settling) return;
+
+		// updateRun 落盘期间任务可能改绑项目、被禁用或被删除，创建会话前同步重查一次。
+		const check = this.checkRunnableTask(run);
+		if (!check.ok) {
+			await this.finalizeRun(runId, check.status, check.error, {
+				at: Date.now(),
+				...(check.skippedReason ? { skippedReason: check.skippedReason } : {}),
+			});
+			return;
+		}
+		const task = check.task;
+		tracker.timeoutMs = task.budget.timeoutMs;
+		tracker.maxTokens = task.budget.maxTokens;
+		tracker.maxCostUsd = task.budget.maxCostUsd;
+		tracker.maxSteps = task.budget.maxSteps;
 
 		const project = this.projectStore.get(task.projectId);
 		if (!project) {
@@ -304,23 +353,16 @@ export class AutomationRunCoordinator {
 		const sessionId = sessionDraft.id;
 		if (this.disposed || tracker.completed) return;
 		// 新 draft 已落 catalog：广播刷新让侧栏立即出现会话行（catalog 无内部广播机制，
-		// 不广播的话渲染层要等下一次交互才会拉到，且期间会话行会先落成孤儿条目）。
+		// 不广播的话渲染层要等下一次交互才会拉到，且期间 DSH agent 行会先落成孤儿条目）。
 		this.notifySessionCatalogChanged?.(project.id);
-		await this.store.updateRun(
-			runId,
-			{
-				sessionId,
-				updatedAt: Date.now(),
-			},
-			{ type: "session-created", message: `Session ${sessionId} created`, at: Date.now() },
-		);
+		await this.store.updateRun(runId, { sessionId, updatedAt: Date.now() }, { type: "session-created", message: `Session ${sessionId} created`, at: Date.now() });
 		if (this.disposed || tracker.completed) return;
 
 		// Setup timeout watch：timeoutMs 缺省（留空不限）时不挂 watch——
 		// 若对 undefined 直接 setTimeout，事件循环按 0ms 立即触发，会把运行误杀成 timed-out。
 		if (tracker.timeoutMs !== undefined && tracker.timeoutMs > 0) {
 			tracker.timeoutHandle = setTimeout(() => {
-				this.detach("handleTimeout", this.handleTimeout(runId));
+				this.detach("handleTimeout", this.interruptRun(runId, "timed-out", `Execution timed out after ${tracker.timeoutMs}ms`));
 			}, tracker.timeoutMs);
 			if (typeof tracker.timeoutHandle.unref === "function") {
 				tracker.timeoutHandle.unref();
@@ -329,26 +371,13 @@ export class AutomationRunCoordinator {
 
 		const requestId = randomUUID();
 		try {
-			// message 是用户可见原文（会话气泡），agentMessage 是实际发给 pi 的载荷。
-			// AgentManager.sendPrompt 里 agentMessage 非空时会**整体替换** message，
-			// 所以宿主指令必须与任务提示词拼接，不能只放指令——否则定时任务的提示词
-			// 会被整个丢掉，AI 只看到任务名和一句「请自主完成」而无从下手。
-			// 与飞书（FeishuBridge）和 index.ts 的 agentInstruction 拼接写法保持一致。
-			const agentInstruction = `[Automation: ${task.name}] Please complete this task autonomously without waiting for follow-up inputs.`;
-
-			// 工作模式复用渲染层发送链路的同一个纯函数，产出 plan/goal 的隐藏标记，
-			// 不在主进程复刻第二套标记格式（标记由 pi-deck-plan-mode / pi-deck-goal-mode
-			// 内置扩展在 pi 的 input 事件里识别）。normal 时该函数原样返回 message。
-			const mode = task.mode ?? "normal";
-			const submission = buildComposerPromptSubmission(task.prompt, mode);
 			const result = await this.sessionRuntimeCoordinator.send({
 				sessionId,
 				requestId,
 				message: task.prompt,
 				description: `Automation: ${task.name}`,
-				// 顺序即优先级：宿主指令置顶（模式标记不能在首行，否则被指令挡住），
-				// 其次是对应模式的隐藏载荷，最后是任务提示词原文。
-				agentMessage: `${agentInstruction}\n\n${submission.agentMessage ?? submission.message}`,
+				// DSH 只接受用户原文。
+				...(task.backend === "dsh" ? {} : { agentMessage: buildAutomationAgentMessage(task) }),
 			});
 
 			if (this.disposed) return;
@@ -385,7 +414,10 @@ export class AutomationRunCoordinator {
 	 *   idle    → 回合真正完成（settled 是 pi 的最终稳定点，无重试/压缩排队）→ succeeded
 	 *   error   → 回合出错（agent_end 带 error 时 tab.status 置 error）→ failed
 	 *   closed  → pi 进程在回合结束前退出 → failed（防止 run 挂到 timeoutMs）
-	 *   running → 回合开始证据（turnStarted）。纯对话回合没有工具边沿、
+	 *   running → 回合开始证据（turnStarted）。DSH 控制态只有 idle/running 两值
+	 *             （dshRuntimeControl：turn/start → running），applyControl 在状态变化时
+	 *             必发 agents:state 快照；pi 只在 agent_settled/error/退出时发快照，
+	 *             收到 running 快照同样说明回合已开始。DSH 纯对话回合没有工具边沿、
 	 *             runtime-state 也没有 isTurnActive，只能靠 running 快照确认「回合开始过」
 	 *             ——否则 dispatch 后残留的 idle 快照会把 run 误判成完成。
 	 * runtime-state 只用于 turnStarted 记账、工具步数、预算校验与指标采集。
@@ -411,9 +443,9 @@ export class AutomationRunCoordinator {
 				return;
 			}
 			if (status === "running") {
-				// 回合开始证据：进程在回合进行中会发 running 快照；
-				// pi 侧若发出 running 快照同样说明回合已开始（无害）。
-				// 不能放在 idle 分支兜底——没有其他 turnStarted 来源。
+				// DSH 回合开始证据：applyControl 在 idle→running 状态变化时必发快照
+				// （turn/start 触发）；pi 侧若发出 running 快照同样说明回合已开始（无害）。
+				// 不能放在 idle 分支兜底——DSH 没有其他 turnStarted 来源。
 				tracker.turnStarted = true;
 				return;
 			}
@@ -455,15 +487,15 @@ export class AutomationRunCoordinator {
 		// 预算校验：仅在有真实值时评估，避免 0 值误触发。
 		const totalTokens = (inputTokens ?? 0) + (outputTokens ?? 0);
 		if (tracker.maxTokens && inputTokens !== undefined && outputTokens !== undefined && totalTokens >= tracker.maxTokens) {
-			this.detach("handleBudgetExhausted:tokens", this.handleBudgetExhausted(runId, "tokens", `Exceeded token budget (${totalTokens} >= ${tracker.maxTokens})`));
+			this.detach("handleBudgetExhausted:tokens", this.interruptRun(runId, "budget-exhausted", `Exceeded token budget (${totalTokens} >= ${tracker.maxTokens})`, "tokens"));
 			return;
 		}
 		if (tracker.maxCostUsd && costUsd !== undefined && costUsd >= tracker.maxCostUsd) {
-			this.detach("handleBudgetExhausted:cost", this.handleBudgetExhausted(runId, "cost", `Exceeded cost budget ($${costUsd} >= $${tracker.maxCostUsd})`));
+			this.detach("handleBudgetExhausted:cost", this.interruptRun(runId, "budget-exhausted", `Exceeded cost budget ($${costUsd} >= $${tracker.maxCostUsd})`, "cost"));
 			return;
 		}
 		if (tracker.maxSteps && tracker.stepCount >= tracker.maxSteps) {
-			this.detach("handleBudgetExhausted:steps", this.handleBudgetExhausted(runId, "steps", `Exceeded tool step budget (${tracker.stepCount} >= ${tracker.maxSteps})`));
+			this.detach("handleBudgetExhausted:steps", this.interruptRun(runId, "budget-exhausted", `Exceeded tool step budget (${tracker.stepCount} >= ${tracker.maxSteps})`, "steps"));
 			return;
 		}
 
@@ -526,36 +558,6 @@ export class AutomationRunCoordinator {
 		}
 	}
 
-	private async handleTimeout(runId: string): Promise<void> {
-		const tracker = this.activeTrackers.get(runId);
-		// settling：completeRun 正在收尾（终态已定），不能被 timeout 抢杀成 timed-out
-		if (!tracker || tracker.completed || tracker.settling) return;
-		if (tracker.target) {
-			try {
-				await this.sessionRuntimeCoordinator.abortRuntime(tracker.target);
-			} catch {
-				// Ignore abort errors on timeout
-			}
-		}
-		await this.finalizeRun(runId, "timed-out", `Execution timed out after ${tracker.timeoutMs}ms`, { at: Date.now() });
-	}
-
-	private async handleBudgetExhausted(runId: string, reason: "tokens" | "cost" | "steps", message: string): Promise<void> {
-		const tracker = this.activeTrackers.get(runId);
-		if (!tracker || tracker.completed || tracker.settling) return;
-		if (tracker.target) {
-			try {
-				await this.sessionRuntimeCoordinator.abortRuntime(tracker.target);
-			} catch {
-				// Ignore abort errors
-			}
-		}
-		await this.finalizeRun(runId, "budget-exhausted", message, {
-			at: Date.now(),
-			budgetReason: reason,
-		});
-	}
-
 	private async finalizeRun(
 		runId: string,
 		status: AutomationRunStatus,
@@ -589,7 +591,7 @@ export class AutomationRunCoordinator {
 
 		try {
 			let changedFiles: number | undefined;
-			if (tracker && this.gitService) {
+			if (tracker?.target && this.gitService) {
 				const project = this.projectStore.get(tracker.projectId);
 				// 自动化 Git 变更统计只针对本机项目；远端项目不在此处扫本地 Git。
 				if (project && isLocalProject(project)) {
@@ -651,9 +653,9 @@ export class AutomationRunCoordinator {
 		} finally {
 			// 无论成败都要释放互斥锁，否则同一 runId 的后续终态会被永久阻塞
 			this.finalizing.delete(runId);
+			// 即便终态写盘失败，也要把释放的名额交给后续任务。
+			this.detach("drainQueue", this.drainQueue());
 		}
-
-		this.detach("drainQueue", this.drainQueue());
 	}
 }
 

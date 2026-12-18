@@ -142,13 +142,13 @@ export function SessionsPanel(props: {
 							) : (
 								<div className="session-card-display">
 									<PathTooltip content={`${session.name || t("common.untitled")}\n${session.filePath}`}>
-										<button className="session-card-inner" onClick={() => props.onOpen(session)}>
+										<button className="session-card-inner transition-[color,background-color,transform] duration-fast ease-out-quint active:scale-[0.998]" onClick={() => props.onOpen(session)}>
 											<div className="session-card-title">
 												<strong>{session.name || t("common.untitled")}</strong>
 												{session.source && session.source !== "pi" && <SessionSourceBadge source={session.source} />}
 												{session.channel && <SessionChannelMark channel={session.channel} />}
 												{session.sideTask && <SideTaskMark />}
-												{/* 非 pi 后端（imagegen/acp）用后端徽标区分；此前只显 source 徽标，ACP 会话在此卡无任何标识 */}
+												{/* 非 pi 后端（dsh/imagegen/acp）用后端徽标区分；此前只显 source 徽标，ACP/DSH 会话在此卡无任何标识 */}
 												{session.backend && session.backend !== "pi" && <SessionBackendMark backend={session.backend} />}
 												<small>
 													{new Date(session.updatedAt).toLocaleString()} ·{" "}
@@ -164,7 +164,7 @@ export function SessionsPanel(props: {
 											{sessionActionLoading?.filePath === session.filePath && sessionActionLoading.action === "copy" && <span className="mini-loader animate-pideck-spin" />}
 											<span>{sessionActionLoading?.filePath === session.filePath && sessionActionLoading.action === "copy" ? t("menu.copying") : t("common.copy")}</span>
 										</Button>
-										<Button variant="ghost" className="session-rename-button" title={t("menu.exportHtml")} disabled={Boolean(sessionActionLoading) || (Boolean(session.backend) && session.backend !== "pi")} onClick={() => void props.onExport(session)}>
+										<Button variant="ghost" className="session-rename-button" title={t("menu.exportHtml")} disabled={Boolean(sessionActionLoading) || (Boolean(session.backend) && session.backend !== "pi" && session.backend !== "dsh")} onClick={() => void props.onExport(session)}>
 											<span>{t("common.export")}</span>
 										</Button>
 										<Button variant="ghost" className="session-rename-button" title={t("common.rename")} onClick={() => startRename(session)}>
@@ -181,7 +181,7 @@ export function SessionsPanel(props: {
 						</div>
 						{children && children.length > 0 && (
 							<div className="session-card-children-header">
-								<button className="session-card-expand-btn" title={isExpanded ? t("drawer.collapseSubagentSessions") : t("drawer.expandSubagentSessions")} onClick={() => toggleParent(session.filePath)}>
+								<button className="session-card-expand-btn transition-[color,background-color,transform] duration-fast ease-out-quint active:scale-[0.99]" title={isExpanded ? t("drawer.collapseSubagentSessions") : t("drawer.expandSubagentSessions")} onClick={() => toggleParent(session.filePath)}>
 									{isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
 									<span>{t("drawer.subagentSessionCount", { count: children.length })}</span>
 								</button>
@@ -195,7 +195,7 @@ export function SessionsPanel(props: {
 									<div key={child.filePath} className="session-card session-card-child">
 										<div className="session-card-display">
 											<PathTooltip content={`${child.name || t("common.untitled")}\n${child.filePath}`}>
-												<button className="session-card-inner" onClick={() => props.onOpen(child)}>
+												<button className="session-card-inner transition-[color,background-color,transform] duration-fast ease-out-quint active:scale-[0.998]" onClick={() => props.onOpen(child)}>
 													<div className="session-card-title">
 														<strong>{child.name || t("common.untitled")}</strong>
 														<SessionSourceBadge label={t("drawer.subagentSession")} source="codex" />
@@ -271,7 +271,7 @@ export function SessionHistoryModal(props: {
 						</Button>
 					</DialogClose>
 				</DialogHeader>
-				<div className="truncate border-b border-border-subtle bg-bg-muted px-[18px] py-[10px] text-caption text-text-secondary" title={props.project.path}>
+				<div className="truncate border-b border-border-subtle bg-bg-muted px-4 py-2 text-caption text-text-secondary" title={props.project.path}>
 					{props.project.path}
 				</div>
 				<div className="relative flex min-h-[320px] flex-1 flex-col overflow-hidden">

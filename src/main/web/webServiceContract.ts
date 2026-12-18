@@ -42,10 +42,13 @@ import type { PendingUiRequestSnapshot } from "../sessions/SessionRuntimeCoordin
 import type { SessionForkResult } from "../sessions/sessionForkCommands";
 import type { AgentChannelEventSource, PiEvent } from "./WebEventStream";
 
-/** Web 端可见的 ACP 工具条目：只下发渲染选择器需要的 id/name（command/args/env 不外发）。 */
-export type WebAcpToolInfo = { id: string; name: string };
+export type WebAcpToolInfo = Pick<import("../../shared/types/acp").AcpToolConfig, "id" | "name" | "protocol">;
 
 export type WebServiceDependencies = {
+	mobileHost?: import("./MobileHost").MobileHost;
+	mobilePairing?: import("./MobilePairing").MobilePairing;
+	mobileArchives?: import("./MobileArchives").MobileArchives;
+	getAgentStore?: () => Pick<import("../agents/AgentProfileStore").AgentProfileStore, "create" | "update" | "delete" | "revision"> | null;
 	/**
 	 * dev 模式渲染层 dev server 基址（如 http://localhost:5181）。
 	 * 设置后静态资源请求全部代理到该地址，保证外部 Web 端在开发模式下
@@ -61,6 +64,11 @@ export type WebServiceDependencies = {
 	/** 订阅主进程内部的 pi agent 事件流（agentId, event），返回退订函数。 */
 	subscribePiEvents: (handler: (agentId: string, event: PiEvent) => void) => () => void;
 	/**
+	 * 订阅非 pi 后端（DSH）的 agent 通道事件（agentId, 通道名, 载荷），返回退订函数。
+	 * 未注入时该后端在 Web 端退化为「状态轮询 + 磁盘重拉」的旧行为（fail-safe）。
+	 */
+	subscribeAgentChannelEvents?: AgentChannelEventSource;
+	/**
 	 * 订阅 ACP 的 agent 通道事件（agents:message 投影快照 / agents:runtime-state 回合终态）。
 	 * 未注入时 ACP 会话在 Web 端退化为「状态轮询 + 磁盘重拉」（fail-safe）。
 	 */
@@ -70,6 +78,18 @@ export type WebServiceDependencies = {
 	 * Web 端后端选择器据此列出 ACP 入口；未注入或为空即完全不提供 ACP 选项。
 	 */
 	listAcpTools?: () => WebAcpToolInfo[];
+	/**
+	 * 手机端输入框预填用的启动默认（与桌面新建会话同源）。
+	 * acp / 生图 / 生视频返回空；dsh 只返回思考档位。未注入时路由回空对象。
+	 */
+	resolveLaunchDefaults?: (backend?: import("../../shared/types").AgentBackend) => Promise<import("../../shared/types").ResolvedLaunchDefaults>;
+	/**
+	 * 当前会话 ACP 配置表（模型/思考/模式）。按 sessionId 查 runtime，不接受客户端 agentId。
+	 * 尚未握手或不是 ACP 运行时返回空数组，不把内部错误投给手机端。
+	 */
+	getAcpSessionConfig?: (sessionId: string) => import("../../shared/types/acp").AcpSessionConfigOption[];
+	/** 下发一项 ACP 配置并返回 agent 回传的整表。运行时未就绪或 agent 拒绝时抛错，由路由映射为 409。 */
+	setAcpSessionConfig?: (sessionId: string, optionId: string, value: string | boolean) => Promise<import("../../shared/types/acp").AcpSessionConfigOption[]>;
 	/**
 	 * 宿主应用版本号（/api/state 的 version 投影，Web 端侧栏底栏展示）。
 	 * 未注入时不下发该字段，Web 端不渲染版本位。
@@ -116,13 +136,13 @@ export type WebServiceDependencies = {
 	/**
 	 * 会话内全文检索（跨全会话，不限已加载历史）：与桌面端 Ctrl+Shift+F 同源，
 	 * 入参是 SessionRecord.id，主进程按 catalog 分派 pi（session-index sidecar）/
-	 * ACP（运行时投影）。未装配或索引未就绪返回 null——渲染层据此回退本地已加载
+	 * DSH（host 历史投影）。未装配或索引未就绪返回 null——渲染层据此回退本地已加载
 	 * 搜索，绝不把「读不到」显示成「没有匹配」。
 	 */
 	searchSessionMessages?: (sessionId: string, query: string) => Promise<SessionSearchResult | null>;
 	/**
 	 * 供应商额度/余额用量查询（与桌面端圆球面板同源，走 ConfigManager 的用量探针）：
-	 * backend 决定配置与凭据链路（pi 用 $PI_HOME）。
+	 * backend 决定配置与凭据链路（pi 用 $PI_HOME，dsh 用 $DSH_HOME）。
 	 * 未装配 / 用户未开启用量查询 / 供应商无可用端点 → 返回结构化失败结果（success=false），
 	 * 渲染层据此不渲染额度区块；抛异常由路由层兜底成 disabled 结果，不向浏览器暴露内部错误。
 	 */
@@ -143,7 +163,8 @@ export type WebServiceDependencies = {
 	 * agentId=null 表示解绑。
 	 */
 	bindSessionAgent?: (sessionId: string, agentId: string | null) => Promise<void>;
-	sendSessionPrompt: (input: SendSessionPromptInput) => Promise<SendSessionPromptResult>;
+	sendSessionPrompt: (input: SendSessionPromptInput, deviceId?: string) => Promise<SendSessionPromptResult>;
+	mobileDeliveryStatus?: (sessionId: string, requestId: string, deviceId: string, cancel: boolean) => "missing" | "pending" | "trust" | "accepted" | "rejected" | "unknown" | "cancelled";
 	listSessionRuntimes: () => SessionRuntimeInfo[];
 	listSessionRuntimeModels: (target: SessionRuntimeTarget) => Promise<SessionCommandResult<SessionTargetedValue<AvailableModel[]>>>;
 	stopSessionRuntime: (target: SessionRuntimeTarget) => Promise<SessionCommandResult<SessionRuntimeTarget>>;
@@ -191,4 +212,31 @@ export type WebServiceDependencies = {
 	 * 返回切换后的完整配置，路由层投影成 Web 形状。
 	 */
 	setSessionSecurityLevel?: (sessionId: string, levelId: string | null) => Promise<SecurityConfig>;
+	/** DSH 子代理列表（S6.3：web 端工具面板；未装配 DSH 时缺省）。 */
+	listDshSubagents?: (agentId: string) => Promise<
+		Array<{
+			id: string;
+			label?: string;
+			activity: "running" | "inactive";
+			hasChildren: boolean;
+			mode: "one-shot" | "continuable";
+			kind: "child" | "diagnostic";
+		}>
+	>;
+	/** DSH 子代理历史（S6.3：只读 transcript）。 */
+	readDshSubagentHistory?: (agentId: string, childSessionId: string, beforeSeq?: number, maxMessages?: number) => Promise<{ messages: ChatMessage[]; hasMore: boolean }>;
+	/** DSH 技能目录（S6.3：skill.list 只读）。 */
+	listDshSkills?: (agentId: string) => Promise<import("../../shared/types").DshSkillView[]>;
+	/** DSH 动态插件清单（S6.5：进程内临时扩展；未装配 DSH 时缺省）。 */
+	listDshDynamicPlugins?: () => Promise<import("../../shared/types").DshPluginView[]>;
+	/** DSH 静态 Loader 条目清单（S6.5：origin 标注 user/builtin 来源）。 */
+	listDshStaticPlugins?: () => Promise<import("../../shared/types").DshStaticPluginView[]>;
+	/** DSH 用户自装静态插件卸载（移除用户补丁层行 + 可选回收插件目录）。 */
+	uninstallDshUserPlugin?: (input: import("../../shared/types").DshUserPluginUninstallInput) => Promise<import("../../shared/types").DshUserPluginUninstallResult>;
+	/** DSH 动态插件安装（define：定义源码包，不运行；按会话归属）。 */
+	installDshPlugin?: (input: import("../../shared/types").DshPluginInstallInput) => Promise<unknown>;
+	/** DSH 动态插件生命周期（run/stop/uninstall；面板手势无需审批）。 */
+	runDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
+	stopDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
+	uninstallDshPlugin?: (input: import("../../shared/types").DshPluginLifecycleInput) => Promise<unknown>;
 };

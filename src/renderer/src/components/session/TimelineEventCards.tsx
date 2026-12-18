@@ -3,7 +3,8 @@ import { cn } from "../../lib/utils";
 import { ProcessEntryReturnToStart } from "./turn/ProcessEntryReturnToStart";
 import { useProcessEntryStickyHeader } from "./turn/useProcessEntryStickyHeader";
 import { AlertTriangle, Brain, ChevronDown, ChevronRight, ChevronUp, RefreshCw } from "lucide-react";
-import type { ChatMessage } from "../../../../shared/types";
+import type { AgentActivity, ChatMessage } from "../../../../shared/types";
+import { AGENT_ACTIVITY_STALL_WARNING_MS, isAgentActivityStalled } from "../../../../shared/agentActivity";
 import { t, translateI18nDescriptor } from "../../i18n";
 import { formatDuration, formatTime, stripAnsi } from "./TimelineFormat";
 import { Textarea } from "../ui-shadcn/textarea";
@@ -57,7 +58,7 @@ export const DiagnosticMessageCard = memo(function DiagnosticMessageCard(props: 
 			hideRail
 		>
 			<article className={`diagnostic-card mb-4 w-full min-w-0 overflow-hidden rounded-md border border-border-subtle bg-[var(--color-chat-muted-bg)] tone-${tone}`} data-message-id={props.message.id} data-role={props.message.role}>
-				<div className="flex items-center gap-2 px-2 py-1.5 text-caption text-text-secondary">
+				<div className="flex items-center gap-2 px-2 py-1 text-caption text-text-secondary">
 					<Icon size={14} aria-hidden="true" className={retryRunning ? "animate-pideck-spin" : undefined} />
 					<span className="font-semibold">{title}</span>
 					<time className="ml-auto text-micro tabular-nums text-text-tertiary">{formatTime(props.message.timestamp)}</time>
@@ -74,7 +75,7 @@ export const DiagnosticMessageCard = memo(function DiagnosticMessageCard(props: 
 /** 思考过程折叠卡片：与 ToolCard 同一套「单行 trigger」语言。
  * 折叠：Brain +「思考了 Xs」+ chevron + 单行预览，全部挤在同一行。
  * 展开：同一行标题，下方左竖线正文走打字机（useSmoothStream）。
- * 默认永远收成单行：流式时单行打字机 + 尾部跟随，
+ * 默认永远收成单行（对齐 dsh-web ReasoningRow）：流式时单行打字机 + 尾部跟随，
  * 不自动撑开正文；只有用户点开才展开。流式结束也不强行改用户的展开态。 */
 export const ThinkingBlock = memo(
 	function ThinkingBlock(props: {
@@ -136,7 +137,7 @@ export const ThinkingBlock = memo(
 							aria-expanded={expanded}
 							title={expanded ? t("thinking.collapse") : t("thinking.expand")}
 						>
-							{/* 流式思考中整行扫光。
+							{/* 流式思考中整行扫光（dsh-web reasoning-row-sweep 同款）。
 				    预览嵌在同一行里，不再给 SingleLinePreview 第二道光带，避免叠扫。 */}
 							{props.isStreaming && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-[300px] animate-thinking-sweep motion-reduce:animate-none bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,var(--color-bg-app)_55%,transparent),transparent)]" />}
 							<Brain size={16} className="thinking-row-icon shrink-0" aria-hidden="true" />
@@ -167,15 +168,15 @@ export const ThinkingBlock = memo(
 						{sticky.pinned && <ProcessEntryReturnToStart onClick={sticky.returnToStart} />}
 					</div>
 					{expanded && (
-						<div className="relative ml-5 mt-1 mb-2 rounded-b-sm border-l-2 border-border-subtle bg-transparent pl-3 animate-in fade-in duration-fast motion-reduce:animate-none">
+						<div className="relative ml-5 mt-1 rounded-b-sm border-l-2 border-border-subtle bg-transparent pl-3 transition-colors duration-fast hover:border-border-default animate-in fade-in-0 slide-in-from-top-1 duration-base ease-out-quint motion-reduce:animate-none">
 							<div className="markdown-body px-0 pt-1 pb-1 text-text-tertiary">
 								<MarkdownStream text={props.text} isStreaming={props.isStreaming} paused={props.paused} background={props.background} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
 							</div>
 							{/* 收起入口：长思考展开后滚到底即可收起（不用滚回顶部思考栏）。 */}
-							<div className="flex pb-1.5">
+							<div className="flex pb-1">
 								<button
 									type="button"
-									className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-chat-detail text-text-tertiary transition-colors duration-fast hover:bg-[color:color-mix(in_srgb,var(--color-bg-hover)_45%,transparent)] hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
+									className="inline-flex items-center gap-1 rounded-md px-1 py-1 text-chat-detail text-text-tertiary transition-colors duration-fast hover:bg-[color:color-mix(in_srgb,var(--color-bg-hover)_45%,transparent)] hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
 									onClick={collapse}
 								>
 									<ChevronUp size={12} aria-hidden="true" />
@@ -235,7 +236,7 @@ const RESPONDING_PHRASES: Record<RespondingKind, string[]> = {
 /**
  * 工具执行态文案：用 runtime 上报的真实工具名生成短语（「正在读取文件...」
  * 「正在执行命令...」），而不是「执行工具 / 读取文件 / 应用改动」的轮播猜测。
- * 工具名缺失时（旧快照未上报 executingToolName）退回通用「执行工具」；
+ * 工具名缺失时（旧 pi / DSH 快照未上报 executingToolName）退回通用「执行工具」；
  * 过长（扩展 / MCP 工具名）时截断——状态条是单行 nowrap，否则会把消息流撑宽。
  */
 function executingPhrases(toolName: string | undefined): string[] {
@@ -287,6 +288,7 @@ function useNowTick(enabled: boolean, intervalMs = 1000): number {
  * 状态条只回答「此刻在干什么 / 还要等多久」。
  */
 function StatusSuffix(props: {
+	activity?: AgentActivity;
 	retry?: RetryProgress;
 	contextPercent?: number | null;
 	/** 本轮起点（已按 run.startedAt + askWaitMs 折算，见 statusFacts 注释） */
@@ -294,18 +296,30 @@ function StatusSuffix(props: {
 	/** ask 阻塞时刻：有值时秒表冻结在这里，不算用户思考时间 */
 	runFrozenAt?: number;
 }) {
+	const activity = props.activity;
 	const retryAtMs = props.retry?.retryAtMs;
 	const runStartedAt = props.runStartedAt;
 	const runFrozenAt = props.runFrozenAt;
-	// 只有真的有会跳的数字时才开表：结束态（无倒计时、无计时）不空转 interval
-	const now = useNowTick(retryAtMs !== undefined || (runStartedAt !== undefined && runFrozenAt === undefined));
+	// 只有会变化的时钟存在时才更新：状态后缀是独立叶子，不戳醒整个时间线。
+	const now = useNowTick(activity !== undefined || retryAtMs !== undefined || (runStartedAt !== undefined && runFrozenAt === undefined));
 	const facts: Array<{ text: string; hint: string }> = [];
 
-	// 已运行时长排最前：先回答「已经跑了多久」，再回答「还要等多久」。
-	const elapsed = elapsedRunMs(runStartedAt, now, runFrozenAt);
-	// 不足 1 秒不显示：状态条刚亮起时「已运行 0s」是句废话
+	// Pi 阶段快照优先于 timeline run 的估算时间：启动空会话也从真实激活时刻计时。
+	const elapsed = activity ? Math.max(0, now - activity.totalStartedAt) : elapsedRunMs(runStartedAt, now, runFrozenAt);
 	if (elapsed !== undefined && elapsed >= 1_000) {
-		facts.push({ text: t("agent.loading.elapsed", { duration: formatElapsed(elapsed) }), hint: t("agent.loading.hint.elapsed") });
+		facts.push({ text: t(activity ? "agent.loading.totalElapsed" : "agent.loading.elapsed", { duration: formatElapsed(elapsed) }), hint: activity ? t("agent.loading.hint.totalElapsed") : t("agent.loading.hint.elapsed") });
+	}
+	if (activity) {
+		const phaseElapsed = Math.max(0, now - activity.phaseStartedAt);
+		if (phaseElapsed >= 1_000) {
+			facts.push({ text: t("agent.loading.phaseElapsed", { duration: formatElapsed(phaseElapsed) }), hint: t("agent.loading.hint.phaseElapsed") });
+		}
+		if (isAgentActivityStalled(activity, now)) {
+			facts.push({
+				text: t("agent.loading.stallNotice"),
+				hint: t("agent.loading.hint.stallNotice", { seconds: Math.round(AGENT_ACTIVITY_STALL_WARNING_MS / 1_000) }),
+			});
+		}
 	}
 
 	// 倒计时到 0 就不再显示：那一下重试已经在飞了，“0 秒后”是句废话。
@@ -339,6 +353,7 @@ function StatusSuffix(props: {
 }
 
 export function RespondingIndicator(props: {
+	activity?: AgentActivity;
 	isCompacting?: boolean;
 	isStarting?: boolean;
 	isExecutingTool?: boolean;
@@ -354,8 +369,9 @@ export function RespondingIndicator(props: {
 	runFrozenAt?: number;
 }) {
 	const retry = props.retry;
-	// 判定抽到 deriveRespondingKind，状态条跟「此刻有没有字/工具」对齐。
+	// 判定抽到 deriveRespondingKind：pi / DSH 共用，状态条跟「此刻有没有字/工具」对齐。
 	const kind = deriveRespondingKind({
+		activity: props.activity,
 		isCompacting: props.isCompacting,
 		isStarting: props.isStarting,
 		isExecutingTool: props.isExecutingTool,
@@ -368,11 +384,37 @@ export function RespondingIndicator(props: {
 	const executingToolName = props.executingToolName;
 	const retryAttempt = retry?.attempt;
 	const retryMaxAttempts = retry?.maxAttempts;
+	const activityPhase = props.activity?.phase;
 	const phrases = useMemo(() => {
-		if (kind === "executing") return executingPhrases(executingToolName);
-		if (kind === "retrying") return retryingPhrases(retryAttempt, retryMaxAttempts);
-		return RESPONDING_PHRASES[kind];
-	}, [kind, executingToolName, retryAttempt, retryMaxAttempts]);
+		switch (activityPhase) {
+			case "activating":
+				return [t("agent.loading.activating")];
+			case "starting_process":
+				return [t("agent.loading.startingProcess")];
+			case "initializing":
+				return [t("agent.loading.initializing")];
+			case "processing_request":
+				return [t("agent.loading.processingRequest")];
+			case "waiting_response":
+				return [t("agent.loading.waitingResponse")];
+			case "waiting_output":
+				return [t("agent.loading.waitingOutput")];
+			case "thinking":
+				return RESPONDING_PHRASES.thinking;
+			case "responding":
+				return RESPONDING_PHRASES.responding;
+			case "executing_tool":
+				return executingPhrases(executingToolName);
+			case "retrying":
+				return retryingPhrases(retryAttempt, retryMaxAttempts);
+			case "compacting":
+				return RESPONDING_PHRASES.compacting;
+			default:
+				if (kind === "executing") return executingPhrases(executingToolName);
+				if (kind === "retrying") return retryingPhrases(retryAttempt, retryMaxAttempts);
+				return RESPONDING_PHRASES[kind];
+		}
+	}, [activityPhase, kind, executingToolName, retryAttempt, retryMaxAttempts]);
 
 	return (
 		<div className="responding-indicator" data-kind={kind}>
@@ -385,9 +427,11 @@ export function RespondingIndicator(props: {
 				variant="swap"
 				interval={1800}
 				indicator={<Loader variant="dot-matrix" size={18} speed={1.1} label={t("agent.loading.aria")} />}
+				// 窄列收缩但最后让位（优先级见 timeline.css .responding-status）
+				className="responding-status"
 				// 字号用官方默认（text-sm）：实测语义 token 缩放的观感不如官方字阶，保持官方原样
 			/>
-			<StatusSuffix retry={retry} contextPercent={props.contextPercent} runStartedAt={props.runStartedAt} runFrozenAt={props.runFrozenAt} />
+			<StatusSuffix activity={props.activity} retry={retry} contextPercent={props.contextPercent} runStartedAt={props.runStartedAt} runFrozenAt={props.runFrozenAt} />
 			{/* 功能提示轮播：等待期是用户的注意力空档，用它曝光「没有可见入口」的能力
 			    （命令面板、划选引用、排队发送…）。内容与收录规则见 RespondingTips.tsx / sessionFeatureTips.ts。 */}
 			<RespondingTips />

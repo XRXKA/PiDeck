@@ -13,7 +13,7 @@ import { createTsSandbox } from "./helpers/createTsSandbox.mjs";
 // 加载走 createTsSandbox：真实依赖（shared/modelDisplayName、shared/modelThinkingLevels）
 // 按源文件目录解析，生产侧新增本地 import 不会再让本文件 MODULE_NOT_FOUND。
 const load = createTsSandbox();
-const { resolveLaunchDefaultOptions: resolve } = load("src/main/sessions/launchDefaults.ts");
+const { resolveLaunchDefaultOptions: resolve, fillDraftLaunchPreferences } = load("src/main/sessions/launchDefaults.ts");
 
 // 既有优先级用例只关心 provider/id；显示快照由下方专门用例逐字段断言。
 const fullPlain = (value) => (value && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value);
@@ -161,6 +161,19 @@ test("welcome 偏好非法形状被忽略，返回空", () => {
 	}
 });
 
+test("dsh 后端忽略模型来源（模型归属 host settings），思考档位仍填充", () => {
+	const result = resolve({
+		backend: "dsh",
+		settings: { defaultThinkingLevel: "high" },
+		models: OPENAI,
+		lastUsedModel: { provider: "openai", modelId: "gpt-5.2" },
+		welcomeModel: { provider: "openai", modelId: "gpt-5.2" },
+	});
+	assert.equal(result.model, undefined);
+	assert.equal(result.defaultModelConfigured, undefined);
+	assert.equal(result.thinkingLevel, "high");
+});
+
 test("无每模型默认时思考档位取 settings.defaultThinkingLevel（偏好/模型来源不影响）", () => {
 	const result = resolve({
 		settings: { defaultThinkingLevel: "max", defaultProvider: "openai", defaultModel: "gpt-5.2" },
@@ -229,6 +242,19 @@ test("映射表整表回传给引导页（键值裁剪空白，脏项剔除）",
 		models: MANY,
 	});
 	assert.deepEqual(fullPlain(result.modelThinkingLevels), { "openai/gpt-5.2": "high", "anthropic/claude-opus-4-6": "max" });
+});
+
+test("dsh 后端不参与每模型默认（模型与档位都归 host settings）", () => {
+	const result = resolve({
+		backend: "dsh",
+		settings: { defaultThinkingLevel: "low", modelThinkingLevels: { "openai/gpt-5.2": "xhigh" } },
+		models: OPENAI,
+		lastUsedModel: { provider: "openai", modelId: "gpt-5.2" },
+	});
+	assert.equal(result.model, undefined);
+	assert.equal(result.thinkingLevel, "low");
+	// DSH 的默认档位由 host 目录提供，映射表不应泄漏到渲染层。
+	assert.equal(result.modelThinkingLevels, undefined);
 });
 
 test("half-configured settings（只有 defaultProvider）不进回退歧义", () => {
@@ -451,10 +477,12 @@ test("IM 渠道新建会话继承桌面默认：模型 + 每模型档位", () =>
 	assert.equal(out.thinkingLevel, "max");
 });
 
-test("IM 渠道：无每模型档位回退全局默认", () => {
+test("IM 渠道：无每模型档位回退全局默认，DSH 不写 pi 模型身份", () => {
 	const { resolveImSessionLaunchDefaults } = load("src/main/sessions/launchDefaults.ts");
 	const settings = { defaultProvider: "zhipu", defaultModel: "glm-5", defaultThinkingLevel: "high" };
 	assert.equal(resolveImSessionLaunchDefaults({ settings, models: MANY }).thinkingLevel, "high");
+	// DSH 的模型路由在 host 侧：写 pi 的模型身份会让选择器展示引擎并不认的模型。
+	assert.deepEqual(fullPlain(resolveImSessionLaunchDefaults({ backend: "dsh", settings, models: MANY })), {});
 });
 
 test("IM 渠道：默认模型失效时不落空身份，只保留全局档位", () => {
@@ -465,4 +493,15 @@ test("IM 渠道：默认模型失效时不落空身份，只保留全局档位",
 	});
 	assert.equal(out.model, undefined);
 	assert.equal(out.thinkingLevel, "off");
+});
+
+test("草稿缺省补齐 pi 模型与思考，ACP 不写入 pi 偏好", () => {
+	const settings = { defaultProvider: "openai", defaultModel: "gpt-5.2", defaultThinkingLevel: "low" };
+	const defaults = resolve({ settings, models: OPENAI });
+	const filled = fillDraftLaunchPreferences({ settings, models: OPENAI, defaults });
+	assert.equal(filled.model?.provider, "openai");
+	assert.equal(filled.model?.modelId, "gpt-5.2");
+	assert.equal(filled.thinkingLevel, "low");
+	assert.deepEqual(fullPlain(fillDraftLaunchPreferences({ backend: "acp", model: filled.model, thinkingLevel: "high", settings, models: OPENAI, defaults })), {});
+	assert.deepEqual(fullPlain(fillDraftLaunchPreferences({ backend: "dsh", settings, models: OPENAI, defaults })), { thinkingLevel: "low" });
 });

@@ -3,19 +3,24 @@
  * 日志与文案逐字未改）。通道：app:info / app:network-addresses / app:preferred-system-languages /
  * app:check-update / app:get-channel / app:download-update / app:install-update /
  * app:update-status-changed / app:update-notify-seen / app:update-skip-version /
- * app:feedback-environment / app:open-external / app:get-changelog /
+ * app:check-update-mirrors / app:feedback-environment / app:open-external / app:get-changelog /
  * app:restart / app:quit / app:open-data-dir / app:window-* / app:toggle-dev-tools。
  */
 import { app, ipcMain } from "electron";
 import { join } from "node:path";
 import { ipcChannels } from "../../shared/ipc";
 import type { AppInfo, ChangelogPayload } from "../../shared/types";
+import { DSH_BUNDLED_RUNTIME_DIRNAME, readBundledRuntime, readDeclaredDshVersion } from "../dsh/runtime/DshRuntimeManager";
 import type { ChangelogLanguage } from "../update/ChangelogService";
 import { ChangelogService } from "../update/ChangelogService";
+import type { MirrorHealthResult } from "../update/mirrorHealth";
+import { probeAllMirrors } from "../update/mirrorHealth";
 import { resolveBuildOrigin } from "../buildIdentity";
+import { animateWindowMaximizeToggle, animateWindowMinimize } from "../window/windowChromeMotionRunner";
 import { isDevChannelBuild, resolveUpdateChannel } from "../update/channelIdentity";
 import { REMOTE_FEATURE_AVAILABLE } from "../remote/remoteFeaturePolicy";
 import { UPDATE_REPO, UPDATE_REPO_OWNER } from "../update/releaseRepo";
+import { normalizeUpdateSource } from "../update/updateSources";
 import { resolveAppTimes } from "../utils/appInfoTimes";
 import { readBuiltinPiAiCatalogVersion } from "../pi/piAiBuiltinCatalog";
 import { openSystemPath } from "../fs/openPath";
@@ -38,6 +43,8 @@ export type SystemAppIpcDeps = {
 	RELEASES_URL?: string;
 	/** 开发态 git 分支名（多 worktree 并行区分窗口）；正式包/共享分支为空。 */
 	devBranch?: string;
+	/** DSH 运行时管理器（读取启用中的 runtime 版本，随包 bundled manifest 兜底）。 */
+	dshRuntimeManager?: import("../dsh/runtime/DshRuntimeManager").DshRuntimeManager;
 	/** 后台更新检查服务（定时检查快照推送 / 已提示 / 跳过版本 / 立即检查 / 下载 / 安装）。 */
 	updateService?: {
 		getSnapshot: () => import("../../shared/types").AppUpdateStatusSnapshot;
@@ -56,11 +63,25 @@ export type SystemAppIpcDeps = {
 };
 
 export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
-	const { settingsStore, piLocator, appLogger, agentManager, getMainWindow, openExternalUrl: doOpenExternalUrl, RELEASES_URL, devBranch, updateService, isQuitting, webServiceManager, terminalManager } = deps;
+	const { settingsStore, piLocator, appLogger, agentManager, getMainWindow, openExternalUrl: doOpenExternalUrl, RELEASES_URL, devBranch, dshRuntimeManager, updateService, isQuitting, webServiceManager, terminalManager } = deps;
+
+	/**
+	 * 解析「关于」面板要展示的 DSH 运行时版本：优先用户已激活/安装的 runtime（resolveActive），
+	 * 无则回退到随包 bundled runtime 清单；两者都没有（如 dev 模式未接 dsh-runtime）返回 undefined。
+	 */
+	function resolveDshRuntimeVersion(manager: SystemAppIpcDeps["dshRuntimeManager"]): string | undefined {
+		const active = manager?.resolveActive();
+		if (active?.manifest.runtimeVersion) return active.manifest.runtimeVersion;
+		const bundled = readBundledRuntime(join(typeof process.resourcesPath === "string" ? process.resourcesPath : "", DSH_BUNDLED_RUNTIME_DIRNAME), app.getVersion());
+		if (bundled?.manifest.runtimeVersion) return bundled.manifest.runtimeVersion;
+		// 兜底：版本依赖（package.json 声明的 @deepseek-ai/dsh）。无论用户是否安装 runtime、
+		// dev 还是打包态（asar 内 package.json 可读），都能给出「本版本配套」的 dsh 版本。
+		return readDeclaredDshVersion(app.getAppPath());
+	}
 
 	// ── 应用信息 ─────────────────────────────────────────────────────
 
-	// appInfo 包含 pi / pi-ai 目录版本探测（pi 需要 spawn 一次进程），
+	// appInfo 现在包含 pi / DSH runtime / pi-ai 目录版本探测（pi 需要 spawn 一次进程），
 	// 结果按进程生命周期缓存：并发请求共享同一 in-flight promise，失败也缓存，
 	// 避免每次打开/启动反复 spawn `pi --version` 拖慢路径。
 	let appInfoPromise: Promise<AppInfo> | undefined;
@@ -91,6 +112,7 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 				homeDir: app.getPath("home"),
 				devBranch: devBranch,
 				piVersion,
+				dshRuntimeVersion: resolveDshRuntimeVersion(dshRuntimeManager),
 				piAiVersion: readBuiltinPiAiCatalogVersion(),
 				electronVersion: process.versions.electron ?? "",
 				chromeVersion: process.versions.chrome ?? "",
@@ -152,6 +174,12 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 		await updateService.skipVersion(version);
 	});
 
+	// 内置更新镜像体检：并行探测各镜像 latest.yml + Range 分片（设置页「更新源」自动体检；
+	// 纯网络只读操作、无状态，不依赖 updateService，失败由镜像上报，不向外抛）。
+	ipcMain.handle(ipcChannels.appCheckUpdateMirrors, async (): Promise<MirrorHealthResult[]> => {
+		return probeAllMirrors();
+	});
+
 	// ── 反馈环境 ─────────────────────────────────────────────────────
 
 	ipcMain.handle(ipcChannels.appFeedbackEnvironment, async () => {
@@ -184,8 +212,10 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 	ipcMain.handle(ipcChannels.appGetChangelog, async (_event, language?: unknown, forceRefresh?: unknown): Promise<ChangelogPayload> => {
 		const lang: ChangelogLanguage = language === "en" ? "en" : "zh";
 		const refresh = forceRefresh === true;
+		// 每次调用读最新更新源：用户可在设置里随时切换，服务实例需随之重建源顺序。
 		// 缓存目录挂 userData：TTL 内秒开零网络，网络失败时也能拿旧缓存兜底。
 		const service = new ChangelogService({
+			source: () => normalizeUpdateSource(settingsStore.get().updateSource),
 			cacheDir: join(app.getPath("userData"), "changelog-cache"),
 		});
 		// pageUrl 先算好：无论拉取成功与否，降级入口都要有地址可用。
@@ -260,7 +290,7 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 	ipcMain.handle(ipcChannels.appWindowMinimize, () => {
 		const win = getMainWindow();
 		if (!win || win.isDestroyed()) return;
-		win.minimize();
+		animateWindowMinimize(win);
 	});
 	/**
 	 * 最大化态以本进程跟踪为准，不用「调用后立刻 isMaximized()」。
@@ -295,8 +325,7 @@ export function registerSystemAppIpc(deps: SystemAppIpcDeps): void {
 		if (!win || win.isDestroyed()) return false;
 		wireMaximizeEvents(win);
 		const nextMaximized = !readMaximized(win);
-		if (nextMaximized) win.maximize();
-		else win.unmaximize();
+		animateWindowMaximizeToggle(win, nextMaximized);
 		// 先写入意图态并推送：不依赖异步事件到达顺序，一次点击即可对齐图标。
 		emitMaximizedState(win, nextMaximized);
 		return nextMaximized;

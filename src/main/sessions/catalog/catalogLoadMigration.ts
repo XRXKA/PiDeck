@@ -1,7 +1,7 @@
 import { looksLikePiSessionFileStem } from "../../../shared/sessionIdentity";
 import type { SessionCatalogEntry, SessionFilePathResolver, SessionTitleFetcher } from "../SessionCatalog";
 import { repairSessionCatalogIdentities } from "../sessionCatalogIdentityRepair";
-import { isPlaceholderCatalogTitle } from "./catalogTitleOwnership";
+import { isPlaceholderCatalogTitle, resolveTitleOrigin } from "./catalogTitleOwnership";
 
 /**
  * 加载期存量归一（版本迁移）：把  里的内存归一化步骤原样搬出来，逻辑、顺序、注释都不变。
@@ -11,6 +11,8 @@ export type LoadedCatalogMigrationDeps = {
 	readonly originKeyForEntry: (entry: SessionCatalogEntry) => string | undefined;
 	readonly resolveFilePath: SessionFilePathResolver | undefined;
 	readonly fetchTitle: SessionTitleFetcher | undefined;
+	/** 检测本地 userData/acp-sessions 下是否存在该 ACP 会话的归档快照（有归档 = 曾在 PiDeck 中实际互动）。 */
+	readonly hasAcpArchive?: (acpSessionId: string) => boolean;
 };
 
 export async function migrateLoadedCatalogEntries(loaded: SessionCatalogEntry[], deps: LoadedCatalogMigrationDeps): Promise<{ entries: SessionCatalogEntry[]; migrated: boolean }> {
@@ -18,21 +20,17 @@ export async function migrateLoadedCatalogEntries(loaded: SessionCatalogEntry[],
 	// Draft 只代表当前进程中的“尚未发送”编辑面：没有用户消息就没有
 	// 可恢复的 Pi session。重启时清掉它们（仅限 pi 后端），避免空 Agent 在
 	// 历史列表中永久残留。
+	// 例外：DSH 会话的草稿必须保留。DSH 的 host 会话数据由 $DSH_HOME 持久化，
+	// catalog 只是 id 映射；即使“创建后激活链路未走完”（attachRuntime 未把
+	// status 置 active），重启后用户仍应在侧栏看到并重新激活它。若在此清掉，
+	// host 侧会话会变成孤儿且无法从侧栏访问。带 dshSessionId 的异常中间态同样保留。
 	/** 本次加载是否改动了内容：决定要不要走一次归一化写事务（没改就一个字节都不写）。 */
 	let migrated = false;
-	// 已移除的后端（历史数据里的旧 backend 值）：会话由已删除的运行时托管，条目在本机
-	// 既无文件也无恢复路径；加载时丢弃，避免侧栏留下永远激活不了的死记录。
-	const knownBackends = new Set<string>(["pi", "imagegen", "videogen", "acp"]);
-	const legacyBackendEntries = entries.filter((entry) => entry.backend !== undefined && !knownBackends.has(entry.backend));
-	if (legacyBackendEntries.length > 0) {
-		entries = entries.filter((entry) => entry.backend === undefined || knownBackends.has(entry.backend));
-		migrated = true;
-	}
-	// 例外：ACP 会话的草稿必须保留（StaleDraftReaper 的 acp 豁免、Coordinator 激活失败
-	// 兑底的 draft+acpSessionId 中间态都依赖该保留语义，清掉即 agent 侧孤儿化）。
-	const staleDrafts = entries.filter((entry) => entry.status === "draft" && entry.backend !== "acp");
+	// ACP 同理（StaleDraftReaper 的 acp 豁免、Coordinator 激活失败兑底的
+	// draft+acpSessionId 中间态都依赖该保留语义，清单除即 agent 侧孤儿化）。
+	const staleDrafts = entries.filter((entry) => entry.status === "draft" && entry.backend !== "dsh" && entry.backend !== "acp");
 	if (staleDrafts.length > 0) {
-		entries = entries.filter((entry) => entry.status !== "draft" || entry.backend === "acp");
+		entries = entries.filter((entry) => entry.status !== "draft" || entry.backend === "dsh" || entry.backend === "acp");
 		migrated = true;
 	}
 
@@ -67,6 +65,54 @@ export async function migrateLoadedCatalogEntries(loaded: SessionCatalogEntry[],
 		migrated = true;
 	}
 
+	// 兼容旧数据：DSH 会话曾只按文件分支 attach（filePath/piSessionId 落盘，
+	// dshSessionId 缺失）——标题同步（findByDshSessionId）与重启后 attach 恢复
+	// 旧会话都依赖 dshSessionId。加载时把 backend=dsh 且缺 dshSessionId 的
+	// 记录用 piSessionId（当时存的就是 host 会话 id）补齐。
+	const migratedDsh = entries.some((entry) => entry.backend === "dsh" && !entry.dshSessionId && entry.piSessionId);
+	if (migratedDsh) {
+		for (const entry of entries) {
+			if (entry.backend === "dsh" && !entry.dshSessionId && entry.piSessionId) {
+				entry.dshSessionId = entry.piSessionId;
+			}
+		}
+		migrated = true;
+	}
+
+	// ACP 来源标记兼容迁移：旧版 mergeAcpSessions 会把 PiDeck 自建会话也回填 acpOrigin，
+	// 因此不能仅靠「有 acpOrigin」就判成 discovered。按正向证据保守保留：
+	// 1. 未打标且无 acpOrigin；2. 在 PiDeck 改过名或走过自动命名（manual/auto）；3. 本地存在 deck 归档快照。
+	// 同时对早期误判成 discovered 且带 acpOrigin + 正向互动证据的条目做一次幂等自愈。
+	const hasExplicitPideckEvidence = (entry: SessionCatalogEntry): boolean => {
+		const titleOrigin = resolveTitleOrigin(entry);
+		if (titleOrigin === "manual" || titleOrigin === "auto") return true;
+		return Boolean(entry.acpSessionId && deps.hasAcpArchive?.(entry.acpSessionId));
+	};
+	for (const entry of entries) {
+		if (entry.backend !== "acp") continue;
+		if (entry.acpProvenance === undefined) {
+			entry.acpProvenance = !entry.acpOrigin || hasExplicitPideckEvidence(entry) ? "pideck" : "discovered";
+			migrated = true;
+		} else if (entry.acpProvenance === "discovered" && entry.acpOrigin && hasExplicitPideckEvidence(entry)) {
+			entry.acpProvenance = "pideck";
+			migrated = true;
+		}
+	}
+
+	// 兼容旧数据：早期版本把 DSH 会话当 pi 会话 attach（filePath=host zstd 文件、
+	// piSessionId=host 会话 id 落盘）。pi 侧逻辑会把 zstd 文件当 pi 会话文件
+	// 处理（启动 pi exited code=1、导出/删除误判等）。dsh 条目只保留 dshSessionId，
+	// filePath/piSessionId 一律清除（dshSessionId 已在上方迁移补齐）。
+	const pollutedDsh = entries.some((entry) => entry.backend === "dsh" && (Boolean(entry.filePath) || Boolean(entry.piSessionId)));
+	if (pollutedDsh) {
+		for (const entry of entries) {
+			if (entry.backend !== "dsh") continue;
+			delete entry.filePath;
+			delete entry.piSessionId;
+			entry.originKey = undefined;
+		}
+		migrated = true;
+	}
 	// 兼容旧数据：ACP 会话曾被 pi 分支 attach（filePath/piSessionId 落盘）时同理污染；
 	// ACP 历史在 agent 侧，PiDeck 无本地会话文件，一律清除。
 	const pollutedAcp = entries.some((entry) => entry.backend === "acp" && (Boolean(entry.filePath) || Boolean(entry.piSessionId)));

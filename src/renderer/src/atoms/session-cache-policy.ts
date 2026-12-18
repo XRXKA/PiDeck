@@ -120,6 +120,35 @@ export function selectSessionCacheProtectedIds(input: { tabIds: readonly string[
 }
 
 /**
+ * 空闲会话回收阈值（2026-12 长跑内存轮）。
+ * 条数上限与字节预算只管「缓存里最多几条」，但 8 条会话只要不被挤出就永久驻留：
+ * 长跑应用里关掉的 Tab 不再触发任何写入，几天后仍是满额消息。30 分钟没有新写入的
+ * 已关闭会话按淘汰处理——磁盘是权威副本，切回走与 LRU 淘汰相同的尾部窗口重读路径。
+ */
+export const SESSION_IDLE_EVICTION_MS = 30 * 60 * 1000;
+
+/** 空闲回收节拍：每 5 分钟扫一次，与 30 分钟阈值相比误差可忽略。 */
+export const SESSION_IDLE_RECLAIM_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * 选出「久未写入且未受保护」的缓存条目 id（按传入顺序）。
+ *
+ * 保护集合由调用方给：当前聚焦会话、打开中的 Tab、仍有运行时绑定的后台会话都算活跃。
+ * 时钟回拨（updatedAt 在未来）与缺失/非有限 updatedAt 一律不判空闲——宁可多留一轮，
+ * 也不在无法确定年龄时回收正在使用的条目。
+ */
+export function selectIdleCacheEntryIds(input: { entries: ReadonlyArray<{ id: string; updatedAt: number }>; protectedIds: ReadonlySet<string>; idleMs: number; now: number }): string[] {
+	if (!Number.isFinite(input.idleMs) || input.idleMs < 0 || !Number.isFinite(input.now)) return [];
+	const idle: string[] = [];
+	for (const entry of input.entries) {
+		if (input.protectedIds.has(entry.id)) continue;
+		if (!Number.isFinite(entry.updatedAt)) continue;
+		if (input.now - entry.updatedAt >= input.idleMs) idle.push(entry.id);
+	}
+	return idle;
+}
+
+/**
  * 一次缓存裁剪计划：先把 LRU 顺序与实际驻留键对齐，再套「保护集 → 条数上限 → 已关闭条目字节预算」。
  *
  * 与写入路径的裁剪同语义，供运行时停止 / 会话切换 / 关 Tab 这些**非写入**时机复用
@@ -127,8 +156,11 @@ export function selectSessionCacheProtectedIds(input: { tabIds: readonly string[
  */
 export function planSessionCacheTrim(input: { lruIds: readonly string[]; cacheIds: readonly string[]; protectedIds: ReadonlySet<string>; limit: number; bytesById: ReadonlyMap<string, number>; closedByteBudget: number }): { retained: string[]; evicted: string[] } {
 	const cacheIds = new Set(input.cacheIds);
+	// 常规 LRU 很短（写入上限 8），原生 includes 对短数组比建 Set 更便宜；异常膨胀时用 Set 避免二次全扫描。
+	const lruIds = input.lruIds.length > 16 ? new Set(input.lruIds) : undefined;
 	// 缺 LRU 记录的条目（历史写入路径 / 旧缓存）按最旧处理：顺序表漏项不能让条目永久驻留。
-	const ordered = [...input.lruIds.filter((id) => cacheIds.has(id)), ...input.cacheIds.filter((id) => !input.lruIds.includes(id))];
+	// 只切换成员查询实现，不去重或重排任一输入。
+	const ordered = [...input.lruIds.filter((id) => cacheIds.has(id)), ...(lruIds ? input.cacheIds.filter((id) => !lruIds.has(id)) : input.cacheIds.filter((id) => !input.lruIds.includes(id)))];
 	const retainedIds = selectRetainedCacheEntryIds(ordered, input.protectedIds, input.limit);
 	const trimmed = selectByteBudgetEvictions(retainedIds, input.bytesById, input.protectedIds, input.closedByteBudget);
 	const retained = new Set(trimmed.retained);

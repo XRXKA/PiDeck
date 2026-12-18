@@ -20,13 +20,17 @@ function settingsWithSecrets() {
 	const settings = createDefaultAppSettings();
 	const marked = {
 		webServiceToken: SECRET,
+		telemetryInstallId: SECRET,
 		piProxyUrl: `http://user:${SECRET}@127.0.0.1:7890`,
 		desktopProxyUrl: `socks5://127.0.0.1:1080#${SECRET}`,
 		customPiPath: `/tmp/${SECRET}/pi`,
 		piCustomPaths: [`/tmp/${SECRET}/other-pi`],
 		gitExecutablePath: `/tmp/${SECRET}/git`,
+		dshHomeDir: `/tmp/${SECRET}/dsh`,
+		dshRunnerNodePath: `/tmp/${SECRET}/node`,
 		kimiWorkShareRoot: `/tmp/${SECRET}/kimi`,
 		quickMessages: [`草稿 ${SECRET}`],
+		customUpdateSourceUrl: `https://${SECRET}.example.com`,
 		externalEditors: [{ id: "vscode", label: "VS Code", command: `/tmp/${SECRET}/code` }],
 		acpTools: [{ id: "codex", env: { OPENAI_API_KEY: SECRET } }],
 	};
@@ -62,7 +66,7 @@ test("settings_get 的值与设置快照同源，未设置的可选模型偏好�
 	const settings = settingsWithSecrets();
 	settings.language = "en-US";
 	settings.theme = "dark";
-	settings.defaultAgentBackend = "pi";
+	settings.defaultAgentBackend = "dsh";
 	settings.piRpcOffline = true;
 	settings.piRpcNoExtensions = true;
 	settings.piRpcNoSkills = true;
@@ -79,7 +83,7 @@ test("settings_get 的值与设置快照同源，未设置的可选模型偏好�
 	assert.deepEqual(plain(buildPiDeckMcpSettingsView(settings)), {
 		app: { language: "en-US", theme: "dark" },
 		agent: {
-			backend: "pi",
+			backend: "dsh",
 			offline: true,
 			noExtensions: true,
 			noSkills: true,
@@ -141,6 +145,7 @@ test("agents 投影只输出元信息允许清单：systemPrompt 与路径不泄
 		builtin: false,
 		model: { provider: "p", modelId: "m" },
 		backend: "pi",
+		thinkingLevel: "high",
 		createdAt: 1,
 		updatedAt: 2,
 		usageCount: 3,
@@ -149,11 +154,12 @@ test("agents 投影只输出元信息允许清单：systemPrompt 与路径不泄
 	const view = buildPiDeckMcpAgentSummary(agent);
 	assert.equal("systemPrompt" in view, false, "角色设定不得进入投影");
 	assert.equal(JSON.stringify(view).includes(SECRET), false, `投影泄漏了标记：${JSON.stringify(view)}`);
-	assert.deepEqual(plain(view), { id: "a1", name: "翻译", description: "一句话说明", icon: "🌐", category: "translation", builtin: false, model: { provider: "p", modelId: "m" }, backend: "pi", usageCount: 3, lastUsedAt: 4, createdAt: 1, updatedAt: 2 });
+	assert.deepEqual(plain(view), { id: "a1", name: "翻译", description: "一句话说明", icon: "🌐", category: "translation", builtin: false, model: { provider: "p", modelId: "m" }, backend: "pi", thinkingLevel: "high", usageCount: 3, lastUsedAt: 4, createdAt: 1, updatedAt: 2 });
 	// 可选项缺省时给 null（客户端不必区分 undefined），但依旧没有角色设定。
-	const bare = buildPiDeckMcpAgentSummary({ ...agent, model: undefined, backend: undefined, lastUsedAt: undefined, builtin: undefined });
+	const bare = buildPiDeckMcpAgentSummary({ ...agent, model: undefined, backend: undefined, thinkingLevel: undefined, lastUsedAt: undefined, builtin: undefined });
 	assert.equal(bare.model, null);
 	assert.equal(bare.backend, null);
+	assert.equal(bare.thinkingLevel, null);
 	assert.equal(bare.lastUsedAt, null);
 	assert.equal(bare.builtin, false);
 });

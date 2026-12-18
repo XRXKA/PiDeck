@@ -1,5 +1,6 @@
 import { gitPanelChannels } from "./ipcGitPanelChannels";
 import { windowChannels } from "./ipcWindowChannels";
+import { piResourceChannels } from "./ipcPiResourceChannels";
 
 export const ipcChannels = {
 	// Git 面板的通道（远端 Git 全部 + 本机可还原丢弃）集中在 ipcGitPanelChannels.ts。
@@ -259,7 +260,6 @@ export const ipcChannels = {
 	sessionsCatalogReadOutline: "sessions:catalog-read-outline",
 	/** pi-subagents 扩展子代理列表：合成 record、桥接快照、工具调用推导。 */
 	sessionsListSubagents: "sessions:list-subagents",
-	/** 会话级文件修改汇总：从会话文件全量显示消息聚合 write/edit/create/patch。 */
 	/** 会话级 todo 快照：从会话文件 pi-deck-todo custom 条目重建最新计划。 */
 	sessionsListSessionTodo: "sessions:list-session-todo",
 	/**
@@ -269,13 +269,13 @@ export const ipcChannels = {
 	 * 必然 Model not found。
 	 */
 	sessionsListModels: "sessions:list-models",
-	/** 会话轨迹系统提示（request/header 事件的 EpochHeader.system；无数据返回 undefined）。 */
+	/** DSH 会话轨迹系统提示（request/header 事件的 EpochHeader.system；非 DSH/无数据返回 undefined）。 */
 	sessionsCatalogReadReferenceMessages: "sessions:catalog-read-reference-messages",
 	/** 按需读取单条消息完整文本（工具结果截断后的「查看完整输出」入口）。 */
 	sessionsCatalogReadMessageFullText: "sessions:catalog-read-message-full-text",
 	sessionsCatalogCopy: "sessions:catalog-copy",
 	sessionsCatalogExportHtml: "sessions:catalog-export-html",
-	/** 本地会话投影视图安全分享：只保存已预览的产物，不重读原会话。 */
+	/** 本地 pi / DSH 投影视图安全分享：只保存已预览的产物，不重读原会话。 */
 	sessionsSharePrepare: "sessions:share-prepare",
 	sessionsShareSave: "sessions:share-save",
 	sessionsShareRelease: "sessions:share-release",
@@ -332,9 +332,38 @@ export const ipcChannels = {
 	 * live 正文/思考流，避免几百个后台流式会话把渲染进程打满（discussion #446）。
 	 */
 	sessionsSetVisibleSessions: "sessions:set-visible-sessions",
+	/** DSH 会话文件路径推导（渲染层右键「复制会话文件路径」；按 dshSessionId + cwd 计算 host 持久化路径）。 */
+	sessionsGetDshSessionPath: "sessions:get-dsh-session-path",
 	sessionsSearchContent: "sessions:search-content",
-	/** 会话内查找（入参 = SessionRecord.id：走 session-index 单文件检索；命中按时间线返回）。 */
+	/** 会话内查找（入参 = SessionRecord.id：pi 走 session-index 单文件检索，DSH 走 host 历史投影；命中按时间线返回）。 */
 	sessionsSearchInSession: "sessions:search-in-session",
+	/** DSH 会话内容搜索（session.search；结果最多 20 会话，返回 sessionId + snippet）。 */
+	sessionsSearchDsh: "sessions:search-dsh",
+	/** DSH 创建目标（goal.create；objective 必填，maxGoalRounds 可选）。 */
+	dshCreateGoal: "dsh:create-goal",
+	/** DSH 目标操作（goal.pause/resume/complete/clear，按当前 goal CAS ref）。 */
+	dshGoalAction: "dsh:goal-action",
+	/** DSH 子代理列表（subagent.list 直接子代目录）。 */
+	dshListSubagents: "dsh:list-subagents",
+	dshCancelQueuedMessage: "dsh:cancel-queued-message",
+	/** DSH 子代理历史（subagent.history 只读 transcript）。 */
+	dshSubagentHistory: "dsh:subagent-history",
+	/** DSH 技能目录（skill.list 只读；/name 斜杠调用，G7）。 */
+	dshListSkills: "dsh:list-skills",
+	/** DSH 孤儿会话 id 列表（host 有但 catalog 无映射；G3/D11 清理提示用）。 */
+	dshListOrphans: "dsh:list-orphans",
+	/** DSH 外部会话清单（dsh-web 等其他工具创建的 host 根会话，跨工具导入用）。 */
+	dshListForeignSessions: "dsh:list-foreign-sessions",
+	/** DSH 外部会话导入（把 host 会话映射进 catalog，侧栏可见可加载）。 */
+	dshImportForeignSession: "dsh:import-foreign-session",
+	/** DSH 外部会话全量同步（自动发现：catalog 未映射的 host 根会话全部导入；返回导入/跳过统计）。 */
+	dshSyncForeignSessions: "dsh:sync-foreign-sessions",
+	/** DSH 归档区会话清单（G14：目录已移入 .pideck-archive 的 host 会话，恢复入口用）。 */
+	dshListArchived: "dsh:list-archived",
+	/** DSH 会话恢复（G14：目录按 manifest 移回 sessions 树并重建 catalog 记录）。 */
+	dshUnarchive: "dsh:unarchive",
+	/** DSH 永久删除已归档会话：归档目录移入系统回收站（区别于恢复）。 */
+	dshDeleteArchived: "dsh:delete-archived",
 	/** 定时任务与自动化 */
 	automationGetSnapshot: "automation:get-snapshot",
 	automationCreateTask: "automation:create-task",
@@ -390,6 +419,88 @@ export const ipcChannels = {
 	selectionToolStateChanged: "selection-tool:state-changed",
 	/** 主进程 → 主窗口：把系统级划词结果插入当前会话输入框。 */
 	selectionToolInserted: "selection-tool:inserted",
+	/** DSH 动态插件清单（G13 深化：进程内临时扩展，重启即失；按会话归属）。 */
+	dshPluginList: "dsh:plugin-list",
+	/** DSH 静态 Loader 条目清单（origin 标注 user/builtin 来源）。 */
+	dshPluginStaticList: "dsh:plugin-static-list",
+	/** DSH 用户自装静态插件卸载（从 $DSH_HOME/cordis.patch.yml 移除行，可选回收插件目录）。 */
+	dshPluginUserUninstall: "dsh:plugin-user-uninstall",
+	/** DSH 插件市场搜索（官方目录 + npm 双源，单源失败降级 warnings）。 */
+	dshPluginMarketSearch: "dsh:plugin-market-search",
+	/** DSH 用户自装静态插件安装（npm pack → 受管目录 → 用户补丁层行；幂等）。 */
+	dshPluginUserInstall: "dsh:plugin-user-install",
+	/** DSH 用户补丁层清单（安装服务视角：受管目录内的行补全包名/版本/uiOnly）。 */
+	dshPluginUserList: "dsh:plugin-user-list",
+	/** DSH 动态插件安装（define：定义源码包，不运行）。 */
+	dshPluginInstall: "dsh:plugin-install",
+	/** DSH 动态插件运行（面板手势，requestId=null 无需审批）。 */
+	dshPluginRun: "dsh:plugin-run",
+	/** DSH 动态插件停止（保留全部包版本）。 */
+	dshPluginStop: "dsh:plugin-stop",
+	/** DSH 动态插件卸载（undefine：删除插件与全部包版本）。 */
+	dshPluginUninstall: "dsh:plugin-uninstall",
+	/** DSH host 级模型目录（llm.models），不依赖已启动的会话。 */
+	dshListModels: "dsh:list-models",
+	/** DSH 配置页模型发现（llm.discoverModels；只返回候选，不写配置）。 */
+	dshDiscoverModels: "dsh:discover-models",
+	/** DSH 可配置提供方目录（llm.providers：内置 catalog + 已注册路由；添加提供方用）。 */
+	dshListProviders: "dsh:list-providers",
+	/** DSH 配置管理页状态（host 启动状态 + 目录 + providers + 模型目录）。 */
+	dshGetStatus: "dsh:get-status",
+	/** 探测本机 CUI node（DSH 沙箱 runner）；传草稿路径可在保存前预览。 */
+	dshDetectRunnerNode: "dsh:detect-runner-node",
+	/** 打开文件选择框挑 node.exe；取消返回 null。 */
+	dshChooseRunnerNode: "dsh:choose-runner-node",
+	/** 从 AtomGit/GitHub latest 应用 Release 下载 Node 24 到 userData（不改 PATH、不进安装包）。 */
+	dshInstallRunnerNode: "dsh:install-runner-node",
+	/** DSH settings.describe（脱敏 namespace 视图 + schema，渲染配置表单）。 */
+	dshConfigDescribe: "dsh:config-describe",
+	/** DSH settings.update（合并 patch 到 namespace 用户层）。 */
+	dshConfigUpdate: "dsh:config-update",
+	/** DSH settings.mutate（路径级操作，支持 unset 删除 provider/字段；update 无法删除）。 */
+	dshConfigMutate: "dsh:config-mutate",
+	/** DSH settings.openDocument（把配置文档交给平台打开）。 */
+	dshOpenDocument: "dsh:open-document",
+	/** DSH host 重启（DSH_HOME 切换后立即生效；有活跃 DSH 会话时拒绝）。 */
+	dshRestartHost: "dsh:restart-host",
+	/**
+	 * DSH host 手动停止（用户不想让它运行）：停所有 DSH 会话 + dispose host，
+	 * 并把 dshManualStopped 持久化为 true——之后所有自动拉起路径都被门控，
+	 * 只有 dshStartHost（显式启动）才能恢复。
+	 */
+	dshStopHost: "dsh:stop-host",
+	/** DSH host 显式启动：清除手动停止标记并 boot；返回 host 是否就绪。 */
+	dshStartHost: "dsh:start-host",
+	/** DSH credentials.describe（configured/source/writable，无值）。 */
+	dshCredentialDescribe: "dsh:credential-describe",
+	/** DSH credentials.set（写凭证值）。 */
+	dshCredentialSet: "dsh:credential-set",
+	/** DSH credentials.unset（删凭证）。 */
+	dshCredentialUnset: "dsh:credential-unset",
+	/** DSH 凭证明文读取（仅渲染层点「眼睛」时按 ref 取一次；DSH RPC 不回显值，由主进程读凭证文件/环境）。 */
+	dshCredentialRead: "dsh:credential-read",
+	/** DSH agent 预设目录（agentPreset.list：id/trust/isDefault/名称/描述）。 */
+	dshAgentPresets: "dsh:agent-presets",
+	/** DSH 部署默认模型选择（settings.yaml agent-default-model：provider/model/reasoningEffort）。 */
+	dshDefaultModel: "dsh:default-model",
+	/** DSH runtime 安装态查询（AgentRuntimeProvider 阶段 1：installed/notInstalled/broken 门控 UI）。 */
+	dshRuntimeGetStatus: "dsh-runtime:get-status",
+	/** DSH runtime 安装态变更推送（阶段 2 安装/卸载/版本切换时广播，订阅式）。 */
+	dshRuntimeStatusChanged: "dsh-runtime:status-changed",
+	/** 按需安装 DSH runtime（从下载源索引挑兼容版本；进度走 dsh-runtime:install-progress）。 */
+	dshRuntimeInstall: "dsh-runtime:install",
+	/** 从本地导入 runtime 归档（.tgz；离线 / 镜像不可达时的兜底）。只开文件选择框。 */
+	dshRuntimeInstallLocal: "dsh-runtime:install-local",
+	/**
+	 * 从本地导入「已解压」的 runtime 目录。与上一条分开：Windows 上
+	 * showOpenDialog 同时给 openFile + openDirectory 会退化成只能选目录，
+	 * .tgz 反而选不到（2026-10 用户报「本地导入选不了归档」）。
+	 */
+	dshRuntimeInstallLocalDir: "dsh-runtime:install-local-dir",
+	/** 卸载已安装的 DSH runtime。 */
+	dshRuntimeUninstall: "dsh-runtime:uninstall",
+	/** 安装进度推送（订阅式）。 */
+	dshRuntimeInstallProgress: "dsh-runtime:install-progress",
 	codexSessionsScan: "codex-sessions:scan",
 	codexSessionsImport: "codex-sessions:import",
 	claudeSessionsScan: "claude-sessions:scan",
@@ -440,6 +551,8 @@ export const ipcChannels = {
 	settingsRestartWebService: "settings:restart-web-service",
 	/** 查询 Web 服务运行状态（端口 / 本次启动的访问令牌 / 是否要求鉴权） */
 	webServiceStatus: "web:status",
+	webMobilePairing: "web:mobile-pairing",
+	webMobileApk: "web:mobile-apk", // 查询官方手机安装清单，或按用户操作下载 Android 包
 	/** 轮换 Web 服务访问令牌：旧令牌立即失效（泄露自救），返回新状态 */
 	webServiceRotateToken: "web:rotate-token",
 	/** 手动设置 Web 服务令牌/过期策略（热生效不重启），返回新状态 */
@@ -502,9 +615,10 @@ export const ipcChannels = {
 	extensionsUpdate: "extensions:update",
 	extensionsUpdateOne: "extensions:update-one",
 	extensionsCatalog: "extensions:catalog",
+	extensionsVerifyCatalog: "extensions:verify-catalog",
 	/** 内置扩展热更新：查询内置/覆盖层版本状态（不联网） */
 	extensionsBuiltInUpdateStatus: "extensions:builtin-update-status",
-	/** 内置扩展热更新：检查 GitHub 远端清单是否有更新（联网，逐文件 sha256 比对） */
+	/** 内置扩展热更新：检查 AtomGit/GitHub 远端清单是否有更新（联网，逐文件 sha256 比对） */
 	extensionsBuiltInUpdateCheck: "extensions:builtin-update-check",
 	/** 内置扩展热更新：拉取远端最新版写入 userData 覆盖层（重启会话生效） */
 	extensionsBuiltInUpdateApply: "extensions:builtin-update-apply",
@@ -644,11 +758,13 @@ export const ipcChannels = {
 	appUpdateNotifySeen: "app:update-notify-seen",
 	/** 跳过某版本（该版本不再主动提示）。 */
 	appUpdateSkipVersion: "app:update-skip-version",
+	/** 探测内置更新镜像的可用性与速度（设置页「更新源」自动体检用）。 */
+	appCheckUpdateMirrors: "app:check-update-mirrors",
 	appFeedbackEnvironment: "app:feedback-environment",
 	/** 问题反馈「新建会话分析」：读取项目根 AGENTS.md（截断）与项目级技能列表。 */
 	appFeedbackProjectContext: "app:feedback-project-context",
 	appOpenExternal: "app:open-external",
-	/** 拉取 CHANGELOG 正文（GitHub raw；失败时 markdown=null 由 UI 降级打开浏览器）。 */
+	/** 拉取 CHANGELOG 正文（atomgit 优先，GitHub 回退；失败时 markdown=null 由 UI 降级打开浏览器）。 */
 	appGetChangelog: "app:get-changelog",
 	appOpenInBrowser: "app:open-in-browser",
 	/** 全局快捷键（macOS Cmd+, / Windows·Linux Ctrl+Alt+S）命中后由主进程广播，渲染层打开设置页。 */
@@ -722,6 +838,10 @@ export const ipcChannels = {
 	/** 项目信任确认：渲染进程 → 主进程，回传用户的信任选择（trust-remember/trust-session/deny） */
 	projectsTrustResponse: "projects:trust-response",
 
+	/** 预览可互迁的单供应商（pi → DSH 或 DSH → pi）。 */
+	configPreviewProviderMigration: "config:preview-provider-migration",
+	/** 执行单供应商互迁（覆盖同名目标前由渲染层确认）。 */
+	configApplyProviderMigration: "config:apply-provider-migration",
 	configGetModels: "config:get-models",
 	configGetAuth: "config:get-auth",
 	configGetSettings: "config:get-settings",
@@ -742,10 +862,8 @@ export const ipcChannels = {
 	mcpLoginUrl: "mcp:login-url",
 	resourceImportScan: "resource-import:scan",
 	resourceImportApply: "resource-import:apply",
-	/** pi 原生资源配置摘要（内置扩展开关 + 四类资源数组原文）。 */
-	piResourcesSummary: "pi-resources:summary",
-	/** 切换 pi 原生内置扩展（mcp / llama.cpp / codemode / tool-search）。 */
-	piResourcesSetBuiltin: "pi-resources:set-builtin",
+	// pi 原生资源配置通道（piResources*）集中在 ipcPiResourceChannels.ts。
+	...piResourceChannels,
 	/** 只读返回 pi 全局配置目录（渲染层展示源文件实际编辑位置）。 */
 	configGetDir: "config:get-dir",
 	configSaveModels: "config:save-models",
@@ -786,6 +904,10 @@ export const ipcChannels = {
 	configTokendanceTopUpStatus: "config:tokendance-topup-status",
 	/** 由用户点击浏览器支付宝 App 深链（仅允许 alipays://；不得自动跳转） */
 	configTokendanceTopUpOpenAlipay: "config:tokendance-topup-open-alipay",
+	/** 查询「请作者喝咖啡」剩余次数 + 当次购买入口（经边缘代理，不含任何平台密钥） */
+	configWatchaAccess: "config:watcha-access",
+	/** 由用户点击唤起支付宝 App 完成购买（仅允许 alipays://；不得自动跳转） */
+	configWatchaOpenAlipay: "config:watcha-open-alipay",
 	/** 测试 provider 连接（隔离探针）：临时 agent 目录 + PI_CODING_AGENT_DIR 跑真实 pi，测当前表单值且不落盘正式配置 */
 	configTestProvider: "config:test-provider",
 	/** 查询 provider 用量/余额（主进程按 provider 名路由：门控 → 端点解析 → 模板探测） */
@@ -1032,7 +1154,7 @@ export const ipcChannels = {
 	/**
 	 * 从本地「已解压」的插件目录安装。与上一条分开：Windows 上 showOpenDialog 同时给
 	 * openFile + openDirectory 会退化成只能选目录，.pideck-plugin 反而选不到
-	 * （2026-10）。
+	 * （2026-10，同 dshRuntimeInstallLocalDir）。
 	 */
 	hostPluginsInstallDirectory: "host-plugins:install-directory",
 	/**
@@ -1314,8 +1436,8 @@ export const ipcChannels = {
 	cuaSetState: "cua:set-state",
 
 	// ===== ACP 后端（agent CLI 工具登记表） =====
-	/** ACP 工具列表（settings.acpTools 只读快照）。 */
 	acpToolsList: "acp:tools-list",
+	acpToolsDiscover: "acp:tools-discover",
 	/** 保存整张工具表（逐条消毒；非法条目丢弃而非拒绝整表）。 */
 	acpToolsSave: "acp:tools-save",
 	/** 单条表单校验（不含落盘；渲染层新增/编辑即时反馈）。 */
@@ -1334,12 +1456,16 @@ export const ipcChannels = {
 	acpSessionConfigSet: "acp:session-config-set",
 	/** 主→渲染：configOptions 变更（set 响应/config_option_update 通知）。 */
 	acpSessionConfigChanged: "acp:session-config-changed",
+	/** 查询已登记 ACP 工具的账户配额用量（只读；目前支持 Antigravity `agy usage --json`）。 */
+	acpToolUsage: "acp:tool-usage",
+	acpSessionsScan: "acp:sessions-scan",
+	acpSessionsImport: "acp:sessions-import",
 } as const;
 
 /**
  * Agent 事件标签（**不是 IPC 通道**）。
  *
- * 这些名字是 AgentManager / AcpAgentManager 对宿主 `emit()` 的第一个参数：
+ * 这些名字是 AgentManager / AcpAgentManager / DshAgentManager 对宿主 `emit()` 的第一个参数：
  * 主进程的 `emitSessionRuntimeEvent(agentId, sourceChannel, payload)` 把它们聚合成唯一一条
  * `ipcChannels.sessionsRuntimeEvent` 再推给渲染层。
  *

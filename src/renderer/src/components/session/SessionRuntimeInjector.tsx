@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { resolvePaneTerminal, terminalOwnerKey, shouldMountPaneTerminalDock } from "../../terminalDockState";
 import { settingsOpenAtom } from "../../atoms";
 import { claimSessionRuntimeUiResponseAtom, rollbackSessionRuntimeUiResponseAtom, setSessionHistoryMutationOverlayAtom } from "../../atoms/session-atoms";
+import { recordAskEchoAtom } from "../../atoms/ask-echo-atoms";
 import { sessionRecordByIdAtomFamily, sessionRuntimeBySessionIdAtomFamily, sessionRuntimeUiBySessionIdAtomFamily } from "../../atoms/session-selectors";
 import { projectByIdAtomFamily } from "../../atoms/project-atoms";
 import { isRemoteProject } from "../../../../shared/projectLocation";
@@ -56,6 +57,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	const claimSessionUiResponse = useSetAtom(claimSessionRuntimeUiResponseAtom);
 	const rollbackSessionUiResponse = useSetAtom(rollbackSessionRuntimeUiResponseAtom);
 	const setHistoryMutationOverlay = useSetAtom(setSessionHistoryMutationOverlayAtom);
+	const setRecordAskEcho = useSetAtom(recordAskEchoAtom);
 	const runtimeRef = React.useRef(currentSessionRuntime);
 	runtimeRef.current = currentSessionRuntime;
 
@@ -155,9 +157,11 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 			claim: claimSessionUiResponse,
 			rollback: rollbackSessionUiResponse,
 			send: services.api.sessions.sendUiResponse,
+			// 应答成功后捕获回显（recordAskEchoAtom 内部按 backend 门控：pi 的回显由 _askCard 工具卡承担）
+			onAccepted: (request, response) => setRecordAskEcho({ sessionId: currentSessionId, request, response }),
 			onError: (error) => services.showToast(error instanceof Error ? error.message : String(error), 4000),
 		});
-	}, [claimSessionUiResponse, currentSessionId, currentSessionRuntime?.agentId, currentSessionRuntime?.runtimeGeneration, rollbackSessionUiResponse, services.api.sessions.sendUiResponse, services.showToast]);
+	}, [claimSessionUiResponse, currentSessionId, currentSessionRuntime?.agentId, currentSessionRuntime?.runtimeGeneration, rollbackSessionUiResponse, setRecordAskEcho, services.api.sessions.sendUiResponse, services.showToast]);
 
 	const runtime = useSessionRuntimeController({
 		sessionId: currentSessionId,
@@ -177,16 +181,19 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	const activeAgent = runtime.activeAgentId ? services.agents.find((a) => a.id === runtime.activeAgentId) : undefined;
 	const canMutateActiveMessages = runtime.canMutateActiveMessages;
 	// 未启动时 activeAgent 为空，必须看 catalog backend，不能只看 live tab。
-	// ACP 历史存 agent 侧，PiDeck 无法重写（editMessage/deleteMessage/重发/fork/rewind
-	// 主进程均抛不支持），入口不隐藏只会变成死胡同 toast。
-	// fork 对 pi 始终提供入口：未激活时由 forkFromUserMessage 内部先 activateRuntime
-	// 再 fork，不用 canMutateActiveMessages 门控。
+	// DSH 本轮不做编辑/删除/重发（无 JSONL 离线改写）；ACP 历史存 agent 侧，
+	// PiDeck 无法重写（editMessage/deleteMessage/重发/fork/rewind 主进程均抛不支持），
+	// 入口不隐藏只会变成死胡同 toast。
+	// fork 对 pi/DSH 都始终提供入口：DSH 未激活时由 forkFromUserMessage 内部
+	// 先 activateRuntime 再 fork，不再用 canMutateActiveMessages 门控——否则打开
+	// 历史 DSH 会话（runtime 懒启动）时 fork 入口时有时无。
+	const isDshBackend = sessionRecord?.backend === "dsh" || activeAgent?.backend === "dsh";
 	const isAcpBackend = sessionRecord?.backend === "acp" || activeAgent?.backend === "acp";
-	const canEditOrDeleteMessages = !isAcpBackend;
-	const canResend = !isAcpBackend;
+	const canEditOrDeleteMessages = !isDshBackend && !isAcpBackend;
+	const canResend = !isDshBackend && !isAcpBackend;
 
 	// 本栏运行控制快照：会话头部快捷钮按本会话 runtime 能力渲染，分屏两栏各算各的。
-	// 重载只有 pi 有（ACP reloadMode=none，头部不显示运行快捷钮）；LAN Web 无对应链路。
+	// 重载只有 pi 有（DSH/ACP reloadMode=none，头部不显示运行快捷钮）；LAN Web 无对应链路。
 	const paneRunCapabilities = services.getSessionRunCapabilities(currentSessionId);
 	const paneAgentId = currentSessionRuntime?.agentId;
 	const paneRunControl: SessionMenuRunControl | undefined = paneRunCapabilities
@@ -292,7 +299,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 					onDeleteMessage={canEditOrDeleteMessages ? services.deleteMessage : undefined}
 					onRemoveMessageImage={!services.isLanWeb && (!sessionRecord?.backend || sessionRecord.backend === "pi") && sessionRecord?.filePath && services.removeMessageImage ? (message, index) => services.removeMessageImage?.(currentSessionId, message, index) : undefined}
 					onForkMessage={isAcpBackend ? undefined : services.forkFromUserMessage}
-					onRewindToMessage={isAcpBackend ? undefined : handleRewindToMessage}
+					onRewindToMessage={isDshBackend || isAcpBackend ? undefined : handleRewindToMessage}
 					pendingHistoryMutation={services.pendingHistoryMutation}
 					onToast={(message: string) => services.showToast(message)}
 					onQuickPrompt={(message) => services.insertQuickPrompt(currentSessionId, message)}

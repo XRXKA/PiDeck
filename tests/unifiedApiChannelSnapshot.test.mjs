@@ -24,7 +24,7 @@
  *   下线 GUI 扩展桥与插件开发支持 −5（sessionsBridgeEvent / sessionsBridgeResync /
  *   pluginDevStatus / pluginDevWriteGuide / pluginDevCopyDemo），`plugin-dev` 前缀随之消失（84 → 83）。
  * 2026-10-21 合并刷新：selectionToolResize（划词浮窗折叠 / 展开高度上报）入场，同时下线
- *   sessionsCatalogReadOutlineTitle 与另一条轨迹索引通道（轨迹索引 preview 与事实读取取代），净 −2。
+ *   sessionsCatalogReadOutlineTitle 与 sessionsCatalogReadDshSystemPrompt（轨迹索引 preview 与事实读取取代），净 −2 → 700。
  * 2026-10-23 刷新（+5）：favoritesList / favoritesAdd / favoritesRemove（收藏功能提交 f3075f08c 漏刷快照，
  *   favorites 前缀随入场 → 88）+ agentProfilesReorder / favoritesReorder（智能体与收藏列表拖拽排序，
  *   入参为完整 id 顺序，主进程剔除未知 id 后落盘）。
@@ -95,12 +95,11 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 // browser:stage-html-preview 接收已读取的 HTML 内容，返回隔离浏览器的快照地址。
 // 2026-12-02：原生全屏查询与状态推送入场（868→870）；撤掉全屏标题栏拖拽区，避免 Tab 点击丢失。
 // 仅新增 appWindowIsFullScreen / appWindowFullScreenChanged，无旧通道删除或改值，前缀数不变。
-// 2026-12-10：切断与原仓库的联系（fork 去镜像化，870→867）：下线 configWatchaAccess /
-// configWatchaOpenAlipay（打赏入口删除）与 configFetchMirrorHealth（镜像体检随镜像源一起退役）；
-// config 前缀仍存在，前缀数仍 96。
-const CHANNEL_TOTAL = 813;
-const PREFIX_COUNT = 94;
-const CHANNEL_DIGEST = "8790c00c0e1f060e379327aa827bc17de8b7e3806fab7609cd9d8a9696a82208";
+// Merge refresh: dev's acp:tool-usage plus mobile's web:mobile-pairing (872→874).
+// 2026-12-16 #737 原生 ACP 按需扫描与接入：新增 acp:sessions-scan / acp:sessions-import（874→876，前缀数仍 96）。
+const CHANNEL_TOTAL = 876;
+const PREFIX_COUNT = 96;
+const CHANNEL_DIGEST = "f9c68e34b2aefb7d5dcf0c2215d2849699ba9d8a2aa65842867dc3a9df0a8ece";
 // agentEventTags：Agent 内部事件标签（emit 的 sourceChannel），不是 IPC 通道，不进 preload。
 const EVENT_TAG_TOTAL = 8;
 const EVENT_TAG_DIGEST = "aab959e88353903d214ac0276ccbdc0c90a31240dabc6469b6174a902c76d44b";
@@ -135,6 +134,22 @@ test("F3-3 全部通道值匹配 domain:action 形态", () => {
 
 test("F3-4 key=value 排序串联 sha256 与快照摘要一致", () => {
 	assert.equal(sortedDigest(entries), CHANNEL_DIGEST);
+});
+
+test("F3-8 desktop usage, mobile pairing, and ACP on-demand import channels preserve the prior baseline", () => {
+	assert.equal(ipcChannels.acpToolUsage, "acp:tool-usage");
+	assert.equal(ipcChannels.webMobilePairing, "web:mobile-pairing");
+	assert.equal(ipcChannels.acpSessionsScan, "acp:sessions-scan");
+	assert.equal(ipcChannels.acpSessionsImport, "acp:sessions-import");
+	const withoutAcpImport = entries.filter(([key]) => key !== "acpSessionsScan" && key !== "acpSessionsImport");
+	assert.equal(withoutAcpImport.length, 874);
+	assert.equal(sortedDigest(withoutAcpImport), "2a995d38851f83eb430ef8c5bef89e09334385d3ffce077b645174f54e85b633");
+	const withoutMobile = withoutAcpImport.filter(([key]) => key !== "webMobilePairing");
+	assert.equal(withoutMobile.length, 873);
+	assert.equal(sortedDigest(withoutMobile), "a6e5cde0bfddeeb06942af604e869b827bccde0d7be3e2a04d14676109a43b17");
+	const baseline = withoutMobile.filter(([key]) => key !== "acpToolUsage");
+	assert.equal(baseline.length, 872);
+	assert.equal(sortedDigest(baseline), "cb32d32bddedd743376c6089f61152882a69efc2fa205ef64eeb966bfcd70d29");
 });
 
 test("F3-7 agentEventTags 单独锚定：8 个标签 + 摘要（与 ipcChannels 不重叠）", () => {

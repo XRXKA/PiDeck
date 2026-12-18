@@ -7,7 +7,8 @@ import { isDisplayableSessionRecord } from "../utils/sessionRecordDisplay";
 import { currentSessionIdAtom, sessionHistoryMutationOverlayByIdAtom, sessionIdsByProjectAtom, sessionRecordsAtom, sessionRuntimeByIdAtom, sessionRuntimeUiByIdAtom } from "./session-atoms";
 
 export function sessionRecordToSummary(session: SessionRecord): SessionSummary | undefined {
-	// 生图会话没有 pi 会话文件（历史独立存 ImageSessionStore），无 filePath 也必须进侧栏列表。
+	// DSH 会话没有 pi 会话文件（会话由 DSH host 持久化在 $DSH_HOME，catalog 只存映射记录），
+	// 生图会话无 pi 文件（历史独立存 ImageSessionStore）；两者无 filePath 也必须进侧栏列表。
 	// 空 filePath 在显示管线走 unkeyedSessions 分支
 	// （getSummaryKey 对空串归一化为 undefined），不会与其他会话折叠成一行；
 	// 右键菜单按 hasFilePath 隐藏「复制路径/打开文件」类文件操作。
@@ -37,7 +38,10 @@ export function sessionRecordToSummary(session: SessionRecord): SessionSummary |
 		channel: session.channel,
 		// 侧边任务标志：侧栏列表照常收录，只多一枚徽标（面板归属由 catalog 记录决定）
 		sideTask: session.sideTask,
+		dshSessionId: session.dshSessionId,
 		acpToolId: session.acpToolId,
+		acpProvenance: session.acpProvenance,
+		linkedSessionIds: session.linkedSessionIds,
 		wsl: session.environment === "wsl" || session.wsl || undefined,
 		codexSessionId: session.codexSessionId,
 		codexThreadSource: session.codexThreadSource,
@@ -99,12 +103,14 @@ export const sessionSummariesByProjectIdAtomFamily = atomFamily((projectId: stri
 	atom((get) => {
 		const records = get(sessionRecordsAtom);
 		const ids = get(sessionIdsByProjectAtom)[projectId];
-		const projectRecords = (ids ?? []).map((sessionId) => records[sessionId]).filter((session): session is SessionRecord => Boolean(session));
 		const cached = summariesCacheByProject.get(projectId);
-		// 命中判据：顺序数组同一引用 + 每个记录对象同一引用（记录不可变，引用相同即内容相同）
-		if (cached && cached.ids === ids && cached.records.length === projectRecords.length && cached.records.every((record, index) => record === projectRecords[index])) {
+		const sessionIds = ids ?? [];
+		// 缓存命中时直接核验 id → record 引用，避免每次读取都 map/filter 分配临时数组。
+		// 记录为不可变对象；id 列表顺序及每个引用相同即摘要内容不变。
+		if (cached && cached.ids === ids && cached.records.length === sessionIds.length && cached.records.every((record, index) => record === records[sessionIds[index]])) {
 			return cached.result;
 		}
+		const projectRecords = sessionIds.map((sessionId) => records[sessionId]).filter((session): session is SessionRecord => Boolean(session));
 		const computed = projectRecords
 			.map(sessionRecordToSummaryCached)
 			.filter((session): session is SessionSummary => Boolean(session))
@@ -150,7 +156,7 @@ export const sessionRuntimeUiBySessionIdAtomFamily = registerSessionFamilyForDis
  *
  * 标记来自主进程：远端会话（`runtimePlan.kind === "remote-ssh"` 那条路）的 tab 带
  * `remoteTrustUnhandled: true`，经 agents:state 事件透传到 SessionRuntimeViewState。
- * 本机/WSL/生图会话、以及旧 main 或旧 payload 缺字段的情况一律为 false——
+ * 本机/WSL/DSH/生图会话、以及旧 main 或旧 payload 缺字段的情况一律为 false——
  * 消费端据此不渲染提示、也不报错（契约上该字段可选）。
  *
  * 注意它只是「要不要渲染」：四种展示态（未决策 / 已信任 / 已拒绝 / 因 endpoint 变更作废）由决策表

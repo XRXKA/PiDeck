@@ -2,7 +2,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readSettingsObject, readStringArray } from "../resourceWhitelist";
-import { resolvePiAgentDir } from "./piAgentDir";
 
 /**
  * 「谁在管这个会话的上下文窗口」——手动压缩要不要、能不能发 pi 的 compact RPC。
@@ -278,7 +277,7 @@ export type PiCompactionOwnershipPaths = {
 
 export function resolvePiCompactionOwnershipPaths(agentHomeDir?: string): PiCompactionOwnershipPaths {
 	const home = agentHomeDir?.trim() || homedir();
-	const agentDir = resolvePiAgentDir(home);
+	const agentDir = join(home, ".pi", "agent");
 	return {
 		agentDir,
 		agentSettingsFile: join(agentDir, "settings.json"),

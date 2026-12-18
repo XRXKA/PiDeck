@@ -11,9 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { SettingsSection } from "./SettingsStorageTab";
 import { AppUpdateCard } from "./AppUpdateCard";
 import { DirtyMarker, SettingApplyBadge, SettingRow, SettingSwitchRow } from "./SettingRows";
+import { UpdateSourceSetting } from "./UpdateSourceSetting";
 import { ConfirmDialog } from "../../ui-shadcn/ConfirmDialog";
 import { DiagnosticsPanel } from "./DiagnosticsPanel";
 import { CatalogSection } from "./CatalogSection";
+import { DshRunnerNodeRow } from "./DshRunnerNodeRow";
 import { PiCommandSourcePanel } from "../PiCommandSourcePanel";
 import { PiChangelogDialog } from "./PiChangelogDialog";
 
@@ -270,7 +272,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					</pre>
 				)}
 				{/* 升级只换可执行文件：已开的会话仍跑旧 pi 进程（toast 一闪而过，这里留一行常驻提示）。 */}
-				{props.piUpdateResult?.updated ? <p className="mt-1.5 text-chat-detail text-text-tertiary">{t("settings.piUpdateRestartAgents")}</p> : null}
+				{props.piUpdateResult?.updated ? <p className="mt-1 text-chat-detail text-text-tertiary">{t("settings.piUpdateRestartAgents")}</p> : null}
 
 				{/* Pi 来源：Windows 原生 / WSL（仅 Windows 可见）。
 				    分隔线由本块自己带（mt/pt + border-t）：写成独立元素的话，
@@ -279,7 +281,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					<div id="settings-section-dev-pi-source" className="setting-pi-source-block mt-3 border-0 border-t border-border-subtle pt-3">
 						<div className="setting-pi-source-row">
 							<span>{t("settings.piSource.label")}</span>
-							<div className="grid gap-1.5">
+							<div className="grid gap-1">
 								<Select
 									value={draft.wslEnabled ? "wsl" : "windows"}
 									onValueChange={(value) => {
@@ -304,7 +306,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 							<div id="settings-section-dev-wsl-config" className="setting-pi-wsl-config">
 								<div className="setting-wsl-fields">
 									{wslDistros.length > 0 ? (
-										<div className="grid min-w-[160px] flex-1 gap-1.5">
+										<div className="grid min-w-[160px] flex-1 gap-1">
 											<span className="text-control font-medium text-foreground">{t("settings.wsl.distro")}</span>
 											<Select
 												value={draft.wslDistro}
@@ -326,7 +328,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 											</Select>
 										</div>
 									) : (
-										<div className="grid min-w-[160px] flex-1 gap-1.5">
+										<div className="grid min-w-[160px] flex-1 gap-1">
 											<span className="text-control font-medium text-foreground">{t("settings.wsl.distro")}</span>
 											<Input
 												type="text"
@@ -341,7 +343,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 									)}
 									{wslDistrosLoading && <small className="setting-status info">{t("settings.wsl.detectingDistros")}</small>}
 									<div className="setting-wsl-user-row">
-										<div className="grid min-w-[160px] flex-1 gap-1.5">
+										<div className="grid min-w-[160px] flex-1 gap-1">
 											<span className="text-control font-medium text-foreground">{t("settings.wsl.user")}</span>
 											<Input
 												type="text"
@@ -411,6 +413,7 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 						shellProbing={props.shellProbingPiInstallations}
 					/>
 				</div>
+				{props.appInfo.platform === "win32" && <DshRunnerNodeRow draft={draft} updateDraft={updateDraft} isDirty={isDirty} />}
 			</SettingsSection>
 
 			{/* 版本与更新（electron-updater 快照驱动：检测/下载/安装状态一览，语义对齐 Netcatty 设置卡片） */}
@@ -422,18 +425,20 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					channel={channelInfo?.channel ?? "stable"}
 					buildOrigin={channelInfo?.buildOrigin ?? "release"}
 					installationType={draft.installationType}
+					updateSource={draft.updateSource}
 					checking={props.updateChecking}
 					onCheckUpdate={props.onCheckUpdate}
 					onDownloadUpdate={props.onDownloadUpdate}
 					onInstallUpdate={props.onInstallUpdate}
 				/>
 				{updateStatus?.deliveryMode === "manual" ? (
-					<p className="px-0.5 text-caption text-muted-foreground">
+					<p className="px-1 text-caption text-muted-foreground">
 						{t(updateStatus.deliveryReason === "mac-unsigned" ? "settings.macManualUpdateDesc" : updateStatus.deliveryReason === "linux-arm64" ? "settings.linuxArm64ManualUpdateDesc" : props.appInfo.platform === "linux" ? "settings.linuxPackageManualUpdateDesc" : "settings.manualUpdateDesc")}
 					</p>
 				) : (
 					<SettingSwitchRow anchor="dev-auto-download-updates" title={t("settings.autoDownloadUpdates")} description={t("settings.autoDownloadUpdatesDesc")} checked={draft.autoDownloadUpdates !== false} onChange={(checked) => updateDraft({ autoDownloadUpdates: checked })} />
 				)}
+				<UpdateSourceSetting draft={draft} updateDraft={updateDraft} />
 			</SettingsSection>
 
 			{/* 数据环境（仅 dev 包）：当前数据模式 + 切换入口（改模式提示需重启） */}
@@ -449,13 +454,13 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 							{t("settings.dataEnvSwitchButton")}
 						</Button>
 					</SettingRow>
-					{dataEnvSwitchFailed && <p className="px-0.5 text-caption text-destructive">{t("dataMode.modeChangeFailed")}</p>}
+					{dataEnvSwitchFailed && <p className="px-1 text-caption text-destructive">{t("dataMode.modeChangeFailed")}</p>}
 					{dataEnvConfirmOpen && <ConfirmDialog title={t("settings.dataEnvSwitchButton")} message={t("settings.dataEnvSwitchConfirmDesc")} onConfirm={handleSwitchDataMode} onCancel={() => setDataEnvConfirmOpen(false)} />}
 				</SettingsSection>
 			)}
 
 			{/* 模型目录：内置随版本发布，可从 GitHub 拉取最新覆盖 */}
-			<CatalogSection autoUpdate={draft.catalogAutoUpdate} autoUpdateDirty={isDirty("catalogAutoUpdate")} onAutoUpdateChange={(checked) => updateDraft({ catalogAutoUpdate: checked })} />
+			<CatalogSection updateSource={draft.updateSource} customUpdateSourceUrl={draft.customUpdateSourceUrl} autoUpdate={draft.catalogAutoUpdate} autoUpdateDirty={isDirty("catalogAutoUpdate")} onAutoUpdateChange={(checked) => updateDraft({ catalogAutoUpdate: checked })} />
 
 			{/* 运行 */}
 			<SettingsSection id="settings-section-dev-runtime" title={t("settings.sectionRuntime")}>
@@ -514,14 +519,14 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					onChange={(checked) => updateDraft({ electronChromiumSandbox: checked })}
 				/>
 				{/* id 用于深链：扩展被禁用启动的提示可直达本组启动参数（见 useSettingsFocus） */}
-				<div id="settings-section-dev-pi-rpc" className="px-0.5 pb-1 pt-3">
+				<div id="settings-section-dev-pi-rpc" className="px-1 pb-1 pt-3">
 					<span className="text-caption font-semibold tracking-[0.06em] text-muted-foreground">{t("settings.piRpcStartup")}</span>
-					<p className="mt-0.5 text-caption text-muted-foreground">{t("settings.piRpcStartupDesc")}</p>
+					<p className="mt-1 text-caption text-muted-foreground">{t("settings.piRpcStartupDesc")}</p>
 				</div>
 				<SettingSwitchRow anchor="dev-pi-rpc-offline" title={t("settings.piRpcOffline")} description={t("settings.piRpcOfflineDesc")} checked={draft.piRpcOffline} onChange={(checked) => updateDraft({ piRpcOffline: checked })} />
 				<SettingSwitchRow anchor="dev-pi-rpc-no-extensions" title={t("settings.piRpcNoExtensions")} description={t("settings.piRpcNoExtensionsDesc")} checked={draft.piRpcNoExtensions} onChange={(checked) => updateDraft({ piRpcNoExtensions: checked })} />
 				<SettingSwitchRow anchor="dev-pi-rpc-no-skills" title={t("settings.piRpcNoSkills")} description={t("settings.piRpcNoSkillsDesc")} checked={draft.piRpcNoSkills} onChange={(checked) => updateDraft({ piRpcNoSkills: checked })} />
-				<SettingSwitchRow anchor="dev-standby-runtime" title={t("settings.standbyRuntimeEnabled")} description={t("settings.standbyRuntimeEnabledDesc")} checked={draft.standbyRuntimeEnabled !== false} onChange={(checked) => updateDraft({ standbyRuntimeEnabled: checked })} />
+				<SettingSwitchRow anchor="dev-standby-runtime" title={t("settings.standbyRuntimeEnabled")} description={t("settings.standbyRuntimeEnabledDesc")} checked={draft.standbyRuntimeEnabled === true} onChange={(checked) => updateDraft({ standbyRuntimeEnabled: checked })} />
 			</SettingsSection>
 
 			{/* 调试 */}
@@ -562,6 +567,11 @@ export const DevTab = memo(function DevTab(props: DevTabProps) {
 					</Button>
 				</SettingRow>
 				<DiagnosticsPanel enabled={draft.developerDiagnostics} onChange={(checked) => updateDraft({ developerDiagnostics: checked })} />
+			</SettingsSection>
+
+			{/* 隐私 */}
+			<SettingsSection id="settings-section-dev-privacy" title={t("settings.privacy")}>
+				<SettingSwitchRow anchor="dev-telemetry" title={t("settings.telemetry")} description={t("settings.telemetryDesc")} checked={draft.telemetryEnabled} onChange={(checked) => updateDraft({ telemetryEnabled: checked })} />
 			</SettingsSection>
 		</>
 	);

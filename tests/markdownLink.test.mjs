@@ -202,7 +202,7 @@ test("isLocalPathRef: protocol-less hrefs are local paths, real URLs are not", (
 test("defaultUrlTransform keeps local file hrefs on win/mac/linux and clears unsafe protocols", () => {
 	const { defaultUrlTransform } = markdownCore;
 	// Windows：裸盘符（F:/、F:\\）+ 行号不能当协议清空（回归：href 被清 → 点击无反应）
-	assert.equal(defaultUrlTransform("F:/PiDeck/packages/my-tool/src/index.ts:309"), "F:/PiDeck/packages/my-tool/src/index.ts:309");
+	assert.equal(defaultUrlTransform("F:/PiDeck/packages/dsh-tool-pwsh-persistent/src/index.ts:309"), "F:/PiDeck/packages/dsh-tool-pwsh-persistent/src/index.ts:309");
 	assert.equal(defaultUrlTransform("C:\\Users\\x\\a.ts:12"), "C:\\Users\\x\\a.ts:12");
 	// mac/linux：POSIX 绝对路径（/ 开头 + 行号）本就被「首个冒号在斜杠后」规则放行
 	assert.equal(defaultUrlTransform("/Users/x/proj/src/app.py:12:4"), "/Users/x/proj/src/app.py:12:4");
@@ -214,4 +214,19 @@ test("defaultUrlTransform keeps local file hrefs on win/mac/linux and clears uns
 	assert.equal(defaultUrlTransform("https://example.com/a.md"), "https://example.com/a.md");
 	assert.equal(defaultUrlTransform("javascript:alert(1)"), "");
 	assert.equal(defaultUrlTransform("ftp://x/y"), "");
+});
+
+// 回归：inline code 里的本地路径若文件名含空格（Windows 常见），此前因 matchPlainFilePaths
+// 排除空格而识别失败，被渲染成不可点击的代码块。反引号已界定边界，应放行。
+test("inline code 中带空格的本地路径被识别为文件引用", () => {
+	const { isStandaloneFileReference } = markdownCore;
+	assert.equal(isStandaloneFileReference("F:/0_desktop/papersearch/01/aigc/Main page_humanized.docx"), true);
+	assert.equal(isStandaloneFileReference("/tmp/a b.md"), true);
+	const BS = String.fromCharCode(92);
+	assert.equal(isStandaloneFileReference(`C:${BS}proj${BS}My File.txt`), true);
+	// 仍要保守：无路径分隔符的「中文词 + 文件名」、无扩展名、含引号的不算
+	assert.equal(isStandaloneFileReference("见主文 page.docx"), false);
+	assert.equal(isStandaloneFileReference("npm run build"), false);
+	assert.equal(isStandaloneFileReference('git commit -m "x"'), false);
+	assert.equal(isStandaloneFileReference("src/main/index.ts extra"), false);
 });

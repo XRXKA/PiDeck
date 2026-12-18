@@ -67,14 +67,6 @@ function compile() {
 		if (specifier === "./tokendanceAttribution") {
 			return loadTsCommonJs("src/main/config/tokendanceAttribution.ts");
 		}
-		// provider 名校验工具（纯函数）：加载真实实现，避免 stub 漏掉 isSafeProviderName。
-		if (specifier === "./piProviderConfig") {
-			return loadTsCommonJs("src/main/config/piProviderConfig.ts");
-		}
-		// 默认配置目录解析：vm 沙箱没有 process，不能加载真实模块，这里只固定回落路径。
-		if (specifier === "../pi/piAgentDir") {
-			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };
-		}
 		// 内置 provider 的默认 api 兜底：validateModels 用它区分「内置继承」与「自定义漏填」。
 		if (specifier === "../pi/piAiBuiltinCatalog") {
 			const builtin = new Map([["openai", new Map([["gpt-4o", { api: "openai-completions" }]])]]);
@@ -86,6 +78,7 @@ function compile() {
 		if (specifier.includes("mainProcessCopy")) {
 			return { mainProcessT: (_locale, key) => key };
 		}
+		if (specifier === "./localPiAgentDir") return { resolveLocalPiAgentDir: () => "C:\\Users\\tester\\.pi" };
 		// validateModels 路径不依赖其余模块（parse/usage/catalog 等），返回空对象即可。
 		return {};
 	};
@@ -120,8 +113,12 @@ function recompileWithFetchProbe(onFetch) {
 				session: {},
 			};
 		}
-		if (specifier === "../pi/piAgentDir") {
-			return { resolvePiAgentDir: () => syncRequire("node:path").join(syncRequire("node:os").homedir(), ".pi", "agent") };
+		if (specifier === "./providerModelPagination") {
+			// 模型列表分页真模块（ConfigManager.fetchProviderModels 的唯一出口）：其内部相对导入增无扩展名，
+			// 手动 require 会被 Node 按 ESM 重解析而失败；用 loadTsCommonJs 加载，并把 fetch 探针与 logger 桩透传进去。
+			return loadTsCommonJs("src/main/config/providerModelPagination.ts", {
+				stubs: { "../modelHttp/request": localRequire("../modelHttp/request"), "../logging/sharedLogger": { getAppLogger: () => undefined } },
+			});
 		}
 		if (specifier === "./parseProviderModels") return loadTsCommonJs("src/main/config/parseProviderModels.ts");
 		if (specifier === "./baseUrlPath") return loadTsCommonJs("src/main/config/baseUrlPath.ts");
@@ -142,9 +139,10 @@ function recompileWithFetchProbe(onFetch) {
 			};
 		}
 		if (specifier.includes("mainProcessCopy")) return { mainProcessT: (_locale, key) => key };
+		if (specifier === "./localPiAgentDir") return { resolveLocalPiAgentDir: () => "C:\\Users\\tester\\.pi" };
 		return {};
 	};
-	vm.runInNewContext(output, { module, exports: module.exports, require: localRequire, console, setTimeout, clearTimeout, AbortController, URL }, { filename: MODULE_PATH });
+	vm.runInNewContext(output, { module, exports: module.exports, require: localRequire, console, setTimeout, clearTimeout, AbortController, URL, URLSearchParams }, { filename: MODULE_PATH });
 	return module.exports;
 }
 const manager = new ConfigManager(undefined, (key) => key);
@@ -472,7 +470,7 @@ test("拉取模型列表路径对未知 api 仍兜底 openai-completions（与�
 // /v1/models，用户看到的是 404/TLS 误导报错，而正确动作是手填模型 ID。
 
 test("无列表端点的协议：不发请求，直接返回「请手填模型 ID」提示", async () => {
-	for (const api of ["azure-openai-responses", "google-vertex", "bedrock-converse-stream", "pi-messages"]) {
+	for (const api of ["azure-openai-responses", "google-vertex", "google-interactions", "bedrock-converse-stream", "pi-messages"]) {
 		let fetched = false;
 		const isolated = recompileWithFetchProbe(() => {
 			fetched = true;
@@ -485,7 +483,7 @@ test("无列表端点的协议：不发请求，直接返回「请手填模型 I
 	}
 });
 
-test("可探测协议不受影响：开方 / Anthropic / Google 仍正常发请求", async () => {
+test("可探测协议不受影响：OpenAI / Anthropic / Google 仍正常发请求", async () => {
 	const requested = [];
 	const isolated = recompileWithFetchProbe((url) => requested.push(url));
 	const mgr = new isolated.ConfigManager(undefined, (key) => key);

@@ -10,10 +10,7 @@ const load = createTsSandbox({
 		electron: { app: { isPackaged: false, getAppPath: () => process.cwd() } },
 		"../fs/trash": { trashPath: async () => assert.fail("Listing skills must not delete them") },
 		"../fs/openPath": { openSystemPath: async () => "" },
-		"./pideckSkillsPath": {
-			pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills"),
-			piGlobalSkillsDir: (home) => join(home, ".pi", "agent", "skills"),
-		},
+		"./pideckSkillsPath": { pideckBundledSkillsDir: (home) => join(home, ".pi", "agent", "pideck-skills") },
 	},
 });
 const { SkillManager } = load("src/main/skills/SkillManager.ts");

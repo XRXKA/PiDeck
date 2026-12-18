@@ -22,8 +22,8 @@ async function hostHarness(t) {
 				revision++;
 			},
 			getModel: (provider, modelId) => provider === "pi-fixed" && modelId === "model" ? { revision } : undefined,
-			streamSimple: async function* (model, context) {
-				yield { type: "done", message: { content: [{ type: "text", content: JSON.stringify({ revision: model.revision, context }) }] } };
+			streamSimple: async function* (model, context, options) {
+				yield { type: "done", message: { content: [{ type: "text", content: JSON.stringify({ revision: model.revision, context, reasoning: options?.reasoning ?? null }) }] } };
 			},
 		}) };
 	`,
@@ -118,9 +118,9 @@ test("同一增强进程每次读新 pi 配置；默认不带前文，开启后�
 	assert.ok(second.context.messages[0].content.includes("参考"));
 });
 
-test("未知模型明确报 model-not-found，不回退其他模型", { timeout: 10_000 }, async (t) => {
+test("DSH 独有模型明确报 model-not-found，不回退其他模型", { timeout: 10_000 }, async (t) => {
 	const h = await hostHarness(t);
-	const result = await h.complete("unknown-model", { provider: "builtin:no-such-model" });
+	const result = await h.complete("dsh", { provider: "builtin:dsh-only" });
 	assert.equal(result.type, "error");
 	assert.equal(result.errorKind, "model-not-found");
 });
@@ -154,4 +154,14 @@ test("purpose=suggest 时历史是待预测对话：不追加「只改写最后�
 	const rewrite = JSON.parse((await h.complete("rewrite", { context })).text);
 	assert.ok(rewrite.context.messages[0].content.includes("只改写最后一条用户草稿"));
 	assert.ok(rewrite.context.messages[1].content.startsWith("会话参考数据（JSON）："));
+});
+
+test("thinkingLevel 非 off 时作为 reasoning 传给 streamSimple；off 或未传时不传 reasoning", { timeout: 10_000 }, async (t) => {
+	const h = await hostHarness(t);
+	const high = JSON.parse((await h.complete("think-high", { thinkingLevel: "high" })).text);
+	assert.equal(high.reasoning, "high");
+	const off = JSON.parse((await h.complete("think-off", { thinkingLevel: "off" })).text);
+	assert.equal(off.reasoning, null);
+	const unset = JSON.parse((await h.complete("think-unset")).text);
+	assert.equal(unset.reasoning, null);
 });

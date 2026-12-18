@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { PIDECK_PI_PROXY_SCOPE, buildPiProxyEnvPatch } from "../../sessions/sessionProxyPolicy";
 import type { AppSettings } from "../../../shared/types";
+import { PI_CODING_AGENT_DIR_ENV, resolveLocalPiAgentDir } from "../../config/localPiAgentDir";
 
 /**
  * 子进程环境域（PiLocator 拆分第三刀）：PATH 组装、Electron 宿主 env 消毒、代理注入。
@@ -35,6 +36,15 @@ export function createPiProcessEnv(settings: PiProxySettings | undefined, pathPr
 		// 同步 Path：Windows 下 Node 对 env 键大小写不敏感，但显式双写更稳
 		...(process.platform === "win32" ? { Path: pathValue } : {}),
 	});
+	if (process.env[PI_CODING_AGENT_DIR_ENV]) {
+		// Windows spawn may pick a differently cased key if both are present.
+		if (process.platform === "win32") {
+			for (const key of Object.keys(env)) {
+				if (key.toUpperCase() === PI_CODING_AGENT_DIR_ENV) delete env[key];
+			}
+		}
+		env[PI_CODING_AGENT_DIR_ENV] = resolveLocalPiAgentDir();
+	}
 
 	return applyPiProxyEnv(env, settings);
 }
@@ -79,7 +89,7 @@ export function sanitizePiChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 function applyPiProxyEnv(env: NodeJS.ProcessEnv, settings?: PiProxySettings) {
 	// 代理 env 的组装规则（含为什么必须带 NODE_USE_ENV_PROXY）集中在
-	// sessionProxyPolicy.buildPiProxyEnvPatch，避免两处漂移。
+	// sessionProxyPolicy.buildPiProxyEnvPatch，与 DSH host 共用同一套语义，避免两处漂移。
 	const patch = buildPiProxyEnvPatch(settings);
 	return patch ? { ...env, ...patch } : env;
 }

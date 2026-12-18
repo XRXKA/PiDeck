@@ -4,7 +4,7 @@
  * 与 PiDeck 的关系边界（用户确认的方案）：
  * - 不做任何内置/展示层注入：模型不存在于配置时，会话模型列表也不会出现；
  * - 卡片提供「一键配置」：用户点击 → 同意弹窗 → 授权 → 自动拿到 API Key → 写入
- *   pi models.json，之后一切走既有链路；
+ *   pi models.json（与 DSH 模型目录），之后一切走既有链路；
  * - API Key 获取与配置写入合并成**一个操作**（见 TokenDanceSetupDialog）：主进程起本地
  *   回环端口接收授权回调，用户只需在浏览器点一次「授权」，不需要复制粘贴任何东西；
  *   自动接收不可用时才降级到「粘贴授权码 / 直接粘贴 Key」手动路径。
@@ -25,16 +25,17 @@ import { Collapsible, CollapsibleContent } from "../components/ui-shadcn/collaps
 import { TOKENDANCE_APP_URL, TOKENDANCE_BASE_URL, TOKENDANCE_PROVIDER } from "../../../shared/tokendance";
 import type { ModelItem } from "./configTypes";
 
-/** 安装结果（主进程回执的精简视图，父级只需这个值刷新 UI）。 */
+/** 安装结果（主进程回执的精简视图，父级只需这两个值刷新 UI）。 */
 export type TokendanceInstallOutcome = {
 	modelCount: number;
+	dshSaved: boolean;
 };
 
 /** 卡片 props（配置页装配层注入，保持本组件无全局状态依赖）。 */
 export type TokenDancePanelProps = {
 	/** models.json 是否已含 tokendance provider（决定「一键配置」or「已配置」状态）。 */
 	configured: boolean;
-	/** 安装成功后的回调（父级刷新 Pi 模型数据）。 */
+	/** 安装成功后的回调（父级刷新 Pi 模型数据 + DSH 配置页）。 */
 	onInstalled: (outcome: TokendanceInstallOutcome) => void;
 };
 
@@ -121,7 +122,7 @@ function TokenDanceSetupDialog(props: {
 				return false;
 			}
 			showNotice(t("config.tokendance.installSuccess", { count: result.modelCount }), 4000);
-			onDone({ modelCount: result.modelCount });
+			onDone({ modelCount: result.modelCount, dshSaved: result.dshSaved });
 			close();
 			return true;
 		},
@@ -204,22 +205,22 @@ function TokenDanceSetupDialog(props: {
 					{/* 写入清单只在首次配置时展示；已配置只更新 Key，不再重复列优势 */}
 					{!props.configured && (
 						<>
-							<ul className="grid gap-1.5 text-xs">
-								<li className="flex items-start gap-1.5">
-									<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+							<ul className="grid gap-1 text-xs">
+								<li className="flex items-start gap-1">
+									<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 									{t("config.tokendance.advantageOne")}
 								</li>
-								<li className="flex items-start gap-1.5">
-									<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+								<li className="flex items-start gap-1">
+									<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 									{t("config.tokendance.advantageTwo")}
 								</li>
 								{/* 新用户体验额度：注册即送，先试后充，降低首次使用门槛 */}
-								<li className="flex items-start gap-1.5">
-									<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+								<li className="flex items-start gap-1">
+									<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 									{t("config.tokendance.advantageCredit")}
 								</li>
 							</ul>
-							<p className="rounded-sm border border-border-subtle bg-bg-subtle/60 px-2.5 py-2 text-micro text-muted-foreground">{t("config.tokendance.installWrites")}</p>
+							<p className="rounded-sm border border-border-subtle bg-bg-subtle/60 px-2 py-2 text-micro text-muted-foreground">{t("config.tokendance.installWrites")}</p>
 						</>
 					)}
 
@@ -228,17 +229,17 @@ function TokenDanceSetupDialog(props: {
 
 					{/* 进度反馈：waiting 是主路径的关键提示，告诉用户「回浏览器点确认就行」 */}
 					{(waiting || busy) && (
-						<p className="flex items-center gap-2 rounded-sm border border-border-subtle bg-bg-subtle/60 px-2.5 py-2 text-xs text-text-secondary">
+						<p className="flex items-center gap-2 rounded-sm border border-border-subtle bg-bg-subtle/60 px-2 py-2 text-xs text-text-secondary">
 							<Loader2 className="size-3.5 shrink-0 animate-pideck-spin text-[var(--color-accent)]" aria-hidden="true" />
 							<span className="min-w-0">{t(busy ? "config.tokendance.writingConfig" : "config.tokendance.waitingBrowser")}</span>
 						</p>
 					)}
 
-					{error && <p className="rounded-sm border border-danger/20 bg-danger-soft px-2.5 py-1.5 text-xs text-danger">{error}</p>}
+					{error && <p className="rounded-sm border border-danger/20 bg-danger-soft px-2 py-1 text-xs text-danger">{error}</p>}
 
 					{/* 手动降级区：只在自动接收不可用（或用户主动选择）时展开，避免主路径被干扰 */}
 					{phase === "manual" && (
-						<div className="flex min-w-0 flex-col gap-2.5 rounded-sm border border-border-subtle bg-bg-subtle/40 p-2.5">
+						<div className="flex min-w-0 flex-col gap-2 rounded-sm border border-border-subtle bg-bg-subtle/40 p-2">
 							<p className="text-micro text-text-tertiary">{t("config.tokendance.manualHint")}</p>
 
 							{flow && (
@@ -249,12 +250,12 @@ function TokenDanceSetupDialog(props: {
 
 							{/* 路径 A：粘贴一次性授权码（headless 交换） */}
 							<div className="flex min-w-0 items-start gap-2">
-								<span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] font-mono text-micro font-semibold text-[var(--color-accent)]">1</span>
+								<span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] font-mono text-micro font-semibold text-[var(--color-accent)]">1</span>
 								{/* min-w-0 必须在每一层（grid item → flex 行 → flex-1 列）：否则长内容
 								    的 min-content 会把 DialogContent 的 grid 单列轨道撑宽，输入框画出弹窗。 */}
 								<div className="min-w-0 flex-1">
 									<p className="text-xs">{t("config.tokendance.oauthStepCode")}</p>
-									<div className="mt-1.5 flex items-center gap-1.5">
+									<div className="mt-1 flex items-center gap-1">
 										<Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("config.tokendance.oauthCodePlaceholder")} className="h-8 min-w-0 flex-1" />
 										<Button variant="secondary" size="sm" className="h-8 shrink-0" disabled={!code.trim() || !flow} onClick={() => void handleExchangeCode()}>
 											<KeyRound className="size-3.5" aria-hidden="true" />
@@ -262,7 +263,7 @@ function TokenDanceSetupDialog(props: {
 										</Button>
 									</div>
 									{flow && (
-										<Button variant="ghost" size="sm" className="mt-1.5 h-7 px-0 text-micro" onClick={() => void desktopApi.app.openExternal(flow.authUrl, true).catch(() => undefined)}>
+										<Button variant="ghost" size="sm" className="mt-1 h-7 px-0 text-micro" onClick={() => void desktopApi.app.openExternal(flow.authUrl, true).catch(() => undefined)}>
 											<ExternalLink className="size-3.5" aria-hidden="true" />
 											{t("config.tokendance.oauthReopen")}
 										</Button>
@@ -272,10 +273,10 @@ function TokenDanceSetupDialog(props: {
 
 							{/* 路径 B：直接粘贴已自建 API Key（完全跳过授权页） */}
 							<div className="flex min-w-0 items-start gap-2">
-								<span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] font-mono text-micro font-semibold text-[var(--color-accent)]">2</span>
+								<span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] font-mono text-micro font-semibold text-[var(--color-accent)]">2</span>
 								<div className="min-w-0 flex-1">
 									<p className="text-xs">{t("config.tokendance.keyOptionPaste")}</p>
-									<div className="mt-1.5 flex items-center gap-1.5">
+									<div className="mt-1 flex items-center gap-1">
 										<Input value={pastedKey} onChange={(e) => setPastedKey(e.target.value)} placeholder={t("config.tokendance.keyPastePlaceholder")} className="h-8 min-w-0 flex-1 font-mono" type="password" />
 										<Button variant="secondary" size="sm" className="h-8 shrink-0" disabled={!pastedKey.trim()} onClick={() => void handlePasteKey()}>
 											<KeyRound className="size-3.5" aria-hidden="true" />
@@ -386,7 +387,7 @@ export function TokenDancePanel(props: TokenDancePanelProps) {
 	const [expanded, setExpanded] = useState(false);
 
 	return (
-		<section className="config-builtin-provider-panel mb-2.5 rounded-lg border border-border-subtle bg-bg-subtle/40 p-3.5">
+		<section className="config-builtin-provider-panel mb-2 rounded-lg border border-border-subtle bg-bg-subtle/40 p-3">
 			{/* 整行标题可点击展开/收起：折叠态下右侧图标小，用户可能注意不到，整行即开关 */}
 			<button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} aria-label={t("config.tokendance.expandDetails")} title={t("config.tokendance.expandDetails")}>
 				<span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-accent-soft)]">
@@ -410,27 +411,27 @@ export function TokenDancePanel(props: TokenDancePanelProps) {
 				<CollapsibleContent>
 					{/* 平台优势（聚合 + 特价 + 新用户体验额度）；详情给官网链接，由用户自行核对 */}
 					<ul className="mt-2 grid gap-1 text-xs text-text-secondary">
-						<li className="flex items-start gap-1.5">
-							<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+						<li className="flex items-start gap-1">
+							<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 							{t("config.tokendance.advantageOne")}
 						</li>
-						<li className="flex items-start gap-1.5">
-							<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+						<li className="flex items-start gap-1">
+							<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 							{t("config.tokendance.advantageTwo")}
 						</li>
 						{/* 新用户体验额度：注册即送，先试后充，降低首次使用门槛 */}
-						<li className="flex items-start gap-1.5">
-							<span className="mt-0.5 shrink-0 text-[var(--color-accent)]">●</span>
+						<li className="flex items-start gap-1">
+							<span className="mt-1 shrink-0 text-[var(--color-accent)]">●</span>
 							{t("config.tokendance.advantageCredit")}
 						</li>
 					</ul>
 
-					<div className="mt-2 grid gap-1.5 text-xs text-text-secondary">
-						<div className="flex items-center gap-1.5">
+					<div className="mt-2 grid gap-1 text-xs text-text-secondary">
+						<div className="flex items-center gap-1">
 							<span className="min-w-[72px] shrink-0 text-text-tertiary">{t("config.field.baseUrl")}</span>
 							<code className="truncate font-mono text-micro text-text-primary">{TOKENDANCE_BASE_URL}</code>
 						</div>
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-1">
 							<span className="min-w-[72px] shrink-0 text-text-tertiary">{t("config.tokendance.modelsCount")}</span>
 							{catalog.loading ? (
 								<Loader2 className="size-3 animate-pideck-spin text-text-tertiary" aria-hidden="true" />
@@ -443,7 +444,7 @@ export function TokenDancePanel(props: TokenDancePanelProps) {
 								</span>
 							)}
 						</div>
-						<div className="flex items-center gap-1.5">
+						<div className="flex items-center gap-1">
 							<span className="min-w-[72px] shrink-0 text-text-tertiary">{t("config.tokendance.appUrlLabel")}</span>
 							<code className="truncate font-mono text-micro text-text-primary">{TOKENDANCE_APP_URL}</code>
 						</div>
@@ -453,7 +454,7 @@ export function TokenDancePanel(props: TokenDancePanelProps) {
 				</CollapsibleContent>
 			</Collapsible>
 
-			<div className="mt-3 flex flex-wrap items-center gap-1.5">
+			<div className="mt-3 flex flex-wrap items-center gap-1">
 				<Button size="sm" variant={props.configured ? "outline" : "default"} onClick={() => void openSetup()} disabled={props.configured || installing} title={props.configured ? t("config.tokendance.alreadyConfiguredTitle") : undefined}>
 					{installing ? <Loader2 className="size-3.5 animate-pideck-spin" aria-hidden="true" /> : <PlugZap className="size-3.5" aria-hidden="true" />}
 					{props.configured ? t("config.tokendance.alreadyConfigured") : t("config.tokendance.addToConfig")}

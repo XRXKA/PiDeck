@@ -9,6 +9,7 @@ import { ConfigSelect, openDocsInSystemBrowser, SecretInput } from "./ConfigShar
 import { Input } from "../components/ui-shadcn/input";
 import { Checkbox } from "../components/ui-shadcn/checkbox";
 import { Label } from "../components/ui-shadcn/label";
+import { ProviderMigrationButton } from "./ProviderMigrationButton";
 import { ProviderUsageInline } from "../components/app/ProviderUsageInline";
 import { UsageQueryEntryButton } from "../components/app/UsageQueryEntryButton";
 import { applyProviderOrder } from "../utils/providerOrder";
@@ -52,6 +53,10 @@ const PRESET_PROVIDERS = [
 	// 让用户知道 provider 名与文档入口，env 列因此标 oauth 而不是具体环境变量名。
 	{ value: "meta", label: "Meta (Muse)", env: "META_API_KEY", url: "https://pi.dev/docs/latest/providers#meta-muse-subscription" },
 	{ value: "radius", label: "Radius (OAuth)", env: "oauth", url: "https://pi.dev/docs/latest/providers#radius" },
+	// 1.9.0 新增 provider：Google AI Ultra 只有 OAuth（在 pi 终端执行 /login google-ai-ultra，
+	// 写 auth.json 的 oauth 凭据），没有 API key 环境变量；保留卡片是为了让用户知道 provider
+	// 名与文档入口，env 列因此标 oauth（与上面的 radius 同形态）。
+	{ value: "google-ai-ultra", label: "Google AI Ultra (OAuth)", env: "oauth", url: "https://pi.dev/docs/latest/providers#google-ai-ultra-plan" },
 ];
 
 // 认证类型选项（auth.json credential.type）：pi 只识别 api_key 与 oauth。
@@ -146,7 +151,7 @@ export function AuthTab(props: {
 					</div>
 				)}
 				{query.trim().length > 0 && <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{t("config.extensionListResultCount", { matched: searchedProviders.length, count: visibleProviders.length })}</span>}
-				<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+				<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
 					<Button
 						size="sm"
 						variant="outline"
@@ -167,7 +172,7 @@ export function AuthTab(props: {
 					</Button>
 					{/* 批量删除把整份 auth.json 条目批量移除，不可撤销：与普通工具按钮之间留一道分隔，
 					    避免「使用指南」紧挨红色按钮被误点（UI 走查 A7）。 */}
-					<Separator orientation="vertical" className="mx-0.5 h-5" />
+					<Separator orientation="vertical" className="mx-1 h-5" />
 					<Button
 						size="sm"
 						variant="outline"
@@ -205,11 +210,11 @@ export function AuthTab(props: {
 
 			{/* 排序说明：与模型页共用同一份顺序，写明白用户才知道拖完为什么另一页也跟着变 */}
 			{visibleProviders.length > 1 && (
-				<div className="mb-2.5 flex items-start gap-2 text-micro leading-relaxed text-text-tertiary">
-					<ArrowUpDown size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+				<div className="mb-2 flex items-start gap-2 text-micro leading-relaxed text-text-tertiary">
+					<ArrowUpDown size={12} className="mt-1 shrink-0" aria-hidden="true" />
 					<span className="min-w-0 flex-1">{t("config.providerOrderHint")}</span>
 					{(props.providerOrder?.length ?? 0) > 0 && props.onResetProviders && (
-						<Button variant="ghost" size="sm" className="h-5 shrink-0 px-1.5 text-micro font-normal text-text-tertiary hover:text-text-primary" onClick={props.onResetProviders} disabled={saving}>
+						<Button variant="ghost" size="sm" className="h-5 shrink-0 px-1 text-micro font-normal text-text-tertiary hover:text-text-primary" onClick={props.onResetProviders} disabled={saving}>
 							{t("config.providerOrderReset")}
 						</Button>
 					)}
@@ -220,7 +225,7 @@ export function AuthTab(props: {
 			    display:contents 根不生成盒子，卡片样式移到折叠体本身。 */}
 			<Collapsible open={showGuide} className="contents">
 				<CollapsibleContent className="mb-4 rounded-md border border-border-subtle bg-bg-subtle p-4">
-					<div className="mb-2.5 flex items-center justify-between">
+					<div className="mb-2 flex items-center justify-between">
 						<strong className="text-sm text-text-primary">{t("config.authGuideTitle")}</strong>
 						<Button variant="ghost" size="icon-sm" className="size-7" onClick={() => setShowGuide(false)}>
 							×
@@ -233,9 +238,9 @@ export function AuthTab(props: {
 							<li className="mb-1">{t("config.authGuideStep2")}</li>
 							<li className="mb-1">{t("config.authGuideStep3")}</li>
 						</ul>
-						<p className="mt-3 border-t border-border-subtle pt-2.5 text-text-tertiary">
+						<p className="mt-3 border-t border-border-subtle pt-2 text-text-tertiary">
 							{t("config.authGuideNote")}{" "}
-							<a href="https://pi.dev/docs/latest/providers#auth-file" onClick={openDocsInSystemBrowser("https://pi.dev/docs/latest/providers#auth-file")} className="inline-flex items-center gap-0.5 text-[color:var(--color-accent)] no-underline">
+							<a href="https://pi.dev/docs/latest/providers#auth-file" onClick={openDocsInSystemBrowser("https://pi.dev/docs/latest/providers#auth-file")} className="inline-flex items-center gap-1 text-[color:var(--color-accent)] no-underline">
 								pi docs <ExternalLink size={12} />
 							</a>
 						</p>
@@ -247,14 +252,14 @@ export function AuthTab(props: {
 			    display:contents 根不生成盒子，卡片样式移到折叠体本身。 */}
 			<Collapsible open={selectingProvider} className="contents">
 				<CollapsibleContent className="mb-4 rounded-lg border border-border-default bg-bg-panel p-4 shadow-[0_4px_12px_color-mix(in_srgb,var(--color-text-primary)_8%,transparent)]">
-					<div className="mb-3 flex items-center justify-between border-b border-border-subtle pb-2.5">
+					<div className="mb-3 flex items-center justify-between border-b border-border-subtle pb-2">
 						<strong className="text-sm text-text-primary">{t("config.authSelectProvider")}</strong>
 						<Button variant="ghost" size="icon-sm" className="size-7" onClick={() => setSelectingProvider(false)}>
 							×
 						</Button>
 					</div>
 					{/* scroll-ok: transient —— 一次性弹窗 / 设置面板：内容随交互生命周期结束，不是随数据增长的列表。 */}
-					<div className="grid max-h-[320px] grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-1.5 overflow-y-auto">
+					<div className="grid max-h-[320px] grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-1 overflow-y-auto">
 						{PRESET_PROVIDERS.map((provider) => {
 							const alreadyConfigured = allProviders.includes(provider.value);
 							const isSelected = selectedProvider === provider.value;
@@ -272,7 +277,7 @@ export function AuthTab(props: {
 										setCustomProviderName("");
 									}}
 								>
-									<div className="flex w-full items-center justify-between gap-1.5">
+									<div className="flex w-full items-center justify-between gap-1">
 										<span className={`font-medium ${isSelected ? "text-[color:var(--color-accent)]" : "text-text-primary"}`}>{provider.label}</span>
 										{isSelected && (
 											<span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--color-accent)] text-white">
@@ -280,8 +285,8 @@ export function AuthTab(props: {
 											</span>
 										)}
 									</div>
-									<span className="mt-0.5 font-mono text-micro text-text-tertiary">{provider.value}</span>
-									{alreadyConfigured && <span className="mt-1.5 rounded-xs bg-[color:color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-1.5 py-px text-micro text-[color:var(--color-accent)]">{t("config.configured")}</span>}
+									<span className="mt-1 font-mono text-micro text-text-tertiary">{provider.value}</span>
+									{alreadyConfigured && <span className="mt-1 rounded-xs bg-[color:color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-1 py-px text-micro text-[color:var(--color-accent)]">{t("config.configured")}</span>}
 								</button>
 							);
 						})}
@@ -310,7 +315,7 @@ export function AuthTab(props: {
 												setCustomProviderName("");
 											}}
 										>
-											<div className="flex w-full items-center justify-between gap-1.5">
+											<div className="flex w-full items-center justify-between gap-1">
 												<span className={`font-medium ${isSelected ? "text-[color:var(--color-accent)]" : "text-text-primary"}`}>{providerName}</span>
 												{isSelected && (
 													<span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[color:var(--color-accent)] text-white">
@@ -318,8 +323,8 @@ export function AuthTab(props: {
 													</span>
 												)}
 											</div>
-											<span className="mt-0.5 font-mono text-micro text-text-tertiary">{t("config.fromModels")}</span>
-											{alreadyConfigured && <span className="mt-1.5 rounded-xs bg-[color:color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-1.5 py-px text-micro text-[color:var(--color-accent)]">{t("config.configured")}</span>}
+											<span className="mt-1 font-mono text-micro text-text-tertiary">{t("config.fromModels")}</span>
+											{alreadyConfigured && <span className="mt-1 rounded-xs bg-[color:color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-1 py-px text-micro text-[color:var(--color-accent)]">{t("config.configured")}</span>}
 										</button>
 									);
 								})}
@@ -336,22 +341,22 @@ export function AuthTab(props: {
 									if (e.target.value) setSelectedProvider("");
 								}}
 								placeholder={t("config.authCustomPlaceholder")}
-								className="h-8 min-w-0 flex-1 rounded-sm border border-border-default bg-bg-muted px-2.5 text-control text-text-primary outline-none focus:border-[var(--color-accent)] focus:shadow-[var(--focus-ring)]"
+								className="h-8 min-w-0 flex-1 rounded-sm border border-border-default bg-bg-muted px-2 text-control text-text-primary outline-none focus:border-[var(--color-accent)] focus:shadow-[var(--focus-ring)]"
 							/>
 						</p>
 					</div>
 					{(selectedProvider || customProviderName.trim()) && (
-						<div className="mt-2.5 rounded-sm border border-border-subtle bg-bg-hover p-3">
-							<Label className="mb-1.5 block text-xs font-medium text-text-secondary">{t("config.field.apiKey")}</Label>
+						<div className="mt-2 rounded-sm border border-border-subtle bg-bg-hover p-3">
+							<Label className="mb-1 block text-xs font-medium text-text-secondary">{t("config.field.apiKey")}</Label>
 							<SecretInput value={newAuthKey} onChange={setNewAuthKey} />
 						</div>
 					)}
-					<div className="mt-3 flex items-center gap-2 border-t border-border-subtle pt-2.5">
+					<div className="mt-3 flex items-center gap-2 border-t border-border-subtle pt-2">
 						{selectedProvider && presetProvider && (
-							<div className="flex flex-1 items-center gap-1.5 text-xs text-text-tertiary">
-								{t("config.authEnvVar")}: <code className="rounded-xs bg-bg-hover px-1.5 py-px font-mono text-micro">{presetProvider.env}</code>
+							<div className="flex flex-1 items-center gap-1 text-xs text-text-tertiary">
+								{t("config.authEnvVar")}: <code className="rounded-xs bg-bg-hover px-1 py-px font-mono text-micro">{presetProvider.env}</code>
 								{presetProvider.url && (
-									<a href={presetProvider.url} onClick={openDocsInSystemBrowser(presetProvider.url)} className="inline-flex items-center gap-0.5 text-micro text-[color:var(--color-accent)] no-underline">
+									<a href={presetProvider.url} onClick={openDocsInSystemBrowser(presetProvider.url)} className="inline-flex items-center gap-1 text-micro text-[color:var(--color-accent)] no-underline">
 										{t("config.authGetKey")} <ExternalLink size={10} />
 									</a>
 								)}
@@ -380,7 +385,7 @@ export function AuthTab(props: {
 				</CollapsibleContent>
 			</Collapsible>
 
-			<div className="flex flex-col gap-2.5">
+			<div className="flex flex-col gap-2">
 				{searchedProviders.map((name) => {
 					const auth = data[name];
 					const isExpanded = expandedAuth === name;
@@ -396,13 +401,13 @@ export function AuthTab(props: {
 							<Collapsible open={isExpanded} className="contents">
 								{/* 插入指示线：拖拽落点在上下哪侧就画在卡片哪侧；加粗 + 发光，落点一眼可见 */}
 								{providerReorder.dropTarget?.name === name && <span className={`absolute ${providerReorder.dropTarget.position === "before" ? "top-0" : "bottom-0"} right-0 left-0 z-10 h-[3px] rounded-full bg-[color:var(--color-accent)] shadow-[0_0_8px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]`} />}
-								<div data-provider-head="" className="flex cursor-pointer items-center gap-2.5 rounded-t-lg px-3.5 py-2 transition-colors duration-fast hover:bg-bg-hover" onClick={() => props.onToggleAuth(name)}>
+								<div data-provider-head="" className="flex cursor-pointer items-center gap-2 rounded-t-lg px-3 py-2 transition-colors duration-fast hover:bg-bg-hover" onClick={() => props.onToggleAuth(name)}>
 									{/* 拖拽手柄：draggable 只落在手柄上，避免抢整行点击展开；聚焦手柄后 ↑/↓ 也可微调（键盘接线在 hook 的 gripProps 里） */}
 									<Button variant="ghost" size="icon-sm" className="size-6 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" title={t("config.dragProvider")} {...providerReorder.gripProps(name)} onClick={(event) => event.stopPropagation()}>
 										<GripVertical size={14} />
 									</Button>
 									{batchMode && (
-										<Label className="mr-2.5 inline-flex size-4 shrink-0 items-center justify-center" onClick={(e) => e.stopPropagation()}>
+										<Label className="mr-2 inline-flex size-4 shrink-0 items-center justify-center" onClick={(e) => e.stopPropagation()}>
 											<Checkbox
 												checked={selectedAuths.has(name)}
 												onClick={(e) => e.stopPropagation()}
@@ -426,6 +431,7 @@ export function AuthTab(props: {
 										</span>
 									)}
 									<div className="flex items-center gap-1">
+										{!remote && <ProviderMigrationButton direction="pi-to-dsh" provider={name} />}
 										{/* 用量查询配置（内置支持的供应商零配置自动生效，不渲染） */}
 										{!remote && <UsageQueryEntryButton provider={name} onOpen={() => props.onOpenUsageProbeDialog(name)} />}
 										<Button
@@ -456,7 +462,7 @@ export function AuthTab(props: {
 										)}
 										{/* 删除是不可撤销动作，和上面的「隐藏/Migration/用量」用竖线隔开：
 									    图标按钮只有 4px gap 时，误点一次就删掉一组凭据。 */}
-										<Separator orientation="vertical" className="mx-0.5 h-4" />
+										<Separator orientation="vertical" className="mx-1 h-4" />
 										<Button
 											variant="ghost"
 											size="icon-sm"
@@ -473,14 +479,14 @@ export function AuthTab(props: {
 									</div>
 								</div>
 								{/* 不再挂 animate-in/fade-in：cn 的 twMerge 会把 animate-* 判同组，保留会盖掉高度动画。 */}
-								<CollapsibleContent className="mx-4 my-3.5 grid gap-2.5 rounded-lg border border-border-subtle bg-bg-panel p-3.5">
-									<div className="grid grid-cols-[90px_1fr] items-center gap-2.5">
-										<Label className="pl-0.5 text-left text-xs font-medium text-text-secondary">{t("config.field.type")}</Label>
+								<CollapsibleContent className="mx-4 my-3 grid gap-2 rounded-lg border border-border-subtle bg-bg-panel p-3">
+									<div className="grid grid-cols-[90px_1fr] items-center gap-2">
+										<Label className="pl-1 text-left text-xs font-medium text-text-secondary">{t("config.field.type")}</Label>
 										{remote ? <span className="text-xs">{auth.type ?? "api_key"}</span> : <ConfigSelect value={auth.type ?? "api_key"} options={AUTH_TYPE_OPTIONS} onChange={(v) => props.onUpdate(name, "type", v)} />}
 									</div>
 									{(!remote || auth.type === "api_key") && (
-										<div className="grid grid-cols-[90px_1fr] items-center gap-2.5">
-											<Label className="mb-1.5 block text-xs font-medium text-text-secondary">{t("config.field.apiKey")}</Label>
+										<div className="grid grid-cols-[90px_1fr] items-center gap-2">
+											<Label className="mb-1 block text-xs font-medium text-text-secondary">{t("config.field.apiKey")}</Label>
 											<SecretInput value={auth.key ?? ""} onChange={(v) => props.onUpdate(name, "key", v)} />
 										</div>
 									)}
@@ -493,17 +499,17 @@ export function AuthTab(props: {
 				{/* 已隐藏的认证供应商折叠区：眼睛按钮隐藏后移入此折叠区，可随时点击恢复显示 */}
 				{hiddenProviderNames.length > 0 && (
 					<div className="overflow-hidden rounded-lg border border-border-subtle bg-bg-panel">
-						<button type="button" className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-left transition-colors duration-fast hover:bg-bg-hover" onClick={() => setHiddenSectionOpen((prev) => !prev)}>
+						<button type="button" className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors duration-fast hover:bg-bg-hover" onClick={() => setHiddenSectionOpen((prev) => !prev)}>
 							{hiddenSectionOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
 							<EyeOff size={14} className="text-muted-foreground" aria-hidden="true" />
 							<span className="text-control font-semibold text-text-primary">{t("config.hiddenAuths", { count: hiddenProviderNames.length })}</span>
 						</button>
 						{hiddenSectionOpen && (
-							<div className="border-t border-border-subtle px-3.5 py-2">
+							<div className="border-t border-border-subtle px-3 py-2">
 								<p className="mb-2 text-micro leading-relaxed text-text-tertiary">{t("config.hiddenAuthsHint")}</p>
 								<div className="flex flex-col gap-1">
 									{hiddenProviderNames.map((hiddenName) => (
-										<div key={hiddenName} className="flex items-center justify-between gap-2 rounded-sm bg-bg-muted px-2.5 py-1.5">
+										<div key={hiddenName} className="flex items-center justify-between gap-2 rounded-sm bg-bg-muted px-2 py-1">
 											<span className="min-w-0 truncate font-mono text-control text-text-primary">{hiddenName}</span>
 											<Button variant="ghost" size="icon-sm" className="size-7 shrink-0" onClick={() => onToggleHiddenAuthProvider?.(hiddenName)} title={t("config.showAuth")}>
 												<Eye size={14} />

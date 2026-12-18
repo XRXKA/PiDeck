@@ -1,4 +1,4 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, type MutableRefObject, type ReactNode, type RefObject } from "react";
 
 /**
@@ -68,6 +68,10 @@ export type VirtualStackProps<T> = {
 	/** 行数不超过它就全量渲染（默认 VIRTUAL_STACK_MIN_ROWS）。 */
 	minRows?: number;
 	overscan?: number;
+	/** 展开的交互行离开视口时保留状态。 */
+	pinnedIndexes?: readonly number[];
+	/** 窗口前端会移除行时，以稳定 key 保住正在阅读的行。 */
+	anchorTo?: "start" | "end";
 	/** 虚拟化时行外层的额外属性（例如既有 e2e 锚点）。 */
 	rowProps?: (item: T, index: number) => Record<string, string> | undefined;
 	/**
@@ -110,7 +114,16 @@ export function VirtualStack<T>(props: VirtualStackProps<T>) {
 	estimateRef.current = estimateHeight;
 
 	// hooks 不能条件调用：未虚拟化时 count=0，虚拟器空转（不观察、不算行），成本可忽略。
+	const rangeExtractor = useMemo(() => {
+		const pins = props.pinnedIndexes;
+		if (!pins?.length) return defaultRangeExtractor;
+		return (range: Range) => [...new Set([...defaultRangeExtractor(range), ...pins.filter((i) => i >= 0 && i < range.count)])].sort((a, b) => a - b);
+	}, [props.pinnedIndexes]);
 	const virtualizer = useVirtualizer({
+		rangeExtractor,
+		anchorTo: props.anchorTo ?? "start",
+		// 仅按 key 补偿前端换行；尺寸变化的跟底归 stick-to-bottom，展开末行不能被二次吸底。
+		...(props.anchorTo ? { scrollEndThreshold: -1 } : {}),
 		count: virtualize ? items.length : 0,
 		getScrollElement: () => scrollRef.current,
 		estimateSize: useCallback(() => estimateRef.current, []),
@@ -153,6 +166,8 @@ export function VirtualStack<T>(props: VirtualStackProps<T>) {
 			if (cached) return cached;
 			const callback = (node: HTMLDivElement | null) => {
 				if (node) {
+					// StrictMode 会以同一 callback 重放 node → null → node；恢复缓存，避免下次 render 换 ref。
+					measureRefs.set(key, callback);
 					virtualizer.measureElement(node);
 					return;
 				}
@@ -163,7 +178,8 @@ export function VirtualStack<T>(props: VirtualStackProps<T>) {
 				// 触发 RO 回调，所以那条兜底分支基本不会走到。同时淘汰回调缓存，避免键数随
 				// 「曾经挂载过的行数」无限增长（轨迹视图可达数千行）。
 				virtualizer.measureElement(null);
-				measureRefs.delete(key);
+				// 迟到的旧 ref(null) 不得淘汰同 key 新挂载的 callback。
+				if (measureRefs.get(key) === callback) measureRefs.delete(key);
 			};
 			measureRefs.set(key, callback);
 			return callback;
@@ -197,9 +213,11 @@ export function VirtualStack<T>(props: VirtualStackProps<T>) {
 	const rows = virtualizer.getVirtualItems().map((virtualItem) => {
 		const item = items[virtualItem.index];
 		if (item === undefined) return null;
+		// getItemKey 引用稳定且 count 未变时，virtualItem.key 可能仍是旧条目的 key。
+		// React 与测量 ref 必须使用同一个当前 key，否则旧节点被复用，elementsCache 会累积指向它的历史 key。
 		const key = getKey(item, virtualItem.index);
 		return (
-			<div key={virtualItem.key} data-index={virtualItem.index} {...(rowProps?.(item, virtualItem.index) ?? {})} ref={measure(key)} className={rowClass} style={{ transform: `translateY(${virtualItem.start}px)` }}>
+			<div key={key} data-index={virtualItem.index} {...(rowProps?.(item, virtualItem.index) ?? {})} ref={measure(key)} className={rowClass} style={{ transform: `translateY(${virtualItem.start}px)` }}>
 				{renderItem(item, virtualItem.index)}
 			</div>
 		);

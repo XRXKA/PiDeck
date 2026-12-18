@@ -9,7 +9,7 @@
  * 保证 agentsState/agentsRuntimeState 仍由 manager 统一编排。
  */
 import { agentEventTags } from "../../shared/ipc";
-import type { AgentTab } from "../../shared/types/agent";
+import type { AgentActivityPhase, AgentTab } from "../../shared/types/agent";
 import type { AcpConfigOption, AcpRpcNotification, AcpSessionUpdate, AcpToolCallUpdate } from "./acpProtocol";
 import type { AcpAgentRuntime } from "./acpAgentRuntime";
 import { projectAcpSessionUpdate } from "./AcpEventProjector";
@@ -17,7 +17,7 @@ import { resolveAcpWindowStart } from "./acpReplayWindow";
 import { emitAgentMessageMeasured } from "../perf/messageFlushMeter";
 import type { AcpMessageSnapshotStore } from "./AcpMessageSnapshotStore";
 
-/** 流式消息 flush 节流:每 chunk 都 emit 会打爆 IPC(实测同因)。 */
+/** 流式消息 flush 节流:每 chunk 都 emit 会打爆 IPC(与 DSH 实测同因)。 */
 const FLUSH_THROTTLE_MS = 80;
 /**
  * 重放分批投递（Phase 3，见 docs/acp-replay-batching-plan.md §0.1 实测）。
@@ -46,6 +46,8 @@ export type AcpUpdatePipelineHost = {
 	emit(channel: string, payload: unknown): void;
 	/** usage/todos 变更主动推 runtime state（agentsRuntimeState 通道）。 */
 	emitRuntimeState(agentId: string): void;
+	/** 经 manager 去重并发布发生变化的阶段。 */
+	setActivity(runtime: AcpAgentRuntime, phase: AgentActivityPhase): void;
 	onTitleChanged?(deckSessionId: string, title: string): void;
 	onConfigOptionsChanged?(tab: AgentTab, options: AcpConfigOption[]): void;
 	/** 图片落盘(base64→内容寻址 ref);缺省时跳过物化(内联形态只是内存开销)。 */
@@ -73,7 +75,8 @@ export class AcpUpdatePipeline {
 		if (notification.params?.sessionId !== runtime.acpSessionId) return;
 		// 回合中收到任何 update 都刷新活跃时间：stall 看门狗只关心全静默；
 		// 同时顺延回合兑底超时截止——有产出就证明 agent 还活着，长回合不应被总时长误杀。
-		if (runtime.turnActive) {
+		// 原生 Codex 已在核对 turnId 后续时，线程标题等元数据不是回合进展。
+		if (runtime.turnActive && runtime.tool.protocol !== "codex-app-server") {
 			runtime.lastUpdateAt = Date.now();
 			runtime.turnDeadlineRefresh?.();
 		}
@@ -99,7 +102,25 @@ export class AcpUpdatePipeline {
 		}
 		// 在途工具调用跟踪（stall 看门狗豁免依据）：tool_call 开始入集，终态出集。
 		// 长命令 started→completed 之间常无任何流式输出，是合法静默，与挂起审批同等对待。
+		const activeToolsBefore = runtime.inFlightToolCalls.size;
 		trackInFlightToolCall(runtime, update);
+		if (runtime.turnActive && !runtime.reloading) {
+			if (update.sessionUpdate === "agent_thought_chunk") {
+				this.host.setActivity(runtime, "thinking");
+			} else if (update.sessionUpdate === "agent_message_chunk") {
+				this.host.setActivity(runtime, "responding");
+			} else if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+				const toolCallId = (update as AcpToolCallUpdate).toolCallId;
+				if (typeof toolCallId === "string" && toolCallId) {
+					const status = (update as AcpToolCallUpdate).status;
+					if (update.sessionUpdate === "tool_call" || status == null || status === "pending" || status === "in_progress") {
+						if (runtime.inFlightToolCalls.has(toolCallId)) this.host.setActivity(runtime, "executing_tool");
+					} else if (activeToolsBefore > 0 && runtime.inFlightToolCalls.size === 0) {
+						this.host.setActivity(runtime, "waiting_response");
+					}
+				}
+			}
+		}
 		runtime.projection = projectAcpSessionUpdate(runtime.projection, update, runtime.tab.id);
 		// 图片物化:投影器产出的 base64 图在进消息缓存前落盘成 ref(同生图「base64 不进历史」契约);
 		// 失败保留 data 形态展示(ACP 不写 JSONL,内联形态只是内存开销,不违反存储约束)。

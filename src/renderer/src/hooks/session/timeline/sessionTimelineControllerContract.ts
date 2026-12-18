@@ -42,7 +42,7 @@ export type SessionTimelineController = {
 	jumpToMessage: (messageId: string) => void;
 	scrollToBottom: () => void;
 	/** Receives wheel input from the sibling outline rail without bypassing timeline scroll ownership. */
-	scrollTimelineBy: (deltaY: number) => void;
+	scrollTimelineBy: (deltaY: number, precise?: boolean) => void;
 	/** 最新轮自动收起后，不再自动调整滚动位置——历史滚动只发生在「发送那一刻」，
 	 *   保持这个 API 只是为兼容旧调用处；实现为空操作。 */
 	scrollFinalAnswerToUpperMiddle: (runId: string) => void;
@@ -81,19 +81,26 @@ export type SessionTimelineController = {
 	 * SessionView 用它在历史会话加载期仍挂底部 composer，避免 1 面板 Group 吃到 2 值布局缓存。
 	 */
 	isSurfaceLoading: boolean;
-	/** 仅初次恢复视口时阻止虚拟化；多选导出自行管理渲染策略。 */
+	/** 有界磁盘页与初次恢复使用真实行高；长实时列表仍启用虚拟化。 */
 	navBlockingVirtualization: boolean;
 	/** 当前钉住行的 messageId（浏览态）；无钉行时为 null。读 ref，不触发渲染。 */
 	readPinnedMessageId: () => string | null;
+	settleFrozenRow: () => void;
+	isReadingRowFrozen: () => boolean;
 	/** 跳转锚点（state）：窗口依它切到目标轮，ref 变化不会触发渲染。 */
 	jumpAnchorMessageId: string | null;
 	/** 跳转在途：贴底跟随的窗口压缩要让位，否则流式期间目标轮挂不上。 */
 	jumpPending: boolean;
-	/** 本栏粘住的空会话：预热写 filePath 后仍不闪历史骨架。 */
+	/** 本栏粘住的空会话：预热写 filePath/dshSessionId 后仍不闪历史骨架。 */
 	knownEmpty: boolean;
 	/**
 	 * 强制从磁盘重载本会话时间线（编辑/删除/重发改 JSONL 后）。
 	 * 绕过「已加载 + 有缓存就跳过」和 runtime 缓存守卫。
 	 */
 	reloadFromDisk: () => Promise<void>;
+	/**
+	 * DSH host 被手动停止时的恢复入口：先显式启动 host（唯一能解开手动停止标记的
+	 * 路径），再重载本会话历史。返回是否启动成功；false 时调用方给用户提示。
+	 */
+	startDshHostAndReload: () => Promise<boolean>;
 };

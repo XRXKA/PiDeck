@@ -70,7 +70,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "fileOpenToolByType", tab: "common", itemKey: "settings.fileOpenTool" },
 	{ field: "gitDiffOpenTool", tab: "git", itemKey: "settings.gitDiffOpenTool" },
 	{ field: "expandInterimDuringStream", tab: "common", itemKey: "settings.expandInterimDuringStream" },
-	{ field: "processGroupDisplay", tab: "common", itemKey: "settings.processGroupDisplay" },
+	{ field: "expandLatestProcessGroup", tab: "common", itemKey: "settings.expandLatestProcessGroup" },
 	// 快捷消息不在这里：它存在独立配置文件、改完即时落盘，不属于本弹框的草案（见 QuickMessagesSetting）
 	{ field: "idleAgentAutoRelease", tab: "common", itemKey: "settings.idleAgentAutoRelease" },
 	{ field: "idleAgentKeepCount", tab: "common", itemKey: "settings.idleAgentKeepCount" },
@@ -132,6 +132,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "scrollToLatestOnSend", tab: "appearance", itemKey: "settings.scrollToLatestOnSend" },
 	{ field: "sidebarStickyGroupHeaders", tab: "appearance", itemKey: "settings.sidebarStickyGroupHeaders" },
 	{ field: "sidebarShowScrollbar", tab: "appearance", itemKey: "settings.sidebarShowScrollbar" },
+	{ field: "chatPerSessionWorkspace", tab: "appearance", itemKey: "settings.chatPerSessionWorkspace" },
 	{ field: "sidebarSessionPageSize", tab: "appearance", itemKey: "settings.sidebarSessionPageSize" },
 	{ field: "sidebarRecentPageSize", tab: "appearance", itemKey: "settings.sidebarRecentPageSize" },
 	{ field: "newProjectPosition", tab: "appearance", itemKey: "settings.newProjectPosition" },

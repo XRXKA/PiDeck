@@ -2,14 +2,9 @@
  * sync-release-notes.js
  *
  * 从 CHANGELOG.zh-CN.md 自动提取最新版本亮点，同步到：
- *   - README.md 的「更新亮点」区块（存在时）
- *   - README.en.md 的「Release Highlights」区块（存在时）
+ *   - README.md 的「更新亮点」区块
+ *   - README.en.md 的「Release Highlights」区块
  *   - docs-site/changelog.md 的最近版本条目
- *
- * README 是可选目标：本仓库已删 README.en.md、README.md 也精简成项目简介，
- * 所以「文件不存在」与「文件在但没亮点区块」一律按跳过处理（打一行提示、不判红），
- * 只有真正维护的 docs-site/changelog.md 同步不同步才决定 --check 的退出码。
- * 否则 preflight 的 release 泳道会因为一个按设计已删的文件永远红。
  *
  * 用法：
  *   node scripts/sync-release-notes.js          # 预览变更
@@ -21,16 +16,6 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-
-/** 可选目标文件读取：不存在返回 null（README 已按设计精简），只吞 ENOENT，其余 IO 错照旧抛。 */
-function readOptionalFile(filePath) {
-	try {
-		return fs.readFileSync(filePath, "utf8");
-	} catch (error) {
-		if (error?.code === "ENOENT") return null;
-		throw error;
-	}
-}
 
 // ── 解析 CHANGELOG ──────────────────────────────────────────────────
 
@@ -137,16 +122,11 @@ function generateReadmeBlock(data, lang) {
 }
 
 /**
- * 计算 README 同步结果（不写盘、不打印）：apply 与 --check 共用，保证两条路径判定一致。
- *
- * - skipped=true：文件不存在（reason="missing"）或没有亮点区块（reason="no-block"）。
- *   这不是失败——README 在本仓库是可选目标，调用方只打提示、不判红。
- * - changed=false：区块已与 CHANGELOG 同步。
- * fileContent 供单测注入；缺省读文件（apply / --check 路径）。
+ * 计算 README 同步结果（不写盘、不打印）：ok=false 表示找不到亮点区块；
+ * changed=false 表示区块已与 CHANGELOG 同步。apply 与 --check 共用，保证两条路径判定一致。
  */
-function computeReadmeUpdate(readmePath, newBlock, fileContent) {
-	const content = fileContent ?? readOptionalFile(readmePath);
-	if (content === null) return { ok: false, skipped: true, reason: "missing", changed: false, newContent: null };
+function computeReadmeUpdate(readmePath, newBlock) {
+	const content = fs.readFileSync(readmePath, "utf8");
 	const lines = content.split("\n");
 
 	// 找到更新日志区块的开始和结束
@@ -169,7 +149,7 @@ function computeReadmeUpdate(readmePath, newBlock, fileContent) {
 	}
 
 	if (blockStart === -1) {
-		return { ok: false, skipped: true, reason: "no-block", changed: false, newContent: content };
+		return { ok: false, changed: false, newContent: content };
 	}
 
 	// 计算实际替换范围：从 start 到 "查看完整更新日志" 行之后
@@ -183,21 +163,22 @@ function computeReadmeUpdate(readmePath, newBlock, fileContent) {
 
 	const oldBlock = lines.slice(blockStart, endLine).join("\n");
 	const newContent = content.replace(oldBlock, newBlock);
-	return { ok: true, skipped: false, changed: newContent !== content, newContent };
+	return { ok: true, changed: newContent !== content, newContent };
 }
 
-/** 写盘并返回状态："updated" / "unchanged" / "skipped" / "failed"（apply 与汇总提示共用）。 */
 function updateReadme(readmePath, newBlock) {
 	const result = computeReadmeUpdate(readmePath, newBlock);
-	if (result.skipped) return "skipped";
 	if (!result.ok) {
 		console.error(`  ⚠️  Could not find changelog block in ${readmePath}`);
-		return "failed";
+		return false;
 	}
-	if (!result.changed) return "unchanged";
+	if (!result.changed) {
+		console.error(`  ⚠️  No changes made to ${readmePath}`);
+		return false;
+	}
 
 	fs.writeFileSync(readmePath, result.newContent);
-	return "updated";
+	return true;
 }
 
 /**
@@ -233,9 +214,8 @@ function computeDocsSiteUpdate(data, fileContent) {
 		return { ok: false, changed: false, newContent: content, filePath };
 	}
 
-	// 生成新条目（日期为空时不写「发布时间：」空行：版本头还是 (Unreleased) 的段落
-	// 会因此出现一个悬空标签，文档站看着像缺数据）。
-	const newEntry = [`## ${version}`, "", ...(date ? [`发布时间：${date}`, ""] : [])];
+	// 生成新条目
+	const newEntry = [`## ${version}`, "", `发布时间：${date}`, ""];
 	for (const feat of majorFeatures.slice(0, 15)) {
 		newEntry.push(`- 🚀 **${stripBold(feat)}**`);
 	}
@@ -272,11 +252,14 @@ function updateDocsSite(data) {
 	const result = computeDocsSiteUpdate(data);
 	if (!result.ok) {
 		console.error("  ⚠️  Could not find version entry in docs-site/changelog.md");
-		return "failed";
+		return false;
 	}
-	if (!result.changed) return "unchanged";
+	if (!result.changed) {
+		console.error(`  ⚠️  No changes made to ${result.filePath}`);
+		return false;
+	}
 	fs.writeFileSync(result.filePath, result.newContent);
-	return "updated";
+	return true;
 }
 
 // ── 主流程 ──────────────────────────────────────────────────────────
@@ -323,24 +306,14 @@ function main() {
 		const enResult = computeReadmeUpdate(enReadme, enBlock);
 		const docsResult = computeDocsSiteUpdate(zhData);
 
-		// README 在本仓库是可选的（README.en.md 已删、README.md 只剩项目简介）：
-		// 文件不存在或缺亮点区块只打一行跳过提示，不进 staleTargets——否则 preflight
-		// 的 release 泳道会因为一个「按设计已删」的文件永远红。
-		for (const [name, result] of [
-			["README.md", zhResult],
-			["README.en.md", enResult],
-		]) {
-			if (result.skipped) console.log(`  ⏭️  ${name} ${result.reason === "missing" ? "不存在，跳过" : "没有亮点区块，跳过"}`);
-		}
-
 		const staleTargets = [
 			{ name: "README.md", result: zhResult },
 			{ name: "README.en.md", result: enResult },
 			{ name: "docs-site/changelog.md", result: docsResult },
-		].filter((t) => !t.result.skipped && (!t.result.ok || t.result.changed));
+		].filter((t) => !t.result.ok || t.result.changed);
 
 		if (staleTargets.length === 0) {
-			console.log("  ✅ 可同步目标（README 存在的部分 / docs-site changelog）均与 CHANGELOG 同步");
+			console.log("  ✅ README / docs-site changelog 均与 CHANGELOG 同步");
 			process.exit(0);
 		}
 		for (const target of staleTargets) {
@@ -372,21 +345,16 @@ function main() {
 	const enOk = updateReadme(enReadme, enBlock);
 	const docsOk = updateDocsSite(zhData);
 
-	for (const [name, status] of [
-		["README.md", zhOk],
-		["README.en.md", enOk],
-		["docs-site/changelog.md", docsOk],
-	]) {
-		if (status === "updated") console.log(`  ✅ ${name} 已更新`);
-		else if (status === "skipped") console.log(`  ⏭️  ${name} 不存在或缺亮点区块，跳过`);
-	}
-	if (![zhOk, enOk, docsOk].includes("updated")) {
+	if (zhOk) console.log("  ✅ README.md 已更新");
+	if (enOk) console.log("  ✅ README.en.md 已更新");
+	if (docsOk) console.log("  ✅ docs-site/changelog.md 已更新");
+	if (!zhOk && !enOk && !docsOk) {
 		console.log("  ⚠️  无需更新，或未找到匹配区块");
 	}
 
 	console.log("");
-	if ([zhOk, enOk, docsOk].includes("updated")) {
-		console.log("📋 同步完成。请检查后提交：");
+	if (zhOk || enOk || docsOk) {
+		console.log("📋 三处同步完成。请检查后提交：");
 		console.log("   git diff README.md README.en.md docs-site/changelog.md");
 	}
 }

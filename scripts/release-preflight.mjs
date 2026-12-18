@@ -20,7 +20,7 @@
  *   人工保留项（README 描述准确性、安装包 smoke）见文档。
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -66,15 +66,21 @@ function scriptStep(label, scriptPath, args = []) {
 function releaseSteps() {
 	const steps = [
 		scriptStep("版本/CHANGELOG/README 一致性", join(ROOT, "scripts/check-release-consistency.mjs")),
-		scriptStep("发布说明已同步（docs-site/README，README 可选）", join(ROOT, "scripts/sync-release-notes.js"), ["--check"]),
+		scriptStep("workflow choices 下拉已同步", join(ROOT, "scripts/sync-workflow-choices.js"), ["--check"]),
+		scriptStep("README 亮点区块已同步", join(ROOT, "scripts/sync-release-notes.js"), ["--check"]),
 		scriptStep("pi-ai 模型目录清单", join(ROOT, "scripts/generate-pi-ai-catalog.mjs"), ["--check"]),
 		scriptStep("内置扩展清单", join(ROOT, "scripts/generate-extensions-manifest.mjs"), ["--check"]),
 		scriptStep("提示词库清单", join(ROOT, "scripts/generate-content-manifests.mjs"), ["--domain", "prompts", "--check"]),
 		scriptStep("技能库清单", join(ROOT, "scripts/generate-content-manifests.mjs"), ["--domain", "skills", "--check"]),
 		scriptStep("公告 json 与 md 同步", join(ROOT, "scripts/build-announcements.js"), ["--check"]),
 		scriptStep("提示词库可检索性", join(ROOT, "scripts/check-xueprompts.mjs")),
+		scriptStep("DSH wire payload 形状", join(ROOT, "scripts/check-dsh-wire-payloads.mjs")),
 		scriptStep("Electron 二进制体检", join(ROOT, "scripts/check-electron.mjs")),
 	];
+	// DSH runtime 归档由 runtime:pack 产出、npm run build 会重打包：产物在就校验，
+	// 不在就跳过并说明原因（preflight 常在构建前跑，不能拿缺失当失败）。
+	const tgz = join(ROOT, "dist-runtime", `dsh-runtime-${process.platform}-${process.arch}.tgz`);
+	steps.push(existsSync(tgz) ? scriptStep("DSH runtime 归档完整性", join(ROOT, "scripts/check-dsh-asar.mjs")) : { label: "DSH runtime 归档完整性", skipReason: `未找到 ${relative(ROOT, tgz)}——先跑 npm run runtime:pack 再校验` });
 	return steps;
 }
 
@@ -90,14 +96,13 @@ export function buildLanes({ testConcurrency, e2e }) {
 		{
 			id: "unit-tests",
 			label: `单元测试（--test-concurrency=${testConcurrency}）`,
-			// 多 agent 并行开发时机器可能同时胞多个测试进程，全量套件会显著变慢；
-			// 实测空闲机 ~4min，抢资源时 >20min，这里放宽到 30min 减少误杀。
-			timeoutMs: 30 * MIN,
+			// Windows 全量串行超过 30 分钟；单测试文件仍沿用 CI 的 2 分钟超时。
+			timeoutMs: (testConcurrency <= 2 ? 60 : 30) * MIN,
 			steps: [
 				{
 					label: "node --test tests/**",
 					file: process.execPath,
-					args: ["--test", `--test-concurrency=${testConcurrency}`, "tests/*.test.mjs", "tests/cua/*.test.mjs"],
+					args: ["--test", `--test-concurrency=${testConcurrency}`, "--test-timeout=120000", "tests/*.test.mjs", "tests/cua/*.test.mjs"],
 				},
 			],
 		},

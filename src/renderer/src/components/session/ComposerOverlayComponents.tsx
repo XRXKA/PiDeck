@@ -39,8 +39,12 @@ export function PromptSuggestions(props: {
 	// 阻止 mousedown 冒泡到 RichInput，避免点击面板时触发 blur 关闭面板，
 	// 但保留各按钮的 onClick 正常工作。
 	return (
-		<div className="fixed z-[100] flex w-[min(520px,calc(100vw-120px))] max-h-[380px] animate-in flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-panel shadow-[var(--shadow-popover)] fade-in-0 slide-in-from-bottom-2 duration-fast" style={props.anchorStyle} onMouseDown={(e) => e.preventDefault()}>
-			<div className="flex items-center justify-between border-b border-border-subtle px-[14px] py-[10px] text-caption font-medium text-text-secondary">
+		<div
+			className="fixed z-[100] flex w-[min(520px,calc(100vw-120px))] max-h-[380px] animate-in flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-panel shadow-[var(--shadow-popover)] fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-fast ease-out-quint"
+			style={props.anchorStyle}
+			onMouseDown={(e) => e.preventDefault()}
+		>
+			<div className="flex items-center justify-between border-b border-border-subtle px-3 py-2 text-caption font-medium text-text-secondary">
 				<span>{headerLabel}</span>
 				<Button variant="ghost" size="icon" className="h-6 w-6 text-text-tertiary hover:bg-bg-hover hover:text-text-secondary" aria-label={t("common.close")} title={t("common.close")} onClick={props.onClose}>
 					<X size={16} strokeWidth={2.2} aria-hidden="true" />
@@ -48,11 +52,16 @@ export function PromptSuggestions(props: {
 			</div>
 			<div
 				/* scroll-ok: bounded —— 建议框行数有硬上限：文件匹配截 15 条、会话匹配截 8 条、命令是固定枚举；且键盘上下键按 list.children[selectedIndex] 直接取行做 scrollIntoView。 */
-				className="flex-1 overflow-y-auto p-1.5"
+				className="flex-1 overflow-y-auto p-1"
 				ref={listRef}
 			>
 				{props.items.map((item, index) => (
-					<button key={item.key} className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors${index === props.selectedIndex ? " bg-accent-soft" : " hover:bg-bg-active"}`} onMouseEnter={() => props.onSelectedIndexChange(index)} onClick={() => props.onPick(item)}>
+					<button
+						key={item.key}
+						className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left transition-[background-color,color,transform] duration-fast ease-out-quint active:scale-[0.995]${index === props.selectedIndex ? " bg-accent-soft" : " hover:bg-bg-active"}`}
+						onMouseEnter={() => props.onSelectedIndexChange(index)}
+						onClick={() => props.onPick(item)}
+					>
 						{/* label 优先完整显示（文件名/命令名/会话名），description 只作父目录等辅助信息：
 							之前 description 放完整相对路径会挤占宽度、长路径被截断只剩开头目录，
 							看不出是哪个文件；改为 label flex-1 吃满剩余空间，description 限宽截断。 */}
@@ -65,7 +74,7 @@ export function PromptSuggestions(props: {
 					</button>
 				))}
 			</div>
-			<div className="flex gap-4 border-t border-border-subtle px-[14px] py-2 text-micro text-text-tertiary">
+			<div className="flex gap-4 border-t border-border-subtle px-3 py-2 text-micro text-text-tertiary">
 				<span>{t("prompt.selectHint")}</span>
 				<span>{t("prompt.confirmHint")}</span>
 				<span>{t("prompt.closeHint")}</span>

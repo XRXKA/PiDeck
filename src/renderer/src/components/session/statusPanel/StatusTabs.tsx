@@ -4,7 +4,7 @@ import { t } from "../../../i18n";
 import { Button } from "../../ui-shadcn/button";
 import { TabsList, TabsTrigger } from "../../ui-shadcn/tabs";
 import type { AgentTodoItem } from "../agentTodoParser";
-import { PiSubagentEntryRow, type SessionSubagentList } from "../SessionSubagentsStrip";
+import { DshSubagentEntryRow, PiSubagentEntryRow, type SessionSubagentList } from "../SessionSubagentsStrip";
 import { TodoItemRow, progressLabel } from "../SessionTodoStrip";
 import type { SessionStatusTab } from "./sessionStatusPanelModel";
 
@@ -25,7 +25,7 @@ export type StatusTabBadges = {
 
 function StatusTrigger(props: { value: SessionStatusTab; icon: ReactNode; label: string; badge: ReactNode; description: string; onClick: () => void }) {
 	return (
-		<TabsTrigger variant="line" value={props.value} aria-label={props.description} title={props.description} className="h-8 min-w-0 shrink gap-1.5 px-2.5 py-0" onClick={props.onClick}>
+		<TabsTrigger variant="line" value={props.value} aria-label={props.description} title={props.description} className="h-8 min-w-0 shrink gap-1 px-2 py-0" onClick={props.onClick}>
 			{props.icon}
 			{/* 紧凑模式：侧栏窄于 280px 时只留图标与计数 */}
 			<span className="hidden truncate @min-[280px]/status:inline">{props.label}</span>
@@ -57,7 +57,7 @@ export function StatusTabBar(props: { badges?: StatusTabBadges; collapsed: boole
 					badge={
 						running > 0 ? (
 							// 运行中计数 + 状态灯：与折叠条头部同一语义
-							<span className="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1 py-0.5 text-micro leading-none font-medium text-warning">
+							<span className="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1 py-1 text-micro leading-none font-medium text-warning">
 								<span className="size-1.5 rounded-full bg-current animate-pulse" aria-hidden="true" />
 								{running}
 							</span>
@@ -100,9 +100,7 @@ export function StatusSubagentsTab(props: { sessionId: string; list: SessionSuba
 	return (
 		<div className="flex flex-col gap-1 px-2 py-2">
 			<ul className="flex flex-col gap-1">
-				{list.entries.map((entry) => (
-					<PiSubagentEntryRow key={entry.id} entry={entry} sessionId={props.sessionId} onOpenChildSession={props.onOpenChildSession} />
-				))}
+				{list.isDsh ? list.dshEntries.map((entry) => <DshSubagentEntryRow key={entry.id} agentId={list.agentId ?? ""} entry={entry} />) : list.entries.map((entry) => <PiSubagentEntryRow key={entry.id} entry={entry} sessionId={props.sessionId} onOpenChildSession={props.onOpenChildSession} />)}
 			</ul>
 			{list.hasAcpEntries && <p className="px-2 text-micro leading-4 text-text-tertiary">{t("sessionSubagents.acpDelegateHint")}</p>}
 		</div>

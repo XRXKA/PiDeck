@@ -243,6 +243,13 @@
   /* 胶囊脉冲：同上面的道理，Motion 的 scale 循环每帧回写内联 transform，
      而运行态里 pulse 和九点一样是常驻的。 */
   --animate-pideck-pulse: pideck-pulse 1.6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+  /* 页面 / 起始页 / 面板切入：纯合成层微位移淡入，终态 transform:none 不留合成层，
+     避免降级 Windows ClearType 或干扰子级 fixed/sticky 定位。 */
+  --animate-pideck-surface-in: pideck-surface-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pideck-drawer-switch: pideck-drawer-switch 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pideck-tree-in: pideck-tree-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pideck-icon-pop: pideck-icon-pop 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pideck-pop-in: pideck-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
   @keyframes pideck-spin {
     to {
@@ -271,6 +278,61 @@
     50% {
       opacity: 0.16;
       transform: scale(1.08);
+    }
+  }
+
+  @keyframes pideck-surface-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pideck-drawer-switch {
+    from {
+      opacity: 0.35;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pideck-tree-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pideck-icon-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.76);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes pideck-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
     }
   }
 }
@@ -426,8 +488,10 @@
     background-repeat: no-repeat;
   }
   .thinking-intensity-slider [data-slot="slider-thumb"] {
-    border: 2px solid #ffffff;
-    background-color: #ffffff;
+    /* 白填充 + accent 描边：off 档（未填充段）时白 thumb 浮在白弹层上原本只剩阴影几乎看不见；
+       描边用 accent，浅色（#18181b）与暗色（#fafafa）都读得出来。 */
+    border: 2px solid var(--color-accent);
+    background-color: var(--color-bg-panel);
     box-shadow: 0 1px 4px rgba(9, 9, 11, 0.28);
   }
 }
@@ -438,7 +502,7 @@
 @theme {
   --animate-thinking-sweep: thinking-sweep 2.6s ease-out infinite;
   /* 工具卡 trigger 行运行中扫光：与 thinking-sweep 同 keyframes 同参数
-     （reasoning-row-sweep / command-row-sweep 本来就是两套同参动画），
+     （dsh-web 的 reasoning-row-sweep / command-row-sweep 本来就是两套同参动画），
      语义名分离便于按组件收尾，不必重复定义 keyframes。 */
   --animate-tool-sweep: thinking-sweep 2.6s ease-out infinite;
 

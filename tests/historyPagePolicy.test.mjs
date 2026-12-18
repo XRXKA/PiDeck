@@ -20,9 +20,8 @@ test("按钮翻页取 host 上限 10 轮，不是旧的 3 轮", () => {
 	assert.equal(policy.resolveHistoryPageSize("button"), 10);
 });
 
-test("滚动仍走 3 轮小步，跳转补页取满 10", () => {
-	// 滚动是连续事件：一次 10 轮会把视口顶出去，所以按钮的 10 不能顺手给滚动用。
-	assert.equal(policy.resolveHistoryPageSize("scroll"), 3);
+test("连续滚动一次只挂载两轮，避免多篇长回答同时排版", () => {
+	assert.equal(policy.resolveHistoryPageSize("scroll"), 2);
 	assert.notEqual(policy.resolveHistoryPageSize("scroll"), policy.resolveHistoryPageSize("button"));
 });
 
@@ -132,6 +131,6 @@ test("ACP：无会话文件、无 entryId 时用投递窗口起点当游标", ()
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: {} }], windowStart: 100 }).before, 100);
 	// 0 是窗口头（整段都在窗口里）：没有更早历史，按钮不能常驻
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: {} }], windowStart: 0 }), null);
-	// entryId 仍然优先（本地路径行为不变）
+	// entryId 仍然优先（本地/DSH 路径行为不变）
 	assert.equal(policy.resolveEarlierHistoryCursor({ windowMessages: [{ meta: { entryId: "e1" } }], windowStart: 100 }).beforeEntryId, "e1");
 });

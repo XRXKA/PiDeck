@@ -1,7 +1,7 @@
 /**
  * Web 端会话内消息搜索（Ctrl+K / 头部按钮打开）。
  *
- * 检索优先级见 `useWebSessionSearch`：后端全会话检索（session-index sidecar / 历史
+ * 检索优先级见 `useWebSessionSearch`：后端全会话检索（session-index sidecar / DSH 历史
  * 投影）→ 后端不可用时回退「已加载消息」本地扫描并提示范围受限。命中项点击后滚动定位
  * 到消息并闪烁高亮；锚点由父组件提供 scrollToMessage(id)。
  */
@@ -52,9 +52,9 @@ export function WebSearchDialog({ open, onOpenChange, sessionId, messages, onJum
 											onJump(hit.id);
 											onOpenChange(false);
 										}}
-										className="w-full rounded-md border border-transparent px-2.5 py-2 text-left hover:border-border hover:bg-bg-active"
+										className="w-full rounded-md border border-transparent px-2 py-2 text-left hover:border-border hover:bg-bg-active"
 									>
-										<span className={`mr-1.5 text-micro ${hit.role === "user" ? "text-primary" : "text-text-muted"}`}>{hit.role === "user" ? "≫" : "≪"}</span>
+										<span className={`mr-1 text-micro ${hit.role === "user" ? "text-primary" : "text-text-muted"}`}>{hit.role === "user" ? "≫" : "≪"}</span>
 										<span className="line-clamp-2 text-xs leading-relaxed">{hit.snippet}</span>
 									</button>
 								</li>

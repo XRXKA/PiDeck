@@ -416,12 +416,12 @@ test("agent backend is whitelisted, persisted, and clearable", async () => {
 	await withStore(async ({ filePath }) => {
 		const store = new AgentProfileStore(filePath);
 		await store.load(1_000);
-		const created = await store.create({ name: "pi 助手", systemPrompt: "设定", backend: "pi" }, 2_000);
-		assert.equal(created.backend, "pi");
-		assert.equal((await readPersisted(filePath)).agents.find((agent) => agent.id === created.id).backend, "pi");
+		const created = await store.create({ name: "DSH 助手", systemPrompt: "设定", backend: "dsh" }, 2_000);
+		assert.equal(created.backend, "dsh");
+		assert.equal((await readPersisted(filePath)).agents.find((agent) => agent.id === created.id).backend, "dsh");
 
 		// 缺键 = 保留原值；null = 清除（跟随默认后端）。
-		assert.equal((await store.update(created.id, { name: "改名" }, 3_000)).backend, "pi");
+		assert.equal((await store.update(created.id, { name: "改名" }, 3_000)).backend, "dsh");
 		assert.equal((await store.update(created.id, { backend: null }, 4_000)).backend, undefined);
 		assert.equal((await store.update(created.id, { backend: "pi" }, 5_000)).backend, "pi");
 		// 显式 undefined（编辑器「跟随默认」用 own key + undefined 表达清除）与 null 同义。
@@ -432,23 +432,23 @@ test("agent backend is whitelisted, persisted, and clearable", async () => {
 		assert.equal(bad.backend, undefined);
 
 		// 副本保留后端，恢复内置原文则回到「跟随默认」。
-		await store.update(created.id, { backend: "pi" }, 8_000);
+		await store.update(created.id, { backend: "dsh" }, 8_000);
 		const copy = await store.duplicate(created.id, 9_000);
-		assert.equal(copy.backend, "pi");
+		assert.equal(copy.backend, "dsh");
 	});
 });
 
-test("load drops a persisted backend outside the pi whitelist", async () => {
+test("load drops a persisted backend outside the pi/dsh whitelist", async () => {
 	await withStore(async ({ filePath }) => {
 		const agents = [
-			{ id: "keep-pi", name: "pi", systemPrompt: "设定", backend: "pi" },
+			{ id: "keep-dsh", name: "DSH", systemPrompt: "设定", backend: "dsh" },
 			{ id: "drop-acp", name: "ACP", systemPrompt: "设定", backend: "acp" },
 			{ id: "drop-number", name: "数值", systemPrompt: "设定", backend: 3 },
 		];
 		await writeFile(filePath, JSON.stringify({ version: 1, revision: 1, settings: {}, agents }), "utf8");
 		const store = new AgentProfileStore(filePath);
 		const snapshot = await store.load(1_000);
-		assert.equal(snapshot.agents.find((agent) => agent.id === "keep-pi").backend, "pi");
+		assert.equal(snapshot.agents.find((agent) => agent.id === "keep-dsh").backend, "dsh");
 		assert.equal(snapshot.agents.find((agent) => agent.id === "drop-acp").backend, undefined);
 		assert.equal(snapshot.agents.find((agent) => agent.id === "drop-number").backend, undefined);
 	});
@@ -624,5 +624,39 @@ test("load 剔除顺序里未知/重复的 id，缺失的智能体由排序策�
 
 		const reloaded = await new AgentProfileStore(filePath).load(2_000);
 		assert.deepEqual(Array.from(reloaded.agentOrder), [ids[2], ids[0]], "未知 id / 非字符串 / 重复项全部剔除");
+	});
+});
+
+test("thinkingLevel 支持创建、读盘白名单归一化、更新清除与复制/重置", async () => {
+	await withStore(async ({ filePath }) => {
+		const store = new AgentProfileStore(filePath);
+		await store.load(1_000);
+
+		const created = await store.create({ name: "深度分析", systemPrompt: "请仔细思考", thinkingLevel: "high" }, 2_000);
+		assert.equal(created.thinkingLevel, "high");
+
+		// 缺键更新保留原值；null 显式清除。
+		const kept = await store.update(created.id, { name: "深度分析2" }, 3_000);
+		assert.equal(kept.thinkingLevel, "high");
+
+		const copy = await store.duplicate(created.id, 3_500);
+		assert.equal(copy.thinkingLevel, "high");
+
+		const cleared = await store.update(created.id, { thinkingLevel: null }, 4_000);
+		assert.equal("thinkingLevel" in cleared, false);
+
+		// 内置智能体编辑后重置，thinkingLevel 随种子恢复清空。
+		await store.update(BUILTIN_TRANSLATE_AGENT_ID, { thinkingLevel: "max" }, 4_500);
+		assert.equal(store.get(BUILTIN_TRANSLATE_AGENT_ID)?.thinkingLevel, "max");
+		const reset = await store.resetBuiltin(BUILTIN_TRANSLATE_AGENT_ID, 5_000);
+		assert.equal("thinkingLevel" in reset, false);
+
+		// 读盘归一化：非法思考强度丢弃，合法保留。
+		const persisted = await readPersisted(filePath);
+		const target = persisted.agents.find((agent) => agent.id === copy.id);
+		target.thinkingLevel = "ultra-bogus";
+		await writeFile(filePath, JSON.stringify(persisted), "utf8");
+		const reloaded = await new AgentProfileStore(filePath).load(6_000);
+		assert.equal("thinkingLevel" in reloaded.agents.find((agent) => agent.id === copy.id), false);
 	});
 });

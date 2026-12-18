@@ -13,6 +13,7 @@ import { normalizeSessionSortMode } from "../../shared/sessionSort";
 import { normalizeProjectSortMode } from "../../shared/projectSort";
 import { normalizeHiddenModules } from "../../shared/hiddenModules";
 import { normalizeHiddenComposerFeatures } from "../../shared/composerFeatures";
+import { normalizeHiddenComposerMetrics } from "../../shared/composerMetrics";
 import { parseBusySendDelivery } from "../../shared/busySendDelivery";
 import { parseSessionStatusPlacement } from "../../shared/sessionStatusPlacement";
 import { normalizeTpsDisplayMode } from "../../shared/tps";
@@ -34,16 +35,16 @@ import { getAppLogger } from "../logging/sharedLogger";
 import { normalizeRemoteProjectTrustRecords } from "../remote/RemoteProjectTrust";
 import { setConfiguredGitPath } from "../git/gitExecutable";
 import { renameWithRetry } from "../utils/fsRetry";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
+import { resolveLocalPiAgentDir } from "../config/localPiAgentDir";
 
 /** 桌面端 settings.json（userData），与 pi agent settings 分离 */
 function desktopSettingsPath() {
 	return join(app.getPath("userData"), "settings.json");
 }
 
-/** pi agent 的 settings.json 路径（~/.pi/agent/settings.json） */
+/** 本机 pi agent 的 settings.json 路径。 */
 function piAgentSettingsPath() {
-	return join(resolvePiAgentDir(app.getPath("home")), "settings.json");
+	return join(resolveLocalPiAgentDir(app.getPath("home")), "settings.json");
 }
 
 /** 同步读取桌面 settings.json（app.ready 前可用）。文件缺失时返回空对象。 */
@@ -176,7 +177,8 @@ const defaultSettings: AppSettings = {
 	newProjectPosition: "bottom",
 	// 默认开启：标题由当前 pi 模型异步生成（会额外消耗一次模型调用和少量 token，用户可随时关闭）。
 	autoSessionTitle: true,
-	// 忙碌时发送默认「插入当前回合」（对齐 pi 历史行为），用户可在常用设置→会话中改回。
+	// 忙碌时发送默认「插入当前回合」（对齐 pi 历史行为）；dsh 会话此前默认排队，
+	// 统一后由本设置项决定，用户可在常用设置→会话中改回。
 	busySendDelivery: "steer",
 	tpsDisplayMode: "streaming",
 	// 快捷消息：**遗留字段**。新版本清单存在 userData/quick-messages.json（QuickMessageStore），
@@ -214,6 +216,7 @@ Gitmoji 对应关系：
 	gitCommitMessageModel: "",
 	// 空串 = 自动解析（PATH 中的 git → 各平台已知安装位置）；用户可在 Git 设置页显式指定。
 	gitExecutablePath: "",
+	dshRunnerNodePath: "",
 	closeToTray: true,
 	// 默认单实例：托盘隐藏后再次点击快捷方式会唤起原窗口，而不是再开一个进程
 	singleInstance: true,
@@ -233,8 +236,8 @@ Gitmoji 对应关系：
 	showThinking: readPiAgentShowThinking() ?? true,
 	// 流式对话设置：默认自动展开中间过程（思考/工具详情随最新轮流式展开）。
 	expandInterimDuringStream: true,
-	// 过程组显示默认开启：连续思考/工具调用合并成过程组，设置里可随时关回平铺显示。
-	processGroupDisplay: true,
+	// 最新过程组默认不自动展开：组头已报「正在…」与实时详情，说明里可一键改为自动跟进。
+	expandLatestProcessGroup: false,
 	showDevTools: false,
 	developerDiagnostics: false,
 	// 默认关闭 Chromium 沙箱：与历史 Windows no-sandbox 兼容策略一致
@@ -255,6 +258,7 @@ Gitmoji 对应关系：
 	wslEnabled: false,
 	wslDistro: "Ubuntu",
 	wslUser: "root",
+	telemetryEnabled: true,
 	webServiceEnabled: false,
 	webServiceHost: "0.0.0.0",
 	webServicePort: 8765,
@@ -295,13 +299,13 @@ Gitmoji 对应关系：
 	floatingBallSnapToEdge: true,
 
 	// ── 闲置 agent 内存优化：自动释放长时间闲置的 agent 进程 ──
-	// 默认开启；保留最近闲置的 5 个；连续闲置 1 小时（60 分钟）才可释放
+	// 默认开启；保留最近闲置的 1 个；连续闲置 5 分钟才可释放
 	idleAgentAutoRelease: true,
-	idleAgentKeepCount: 5,
-	idleAgentTimeoutMin: 60,
+	idleAgentKeepCount: 1,
+	idleAgentTimeoutMin: 5,
 
-	// standby 预热池默认开启：新建会话近即时；10 分钟未使用自动回收，与闲置释放互补
-	standbyRuntimeEnabled: true,
+	// 默认按需启动，避免静置时常驻备用进程；可在设置开启预热
+	standbyRuntimeEnabled: false,
 
 	// session-store 条目表默认开：Wave 2b 把条目表落盘后，重启后首次打开大会话 14–20ms
 	// （TS 冷建表 99–188ms），见 docs/archive/plans/session-data-plane-plan.md §8.11；置 false 可回退纯 TS 解析。
@@ -331,10 +335,12 @@ Gitmoji 对应关系：
 	hiddenModules: [],
 	// 输入框功能入口默认全显示（清单见 shared/composerFeatures.ts）
 	hiddenComposerFeatures: [],
+	hiddenComposerMetrics: [],
 	// 供应商卡片自定义顺序：空数组 = 未自定义，按配置原序展示
 	providerOrder: [],
-	// ACP 总开关默认 false（opt-in，见 settings.acpEnabled 注释）；工具表默认空。
+	dshProviderOrder: [],
 	acpEnabled: false,
+	acpShowDiscoveredSessions: false,
 	acpTools: [],
 	// 工具级配置记忆默认空：未记忆时新建会话保持 CLI 自己的默认值。
 	acpToolConfigDefaults: {},
@@ -372,12 +378,29 @@ Gitmoji 对应关系：
 	// pi-ai 模型目录自动更新：后台检查（与应用更新同一轮，2h 一次）发现新版本即自动拉取覆盖层，
 	// 默认开；与设置页手动「更新到最新」同一链路（manifest 校验 + 上一版备份，可还原）。
 	catalogAutoUpdate: true,
-	// 更新源：只走 GitHub 官方 Release；旧配置里的历史值在读取时归一化为 "github"
-	updateSource: "github",
+	// 更新源：默认国内 AtomGit 源（第一首选）；用户可切 GitHub 官方源（见 updateSources.ts）
+	updateSource: "atomgit",
+	// 自定义镜像前缀（保留向下兼容字段），空串 = 未填
+	customUpdateSourceUrl: "",
 
-	// ── Agent 后端：默认 pi，用户可在设置中切换为 acp ──
+	// ── Agent 后端：默认 pi（经典后端），用户可在设置中切换为 dsh ──
+	// defaultAgentBackendManual=false 时由 resolveAutoAgentBackend 按安装情况自动选择：
+	// 只装了 DSH runtime 而没有 pi → dsh，其余（只有 pi / 两者都有 / 都没有）→ pi。
 	defaultAgentBackend: "pi",
 	defaultAgentBackendManual: false,
+
+	// ── DSH 外部会话：默认启动时只读扫磁盘入侧栏（不 boot host）──
+	dshAutoImportSessions: true,
+
+	// ── DSH host 手动停止：默认 false（按需自动启动）；用户在配置页停止后持久化，
+	// 跨重启不再自动 fork（不想用 DSH 的用户不用反复停）──
+	dshManualStopped: false,
+
+	// ── DSH agent-team 实验预设：默认关（组合层完全不注入）；开启需重启 host 生效 ──
+	dshAgentTeamPreset: false,
+
+	// ── DSH runtime 迁移提示闩：默认 false（还没提示过）；展示后置位，跨重启不重弹 ──
+	dshRuntimeMigrationNoticeShown: false,
 
 	// ── Agent 启动诊断/加速：offline 默认关（保证 pi 启动时模型目录走网络刷新，
 	// 用户新增/更新的模型能实时出现在模型列表）；扩展/技能默认加载 ──
@@ -405,6 +428,8 @@ Gitmoji 对应关系：
 	fontFamilyMonoCustom: "",
 	// 会话内 Markdown 代码块默认横向滚动（历史观感）
 	codeBlockWordWrap: false,
+	// 聊天会话默认共用 chat-workspace：保持历史行为，开启后新会话才用独立子目录
+	chatPerSessionWorkspace: false,
 	// 减弱动效默认关闭（保留历史观感）
 	reduceMotion: false,
 
@@ -421,6 +446,29 @@ Gitmoji 对应关系：
 	terminalConfirmClose: "running",
 	terminalStartupCommand: "",
 };
+
+/**
+ * updateSource 一次性迁移（v0.7.5 默认源 github → atomgit）：
+ *
+ * 背景：v0.7.5 把更新源默认值从 "github" 改为 "atomgit"（国内加速源第一首选），
+ * 但设置对象是整体持久化的——旧用户 settings.json 里已写死 "github"，
+ * spread 合并后仍会盖掉新默认值，永远享受不到 AtomGit 镜像。
+ *
+ * 规则（一次性，尊重用户后续选择）：
+ * - 已迁移过（标记位 true）→ 不再改动，用户显式保存的 "github" 永远生效；
+ * - 从未持久化过更新源（旧字段缺省，新装用户）→ 直接用新默认 atomgit，无需迁移；
+ * - 持久化过 "github" 且未迁移 → 补迁移为 "atomgit" 并写标记，此后用户改回 github 不再干预。
+ *
+ * 纯函数直接改传入对象并返回是否发生了迁移：SettingsStore 依赖 electron，
+ * node --test 无法直接 import 该模块，抽成纯函数才能做行为级单测。
+ */
+export function migrateUpdateSourceToAtomgit(settings: { updateSource?: unknown; updateSourceAtomgitMigrated?: unknown }): boolean {
+	if (settings.updateSourceAtomgitMigrated === true) return false;
+	if (settings.updateSource !== "github") return false;
+	settings.updateSource = "atomgit";
+	settings.updateSourceAtomgitMigrated = true;
+	return true;
+}
 
 /** 供应商卡片自定义顺序的落盘上限：只防脏数组无限膨胀，正常配置远低于此值 */
 const MAX_PROVIDER_ORDER_ENTRIES = 200;
@@ -484,12 +532,16 @@ function stripShowThinking(settings: AppSettings): Omit<AppSettings, "showThinki
 	return persistable;
 }
 
+type SettingsPatch = Partial<AppSettings>;
+type SettingsChange = (current: Readonly<AppSettings>) => SettingsPatch | undefined;
+export type SettingsCommit = { previous: AppSettings; settings: AppSettings };
+
 export class SettingsStore {
 	private readonly filePath = desktopSettingsPath();
 	private settings: AppSettings = { ...defaultSettings };
 
 	/** 保存串行链：迁移钩子与 IPC 快速连续 update 不得交叉写同一文件（撕裂/乱序）。 */
-	private saveChain: Promise<void> = Promise.resolve();
+	private saveChain: Promise<SettingsCommit | void> = Promise.resolve();
 
 	async load() {
 		// 主文件解析失败（撕裂写/外部改坏）时回退上一次原子保存留下的 .bak：
@@ -514,6 +566,13 @@ export class SettingsStore {
 			this.settings.themeStyle = appearance.themeStyle;
 			this.settings.themePalette = appearance.themePalette;
 			delete this.settings.themeSkin;
+			// 兼容清理：过程组已转正为唯一展示方式（平铺渲染下线），旧 settings.json 里的
+			// processGroupDisplay 开关字段直接丢弃，不再回读、也不会被后续保存写回。
+			delete (this.settings as AppSettings & { processGroupDisplay?: unknown }).processGroupDisplay;
+			// 最新过程组自动展开开关：旧配置缺字段/脏值回落 false（默认全部折叠）。
+			if (typeof this.settings.expandLatestProcessGroup !== "boolean") {
+				this.settings.expandLatestProcessGroup = defaultSettings.expandLatestProcessGroup;
+			}
 			// 新增布尔开关按旧 settings.json 的缺省/脏数据回落，避免字符串值让 UI 或 pi env 误判。
 			for (const key of ["autoSessionTitle", "sidebarStickyGroupHeaders", "sidebarShowScrollbar", "composerHistoryArrowUp", "codeBlockWordWrap", "reduceMotion"] as const) {
 				if (typeof this.settings[key] !== "boolean") {
@@ -529,6 +588,15 @@ export class SettingsStore {
 			// 新项目插入位置只认两个枚举；缺字段/脏值回落 bottom（历史行为）。
 			if (this.settings.newProjectPosition !== "top" && this.settings.newProjectPosition !== "bottom") {
 				this.settings.newProjectPosition = defaultSettings.newProjectPosition;
+			}
+			if (typeof this.settings.codeBlockWordWrap !== "boolean") {
+				this.settings.codeBlockWordWrap = defaultSettings.codeBlockWordWrap;
+			}
+			if (typeof this.settings.chatPerSessionWorkspace !== "boolean") {
+				this.settings.chatPerSessionWorkspace = defaultSettings.chatPerSessionWorkspace;
+			}
+			if (typeof this.settings.reduceMotion !== "boolean") {
+				this.settings.reduceMotion = defaultSettings.reduceMotion;
 			}
 			// 公告通知开关同理：旧配置缺字段回落 true（默认开启），脏数据（字符串等）也回落。
 			if (typeof this.settings.announcementNotificationEnabled !== "boolean") {
@@ -566,9 +634,11 @@ export class SettingsStore {
 			if (persistedMonoFont === "commit-mono") {
 				this.settings.fontFamilyMono = "system-mono";
 			}
-			// 更新源已收成 GitHub 官方：旧 settings.json 里的历史镜像值统一归一化，
-			// 避免磁盘上的已删除枚举项在内存里漂移（读取侧另有 normalizeUpdateSource 兜底）。
-			this.settings.updateSource = "github";
+			// 兼容迁移：更新源默认 github → atomgit（一次性，写标记后尊重用户显式选择）。
+			if (migrateUpdateSourceToAtomgit(this.settings)) {
+				// 迁移后立即落盘：防止后续任一次保存把未迁移状态写回（与宽度迁移同策略）
+				void this.save().catch(() => undefined);
+			}
 			// 忙碌时投递行为来自旧 JSON 时可能是任意值；回落默认，避免发送链路带着坏语义。
 			this.settings.busySendDelivery = parseBusySendDelivery(this.settings.busySendDelivery);
 			// 会话状态显示位置同理：旧 JSON 缺字段或坏值回落默认。
@@ -604,8 +674,8 @@ export class SettingsStore {
 			this.settings.pinnedSessionIds = normalizePinnedSessionIds(parsed.pinnedSessionIds);
 			this.settings.sessionSortMode = normalizeSessionSortMode(parsed.sessionSortMode);
 			this.settings.projectSortMode = normalizeProjectSortMode(parsed.projectSortMode);
-			// ACP 总开关：可选布尔，缺省/非布尔→false（opt-in；老用户升级后 ACP 入口保持关闭直到主动开启）。
 			this.settings.acpEnabled = parsed.acpEnabled === true;
+			this.settings.acpShowDiscoveredSessions = parsed.acpShowDiscoveredSessions === true;
 			// ACP 工具登记表：手改 settings.json 的脏条目在加载边界归一，不等到首次 update。
 			this.settings.acpTools = sanitizeAcpTools(parsed.acpTools);
 			// ACP 工具级配置记忆：手改 settings.json 的脏工具/脏选项在加载边界归一。
@@ -632,9 +702,19 @@ export class SettingsStore {
 			// git 可执行文件路径来自旧 JSON 时可能是脏值（非字符串）；回落空串（自动解析），
 			// 避免 spawn 拿到非字符串路径把整个 Git 面板打挂。
 			this.settings.gitExecutablePath = typeof parsed.gitExecutablePath === "string" ? parsed.gitExecutablePath.trim() : "";
-			// 旧配置里可能残留已删除的后端标识：一律回落 pi，不抛错。
-			if (!["pi", "imagegen", "videogen", "acp"].includes(this.settings.defaultAgentBackend)) {
-				this.settings.defaultAgentBackend = "pi";
+			this.settings.dshRunnerNodePath = typeof parsed.dshRunnerNodePath === "string" ? parsed.dshRunnerNodePath.trim() : "";
+			// DSH 手动停止标记来自旧 JSON 时可能是脏值（字符串等）；非布尔一律回落 false，
+			// 否则一个 "true" 字符串会让 host 永远起不来，且 UI 开关状态不可信。
+			if (typeof this.settings.dshManualStopped !== "boolean") {
+				this.settings.dshManualStopped = false;
+			}
+			// agent-team 实验预设开关同理：非布尔一律回落 false（默认关，脏值不得误开实验域）。
+			if (typeof this.settings.dshAgentTeamPreset !== "boolean") {
+				this.settings.dshAgentTeamPreset = false;
+			}
+			// 迁移提示闩同理：非布尔回落 false（旧 JSON 缺字段 = 还没提示过，首次启动照常提示一次）。
+			if (typeof this.settings.dshRuntimeMigrationNoticeShown !== "boolean") {
+				this.settings.dshRuntimeMigrationNoticeShown = false;
 			}
 			// 快捷键覆盖来自旧 settings.json 时可能是脏值（未知 id / 非法 accelerator）；
 			// 统一清洗，坏条目回落平台默认，避免主进程匹配读到无效键。
@@ -658,6 +738,7 @@ export class SettingsStore {
 			this.settings.hiddenModules = normalizeHiddenModules(parsed.hiddenModules);
 			// 输入框功能入口同规则清洗（与 hiddenModules 共用实现）。
 			this.settings.hiddenComposerFeatures = normalizeHiddenComposerFeatures(parsed.hiddenComposerFeatures);
+			this.settings.hiddenComposerMetrics = normalizeHiddenComposerMetrics(parsed.hiddenComposerMetrics);
 			// 合并基准（#433/#501）：只取「磁盘原文里、内存当前有有效值」的键——归一化把某个键
 			// 判成 undefined 时它不进基准，磁盘上的手工值就不会被当成「用户清空」而删掉；
 			// 内存里新增的默认键也不进基准，于是首个写盘仍会把它们补进文件。后面的迁移
@@ -680,7 +761,7 @@ export class SettingsStore {
 		setConfiguredGitPath(this.settings.gitExecutablePath);
 		// 每次启动都校准安装类型：Windows 便携版由 electron-builder 注入运行时环境变量,
 		// 该信号比旧 settings 更可信,可修正用户从安装版/旧版本迁移后残留的 installed 记录。
-		await this.detectAndSaveInstallationType();
+		await this.detectAndSaveInstallationType().catch(() => undefined);
 		this.applyMenu();
 		return this.get();
 	}
@@ -773,7 +854,19 @@ export class SettingsStore {
 		return { ...this.settings };
 	}
 
-	async update(patch: Partial<AppSettings>) {
+	async update(patch: SettingsPatch | SettingsChange) {
+		return (await this.updateWithPrevious(patch)).settings;
+	}
+
+	/** 同一窗口共享提交结果，供 IPC 针对实际提交前后的快照执行副作用。 */
+	updateWithPrevious(patch: SettingsPatch | SettingsChange): Promise<SettingsCommit> {
+		return this.save((current) => {
+			const change = typeof patch === "function" ? patch(current) : patch;
+			return change && this.normalizePatch(current, change);
+		});
+	}
+
+	private normalizePatch(current: Readonly<AppSettings>, patch: SettingsPatch): SettingsPatch | undefined {
 		// showThinking 完全由 pi agent 的 hideThinkingBlock 控制，不允许通过桌面设置修改
 		// remoteProjectTrust 同属「不能让通用设置补丁碰」的一段：它决定远端项目 `.pi` 资源是否执行，
 		// 写入必须走远端 trust 域（它持有 pin 事实与 key 计算），见 replaceRemoteProjectTrust。
@@ -800,7 +893,7 @@ export class SettingsStore {
 			}
 		}
 		// IPC 入参不可信：布尔开关只接受布尔值，脏值不落盘（避免字符串误判为开）。
-		for (const key of ["autoSessionTitle", "codeBlockWordWrap", "reduceMotion", "composerHistoryArrowUp", "sidebarStickyGroupHeaders", "sidebarShowScrollbar"] as const) {
+		for (const key of ["autoSessionTitle", "codeBlockWordWrap", "reduceMotion", "expandLatestProcessGroup", "composerHistoryArrowUp", "sidebarStickyGroupHeaders", "sidebarShowScrollbar"] as const) {
 			if (key in safePatch && typeof safePatch[key] !== "boolean") {
 				delete safePatch[key];
 			}
@@ -812,6 +905,10 @@ export class SettingsStore {
 			} else {
 				safePatch.fileOpenToolByType = normalizeFileOpenToolByType(safePatch.fileOpenToolByType, this.settings.fileOpenTool);
 			}
+		}
+		// 每会话独立聊天工作区：只接受布尔值。
+		if ("chatPerSessionWorkspace" in safePatch && typeof safePatch.chatPerSessionWorkspace !== "boolean") {
+			delete safePatch.chatPerSessionWorkspace;
 		}
 		// 会话列表展开步长：只接受有限数字并夹到 0…500（0 = 全部）；其余脏值不落盘。
 		if ("sidebarSessionPageSize" in safePatch) {
@@ -912,6 +1009,7 @@ export class SettingsStore {
 		if ("acpEnabled" in safePatch) {
 			safePatch.acpEnabled = safePatch.acpEnabled === true;
 		}
+		if ("acpShowDiscoveredSessions" in safePatch) safePatch.acpShowDiscoveredSessions = safePatch.acpShowDiscoveredSessions === true;
 		if ("acpTools" in safePatch) {
 			safePatch.acpTools = sanitizeAcpTools(safePatch.acpTools);
 		}
@@ -945,11 +1043,15 @@ export class SettingsStore {
 			if (baseDelayMs === undefined) delete safePatch.acpTurnRetryBaseDelayMs;
 			else safePatch.acpTurnRetryBaseDelayMs = baseDelayMs;
 		}
-		// 更新源 id 归一化：只允许 GitHub 官方；旧配置里的历史值（如 atomgit）一律回退 "github"。
+		// 更新源 id 归一化（只允许已知枚举：atomgit 第一首选，github 官方；其余历史值回退 atomgit）。
 		if ("updateSource" in safePatch) {
 			const candidate = safePatch.updateSource;
-			if (candidate === "github") safePatch.updateSource = candidate;
+			const known = typeof candidate === "string" && (candidate === "atomgit" || candidate === "github");
+			if (known) safePatch.updateSource = candidate;
 			else delete safePatch.updateSource;
+		}
+		if ("customUpdateSourceUrl" in safePatch && typeof safePatch.customUpdateSourceUrl !== "string") {
+			delete safePatch.customUpdateSourceUrl;
 		}
 		// lastUsedModel 只接受 { provider, modelId } 双字符串（渲染层发送时才写，入参不可信）。
 		// 值相同（含非法被丢弃后无变更）直接早退：发送每条消息都会调用，避免高频无效写盘与审计刷屏。
@@ -960,7 +1062,7 @@ export class SettingsStore {
 			} else {
 				delete safePatch.lastUsedModel;
 			}
-			const prev = this.settings.lastUsedModel;
+			const prev = current.lastUsedModel;
 			const next = safePatch.lastUsedModel;
 			if (!next || (prev && prev.provider === next.provider && prev.modelId === next.modelId)) {
 				// 值相同（含非法被丢弃）则从本次 patch 中剔除，避免无意义写盘与审计刷屏；
@@ -984,7 +1086,7 @@ export class SettingsStore {
 					}
 				}
 			}
-			const prev = this.settings.recentProviders ?? [];
+			const prev = current.recentProviders ?? [];
 			const unchanged = cleaned.length === prev.length && cleaned.every((item, index) => item === prev[index]);
 			if (unchanged) delete safePatch.recentProviders;
 			else safePatch.recentProviders = cleaned;
@@ -992,7 +1094,7 @@ export class SettingsStore {
 		// 供应商卡片顺序来自渲染层拖拽/上移下移结果，入参不可信：只接受字符串数组，
 		// 去重、去空、按上限截断。内容无变化时从 patch 中剔除——拖拽落在原位置、
 		// 或上移下移撞到列表边界时都会产生「和当前顺序一致的数组」，没必要写盘与刷审计。
-		for (const orderKey of ["providerOrder"] as const) {
+		for (const orderKey of ["providerOrder", "dshProviderOrder"] as const) {
 			if (!(orderKey in safePatch)) continue;
 			const candidate = safePatch[orderKey];
 			const cleaned: string[] = [];
@@ -1006,14 +1108,10 @@ export class SettingsStore {
 					}
 				}
 			}
-			const prev = this.settings[orderKey] ?? [];
+			const prev = current[orderKey] ?? [];
 			const unchanged = cleaned.length === prev.length && cleaned.every((item, index) => item === prev[index]);
 			if (unchanged) delete safePatch[orderKey];
 			else safePatch[orderKey] = cleaned;
-		}
-		// 所有字段都被去重剔除后没有可写内容：直接返回，避免空 patch 仍触发一次写盘。
-		if (Object.keys(safePatch).length === 0) {
-			return this.get();
 		}
 		// 忙碌时投递行为来自渲染层，非法值丢掉，避免发送链路带着坏语义。
 		if ("busySendDelivery" in safePatch) {
@@ -1032,6 +1130,9 @@ export class SettingsStore {
 		// 输入框功能入口清单同规则消毒（与 hiddenModules 共用实现）。
 		if ("hiddenComposerFeatures" in safePatch) {
 			safePatch.hiddenComposerFeatures = normalizeHiddenComposerFeatures(safePatch.hiddenComposerFeatures);
+		}
+		if ("hiddenComposerMetrics" in safePatch) {
+			safePatch.hiddenComposerMetrics = normalizeHiddenComposerMetrics(safePatch.hiddenComposerMetrics);
 		}
 		// 声音提醒来自渲染层，入参不可信：缺字段/非法引用/越界音量一律回落默认。
 		if ("soundAlert" in safePatch) {
@@ -1076,11 +1177,24 @@ export class SettingsStore {
 		// 闲置 agent 释放参数来自渲染层，钳制到合理范围避免非法值（0/负数/超大）写入磁盘
 		if ("idleAgentKeepCount" in safePatch) {
 			const n = Math.floor(Number(safePatch.idleAgentKeepCount));
-			safePatch.idleAgentKeepCount = Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : 5;
+			safePatch.idleAgentKeepCount = Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : 1;
 		}
 		if ("idleAgentTimeoutMin" in safePatch) {
 			const n = Math.floor(Number(safePatch.idleAgentTimeoutMin));
-			safePatch.idleAgentTimeoutMin = Number.isFinite(n) ? Math.min(24 * 60, Math.max(1, n)) : 60;
+			safePatch.idleAgentTimeoutMin = Number.isFinite(n) ? Math.min(24 * 60, Math.max(1, n)) : 5;
+		}
+		// DSH 手动停止标记来自渲染层，入参不可信：只接受布尔值，非法值不落盘，
+		// 避免脏值把 host 永久锁死在「已停止」态。
+		if ("dshManualStopped" in safePatch && typeof safePatch.dshManualStopped !== "boolean") {
+			delete safePatch.dshManualStopped;
+		}
+		// agent-team 实验预设开关来自渲染层，入参不可信：只接受布尔，非法值不落盘。
+		if ("dshAgentTeamPreset" in safePatch && typeof safePatch.dshAgentTeamPreset !== "boolean") {
+			delete safePatch.dshAgentTeamPreset;
+		}
+		// 迁移提示闩同理：只接受布尔，非法值不落盘（脏 true 会永久静音提示，脏 false 会重弹）。
+		if ("dshRuntimeMigrationNoticeShown" in safePatch && typeof safePatch.dshRuntimeMigrationNoticeShown !== "boolean") {
+			delete safePatch.dshRuntimeMigrationNoticeShown;
 		}
 		// 输入预测开关：脏值先摘掉再做通用合并，否则字符串 "false" 会原样落进 settings。
 		if ("promptSuggestionEnabled" in safePatch && typeof safePatch.promptSuggestionEnabled !== "boolean") {
@@ -1094,50 +1208,41 @@ export class SettingsStore {
 		sanitizeWebRemoteSettingsPatch(safePatch);
 		// 自定义增强模板来自渲染层，入参不可信；归一规则与读盘同源（shared/enhanceSystemPrompt）。
 		applyEnhanceSystemPromptPatch(safePatch);
-		this.settings = { ...this.settings, ...safePatch };
 		// 生图字段来自渲染层，非法值丢掉，避免下次请求带坏 size/watermark。
 		if ("imageGenSize" in safePatch) {
-			this.settings.imageGenSize = parseImageGenSize(this.settings.imageGenSize) ?? DEFAULT_IMAGE_GEN_SIZE;
+			safePatch.imageGenSize = parseImageGenSize(safePatch.imageGenSize) ?? DEFAULT_IMAGE_GEN_SIZE;
 		}
 		if ("imageGenWatermark" in safePatch) {
-			this.settings.imageGenWatermark = parseImageGenWatermark(this.settings.imageGenWatermark, DEFAULT_IMAGE_GEN_WATERMARK);
+			safePatch.imageGenWatermark = parseImageGenWatermark(safePatch.imageGenWatermark, DEFAULT_IMAGE_GEN_WATERMARK);
 		}
 		if ("imageGenOutputFormat" in safePatch) {
-			this.settings.imageGenOutputFormat = parseImageGenOutputFormat(this.settings.imageGenOutputFormat) ?? DEFAULT_IMAGE_GEN_OUTPUT_FORMAT;
+			safePatch.imageGenOutputFormat = parseImageGenOutputFormat(safePatch.imageGenOutputFormat) ?? DEFAULT_IMAGE_GEN_OUTPUT_FORMAT;
 		}
 		// 增强模型来自渲染层，入参不可信：非合法形态一律归一为 null（跟随会话模型）。
 		if ("enhanceModel" in safePatch) {
-			this.settings.enhanceModel = normalizeEnhanceModel(this.settings.enhanceModel);
+			safePatch.enhanceModel = normalizeEnhanceModel(safePatch.enhanceModel);
 		}
 		// 上下文会发送给所选供应商：脏值不能隐式打开。
 		if ("enhanceIncludeContext" in safePatch) {
-			this.settings.enhanceIncludeContext = safePatch.enhanceIncludeContext === true;
-		}
-		// 输入预测开关同样只认布尔语义：非 false 的脏值不改变当前设置。
-		if ("promptSuggestionEnabled" in safePatch && typeof safePatch.promptSuggestionEnabled === "boolean") {
-			this.settings.promptSuggestionEnabled = safePatch.promptSuggestionEnabled;
+			safePatch.enhanceIncludeContext = safePatch.enhanceIncludeContext === true;
 		}
 		// 预测模型同增强模型：入参不可信，非法形态一律归一为 null（跟随会话模型）。
 		if ("promptSuggestionModel" in safePatch) {
-			this.settings.promptSuggestionModel = normalizeEnhanceModel(this.settings.promptSuggestionModel);
+			safePatch.promptSuggestionModel = normalizeEnhanceModel(safePatch.promptSuggestionModel);
 		}
 		if ("theme" in safePatch) {
-			this.settings.theme = this.normalizeThemeMode(this.settings.theme);
+			safePatch.theme = this.normalizeThemeMode(safePatch.theme ?? "system");
 		}
 		if ("theme" in safePatch || "themeScheduleLightStart" in safePatch || "themeScheduleDarkStart" in safePatch) {
 			const schedule = normalizeThemeSchedule({
-				lightStart: this.settings.themeScheduleLightStart,
-				darkStart: this.settings.themeScheduleDarkStart,
+				lightStart: "themeScheduleLightStart" in safePatch ? safePatch.themeScheduleLightStart : current.themeScheduleLightStart,
+				darkStart: "themeScheduleDarkStart" in safePatch ? safePatch.themeScheduleDarkStart : current.themeScheduleDarkStart,
 			});
-			this.settings.themeScheduleLightStart = schedule.lightStart;
-			this.settings.themeScheduleDarkStart = schedule.darkStart;
+			safePatch.themeScheduleLightStart = schedule.lightStart;
+			safePatch.themeScheduleDarkStart = schedule.darkStart;
 		}
-		await this.save();
-		this.applyMenu();
-		// 配置变更审计（统一在此留痕，覆盖 IPC 与 pet/extension/editors 等所有直写路径）：
-		// 只记变更的 key 列表，不记值——避免 proxyUrl 等敏感内容落盘；值变更回查用 save 前的内存态
-		void getAppLogger()?.info("settings", "Settings updated", { keys: Object.keys(safePatch) });
-		return this.get();
+		// 所有字段都被去重剔除后没有可写内容，整批为空时跳过写盘。
+		return Object.keys(safePatch).length ? safePatch : undefined;
 	}
 
 	/**
@@ -1149,8 +1254,8 @@ export class SettingsStore {
 	 * （只信形状，不信来源），并立即落盘（决策要跨重启、撤销要马上生效）。
 	 */
 	async replaceRemoteProjectTrust(records: unknown): Promise<void> {
-		this.settings.remoteProjectTrust = normalizeRemoteProjectTrustRecords(records);
-		await this.save();
+		const remoteProjectTrust = normalizeRemoteProjectTrustRecords(records);
+		await this.save(() => ({ remoteProjectTrust }));
 	}
 
 	/** 规范化按供应商代理白名单：去重、去空白、过滤非字符串。 */
@@ -1204,68 +1309,67 @@ export class SettingsStore {
 		}
 	}
 
-	/**
-	/**
-	 * 写盘尾随合并窗口（2027-02 性能审计）：面板宽度拖拽等高频 update（渲染层 160ms
-	 * 防抖之后仍可达每秒数轮）原先每次都全量 stringify + 写 tmp + 复制 .bak + rename
-	 * ≈ 3×文件体积/次——带 1.5MB 自定义 logo 的用户拖拽期间 ~18MB/s 持续写盘。
-	 *
-	 * 合并模型：单一在途窗口 + 等待者集合。窗口内的所有 update 共享一次 writeAtomic，
-	 * 每个调用者（await update()）在这次落盘完成后一起结算；窗口未到期时新到的 update
-	 * 只是标记「有新内容」并入同一窗口（窗口起点固定，最多 150ms 延迟）。退出路径经
-	 * quitCleanup 的 flushPendingSave 立即落盘。
-	 */
+	/** 同一 150ms 窗口共享一次原子写与一个结果；flush 可立即关闭窗口。 */
 	private static readonly SAVE_DEBOUNCE_MS = 150;
-	/** 有待落盘内容（窗口到期/flush 时据此决定是否真的写盘）。 */
-	private saveQueued = false;
-	private saveTimer: NodeJS.Timeout | null = null;
-	private saveWaiters: Array<() => void> = [];
+	private pendingSave: { changes: SettingsChange[]; start: () => void; timer: NodeJS.Timeout; result: Promise<SettingsCommit> } | null = null;
+	private retryCommittedOnFlush = false;
 
-	/** 立即执行一轮「落盘在途内容并结算全部等待者」（窗口到期与 flush 共用）。 */
 	private firePendingSave(): void {
-		if (!this.saveQueued) return;
-		this.saveQueued = false;
-		const waiters = this.saveWaiters;
-		this.saveWaiters = [];
-		// 串行化：把每次写盘接到上一次之后，避免并发 update 的 writeFile 交叉撕裂
-		//（迁移钩子的 fire-and-forget save 与 IPC 快速连续 update 会并发触发）。
-		const run = this.saveChain
-			.catch(() => undefined)
-			.then(() => this.writeAtomic())
-			.then(
-				() => {
-					for (const settle of waiters) settle();
-				},
-				() => {
-					for (const settle of waiters) settle();
-				},
-			);
-		this.saveChain = run;
+		const batch = this.pendingSave;
+		if (!batch) return;
+		this.pendingSave = null;
+		clearTimeout(batch.timer);
+		batch.start();
 	}
 
-	private save(): Promise<void> {
-		this.saveQueued = true;
-		if (this.saveTimer === null) {
-			const timer = setTimeout(() => {
-				this.saveTimer = null;
-				this.firePendingSave();
-			}, SettingsStore.SAVE_DEBOUNCE_MS);
-			this.saveTimer = timer;
+	/** 队列只保存变更。前一批写失败时，下一批仍从最后成功的设置合并。空补丁用于持久化启动迁移。 */
+	private save(change: SettingsChange = () => ({})): Promise<SettingsCommit> {
+		if (!this.pendingSave) {
+			const changes: SettingsChange[] = [];
+			let start!: () => void;
+			const ready = new Promise<void>((resolve) => {
+				start = resolve;
+			});
+			const result = Promise.all([ready, this.saveChain.catch(() => undefined)]).then(() => this.commitChanges(changes));
+			this.saveChain = result;
+			this.retryCommittedOnFlush = false;
+			void result.catch((error) => {
+				if (this.saveChain === result) this.retryCommittedOnFlush = true;
+				void getAppLogger()?.warn("settings", "Settings write failed", { error: String(error) });
+			});
+			const timer = setTimeout(() => this.firePendingSave(), SettingsStore.SAVE_DEBOUNCE_MS);
 			timer.unref?.();
+			this.pendingSave = { changes, start, timer, result };
 		}
-		return new Promise<void>((resolve) => {
-			this.saveWaiters.push(resolve);
-		});
+		this.pendingSave.changes.push(change);
+		return this.pendingSave.result;
 	}
 
-	/** 立即落盘在途的合并窗口（quitCleanup 与备份/pre-restore 调用；无在途时等既有链收尾）。 */
-	flushPendingSave(): Promise<void> {
-		if (this.saveTimer !== null) {
-			clearTimeout(this.saveTimer);
-			this.saveTimer = null;
-			this.firePendingSave();
+	private async commitChanges(changes: SettingsChange[]): Promise<SettingsCommit> {
+		const previous = this.get();
+		let next = this.settings;
+		const safePatch: SettingsPatch = Object.create(null);
+		for (const change of changes) {
+			const patch = change(next);
+			if (!patch) continue;
+			Object.assign(safePatch, patch);
+			next = { ...next, ...patch };
 		}
-		return this.saveChain.catch(() => undefined);
+		if (next !== this.settings) {
+			await this.writeAtomic(next);
+			this.settings = next;
+			this.applyMenu();
+			// 审计只记已提交的键，代理 URL 等值不进日志。
+			void getAppLogger()?.info("settings", "Settings updated", { keys: Object.keys(safePatch) });
+		}
+		return { previous, settings: this.get() };
+	}
+
+	/** 失败补丁已退回调用方；单独 flush 只重写已提交快照，避免绕过 IPC 的运行时副作用。 */
+	flushPendingSave(): Promise<void> {
+		if (this.retryCommittedOnFlush) this.save();
+		this.firePendingSave();
+		return this.saveChain.then(() => undefined);
 	}
 
 	/** 上次成功落盘的序列化内容：.bak 只在内容真正变化时复制（去重高频写）。 */
@@ -1279,10 +1383,10 @@ export class SettingsStore {
 	 */
 	private lastPersistedMemoryJson: string | null = null;
 
-	private async writeAtomic(): Promise<void> {
+	private async writeAtomic(snapshot: AppSettings): Promise<void> {
 		await mkdir(app.getPath("userData"), { recursive: true });
 		// showThinking 由 pi agent 的 hideThinkingBlock 决定，不持久化到桌面 settings.json
-		const persistable = stripShowThinking(this.settings);
+		const persistable = stripShowThinking(snapshot);
 		const tmpPath = `${this.filePath}.tmp`;
 		const json = await this.resolveJsonToPersist(persistable);
 		await writeFile(tmpPath, json, "utf8");
@@ -1377,8 +1481,7 @@ export class SettingsStore {
 
 		if (this.settings.installationType === installationType) return;
 
-		this.settings.installationType = installationType;
-		await this.save();
+		await this.save(() => ({ installationType }));
 	}
 }
 

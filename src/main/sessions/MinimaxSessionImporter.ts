@@ -7,7 +7,6 @@ import { convertMinimaxSessionTo, type MinimaxMessageRecord } from "./minimaxSes
 import { getMinimaxTargetPath, minimaxSessionsRoot, readMinimaxImportMeta, readMinimaxSessionMeta, readMinimaxSqliteIndex, scanMinimaxSessions, type MinimaxSessionMeta, type MinimaxSqliteEntry } from "./minimaxSessionSource";
 import { ensureProjectSessionDir, normalizePath } from "./kimiSessionSource";
 import { assertSourceWithinRoot } from "./importPathGuard";
-import { resolvePiAgentDir } from "../pi/piAgentDir";
 import { defaultSessionImportCopy, type SessionImportCopy } from "./SessionImportCopy";
 import { createBufferedLineSink, readJsonlObjects, renameWithRetry } from "./sessionSourceHead";
 
@@ -30,7 +29,7 @@ async function* readMinimaxMessageRecords(filePath: string): AsyncGenerator<Mini
  */
 export class MinimaxSessionImporter {
 	private readonly minimaxRoot = minimaxSessionsRoot(app.getPath("home"));
-	private readonly piRoot = join(resolvePiAgentDir(app.getPath("home")), "sessions");
+	private readonly piRoot = join(app.getPath("home"), ".pi", "agent", "sessions");
 	/** sqlite 索引（标题）：首访问时读一次并缓存；失败降级为空 Map，不影响导入 */
 	private sqliteIndex?: Promise<Map<string, MinimaxSqliteEntry>>;
 

@@ -141,8 +141,8 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 
 			<VoiceTranscriptionSettingsSection />
 
-			{/* 提示词增强：固定模型（默认跟随会话模型） */}
-			<PromptEnhanceSettingsSection />
+			{/* 提示词增强：按钮显示与增强设置 */}
+			<PromptEnhanceSettingsSection draft={draft} updateDraft={updateDraft} isDirty={isDirty} />
 
 			{/* 划词工具：应用内/系统级开关、默认智能体（数据在 agent-profiles.json，自持即时保存） */}
 			<PromptSuggestionSettingsSection />
@@ -342,8 +342,8 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 				<FileOpenToolSection draft={draft} updateDraft={updateDraft} isDirty={isDirty} />
 				{/* 流式对话设置：中间过程与本轮修改文件的默认展示行为。 */}
 				<SettingSwitchRow anchor="common-expand-interim-during-stream" title={t("settings.expandInterimDuringStream")} description={t("settings.expandInterimDuringStreamDesc")} checked={draft.expandInterimDuringStream} onChange={(checked) => updateDraft({ expandInterimDuringStream: checked })} />
-				{/* 过程组显示：开启后连续思考/工具调用合并成过程组，关闭则保持平铺显示 */}
-				<SettingSwitchRow anchor="common-process-group-display" title={t("settings.processGroupDisplay")} description={t("settings.processGroupDisplayDesc")} checked={draft.processGroupDisplay} onChange={(checked) => updateDraft({ processGroupDisplay: checked })} />
+				{/* 过程组自动展开：展示方式已统一为过程组，这里只控制最新组要不要自动撑开 */}
+				<SettingSwitchRow anchor="common-expand-latest-process-group" title={t("settings.expandLatestProcessGroup")} description={t("settings.expandLatestProcessGroupDesc")} checked={draft.expandLatestProcessGroup} onChange={(checked) => updateDraft({ expandLatestProcessGroup: checked })} />
 			</SettingsSection>
 
 			{/* 快捷消息：数据在 userData/quick-messages.json，本区自持编辑状态并即时落盘（不参与全局草案/取消）。 */}
@@ -363,14 +363,14 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 					anchor="common-standby-runtime-enabled"
 					title={t("settings.standbyRuntimeEnabled")}
 					description={t("settings.standbyRuntimeEnabledDesc")}
-					checked={draft.standbyRuntimeEnabled ?? true}
+					checked={draft.standbyRuntimeEnabled ?? false}
 					dirty={isDirty("standbyRuntimeEnabled")}
 					onChange={(checked) => updateDraft({ standbyRuntimeEnabled: checked })}
 				/>
 				<SettingRow
 					anchor="common-idle-agent-keep-count"
 					title={
-						<span className="inline-flex items-center gap-1.5">
+						<span className="inline-flex items-center gap-1">
 							<DirtyMarker dirty={isDirty("idleAgentKeepCount")} label={t("settings.idleAgentKeepCount")} />
 							{t("settings.idleAgentKeepCount")}
 						</span>
@@ -384,10 +384,10 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 							max={20}
 							step={1}
 							className="w-24"
-							value={String(draft.idleAgentKeepCount ?? 5)}
+							value={String(draft.idleAgentKeepCount ?? 1)}
 							onChange={(event) => {
 								const n = parseInt(event.target.value, 10);
-								updateDraft({ idleAgentKeepCount: Number.isFinite(n) ? n : 5 });
+								updateDraft({ idleAgentKeepCount: Number.isFinite(n) ? n : 1 });
 							}}
 							aria-label={t("settings.idleAgentKeepCount")}
 						/>
@@ -397,7 +397,7 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 				<SettingRow
 					anchor="common-idle-agent-timeout"
 					title={
-						<span className="inline-flex items-center gap-1.5">
+						<span className="inline-flex items-center gap-1">
 							<DirtyMarker dirty={isDirty("idleAgentTimeoutMin")} label={t("settings.idleAgentTimeoutMin")} />
 							{t("settings.idleAgentTimeoutMin")}
 						</span>
@@ -411,10 +411,10 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 							max={1440}
 							step={5}
 							className="w-24"
-							value={String(draft.idleAgentTimeoutMin ?? 60)}
+							value={String(draft.idleAgentTimeoutMin ?? 5)}
 							onChange={(event) => {
 								const n = parseInt(event.target.value, 10);
-								updateDraft({ idleAgentTimeoutMin: Number.isFinite(n) ? n : 60 });
+								updateDraft({ idleAgentTimeoutMin: Number.isFinite(n) ? n : 5 });
 							}}
 							aria-label={t("settings.idleAgentTimeoutMin")}
 						/>
@@ -466,7 +466,7 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 				<SettingRow
 					anchor="common-floating-ball-expand-target"
 					title={
-						<span className="inline-flex items-center gap-1.5">
+						<span className="inline-flex items-center gap-1">
 							<DirtyMarker dirty={isDirty("floatingBallExpandTarget")} label={t("settings.floatingBallExpandTarget")} />
 							{t("settings.floatingBallExpandTarget")}
 						</span>

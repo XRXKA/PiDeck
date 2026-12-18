@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from "electron";
 import { ipcChannels } from "../../shared/ipc";
+import { LOCAL_ACP_PRESETS } from "../../shared/acpToolPresets";
 import { isLocalProject } from "../../shared/projectLocation";
 import { AcpAgentManager } from "../acp/AcpAgentManager";
 import { AcpSessionArchive } from "../acp/AcpSessionArchive";
@@ -18,7 +19,7 @@ import type { SettingsStore } from "../settings/SettingsStore";
 /**
  * ACP 后端装配（自 index.ts 的 whenReady 装配体就地外移，行为零变化）。
  *
- * 多后端网关装配：pi + acp。
+ * 多后端网关装配：pi + dsh + acp（DSH 在窗口创建后后台预热，失败时按需重试）。
  * ACP 是 opt-in（settings.acpEnabled，默认 false）：网关常驻注册，开关是运行时读的（deps.isEnabled），
  * 关闭时 create 直接拒绝——保证「未开启的构建不 spawn 任何 ACP CLI」，
  * 又让设置页开关立即生效（不必重启）。
@@ -63,11 +64,14 @@ export function startAcpAgents(ctx: AcpAgentsContext): void {
 		// 工具级配置记忆：新建会话重放；用户切换成功即写回 settings（只记思考/模式/权限，不含模型）。
 		getToolConfigDefaults: (toolId) => settingsStore.get().acpToolConfigDefaults?.[toolId],
 		rememberConfigOption: (toolId, optionId, value) => {
-			const settings = settingsStore.get();
-			// 工具已被删除/改名后不再写记忆，避免产生永不消费的孤儿条目。
-			if (!(settings.acpTools ?? []).some((tool) => tool.id === toolId)) return;
-			const next = withAcpConfigDefault(settings.acpToolConfigDefaults ?? {}, toolId, optionId, value);
-			if (next) void settingsStore.update({ acpToolConfigDefaults: next });
+			void settingsStore
+				.update((settings) => {
+					// 在待提交的工具表上追加记忆，同一窗口里的连续选择不能互相覆盖。
+					if (!(settings.acpTools ?? []).some((tool) => tool.id === toolId) && !LOCAL_ACP_PRESETS.some((tool) => tool.id === toolId)) return;
+					const next = withAcpConfigDefault(settings.acpToolConfigDefaults ?? {}, toolId, optionId, value);
+					return next ? { acpToolConfigDefaults: next } : undefined;
+				})
+				.catch(() => undefined);
 		},
 		// ACP 超时口径运行时读口：每次布防/派发实时读 settings（变更后新回合生效，
 		// 不需要重启）；undefined 回落代码内默认（stall 180s / turn 15min）。

@@ -13,7 +13,7 @@ const { ConfigComboboxInput } = loadTsCommonJs("src/renderer/src/config/ConfigSh
 		react: React,
 		"../i18n": { t: (key) => key },
 		"../utils/clipboard": { writeClipboard: async () => {} },
-		"./providerHeaders": { PROVIDER_API_OPTIONS: [], API_TYPE_LABELS: {}, getApiTypeDescription: () => "" },
+		"./providerHeaders": { PROVIDER_API_OPTIONS: [], DSH_PROVIDER_API_OPTIONS: [], API_TYPE_LABELS: {}, getApiTypeDescription: () => "" },
 		"lucide-react": new Proxy({}, { get: (_target, name) => () => createElement("span", { "data-icon": String(name) }) }),
 	},
 });
@@ -29,6 +29,14 @@ test("触发器是 text input，带值显示值、空值显示 placeholder", () 
 	const empty = render({ value: "", options: [], placeholder: "选择或输入服务商" });
 	assert.match(empty, /<input type="text"/);
 	assert.match(empty, /placeholder="选择或输入服务商"/, "空值必须显示占位提示，而不是一片空白");
+});
+
+test("允许长选项换行时，收起后悬停仍可查看完整模型 ID", () => {
+	const value = "provider/very-long-model-name-with-a-distinguishing-version-suffix-20261214";
+	const html = render({ value, options: [{ value, label: "Model (provider)" }], wrapOptions: true });
+	assert.ok(html.includes(`title="${value}"`));
+	assert.doesNotMatch(render({ value: "", options: [], wrapOptions: true }), /title=/);
+	assert.doesNotMatch(render({ value, options: [] }), /title=/);
 });
 
 test("保留 readonly 与展开下拉的键盘可达性", () => {

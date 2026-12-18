@@ -13,14 +13,14 @@ import { useSessionTodoSnapshot } from "../../hooks/useSessionTodoSnapshot";
 import { useToolDerivedActivity } from "../../hooks/useToolDerivedActivity";
 
 /**
- * composer 上方的 todo 常驻条。
+ * composer 上方的 todo 常驻条（移植自 dsh-web 的 TodoPanel）。
  *
  * 形态：与输入框同宽同列的折叠卡（36px 高：图标 + 标题 + 进度文案 + chevron），
  * 点击展开列表（180px 内滚动）。数据三源归一化成同构行式：
  * - pi 扩展 widget（pi-deck-todo / pi-deck-plan-todos）的行快照；
- * - ACP 工具调用推导出的 todo（活会话与归档回放同源）；
+ * - DSH 官方 todo（AgentRuntimeState.todos 的 TodoItem[]）；
  * - 历史会话的 todo 快照（session 文件 record 解析，无活 runtime 时兜底）。
- * 无任何 todo 行时整体不渲染（「有那个显示那个」）。
+ * 无任何 todo 行时整体不渲染（「有那个显示那个」，与 dsh 一致）。
  *
  * 尊重历史 dismiss 记录（同一 localStorage 指纹 v2）：手动关闭后内容指纹
  * 不变则保持隐藏，工具更新列表（指纹变化）后重新出现。
@@ -32,7 +32,7 @@ const DISMISSED_WIDGETS_KEY = "pid:session-dismissed-widgets-v2";
 
 /** 手动关闭记录：key = widgetDismissalId(sessionId, widgetKey)，value = 关闭时的内容指纹。 */
 type DismissedWidgets = Record<string, string>;
-/** 一个 todo 数据源的行快照（pi widget / ACP 推导 / 历史快照归一化后的同构行式）。 */
+/** 一个 todo 数据源的行快照（pi widget / DSH todos / 历史快照归一化后的同构行式）。 */
 export type TodoWidgetLines = { key: string; lines: readonly string[] };
 type WidgetLines = TodoWidgetLines;
 
@@ -156,8 +156,8 @@ export function progressLabel(items: AgentTodoItem[]): string {
 	return [done > 0 ? t("sessionTodo.done", { done }) : null, active > 0 ? t("sessionTodo.active", { active }) : null, pending > 0 ? t("sessionTodo.pending", { pending }) : null].filter(Boolean).join("\u2002·\u2002");
 }
 
-/** TodoItem → 行式（☑/◐/☐ 前缀）：ACP 推导结果与历史快照都归一化成与 Pi widget 同构的
- *  文本行，复用同一套 dismiss/解析/字形链路。 */
+/** TodoItem → 行式（☑/◐/☐ 前缀）：DSH 与历史快照都归一化成与 Pi widget 同构的文本行，
+ *  复用同一套 dismiss/解析/字形链路。 */
 function todoItemsToLines(items: readonly AgentTodoItem[]): string[] {
 	return items.map((item) => {
 		const mark = item.status === "completed" ? "☑" : item.status === "in-progress" ? "◐" : "☐";
@@ -194,11 +194,21 @@ export function useSessionTodoSources(sessionId: string): TodoWidgetLines[] {
 
 	// 数据源归一化成统一行式，再整体走 dismiss 指纹与解析链路
 	return useMemo<WidgetLines[]>(() => {
-		// ACP 的 plan 帧不落 Pi widget：主进程把工具调用投影成待办，活会话与
-		// 归档回放都从同一份推导结果取（否则 ACP 会话的任务列表永远不渲染，#428）。
+		// DSH 不产出 Pi widget，优先消费其运行时的结构化 todos；ACP 同路：主进程把 CLI
+		// 的 plan 投影整表推进 agents:runtime-state（AcpUpdatePipeline 对 todos/usage
+		// 变更主动 emitRuntimeState），不消费的话 ACP 会话的任务列表永远不渲染（#428）。
 		// Pi 活会话仍以 widget 为实时真源；历史会话用快照兜底。
+		if (runtime?.backend === "dsh" || runtime?.backend === "acp") {
+			const todos = runtime.state?.todos;
+			// plan 帧（规范真源）优先；没有 plan 帧时回落到工具调用推导（ACP 专用）
+			const list = Array.isArray(todos) && todos.length > 0 ? todos : derived.todos;
+			if (list.length === 0) return [];
+			// key 沿用 dsh-todos：两后端是同构 TodoItem[] 消费，dismiss 指纹按内容算，不区分来源。
+			return [{ key: "dsh-todos", lines: todoItemsToLines(runtimeTodosToItems(list)) }];
+		}
+		// ACP 历史会话：runtime 已释放，只剩归档消息 → 用工具调用推导的清单
 		if (isAcp && derived.todos.length > 0) {
-			return [{ key: "acp-todos", lines: todoItemsToLines(runtimeTodosToItems(derived.todos)) }];
+			return [{ key: "dsh-todos", lines: todoItemsToLines(runtimeTodosToItems(derived.todos)) }];
 		}
 		if (!coherent) {
 			const snapshot = sessionTodoSnapshotToItems(todoSnapshot);
@@ -210,7 +220,7 @@ export function useSessionTodoSources(sessionId: string): TodoWidgetLines[] {
 			if (raw?.length) result.push({ key, lines: raw });
 		}
 		return result;
-	}, [coherent, isAcp, derived, todoSnapshot, widgets]);
+	}, [coherent, isAcp, derived, runtime?.backend, runtime?.state?.todos, todoSnapshot, widgets]);
 }
 
 /** 行快照 → 待办项：pi-deck-todo 先剥离元数据行，再统一解析。 */
@@ -237,7 +247,7 @@ export function TodoItemRow({ item, as: ItemTag = "li" }: { item: AgentTodoItem;
 		    overflow-hidden 切成横条、相邻行叠在一起，且 scrollHeight 收缩到与
 		    clientHeight 相等 → 滚动条根本不出现，用户滚不动（2027-01 排版事故）。
 		    shrink-0 让行保持固有高度，超出部分交还给 overflow-y-auto 滚动。 */
-		<ItemTag role={ItemTag === "div" ? "listitem" : undefined} className="flex min-w-0 items-center gap-2.5 overflow-hidden shrink-0 text-control leading-5 text-text-secondary">
+		<ItemTag role={ItemTag === "div" ? "listitem" : undefined} className="flex min-w-0 items-center gap-2 overflow-hidden shrink-0 text-control leading-5 text-text-secondary">
 			<span className="grid size-4 shrink-0 place-items-center" aria-hidden="true">
 				<StatusGlyph status={item.status} />
 			</span>
@@ -279,8 +289,8 @@ export function SessionTodoStrip(props: { sessionId: string }) {
 			    刻意不用 CollapsibleTrigger——本行右侧并列 dismiss 按钮，trigger 包住整行会把
 			    它变成嵌套交互元素；aria-expanded/onClick 按既有契约显式接在按钮上。 */}
 			<Collapsible open={!collapsed}>
-				<div className="flex h-9 w-full items-center gap-2.5 px-3">
-					<button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" aria-expanded={!collapsed} onClick={toggleCollapsed}>
+				<div className="flex h-9 w-full items-center gap-2 px-3">
+					<button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left transition-[color,background-color,opacity] duration-fast ease-out-quint hover:bg-muted/60 active:opacity-80" aria-expanded={!collapsed} onClick={toggleCollapsed}>
 						<ListChecks size={14} aria-hidden="true" className="shrink-0 text-text-tertiary" />
 						<span className="shrink-0 text-control font-medium leading-6 text-foreground">{t("sessionTodo.title")}</span>
 						<span className="min-w-0 flex-1 truncate text-control leading-5 text-text-tertiary">{progressLabel(items)}</span>

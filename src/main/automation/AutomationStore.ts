@@ -17,10 +17,10 @@ import type {
 	UpdateAutomationTaskInput,
 } from "../../shared/types";
 import { isAutomationRunTerminal } from "../../shared/types";
-import { writeDurableJsonFile } from "../persistence/durableJsonStore";
 import { nextAutomationCronOccurrence, parseAutomationCron } from "./automationCron";
 import { trimAutomationRunHistory } from "./automationPolicy";
 import { readAutomationFile } from "./readAutomationFile";
+import { persistTask, type TaskEdit, writeAutomationFile, type PersistedAutomationState } from "./writeAutomationFile";
 
 const SCHEMA_VERSION = 1;
 const MAX_RUN_EVENTS = 200;
@@ -35,14 +35,6 @@ export const DEFAULT_AUTOMATION_BUDGET: NormalizedAutomationBudget = {
 export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
 	maxConcurrentRuns: 1,
 	historyLimit: 200,
-};
-
-type PersistedAutomationState = {
-	version: number;
-	revision: number;
-	settings: AutomationSettings;
-	tasks: AutomationTask[];
-	runs: AutomationRun[];
 };
 
 type RunPatch = Partial<Omit<AutomationRun, "id" | "taskId" | "taskName" | "projectId" | "events">>;
@@ -133,16 +125,18 @@ export class AutomationStore {
 			// occurrence that happened earlier in the same minute.
 			lastScheduledAt: now,
 		};
-		await this.mutate(() => {
-			this.state.tasks.push(task);
-		});
+		await this.commitTask(task.id, () => task);
 		return cloneSerializable(task);
 	}
 
 	async updateTask(taskId: string, patch: UpdateAutomationTaskInput, now = Date.now()): Promise<AutomationTask> {
-		const index = this.state.tasks.findIndex((candidate) => candidate.id === taskId);
-		if (index < 0) throw new Error("Automation task not found");
-		const current = this.state.tasks[index];
+		const updated = await this.commitTask(taskId, (current) => current && this.mergeTask(current, patch, now));
+		if (!updated) throw new Error("Automation task not found");
+		return updated;
+	}
+
+	/** 合并编辑时使用队列中前一次成功提交的任务及调度游标。 */
+	private mergeTask(current: AutomationTask, patch: UpdateAutomationTaskInput, now: number): AutomationTask {
 		const merged = normalizeTaskInput(
 			{
 				name: patch.name ?? current.name,
@@ -159,16 +153,12 @@ export class AutomationStore {
 			},
 			now,
 		);
-		// 预算用持久化层语义重归一化：{ ...current.budget, ...patch.budget } 已完整表达
-		// 「最终预算」，缺失键只可能是 current 本来就没有（= 用户留空的不限任务）——
-		// 再走输入层 normalizeBudget 会把缺失键用 DEFAULT 兜底填回默认值，导致
-		// 「留空不限」任务每次编辑保存后预算悄悄变回 30min/200K（本次修复的核心回归点）。
+		// 已存预算的缺失键代表不限；编辑时不能让输入层默认值重新填回 30min/200K。
 		merged.budget = normalizePersistedBudget({ ...current.budget, ...(patch.budget ?? {}) });
 		const scheduleChanged = JSON.stringify(current.schedule) !== JSON.stringify(merged.schedule);
 		const reEnabled = !current.enabled && merged.enabled;
-		// 不能先铺 current 再铺 merged：model / thinkingLevel 被清空时 merged 会省略该键，
-		// 铺 current 会把旧值留住，编辑器「恢复默认模型」就写不进去。
-		const updated: AutomationTask = {
+		// 只铺 merged，避免恢复默认模型时保留 current 的 model / thinkingLevel。
+		return {
 			id: current.id,
 			...merged,
 			createdAt: current.createdAt,
@@ -177,20 +167,10 @@ export class AutomationStore {
 			// do not catch up occurrences from the old expression or paused interval.
 			...(scheduleChanged || reEnabled ? { lastScheduledAt: now } : current.lastScheduledAt !== undefined ? { lastScheduledAt: current.lastScheduledAt } : {}),
 		};
-		await this.mutate(() => {
-			this.state.tasks[index] = updated;
-		});
-		return cloneSerializable(updated);
 	}
 
 	async deleteTask(taskId: string): Promise<boolean> {
-		let deleted = false;
-		await this.mutate(() => {
-			const before = this.state.tasks.length;
-			this.state.tasks = this.state.tasks.filter((task) => task.id !== taskId);
-			deleted = this.state.tasks.length !== before;
-		});
-		return deleted;
+		return Boolean(await this.commitTask(taskId, () => undefined));
 	}
 
 	async updateSettings(patch: UpdateAutomationSettingsInput): Promise<AutomationSettings> {
@@ -203,12 +183,7 @@ export class AutomationStore {
 	}
 
 	async acknowledgeSchedule(taskId: string, scheduledAt: number): Promise<void> {
-		const task = this.state.tasks.find((candidate) => candidate.id === taskId);
-		if (!task) return;
-		await this.mutate(() => {
-			task.lastScheduledAt = Math.max(task.lastScheduledAt ?? 0, scheduledAt);
-			task.updatedAt = Math.max(task.updatedAt, scheduledAt);
-		});
+		await this.commitTask(taskId, (task) => task && { ...task, lastScheduledAt: Math.max(task.lastScheduledAt ?? 0, scheduledAt), updatedAt: Math.max(task.updatedAt, scheduledAt) });
 	}
 
 	async createRun(
@@ -294,6 +269,16 @@ export class AutomationStore {
 		return updated;
 	}
 
+	get schedulerCheckedThrough(): number | undefined {
+		return this.state.schedulerCheckedThrough;
+	}
+
+	saveSchedulerCheckpoint(checkedThrough: number): Promise<void> {
+		this.assertLoaded();
+		this.state.schedulerCheckedThrough = checkedThrough;
+		return this.persist();
+	}
+
 	async flush(): Promise<void> {
 		await this.saveQueue;
 	}
@@ -306,13 +291,24 @@ export class AutomationStore {
 		this.emitChanged();
 	}
 
+	/** 在写队列头读取最新任务，落盘前不向调度器公开候选定义。 */
+	private async commitTask(taskId: string, edit: TaskEdit): Promise<AutomationTask | undefined> {
+		this.assertLoaded();
+		let committed: AutomationTask | undefined;
+		await this.enqueueWrite(async () => {
+			committed = await persistTask(this.filePath, this.state, taskId, edit);
+			if (committed) this.emitChanged();
+		});
+		return committed && cloneSerializable(committed);
+	}
+
 	private persist(): Promise<void> {
-		const snapshot = JSON.stringify(this.state, null, 2);
-		this.saveQueue = this.saveQueue
-			.catch(() => undefined)
-			.then(async () => {
-				await writeDurableJsonFile(this.filePath, snapshot);
-			});
+		// Take the snapshot at the front of the queue, after any preceding acknowledgement settles.
+		return this.enqueueWrite(() => writeAutomationFile(this.filePath, this.state));
+	}
+
+	private enqueueWrite(write: () => Promise<void>): Promise<void> {
+		this.saveQueue = this.saveQueue.catch(() => undefined).then(write);
 		return this.saveQueue;
 	}
 
@@ -337,6 +333,7 @@ function normalizePersistedState(value: unknown): { state: PersistedAutomationSt
 	const tasks = Array.isArray(value.tasks) ? value.tasks.map(normalizePersistedTask).filter((task): task is AutomationTask => task !== undefined) : [];
 	const runs = Array.isArray(value.runs) ? value.runs.map(normalizePersistedRun).filter((run): run is AutomationRun => run !== undefined) : [];
 	const state: PersistedAutomationState = {
+		schedulerCheckedThrough: finiteOptional(value.schedulerCheckedThrough),
 		version: SCHEMA_VERSION,
 		revision: finiteInteger(value.revision, 0, 0),
 		settings: normalizeSettings(value.settings),
@@ -436,7 +433,7 @@ function normalizeTaskInput(input: CreateAutomationTaskInput | Record<string, un
 	const projectId = requireTrimmedString(input.projectId, "Project", 200);
 	const prompt = requireTrimmedString(input.prompt, "Prompt", 100_000);
 	const schedule = normalizeSchedule(input.schedule);
-	const backend = input.backend === "pi" ? ("pi" as const) : undefined;
+	const backend = input.backend === "dsh" ? ("dsh" as const) : input.backend === "pi" ? ("pi" as const) : undefined;
 	const model = normalizeModel(input.model);
 	const thinkingLevel = optionalTrimmedString(input.thinkingLevel, 100);
 	const permissionPreset = optionalTrimmedString(input.permissionPreset, 100);
@@ -543,12 +540,6 @@ function createRunEvent(type: AutomationRunEventType, at: number, message?: stri
 }
 
 function statusToEventType(status: AutomationRunStatus): AutomationRunEventType {
-	if (status === "budget-exhausted") return "budget-exhausted";
-	if (status === "timed-out") return "timed-out";
-	if (status === "interrupted") return "interrupted";
-	if (status === "skipped") return "skipped";
-	if (status === "aborted") return "aborted";
-	if (status === "failed") return "failed";
 	if (status === "succeeded") return "completed";
 	if (status === "running") return "prompt-accepted";
 	return status;

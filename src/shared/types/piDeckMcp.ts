@@ -1,5 +1,5 @@
 /** PiDeck's optional, local-only MCP host. Management is desktop-only, never an MCP tool. */
-import type { AgentModelRef, AgentProfileBackend, AgentProfileCategory } from "./agentProfile";
+import type { AgentModelRef, AgentProfileBackend, AgentProfileCategory, AgentThinkingLevel } from "./agentProfile";
 import type { AutomationRunStatus, AutomationRunTrigger, AutomationSchedule, AutomationTask, AutomationTaskMode, NormalizedAutomationBudget } from "./automation";
 import type { McpConfigFile } from "./mcp";
 import type { AppSettings } from "./settings";
@@ -33,7 +33,7 @@ export type PiDeckMcpAccess = {
 	/**
 	 * ACP 调用开关（默认关）：开启后客户端可新建 ACP 会话、发送消息、等待回合、读取消息与停止运行时。
 	 * 只作用于 backend=acp 的会话，且只能引用用户已登记的 acpToolId——不接受命令/参数/环境变量，
-	 * 也不能驱动 pi 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度。
+	 * 也不能驱动 pi/DSH 会话。新建会话会 spawn 本机 CLI 进程并消耗该 CLI 自己的模型额度。
 	 */
 	allowAcpInvoke: boolean;
 };
@@ -133,6 +133,8 @@ export type PiDeckMcpAgentSummary = {
 	model: AgentModelRef | null;
 	/** 「使用」新建会话时的后端；null = 跟随设置默认 */
 	backend: AgentProfileBackend | null;
+	/** 首选思考强度；null = 跟随会话/模型默认 */
+	thinkingLevel: AgentThinkingLevel | null;
 	usageCount: number;
 	lastUsedAt: number | null;
 	createdAt: number;

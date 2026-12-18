@@ -6,7 +6,9 @@ import { createDefaultFileOpenToolByType } from "../../../shared/fileOpenTool";
 import { APP_DISPLAY_NAME_DEFAULT, type DocxOpenMode, type FileOpenTool, type FileOpenToolByType, type FileTabOpenMode, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
 import type { QuickMessagesSnapshot } from "../../../shared/types/quickMessages";
 import type { ReplyActionsSnapshot } from "../../../shared/types/replyActions";
+import { resolveEffectiveAgentBackend } from "../../../shared/types/dshRuntime";
 import { isModuleHidden } from "../../../shared/hiddenModules";
+import { dshRuntimeStatusAtom } from "./dsh-atoms";
 import { activeWorkspacePageAtom, closeWorkspacePageAtom, openWorkspacePageAtom, workspacePageRevealNonceAtom, workspacePageTabStateAtom } from "./workspace-page-atoms";
 import type { SettingsFieldAnchorSlug } from "../utils/settingsFieldAnchors";
 import { defaultExpandedSidebarProjects, readExpandedSidebarProjects } from "../utils/sidebarExpandedProjects";
@@ -48,13 +50,13 @@ export const appDisplayNameAtom = atom<string>(APP_DISPLAY_NAME_DEFAULT);
 export const activeEditorFileAtom = atom<string | null>(null);
 
 /** 与 SettingsModal 侧栏 tab 对齐；深链/焦点目标用同一套 id，避免 Git 去设置落到上次记住的非「常用」页。 */
-export type SettingsTabId = "common" | "shortcuts" | "notification" | "appearance" | "terminal" | "memory" | "proxy" | "connections" | "im" | "pet" | "vision" | "imagegen" | "cloudsync" | "videogen" | "acp" | "hostplugins" | "web" | "editors" | "git" | "dev" | "usage" | "process" | "storage" | "backup";
+export type SettingsTabId = "common" | "phone" | "shortcuts" | "notification" | "appearance" | "terminal" | "memory" | "proxy" | "connections" | "im" | "pet" | "vision" | "imagegen" | "cloudsync" | "videogen" | "acp" | "hostplugins" | "web" | "editors" | "git" | "dev" | "usage" | "process" | "storage" | "backup";
 
 /**
  * 设置页内可直达的锚点 slug（对应 DOM 上的 `id="settings-section-<slug>"`）。
  *
  * 两类来源：
- * - 固定分区 git / dev-pi-rpc：历史深链在用，显式列出；
+ * - 固定分区 git / dsh-runner-node / dev-pi-rpc：历史深链在用，显式列出；
  * - 细粒度设置项：由 `utils/settingsFieldAnchors.ts` 的清单推导（`SettingsFieldAnchorSlug`），
  *   命令面板（Ctrl+P）搜到「某个具体设置项」时用它精确跳过去。
  *
@@ -62,9 +64,9 @@ export type SettingsTabId = "common" | "shortcuts" | "notification" | "appearanc
  * 静默放弃，不报错不提示），编译期联合是能在提交前拦住它的唯一关口。
  * 这里只 `import type`，atoms ↔ utils 的类型循环会被完全擦除，没有运行时依赖。
  */
-export type SettingsSectionId = "git" | "dev-pi-rpc" | SettingsFieldAnchorSlug;
+export type SettingsSectionId = "git" | "dsh-runner-node" | "dev-pi-rpc" | SettingsFieldAnchorSlug;
 
-/** 设置窗口顶层分区：系统设置 / 配置管理（顶部 tab，样式同配置页环境分页）。 */
+/** 设置窗口顶层分区：系统设置 / 配置管理（顶部 tab，样式同配置页 Pi/DSH 分页）。 */
 export type SettingsPaneId = "settings" | "config";
 
 export type SettingsFocusTarget = {
@@ -79,6 +81,12 @@ export type SettingsFocusTarget = {
 	configTab?: "models" | "auth" | "settings" | "trust" | "mcp" | "raw";
 	/** configTab="models" 时要定位的供应商名：ModelsTab 展开该卡片并滚动高亮。 */
 	provider?: string;
+	/**
+	 * pane="config" 时要落在的配置管理后端分页（Pi 管理 / DSH 配置）；
+	 * 缺省保持上次位置（loadLastConfigBackendPane，默认 pi）。
+	 * 深链（如 DSH runtime 未装时的「去安装」）直达 DSH 配置页。
+	 */
+	backendPane?: "dsh" | "pi";
 };
 
 /**
@@ -105,12 +113,14 @@ export const openSettingsAtom = atom(null, (_get, set, target?: SettingsFocusTar
 export const defaultAgentBackendAtom = atom<AgentBackend>("pi");
 
 /**
- * 「有效」默认后端（AgentRuntimeProvider 阶段 1）。
+ * 「有效」默认后端（AgentRuntimeProvider 阶段 1）：设置值经 DSH runtime 安装态钳制。
  *
- * 保留派生 atom 形态而不是直接读 defaultAgentBackendAtom：消费方（新建会话 / 并行问询 /
- * 启动默认值）统一从这里取，后续若要加钳制只需改这一处。
+ * 为什么是派生 atom 而不是在 App 的 settings effect 里一次性修正：安装态由 IPC 异步
+ * 送达（初值 checking），晚于 settings 落 atom；派生能保证状态到位后所有消费方
+ * （新建会话 / 并行问询 / 启动默认值）同帧收敛，不会留下「设置=dsh 但已不可用」的窗口。
+ * 钳制规则是纯函数 resolveEffectiveAgentBackend（shared/types/dshRuntime，有单测）。
  */
-export const effectiveAgentBackendAtom = atom<AgentBackend>((get) => get(defaultAgentBackendAtom));
+export const effectiveAgentBackendAtom = atom<AgentBackend>((get) => resolveEffectiveAgentBackend(get(defaultAgentBackendAtom), get(dshRuntimeStatusAtom).state));
 
 /** 点击源代码管理列出的文件变化时使用的对比工具（builtin | beyond-compare）。 */
 export const gitDiffOpenToolAtom = atom<GitDiffOpenTool>("builtin");
@@ -132,10 +142,13 @@ export const composerHistoryArrowUpAtom = atom<boolean>(true);
 
 /**
  * 用户隐藏的功能模块（设置项 hiddenModules 的渲染层快照，清单见 shared/hiddenModules.ts）。
- * App 在 settings 变化时写入；不持有 settings props 的消费方（ConfigModal、
+ * App 在 settings 变化时写入；不持有 settings props 的消费方（ConfigModal 的 Pi/DSH 分页、
  * composer 后端下拉）从这里读，设置保存后立即生效。默认空 = 全部显示。
  */
 export const hiddenModulesAtom = atom<readonly string[]>([]);
+
+/** DSH 后端入口是否隐藏：配置管理的 DSH 分页 + 新建会话的 DSH 后端选项。 */
+export const dshModuleHiddenAtom = atom((get) => isModuleHidden(get(hiddenModulesAtom), "dsh"));
 
 /** 生图入口是否隐藏：输入框后端下拉里的生图选项。 */
 export const imageGenModuleHiddenAtom = atom((get) => isModuleHidden(get(hiddenModulesAtom), "imagegen"));
@@ -241,11 +254,11 @@ export const requestSidebarRevealProjectAtom = atom(null, (get, set, projectId: 
 export type TurnFlowSettings = {
 	/** 流式对话时展开中间过程（默认开：最新轮流式输出时自动展开思考/工具详情）。 */
 	expandInterimDuringStream: boolean;
-	/** 是否按过程组合并显示思考/工具调用（默认开：连续思考/工具调用合并成过程组）。 */
-	processGroupDisplay: boolean;
+	/** 展开执行过程后是否自动展开最新过程组（默认关：组体保持折叠，点开哪个看哪个）。 */
+	expandLatestProcessGroup: boolean;
 };
 
 export const turnFlowSettingsAtom = atom<TurnFlowSettings>({
 	expandInterimDuringStream: true,
-	processGroupDisplay: true,
+	expandLatestProcessGroup: false,
 });

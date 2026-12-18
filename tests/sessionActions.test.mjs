@@ -153,13 +153,15 @@ test("uses only the canonical project refresh port", () => {
 	assert.equal(unarchive.match(/refreshProjectSessions\(/g)?.length, 1);
 });
 
-test("delete toast reports a plain session deletion", () => {
+test("DSH delete toast no longer claims host data stays mapped", () => {
 	const remove = functionBlock("deleteHistorySession", "archiveHistorySession");
+	assert.doesNotMatch(remove, /session\.deletedDshKeepData/);
 	assert.match(remove, /app\.sessionDeleted/);
 });
 
-test("archive toast points users at the restore location", () => {
+test("archive toast points users at the restore location by backend", () => {
 	assert.match(source, /export function archivedSessionToastMessage/);
+	assert.match(source, /app\.sessionArchivedDsh/);
 	assert.match(source, /app\.sessionArchived/);
 	const archive = functionBlock("archiveHistorySession", "unarchiveHistorySession");
 	assert.match(archive, /archivedSessionToastMessage\(session\)/);

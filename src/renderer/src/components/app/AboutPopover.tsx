@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactElement, type ReactNode } from "react";
-import { ChevronRight, ExternalLink, FolderGit2, Globe, ScrollText, Tag } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { ChevronRight, Coffee, ExternalLink, FolderGit2, Globe, ScrollText, Tag } from "lucide-react";
 import type { AppInfo } from "../../../../shared/types";
 import { desktopApi } from "../../desktopApi";
 import { formatI18nDateTime, t } from "../../i18n";
@@ -9,12 +9,13 @@ import { LogoMark } from "./LogoMark";
 import { useAppDisplayName } from "./PiTuiLogo";
 import { Button } from "../ui-shadcn/button";
 import { ChangelogDialog } from "./settings/ChangelogDialog";
+import { SupportPiDeckDialog } from "./SupportPiDeckDialog";
 
-/** 官网入口：本仓库的 GitHub Pages 项目站点；点击强制系统浏览器打开。 */
-const WEBSITE_URL = "https://xrxka.github.io/PiDeck/";
+/** 官网入口：站点自己的自定义域名（CNAME 即是它），不随仓库 owner / 改名漂移；点击强制系统浏览器打开。 */
+const WEBSITE_URL = "https://pideck.caoayu.top/";
 
 interface AboutPopoverProps {
-	/** 应用/pi/pi-ai 版本与时间信息，由 App 从主进程 AppInfo IPC 拉取后传入。 */
+	/** 应用/pi/DSH/pi-ai 版本与时间信息，由 App 从主进程 AppInfo IPC 拉取后传入。 */
 	appInfo: AppInfo;
 	/** 弹出触发区（BrandLockup 所在容器）；MorphPopoverTrigger 会为其注入点击控制。
 	 *  容器宽度决定点击热区，请保持 `w-fit`：撑满标题行会吞掉窗口拖拽区（issue #486）。 */
@@ -34,7 +35,7 @@ interface AboutPopoverProps {
 
 /**
  * 左上角品牌区「关于」弹框：点击 PiDeck 品牌弹出 MorphPopover，
- * 展示 Logo、应用版本（等宽小字）、开发分支，以及 pi CLI / pi-ai 目录
+ * 展示 Logo、应用版本（等宽小字）、开发分支，以及 pi CLI / DSH 运行时 / pi-ai 目录
  * 版本、Electron/Chromium/Node 栈版本、打包/安装时间与官网/GitHub/发布链接。
  */
 export function AboutPopover(props: AboutPopoverProps) {
@@ -47,8 +48,17 @@ export function AboutPopover(props: AboutPopoverProps) {
 	// 两层浮层叠放时更新日志弹窗（portal 到 body、带遮罩）会盖在面板上，
 	// 面板残留在遮罩下既挡视线又会被误认为还在交互，应随弹窗打开一并收起。
 	const [aboutOpen, setAboutOpen] = useState(false);
+	// 「请作者喝咖啡」按次付费：与更新日志同款——开弹窗即收起关于面板，避免浮层叠放。
+	const [supportOpen, setSupportOpen] = useState(false);
 
-	// releasesUrl 形如 https://github.com/XRXKA/PiDeck/releases，去掉 /releases 即仓库主页
+	// 预取打赏快照：边缘代理跨境链路慢（5–12s），面板一打开就先把结果拉进主进程缓存，
+	// 用户点「请作者喝咖啡」时通常已经是现成的，不用再等。
+	useEffect(() => {
+		if (!aboutOpen) return;
+		void desktopApi.config.watchaAccess().catch(() => undefined);
+	}, [aboutOpen]);
+
+	// releasesUrl 形如 https://github.com/ayuayue/PiDeck/releases，去掉 /releases 即仓库主页
 	const githubUrl = props.appInfo.releasesUrl.replace(/\/releases\/?$/, "") || WEBSITE_URL;
 	const info = props.appInfo;
 	// 品牌名与品牌区同源：改过显示名称后「关于」面板标题同步，不再固定 PiDeck。
@@ -76,10 +86,11 @@ export function AboutPopover(props: AboutPopoverProps) {
 
 					<p className="text-xs leading-relaxed text-muted-foreground">{t("about.description")}</p>
 
-					<div className="flex flex-col gap-1.5">
+					<div className="flex flex-col gap-1">
 						<BlockLabel>{t("about.runtimeInfo")}</BlockLabel>
 						{/* 探测失败/未安装的版本显示 —，同样保留行结构便于对照 */}
 						<VersionRow label="Pi CLI" value={info.piVersion} />
+						<VersionRow label={t("about.dshVersion")} value={info.dshRuntimeVersion} />
 						<VersionRow label={t("about.piAiVersion")} value={info.piAiVersion} />
 						<p className="font-mono text-micro tabular-nums text-muted-foreground/70">
 							{t("about.runtimeStack", {
@@ -91,14 +102,14 @@ export function AboutPopover(props: AboutPopoverProps) {
 					</div>
 
 					{(info.buildTime || info.installedAt) && (
-						<div className="flex flex-col gap-1.5">
+						<div className="flex flex-col gap-1">
 							<BlockLabel>{t("about.timestamps")}</BlockLabel>
 							{info.buildTime && <TimeRow label={t("about.buildTime")} value={info.buildTime} />}
 							{info.installedAt && <TimeRow label={t("about.installedAt")} value={info.installedAt} />}
 						</div>
 					)}
 
-					<div className="flex flex-col gap-0.5 border-t border-border/50 pt-2">
+					<div className="flex flex-col gap-1 border-t border-border/50 pt-2">
 						<AboutLinkRow icon={Globe} label={t("about.website")} url={WEBSITE_URL} onOpen={openExternal} />
 						<AboutLinkRow icon={FolderGit2} label={t("about.github")} url={githubUrl} onOpen={openExternal} />
 						{/* 更新日志：应用内弹窗，不是外链——与上面三行的区别是点开先看内容再决定是否跳浏览器 */}
@@ -113,6 +124,15 @@ export function AboutPopover(props: AboutPopoverProps) {
 							}}
 						/>
 						<AboutLinkRow icon={Tag} label={t("about.releases")} url={info.releasesUrl} onOpen={openExternal} />
+						{/* 「请作者喝咖啡」：余额与购买入口都在应用内弹窗（外链箭头会误导成跳走）。 */}
+						<AboutActionRow
+							icon={Coffee}
+							label={t("support.entry")}
+							onClick={() => {
+								setSupportOpen(true);
+								setAboutOpen(false);
+							}}
+						/>
 					</div>
 				</div>
 			</MorphPopoverContent>
@@ -120,6 +140,7 @@ export function AboutPopover(props: AboutPopoverProps) {
           动画不会卸载弹窗。打开弹窗时面板主动关闭（见 aboutOpen 注释），二者不再同时
           存活，无需再像旧实现那样用 dismissExemptOnOutside 豁免外点判定。 */}
 			<ChangelogDialog open={changelogOpen} onOpenChange={setChangelogOpen} />
+			<SupportPiDeckDialog open={supportOpen} onOpenChange={setSupportOpen} />
 		</MorphPopover>
 	);
 }

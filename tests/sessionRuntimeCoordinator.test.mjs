@@ -112,7 +112,7 @@ function createHarness(options = {}) {
 					}
 				: undefined,
 		getLocator: (sessionId) => {
-			if (sessionId !== entry.id || entry.noSession || entry.backend === "imagegen") return undefined;
+			if (sessionId !== entry.id || entry.noSession || entry.backend === "dsh" || entry.backend === "imagegen") return undefined;
 			if (entry.locator) return entry.locator;
 			if (!entry.filePath) return undefined;
 			return { kind: "local", environment: entry.environment, filePath: entry.filePath };
@@ -252,7 +252,9 @@ function createHarness(options = {}) {
 		getRuntimeModelThinkingState: async () => {
 			calls.modelThinkingState += 1;
 			calls.preferenceOrder.push("readState");
-			// 用例可注入 host 投影里的会话当前选择；未注入时读本次 setThinking 后的状态。
+			// DSH：真实网关（DshAgentManager）现在暴露 host 投影里的会话当前选择；用例可注入。
+			// 未注入时保持 undefined（旧网关路径），pi 语义不变（读取本次 setThinking 后的状态）。
+			if (options.entry?.backend === "dsh") return options.modelThinkingState;
 			return calls.setThinking > 0 ? (options.thinkingState ?? options.modelThinkingState) : options.modelThinkingState;
 		},
 		setThinking: async () => {
@@ -290,6 +292,18 @@ function prompt(overrides = {}) {
 		...overrides,
 	};
 }
+
+test("only accepted prompts promote the runtime identity to active", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	for (const sendResult of [{ accepted: false, delivery: "rejected", error: "not sent" }, { accepted: false, delivery: "unknown", error: "timeout" }, { accepted: true }]) {
+		const harness = createHarness({ sendResult });
+		const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+		const result = await coordinator.send(prompt());
+		assert.equal(result.accepted, sendResult.accepted);
+		const promotions = harness.calls.attachInputs.filter((input) => input.promoteToActive === true);
+		assert.equal(promotions.length, sendResult.accepted ? 1 : 0, "prewarm/failed dispatch must not end the draft phase");
+	}
+});
 
 test("rejects an empty prompt before activating a runtime", async () => {
 	const { SessionRuntimeCoordinator } = loadCoordinator();
@@ -590,6 +604,55 @@ test("stopRuntime 不被在途 prompt 回合的 dispatch lease 挡住：关闭�
 	assert.throws(() => coordinator.bindExistingAgent("session-1", "agent-1"), /prompt dispatch is in progress/);
 });
 
+test("stopAgentIfIdle 尊重在途 dispatch lease：自动回收跳过，手动 stopRuntime 仍可强停", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const started = deferred();
+	const release = deferred();
+	const harness = createHarness({
+		sender: async () => {
+			started.resolve();
+			await release.promise;
+			return { accepted: true };
+		},
+	});
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const sending = coordinator.send(prompt());
+	await started.promise;
+	const target = coordinator.getTarget("session-1");
+	assert.ok(target);
+	// 状态仍是 idle（agent 侧还没推 running），但 lease 覆盖整个回合：自动回收必须跳过。
+	const skipped = await coordinator.stopAgentIfIdle(target.agentId);
+	assert.equal(skipped.ok, false);
+	assert.equal(skipped.error.code, "SESSION_RUNTIME_BUSY");
+	assert.equal(harness.calls.stop, 0);
+	// 手动强停语义不变：卡死回合的唯一恢复出口不被 lease 挡住。
+	const forced = await coordinator.stopRuntime(target);
+	assert.equal(forced.ok, true);
+	assert.equal(harness.calls.stop, 1);
+	assert.equal(coordinator.getTarget("session-1"), undefined);
+	release.resolve();
+	await sending;
+});
+
+test("stopAgentIfIdle 只回收空闲 agent：running 即使无 lease 也不动，未绑定的空闲 agent 幂等直停", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const runningTab = { id: "agent-1", projectId: "project-1", cwd: "C:/project", title: "Session 1", status: "running", sessionId: "pi-session-1", createdAt: 1 };
+	const harness = createHarness({ tabs: [runningTab] });
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	coordinator.bindExistingAgent("session-1", "agent-1");
+	const busy = await coordinator.stopAgentIfIdle("agent-1");
+	assert.equal(busy.ok, false);
+	assert.equal(busy.error.code, "SESSION_RUNTIME_BUSY");
+	assert.equal(harness.calls.stop, 0);
+	assert.ok(coordinator.getTarget("session-1"));
+	// 未绑定的空闲 agent：没有会话绑定也要能停（轮询可能先于绑定清理看到它）。
+	harness.tabs.push({ id: "orphan-1", projectId: "project-1", cwd: "C:/project", title: "Orphan", status: "idle", createdAt: 1 });
+	const orphan = await coordinator.stopAgentIfIdle("orphan-1");
+	assert.equal(orphan.ok, true);
+	assert.equal(orphan.value, undefined);
+	assert.equal(harness.calls.stop, 1);
+});
+
 test("dispatch lease is released when sender throws", async () => {
 	const { SessionRuntimeCoordinator } = loadCoordinator();
 	const started = deferred();
@@ -611,6 +674,24 @@ test("dispatch lease is released when sender throws", async () => {
 	assert.equal(result.delivery, "unknown");
 	assert.equal(result.agentId, "agent-1");
 	assert.doesNotThrow(() => coordinator.bindExistingAgent("session-1", "agent-1"));
+});
+
+test("a stopped agent preserves its explicit timeout reason without returning a dead runtime handle", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({
+		sender: async () => {
+			harness.tabs[0].status = "error";
+			return { accepted: false, delivery: "unknown", error: "timeout", i18nKey: "acp.turnTimeout", i18nParams: { tool: "Codex CLI", minutes: "15" } };
+		},
+	});
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const result = await coordinator.send(prompt());
+	assert.equal(result.delivery, "unknown");
+	assert.equal(result.i18nKey, "acp.turnTimeout");
+	assert.equal(result.i18nParams.minutes, "15");
+	assert.equal(result.agentId, undefined);
+	assert.equal(result.runtimeGeneration, undefined);
+	assert.equal(result.sessionPath, undefined);
 });
 
 test("stale send result fails closed without exposing a runtime handle", async () => {
@@ -1013,6 +1094,26 @@ test("attaches catalog runtimes by full origin identity", () => {
 	assert.equal(bindings.length, 1);
 	assert.equal(bindings[0].agentId, "agent-existing");
 	assert.deepEqual({ ...coordinator.getRuntimeBinding("agent-existing") }, { sessionId: "session-1", runtimeGeneration: 1 });
+});
+
+test("a Codex wait response needs a current ACP binding and a live choice, without occupying the Ask queue", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({ tabs: [{ id: "agent-a", status: "running", backend: "acp", createdAt: 1 }] });
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const runtimeGeneration = coordinator.bindExistingAgent("session-1", "agent-a");
+	const input = { sessionId: "session-1", agentId: "agent-a", runtimeGeneration, requestId: "codex-wait-current", response: { confirmed: true } };
+	const calls = [];
+	harness.agents.sendUIResponse = async (...args) => {
+		calls.push(args);
+		return { accepted: args[1] === "codex-wait-current" };
+	};
+	await assert.rejects(coordinator.respondToUi({ ...input, runtimeGeneration: runtimeGeneration + 1 }), /binding changed/);
+	await assert.rejects(coordinator.respondToUi({ ...input, sessionId: "session-2" }), /binding changed/);
+	assert.equal(calls.length, 0);
+	await coordinator.respondToUi(input);
+	assert.deepEqual(calls, [[input.agentId, input.requestId, input.response]]);
+	await assert.rejects(coordinator.respondToUi({ ...input, requestId: "codex-wait-stale" }), /expired/);
+	assert.equal(coordinator.listPendingUiRequests().length, 0);
 });
 
 test("Session UI response requires the current binding, generation, and pending request", async () => {
@@ -1622,15 +1723,16 @@ test("reselecting an already-applied model or thinking level skips duplicate run
 	assert.equal(harness.calls.publishRuntimeState, 1, "reselecting the applied model must not repeat the context refresh");
 });
 
-test("model change preserves the recorded thinking preference", async () => {
+test("DSH model change preserves the recorded thinking preference", async () => {
 	// 模型和思考档位是独立选择。即使 host 此次返回了规范化后的 high，PiDeck 也不能
 	// 擅自把用户保存的 max 改掉；用户切回别的模型时仍应保留原选择。
 	const { SessionRuntimeCoordinator } = loadCoordinator();
 	const harness = createHarness({
-		entry: { thinkingLevel: "max" },
+		entry: { backend: "dsh", thinkingLevel: "max" },
 		tabs: [{ id: "agent-a", status: "idle", createdAt: 1 }],
 		runtimeState: { provider: "jiyuan", modelId: "deepseek-v4-flash-0731", thinkingLevel: "high" },
 	});
+	harness.agents.backend = "dsh";
 	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
 	const runtimeGeneration = coordinator.bindExistingAgent("session-1", "agent-a");
 
@@ -1642,14 +1744,15 @@ test("model change preserves the recorded thinking preference", async () => {
 	assert.equal(harness.entry.thinkingLevel, "max", "换模型不得改写用户保存的思考档位");
 });
 
-test("model change keeps the thinking preference when the new model reports none", async () => {
+test("DSH model change keeps the thinking preference when the new model reports none", async () => {
 	// 模型目录没有 reasoningEfforts 不是 PiDeck 清空选择的理由；后端后续决定如何处理。
 	const { SessionRuntimeCoordinator } = loadCoordinator();
 	const harness = createHarness({
-		entry: { thinkingLevel: "max" },
+		entry: { backend: "dsh", thinkingLevel: "max" },
 		tabs: [{ id: "agent-a", status: "idle", createdAt: 1 }],
 		runtimeState: { provider: "jiyuan", modelId: "deepseek-v4-flash-0731" },
 	});
+	harness.agents.backend = "dsh";
 	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
 	const runtimeGeneration = coordinator.bindExistingAgent("session-1", "agent-a");
 
@@ -1657,6 +1760,130 @@ test("model change keeps the thinking preference when the new model reports none
 
 	assert.equal(result.ok, true);
 	assert.equal(harness.entry.thinkingLevel, "max", "新模型未返回档位时也不得清除用户选择");
+});
+
+test("DSH activation preserves a thinking preference the host explicitly rejects", async () => {
+	// 能力判断属于 host / pi-ai。当前模型拒绝档位时仍保留用户偏好，以便 provider、
+	// 模型或其配置随后变化后再次应用；PiDeck 不可根据一次错误静默清空选择。
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({
+		entry: {
+			status: "active",
+			backend: "dsh",
+			model: { provider: "jiyuan", modelId: "deepseek-v4-flash-0731" },
+			thinkingLevel: "max",
+		},
+		tabs: [
+			{
+				id: "agent-old",
+				projectId: "project-1",
+				cwd: "C:/project",
+				title: "Session 1",
+				status: "idle",
+				createdAt: 1,
+			},
+		],
+	});
+	harness.agents.backend = "dsh";
+	harness.agents.setThinking = async () => {
+		harness.calls.setThinking += 1;
+		throw new Error('provider "jiyuan" model "deepseek-v4-flash-0731" does not support reasoning effort "max"');
+	};
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const firstGeneration = coordinator.bindExistingAgent("session-1", "agent-old");
+
+	const restarted = await coordinator.restartSession("session-1", "agent-old");
+
+	assert.ok(restarted, "DSH 档位被拒不应让重启失败（警告 + 保留偏好）");
+	assert.equal(firstGeneration, 1);
+	assert.equal(harness.entry.thinkingLevel, "max", "host 拒绝也不得清空用户选择");
+});
+
+test("DSH activation keeps the thinking preference on non-effort host errors", async () => {
+	// busy/未就绪等 host 错误不代表档位不受支持：不得误清用户偏好。
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({
+		entry: {
+			status: "active",
+			backend: "dsh",
+			model: { provider: "jiyuan", modelId: "deepseek-v4-flash-0731" },
+			thinkingLevel: "max",
+		},
+		tabs: [
+			{
+				id: "agent-old",
+				projectId: "project-1",
+				cwd: "C:/project",
+				title: "Session 1",
+				status: "idle",
+				createdAt: 1,
+			},
+		],
+	});
+	harness.agents.backend = "dsh";
+	harness.agents.setThinking = async () => {
+		harness.calls.setThinking += 1;
+		throw new Error("dsh selectModel busy: {}");
+	};
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	coordinator.bindExistingAgent("session-1", "agent-old");
+
+	await coordinator.restartSession("session-1", "agent-old");
+
+	assert.equal(harness.entry.thinkingLevel, "max", "非档位类 host 错误不得清掉用户偏好");
+});
+
+test("DSH activation skips replaying a preference the host session already has", async () => {
+	// 回归：DSH host 的 session/selectModel 除改会话选择外，还会把选择保存成部署默认模型
+	// （agentDefaultModel.saveSelection）。Coordinator 每次激活/重启都无条件重放 catalog
+	// 偏好时，「打开/切换 DSH 会话」会悄悄改写全局默认——新建 DSH 会话（以及 dsh CLI/web）
+	// 会继承最后一次打开会话的模型/档位。host 当前选择已一致时不得再发 RPC。
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({
+		entry: {
+			status: "active",
+			backend: "dsh",
+			model: { provider: "magpie", modelId: "group/free" },
+			thinkingLevel: "max",
+		},
+		tabs: [{ id: "agent-old", projectId: "project-1", cwd: "C:/project", title: "Session 1", status: "idle", createdAt: 1 }],
+		modelThinkingState: { provider: "magpie", modelId: "group/free", thinkingLevel: "max" },
+	});
+	harness.agents.backend = "dsh";
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	coordinator.bindExistingAgent("session-1", "agent-old");
+
+	const restarted = await coordinator.restartSession("session-1", "agent-old");
+
+	assert.ok(restarted, "重启仍须成功");
+	assert.equal(harness.calls.setModel, 0, "host 已是目标模型时不得重放 setModel（避免改写部署默认）");
+	assert.equal(harness.calls.setThinking, 0, "host 已是目标档位时不得重放 setThinking");
+});
+
+test("DSH activation still applies catalog preferences that differ from the host session", async () => {
+	// 另一半边界：草稿期改了模型/档位（或 host 里被外部改过）时必须照常下发，不能为了
+	// 保护部署默认而吞掉真实偏好变更。
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({
+		entry: {
+			status: "active",
+			backend: "dsh",
+			model: { provider: "magpie", modelId: "group/auto" },
+			thinkingLevel: "max",
+		},
+		tabs: [{ id: "agent-old", projectId: "project-1", cwd: "C:/project", title: "Session 1", status: "idle", createdAt: 1 }],
+		modelThinkingState: { provider: "magpie", modelId: "group/free", thinkingLevel: "low" },
+	});
+	harness.agents.backend = "dsh";
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	coordinator.bindExistingAgent("session-1", "agent-old");
+
+	const restarted = await coordinator.restartSession("session-1", "agent-old");
+
+	assert.ok(restarted);
+	assert.equal(harness.calls.setModel, 1, "模型不同必须应用");
+	assert.equal(harness.calls.setThinking, 1, "档位不同必须应用");
+	assert.deepEqual(harness.calls.setModelArgs[0], { provider: "magpie", modelId: "group/auto" });
 });
 
 test("pi model change keeps the recorded thinking level untouched", async () => {
@@ -1950,7 +2177,7 @@ test("catalog image removal refuses live runtime and forwards a stopped session 
 });
 
 test("catalog image removal rejects non-pi and anonymous sessions without writing", async () => {
-	for (const entry of [catalogEntry({ backend: "imagegen" }), catalogEntry({ backend: "acp" }), catalogEntry({ filePath: undefined })]) {
+	for (const entry of [catalogEntry({ backend: "dsh" }), catalogEntry({ backend: "imagegen" }), catalogEntry({ backend: "acp" }), catalogEntry({ filePath: undefined })]) {
 		const { SessionRuntimeCoordinator } = loadCoordinator();
 		const harness = createHarness({ entry });
 		const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
@@ -1960,16 +2187,16 @@ test("catalog image removal rejects non-pi and anonymous sessions without writin
 	}
 });
 
-test("catalog message mutation refuses ACP sessions", async () => {
+test("catalog message mutation refuses DSH sessions", async () => {
 	const { SessionRuntimeCoordinator } = loadCoordinator();
 	const harness = createHarness({
-		entry: catalogEntry({ backend: "acp", acpSessionId: "acp-1", status: "active" }),
+		entry: catalogEntry({ backend: "dsh", dshSessionId: "dsh-1", status: "active" }),
 	});
 	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
 	const result = await coordinator.deleteCatalogMessage("session-1", "message-1");
 	assert.equal(result.ok, false);
 	assert.equal(result.error.code, "SESSION_COMMAND_FAILED");
-	assert.match(result.error.debugDetails, /acp/);
+	assert.match(result.error.debugDetails, /dsh/);
 	assert.equal(harness.calls.mutatePersisted.length, 0);
 });
 
@@ -2372,6 +2599,51 @@ test("live runtime 与「复活成功」的 error runtime 都不推 detach", () 
 	assert.deepEqual(revivedDetached, []);
 });
 
+test("闲置复原只接受「已绑定 + 无待答请求 + 进程存活」的 error agent", () => {
+	// 回复级错误（Issue #218）的进程仍活着，但 error 终态永不进入 idle，闲置释放器永远回收
+	// 不到它的进程。复原是不丢状态又能回到闲置生命周期的唯一入口，所以放行条件必须严格。
+	const unbound = bindTerminalHarness([{ id: "agent-a", status: "error", sessionPath: "C:/sessions/session-1.jsonl", createdAt: 1 }]);
+	unbound.harness.agents.reviveIfProcessAlive = () => true;
+	// 未绑定的 agentId（启动阶段就失败）：不复活
+	assert.equal(unbound.coordinator.reviveIdleErrorAgent("agent-other"), false);
+
+	const { harness, coordinator, runtimeGeneration } = bindTerminalHarness([{ id: "agent-a", status: "error", sessionPath: "C:/sessions/session-1.jsonl", createdAt: 1 }]);
+	let revived = 0;
+	harness.agents.reviveIfProcessAlive = (agentId) => {
+		const tab = harness.tabs.find((candidate) => candidate.id === agentId);
+		if (!tab || tab.status !== "error") return false;
+		tab.status = "idle";
+		revived += 1;
+		return true;
+	};
+
+	// error + 待答请求：任务仍在等用户回答（在用任务）→ 拒绝复原
+	coordinator.observeRuntimeEvent({
+		sessionId: "session-1",
+		agentId: "agent-a",
+		runtimeGeneration,
+		sourceChannel: "agents:ui-request",
+		payload: { agentId: "agent-a", requestId: "request-ui", method: "confirm", title: "Continue?" },
+	});
+	assert.equal(coordinator.hasLiveRuntime("session-1"), true);
+	assert.equal(coordinator.reviveIdleErrorAgent("agent-a"), false);
+	assert.equal(revived, 0);
+	assert.equal(harness.tabs[0].status, "error");
+
+	// 请求结束（已答/取消）后才允许复原：状态回 idle，绑定与消息保持不变
+	coordinator.observeRuntimeEvent({
+		sessionId: "session-1",
+		agentId: "agent-a",
+		runtimeGeneration,
+		sourceChannel: "agents:ui-request",
+		payload: { agentId: "agent-a", requestId: "request-ui", completed: true },
+	});
+	assert.equal(coordinator.reviveIdleErrorAgent("agent-a"), true);
+	assert.equal(revived, 1);
+	assert.equal(harness.tabs[0].status, "idle");
+	assert.equal(coordinator.getAgentId("session-1"), "agent-a");
+});
+
 test("detach 推送抛错不连带让查询失败（解绑发生在读写盘 IPC 路径里）", () => {
 	const warns = [];
 	const logger = {
@@ -2482,4 +2754,72 @@ test("cancelActivation 直接停掉启动中的进程（不必等握手超时）
 	const activated = await coordinator.activateRuntime("session-1");
 	assert.equal(activated.ok, true);
 	assert.equal(coordinator.isActivationCancelled("session-1"), false);
+});
+
+test("context update blocks remount prewarm until the new tool is persisted", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({ entry: { backend: "acp", acpToolId: "tool-a" } });
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const writing = deferred();
+	const commit = deferred();
+	const update = coordinator.withRuntimeContextUpdate("session-1", async () => {
+		await coordinator.cancelActivation("session-1");
+		writing.resolve();
+		await commit.promise;
+		harness.entry.acpToolId = "tool-b";
+	});
+	await writing.promise;
+	const remountPrewarm = coordinator.activateRuntime("session-1");
+	await Promise.resolve();
+	assert.equal(harness.calls.create, 0, "no old-tool spawn while catalog is being written");
+	commit.resolve();
+	await update;
+	const targetPrewarm = coordinator.activateRuntime("session-1");
+	assert.equal((await remountPrewarm).ok, true);
+	assert.equal((await targetPrewarm).ok, true);
+	assert.equal(harness.calls.create, 1, "both requests must share the target-tool activation");
+	assert.equal(harness.calls.createInputs[0].agentPreset, "tool-b");
+});
+
+test("queued context updates finish before a waiting prewarm and recover after failure", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const harness = createHarness({ entry: { backend: "acp", acpToolId: "tool-a" } });
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const release = deferred();
+	const first = coordinator.withRuntimeContextUpdate("session-1", async () => {
+		await release.promise;
+		throw new Error("catalog write failed");
+	});
+	const failed = assert.rejects(first, /catalog write failed/);
+	const second = coordinator.withRuntimeContextUpdate("session-1", async () => {
+		await coordinator.cancelActivation("session-1");
+		harness.entry.acpToolId = "tool-c";
+	});
+	const prewarm = coordinator.activateRuntime("session-1");
+	release.resolve();
+	await failed;
+	await second;
+	assert.equal((await prewarm).ok, true);
+	assert.equal(harness.calls.create, 1);
+	assert.equal(harness.calls.createInputs[0].agentPreset, "tool-c");
+});
+
+test("context update cancels an in-flight old handshake before launching the target tool", async () => {
+	const { SessionRuntimeCoordinator } = loadCoordinator();
+	const handshake = deferred();
+	const harness = createHarness({ entry: { backend: "acp", acpToolId: "tool-a" }, createHold: handshake });
+	const coordinator = new SessionRuntimeCoordinator(harness.catalog, harness.agents, harness.sender);
+	const oldPrewarm = coordinator.activateRuntime("session-1");
+	const update = coordinator.withRuntimeContextUpdate("session-1", async () => {
+		await coordinator.cancelActivation("session-1");
+		harness.entry.acpToolId = "tool-b";
+	});
+	const targetPrewarm = coordinator.activateRuntime("session-1");
+	handshake.resolve();
+	await update;
+	assert.equal((await oldPrewarm).ok, false);
+	assert.equal((await targetPrewarm).ok, true);
+	assert.equal(harness.calls.create, 2);
+	assert.equal(harness.calls.stop, 1);
+	assert.equal(harness.calls.createInputs[1].agentPreset, "tool-b");
 });

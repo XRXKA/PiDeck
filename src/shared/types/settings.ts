@@ -2,6 +2,7 @@ import type { AgentBackend } from "./agent";
 import type { AcpToolConfig } from "./acp";
 import type { SessionSortModeId } from "./session";
 import type { BusySendDelivery } from "../busySendDelivery";
+import type { ComposerMetricId } from "../composerMetrics";
 import type { SessionStatusPlacement } from "../sessionStatusPlacement";
 import { SESSION_TAB_MAX_WIDTH_DEFAULT } from "../sessionTabWidth";
 import { createDefaultExternalEditorSettings, type ExternalEditorSettings, type ProjectSortModeId } from "./project";
@@ -99,11 +100,25 @@ export type SessionTabOpenMode = "preview" | "permanent";
 export type ScratchPadScopeMode = "project" | "global";
 export type AppFontSizeMode = "compact" | "medium" | "large" | "xlarge";
 
-/**
- * 更新源：只保留 GitHub 官方 Release。
- * 旧配置里可能仍存着历史值（如 "atomgit"），读取侧统一归一化为 "github"。
- */
-export type UpdateSourceId = "github";
+/** 更新源：atomgit = 国内 AtomGit 源（默认首选）；github = 官方 GitHub Release。 */
+export type UpdateSourceId = "atomgit" | "github";
+
+/** 内置镜像体检状态：ok=检测+下载预检全通；slow=通但实测速度低于阈值；broken=失败/超时/响应异常。 */
+export type MirrorHealthStatus = "ok" | "slow" | "broken";
+
+/** 单镜像体检结果（主进程探测，经 IPC 透传给设置页「更新源」展示）。 */
+export type MirrorHealthResult = {
+	id: UpdateSourceId;
+	status: MirrorHealthStatus;
+	/** latest.yml 响应耗时（ms）。 */
+	latencyMs: number;
+	/** Range 分片实测速度（KB/s）；探测失败时为 0。 */
+	speedKBps: number;
+	/** broken 原因摘要（不含敏感信息）。 */
+	error?: string;
+	/** 探测完成时间戳（ms）。 */
+	checkedAt: number;
+};
 
 /** 宠物缩放默认值：0.3 = 设置滑块 30%。出厂 100% 太大，新用户/缺省回退都用此值。 */
 export const DEFAULT_PET_SCALE = 0.3;
@@ -224,12 +239,13 @@ export type AppSettings = WebRemoteSettings & {
 	/**
 	 * Agent 忙碌时发送消息的默认投递行为。
 	 * "steer"=插入当前回合（模型在本次回合内尽快看到）；"followUp"=排队，当前回合结束后自动发送。
-	 * 仅决定渲染层入队后的默认投递语义；主进程映射到 wire 协议
-	 * （pi streamingBehavior）。缺省 "steer"，解析见 shared/busySendDelivery.ts。
+	 * 仅决定渲染层入队后的默认投递语义；pi/dsh 主进程各自映射到 wire 协议
+	 * （pi streamingBehavior / DSH sessions.prompt mode）。缺省 "steer"，解析见 shared/busySendDelivery.ts。
 	 */
 	busySendDelivery: BusySendDelivery;
 	/** TPS 默认流式；仅切换展示，两个数值都由运行时计算，无需重启。 */
 	tpsDisplayMode: TpsDisplayMode;
+	hiddenComposerMetrics?: ComposerMetricId[];
 	/** 遗留字段（仅作首次迁移种子）：现已迁至 userData/quick-messages.json，渲染层不再读写。 */
 	quickMessages: string[];
 	/** 是否启用会话右侧的 Git 源代码管理入口与面板，默认开启以保持升级前行为。 */
@@ -251,6 +267,7 @@ export type AppSettings = WebRemoteSettings & {
 	gitCommitMessageModel: string;
 	/** Git 可执行文件绝对路径（如 C:\Program Files\Git\cmd\git.exe），为空则自动解析。 */
 	gitExecutablePath: string;
+	dshRunnerNodePath: string;
 	/** 关闭窗口时隐藏到系统托盘而不是退出 */
 	closeToTray: boolean;
 	/**
@@ -303,11 +320,12 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	expandInterimDuringStream: boolean;
 	/**
-	 * 时间线是否按「过程组」显示（实验特性）。
-	 * true（默认）：一轮里连续的思考与工具调用合并成过程组，点开组头才展开明细；
-	 * false：保持平铺显示（连续思考/工具调用逐条铺开）。
+	 * 展开执行过程后是否自动展开「最新过程组」（时间线唯一展示方式，平铺显示已下线）。
+	 * false（默认）：所有过程组保持折叠，点开哪个看哪个；
+	 * true：自动打开最新组，新组出现时自动跟进（旧自动组随之收起）。
+	 * 手动开合的优先级始终高于本设置。
 	 */
-	processGroupDisplay: boolean;
+	expandLatestProcessGroup: boolean;
 	/** 是否开启开发者控制台（DevTools） */
 	showDevTools: boolean;
 	/**
@@ -366,6 +384,17 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	piCustomPaths: string[];
 
+	/** 是否发送匿名、低频、最小字段的使用统计 */
+	telemetryEnabled: boolean;
+	/** 本地生成的匿名安装标识，不包含账号、路径或机器名 */
+	telemetryInstallId?: string;
+	/** 最近一次发送 app_heartbeat 的本地日期，格式 YYYY-MM-DD */
+	telemetryLastHeartbeatDate?: string;
+	/**
+	 * 「请作者喝咖啡」的稳定用户标识（首次查询余额时生成，只在本机持久化）。
+	 * 不是账号：换机/重装即换新 ID，未消耗完的次数留在旧 ID 下。
+	 */
+	watchaUserId?: string;
 	/** 应用安装类型：portable（便携版）或 installed（安装版），启动时自动检测并持久化 */
 	installationType?: "portable" | "installed";
 	/** RPC 调用超时时间（毫秒），默认 600000（10 分钟），用于长时间运行的命令 */
@@ -447,13 +476,13 @@ export type AppSettings = WebRemoteSettings & {
 	// ── 闲置 Agent 内存优化：自动释放长时间闲置的 agent 进程，降低多会话内存占用 ──
 	/** 是否自动释放闲置 agent，默认 true：开关关闭后闲置 agent 常驻内存不释放 */
 	idleAgentAutoRelease: boolean;
-	/** 保留的闲置 agent 数量，默认 5：超出该数量的闲置 agent（且满足闲置时长）按闲置最久优先释放 */
+	/** 保留的闲置 agent 数量，默认 1：超出该数量的闲置 agent（且满足闲置时长）按闲置最久优先释放 */
 	idleAgentKeepCount: number;
-	/** 闲置判定时长（分钟），默认 60：agent 连续闲置超过该时长才可被释放 */
+	/** 闲置判定时长（分钟），默认 5：agent 连续闲置超过该时长才可被释放 */
 	idleAgentTimeoutMin: number;
 
 	// ── standby 预热池：空闲时预先启动一个已握手的 pi 进程，新建/草稿会话激活近即时 ──
-	/** 是否启用 standby 预热（默认 true）：每项目最多一个，约 300MB 内存，10 分钟未使用自动回收。
+	/** 是否启用 standby 预热（默认 false）：单槽位，约 300MB 内存，3 分钟未使用自动回收。
 	 *  修改后只影响下一次预热/认领（进程 spawn 参数无法热更，指纹不匹配自动回退正常创建）。 */
 	standbyRuntimeEnabled?: boolean;
 
@@ -494,7 +523,7 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	browserAgentAutoApprove: boolean;
 
-	// ── 智能体记忆：跨后端（pi / ACP）共享的长期记忆 ──
+	// ── 智能体记忆：跨后端（pi / DSH / ACP）共享的长期记忆 ──
 	/**
 	 * 是否启用智能体记忆，默认 false。
 	 * 开启后启动时把 `pideck-agent-memory`（本地 stdio MCP 服务器）写进
@@ -535,7 +564,8 @@ export type AppSettings = WebRemoteSettings & {
 	// ── 功能模块显示开关：外观设置里按需收起不用的模块 UI 入口 ──
 	/**
 	 * 用户主动隐藏的功能模块 id 列表（清单与语义见 shared/hiddenModules.ts）。
-	 * 隐藏后：对应设置 tab 从侧栏消失；`imagegen` 还会收起输入框的生图入口。只隐藏入口，不清配置、不停已启用的后台功能；
+	 * 隐藏后：对应设置 tab 从侧栏消失；`dsh` 还会收起配置管理的 DSH 分页与新建会话的 DSH 选项，
+	 * `imagegen` 还会收起输入框的生图入口。只隐藏入口，不清配置、不停已启用的后台功能；
 	 * 命令面板仍可搜到并一键恢复显示。默认 `[]` 全部显示；可选以兼容旧 settings.json。
 	 */
 	hiddenModules?: string[];
@@ -555,6 +585,10 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	providerOrder?: string[];
 	/**
+	 * DSH 模型页供应商卡片的用户自定义顺序（llm-pi-ai providers 的 provider 名数组）。
+	 * 语义同 providerOrder；与 Pi 侧分开存放，避免两套配置互相污染顺序。
+	 */
+	dshProviderOrder?: string[];
 
 	// ── 模型选择器分组排序：记录最近使用的供应商 ──
 	/**
@@ -637,10 +671,20 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	catalogAutoUpdate: boolean;
 	/**
-	 * 更新源：只走 GitHub Release 官方源（app-update.yml 原生链路）。
-	 * 历史镜像源已移除；旧 settings.json 里的历史值由读取侧归一化为 "github"。
+	 * 更新源："github" 走 GitHub Release 官方源（app-update.yml 原生链路）；
+	 * 其余为国内镜像前缀代理（generic provider 拼 releases/latest/download）；
+	 * "custom" 用 customUpdateSourceUrl 的镜像前缀。
+	 * 默认 "atomgit"（v0.7.5 起，国内加速源为第一首选）。
 	 */
 	updateSource: UpdateSourceId;
+	/** updateSource="custom" 时的镜像前缀（如 https://mirror.example.com），拼接规则见 updateSources.ts。 */
+	customUpdateSourceUrl: string;
+	/**
+	 * updateSource 一次性迁移标记：v0.7.5 将默认源从 github 切为 atomgit 时，
+	 * 对已持久化过 "github" 的旧用户补一次迁移到 atomgit；置 true 后永不重复迁移，
+	 * 用户后续显式改回 github 会被尊重。缺省 = 未迁移（仅旧 settings.json 会出现）。
+	 */
+	updateSourceAtomgitMigrated?: boolean;
 	/** 上次后台检查完成时间（毫秒时间戳）；缺省 = 从未检查。 */
 	updateLastCheckAt?: number;
 	/** 最近一次“已提示过”的 PiDeck 版本（弹窗关闭后写入，用于“每版本只弹一次”）；缺省 = 未提示过任何版本。 */
@@ -655,13 +699,16 @@ export type AppSettings = WebRemoteSettings & {
 	// ── Agent 后端 ──
 	/**
 	 * 新建会话的默认后端（侧栏「+」/ 引导页 / 并行问询共用）。
-	 * 缺省 "pi"。
+	 * "pi" = 经典 pi CLI 后端；"dsh" = DeepSeek Harness 内嵌后端。
+	 * 缺省 "pi"（2026-12 兼容期调整：默认回归 pi，用户可在设置中切换为 dsh）。
 	 */
 	defaultAgentBackend: AgentBackend;
 	/**
-	 * 用户是否手动指定过默认后端（设置页选中即置 true）。
+	 * 用户是否手动指定过默认后端（设置页选中 pi/dsh 即置 true）。
 	 *
-	 * 缺省 false = 自动（见 resolveAutoAgentBackend）。一旦用户自己选过，自动逻辑不再改写。
+	 * 缺省 false = 自动：只装了 DSH runtime 而没有 pi 时用 dsh，其余情况用 pi
+	 * （见 resolveAutoAgentBackend）。一旦用户自己选过，自动逻辑不再改写，
+	 * 否则「我明明选了 pi，装个 DSH 就被改掉」会让人无法信任这个设置。
 	 */
 	defaultAgentBackendManual?: boolean;
 
@@ -739,6 +786,11 @@ export type AppSettings = WebRemoteSettings & {
 	 * 关闭 = 超长行横向滚动（历史行为）；缺省/脏值回落 false。
 	 */
 	codeBlockWordWrap?: boolean;
+	/**
+	 * 内置聊天项目是否给每个新会话分配独立工作目录（`<chat-workspace>/<sessionId>/`）。
+	 * 默认 false = 历史行为：所有聊天会话共用同一个 cwd。可选以兼容旧 settings.json。
+	 */
+	chatPerSessionWorkspace?: boolean;
 
 	/**
 	 * 减弱动效（应用内开关）：开启后全局停掉装饰性动画/过渡。
@@ -806,6 +858,61 @@ export type AppSettings = WebRemoteSettings & {
 	 */
 	securityConfig?: SecurityConfig;
 
+	// ── DSH 后端 ──
+	/**
+	 * DSH_HOME 覆盖目录：用户自己的 DSH 配置目录（如 ~/.dsh）。
+	 * 缺省 undefined/空串：自动使用用户真实 ~/.dsh（与 dsh CLI 行为一致，
+	 * 配置/凭证/会话全在同一处，不复制）；目录不存在时启动时自动创建。
+	 * 注意：DSH 官方约束「同一 DSH_HOME 只允许一个 host」，与 dsh CLI 共用默认目录
+	 * 时两实例会互相覆盖状态；配置页概览据此给出 DSH_HOME 隔离提示（#189，判定见
+	 * `src/main/dsh/dshHomeSharing.ts`）。
+	 * 实现见 DshHost.resolveDshHomeDir。启动预热前变更会被新 host 读取；
+	 * 已运行时切换需重启 host。
+	 */
+	dshHomeDir?: string;
+
+	/**
+	 * DSH runtime 下载源索引地址（覆盖默认 AtomGit/GitHub latest 应用 Release）。
+	 * 用于镜像/内网分发：索引是分平台 `dsh-runtime-<platform>-<arch>-releases.json`，
+	 * 条目里给出 tarball 直链与 sha256。缺省/空串 = 跟随 settings.updateSource。
+	 * sha256 校验始终生效，镜像也不能绕过。禁止指向独立 `dsh-runtime` tag。
+	 */
+	dshRuntimeIndexUrl?: string;
+
+	/**
+	 * DSH 沙箱 Node 24 下载源索引（覆盖默认 AtomGit/GitHub latest 应用 Release）。
+	 * 缺省/空串 = 跟随 settings.updateSource。sha256 始终校验。
+	 */
+	dshRunnerNodeIndexUrl?: string;
+
+	/**
+	 * DSH 审批自动放行：开启后 DSH 会话的工具/命令审批（approval/requested）
+	 * 自动应答 allowed-once，不再弹出确认。
+	 * 缺省 undefined/false：保持人工审批（会话内 Ask 弹窗）。
+	 * 运行时读取（每次审批即时生效），无需重启 DSH host。
+	 */
+	dshApprovalAutoAllow?: boolean;
+
+	/**
+	 * DSH 外部会话自动导入：应用启动后只读扫描 DSH_HOME/sessions，把其他工具
+	 * （dsh-web 等）创建的、catalog 尚未映射的根会话写入侧栏（按会话自己的 cwd
+	 * 匹配或注册项目；没有 cwd 的才进入「外部会话」兑底项目）。缺省 true。
+	 * 不启动 host、不 attach，避免与 dsh-web 抢同一份 DSH_HOME。
+	 * 关闭后不再把外部会话写入侧栏（无手动导入入口）。
+	 */
+	dshAutoImportSessions?: boolean;
+
+	/**
+	 * DSH host 是否被用户手动停止（不想让它运行）。
+	 *
+	 * 持久化跨应用重启：标记为真后，预热（startDshHostInBackground）、按需兜底
+	 * （ensureStarted）、崩溃自动重启（DshHostProcess.restartAfterCrash）、runtime
+	 * 磁盘操作后的 host 恢复等所有非用户显式发起的路径都不再 fork host。
+	 * 只有用户在 DSH 配置页点「启动」才清除标记并重新 boot。
+	 * 缺省 undefined/false：保持按需自动启动的历史语义。
+	 */
+	dshManualStopped?: boolean;
+
 	/**
 	 * 远端项目 trust 决策表（P4.4b）：每条记录 = 「某主机的某个远端项目根」被信任/拒绝过。
 	 *
@@ -819,12 +926,34 @@ export type AppSettings = WebRemoteSettings & {
 	 * 渲染层的通用 `settings:update` 不得携带这一段（否则等于绕过 trust 域的边界校验）。
 	 */
 	remoteProjectTrust?: RemoteProjectTrustRecord[];
+
+	/**
+	 * DSH agent-team 实验预设（默认关）：开启后 DSH host 组合追加官方
+	 * @deepseek-ai/dsh-experimental-agent-team-profile（启用 Team 域 spawn_teammate
+	 * 等工具，并禁用 subagent/subagent_fork 工具——同一组合层后行覆盖先行）。
+	 * 仅在 host fork 时读取（--dsh-agent-team=1）：变更后需重启 DSH host 生效，
+	 * 对已运行会话不变。缺省 undefined/false = 完全等同现状（不注入任何行）。
+	 */
+	dshAgentTeamPreset?: boolean;
+
+	/**
+	 * DSH runtime 迁移提示是否已展示过（一次性提示的持久化闩，#317）。
+	 *
+	 * 渲染层展示「runtime 不在 + 存量 dsh 会话」提示前读取；展示后立即写 true，
+	 * 跨重启不再重弹（否则每次启动都弹，提示变成骚扰）。缺省 undefined/false =
+	 * 还没提示过。展示即置位而非「用户点过入口」：错过 toast 的用户仍可从设置页
+	 * 的 DSH 安装引导进入，不为此保持打扰。
+	 */
+	dshRuntimeMigrationNoticeShown?: boolean;
+
 	/**
 	 * ACP 多后端总开关：默认 false（opt-in）——pi 用户不承受任何 ACP 运行时成本，
 	 * 关闭时主进程不创建 AcpAgentManager、不注册进 CompositeAgentGateway，新建会话也无 ACP 入口。
 	 * 变更重启后生效（热切换会牵动运行中会话生命周期，首版不做）；已登记 acpTools 不受影响，重新开启即恢复。
 	 */
 	acpEnabled?: boolean;
+	/** 是否显示后台发现的外部 ACP 历史会话，默认关闭。 */
+	acpShowDiscoveredSessions?: boolean;
 	/**
 	 * ACP agent CLI 工具登记表（backend=acp 会话的驱动器）：gemini --acp /
 	 * opencode acp / kimi acp / codex-acp 等。仅在 acpEnabled=true 时被读取。数组保序（展示=登记顺序）；
@@ -837,6 +966,10 @@ export type AppSettings = WebRemoteSettings & {
 	 * 新建会话握手成功后自动重放；session/load 恢复的会话不覆盖（agent 自己会恢复）。
 	 * **不含模型**（category=model/model_config 一律不记）：模型仍随 CLI/会话默认。
 	 * 删除工具时由 acp:tools-save 链路清理对应条目；值来自 agent 回传，入参仍按不可信消毒。
+	 *
+	 * **语义键 `permissionLevel`**（可选）：值为归一权限档（`read-only`/`ask`/`accept-edits`/`auto`/`bypass`），
+	 * 与 `toolId → optionId → 原始值` 并存——原始值表达「这家 CLI 上次选了哪个值」，语义键表达
+	 * 「我习惯哪一档」，换一家 agent 时后者仍可沿用。非法值在加载/更新边界丢弃（不拒绝整表）。
 	 */
 	acpToolConfigDefaults?: Record<string, Record<string, string | boolean>>;
 	/**
@@ -855,7 +988,7 @@ export type AppSettings = WebRemoteSettings & {
 	acpPromptTurnTimeoutMs?: number;
 	/**
 	 * ACP 回合失败自动重试：关掉后失败直接收口（行为回退到未引入自动重试的版本）。
-	 * 缺省 undefined = 代码内默认 true（与 pi 的 retry.enabled 对齐）。
+	 * 缺省 undefined = 代码内默认 true（与 pi 的 retry.enabled、DSH 的内置重试对齐）。
 	 */
 	acpTurnRetryEnabled?: boolean;
 	/** 自动重试次数上限（每回合）。缺省 undefined = 代码内默认 2；0 等同只试一次。 */
@@ -1043,6 +1176,7 @@ export function createDefaultAppSettings(): AppSettings {
 		autoSessionTitle: true,
 		busySendDelivery: "steer",
 		tpsDisplayMode: "streaming",
+		hiddenComposerMetrics: [],
 		// 遗留字段：快捷消息已改存独立配置文件 userData/quick-messages.json（见 useQuickMessages），
 		// 这里保留字段只为满足 AppSettings 类型，内容不再被读取。
 		quickMessages: [],
@@ -1057,6 +1191,7 @@ export function createDefaultAppSettings(): AppSettings {
 		gitCommitMessageProvider: "",
 		gitCommitMessageModel: "",
 		gitExecutablePath: "",
+		dshRunnerNodePath: "",
 		closeToTray: true,
 		singleInstance: true,
 		enableNotifications: true,
@@ -1074,8 +1209,9 @@ export function createDefaultAppSettings(): AppSettings {
 		showThinking: true,
 		// 流式对话行为：默认自动展开中间过程（与 SettingsStore 一致）
 		expandInterimDuringStream: true,
-		// 过程组显示默认开启：与主进程 SettingsStore 默认一致，首屏即按过程组渲染
-		processGroupDisplay: true,
+		// 最新过程组默认不自动展开（与主进程 SettingsStore 一致）：组头已报「正在…」与实时详情，
+		// 组体收起时才不会让长过程把结论顶出屏幕
+		expandLatestProcessGroup: false,
 		showDevTools: false,
 		developerDiagnostics: false,
 		// Electron Chromium 沙箱默认关，与主进程历史兼容策略一致
@@ -1096,6 +1232,7 @@ export function createDefaultAppSettings(): AppSettings {
 		wslEnabled: false,
 		wslDistro: "Ubuntu",
 		wslUser: "root",
+		telemetryEnabled: true,
 		webServiceEnabled: false,
 		webServiceHost: "0.0.0.0",
 		webServicePort: 8765,
@@ -1128,9 +1265,9 @@ export function createDefaultAppSettings(): AppSettings {
 		floatingBallSnapToEdge: true,
 		// 闲置 agent 自动释放：与 main SettingsStore 默认值保持一致，避免启动时闪烁
 		idleAgentAutoRelease: true,
-		idleAgentKeepCount: 5,
-		idleAgentTimeoutMin: 60,
-		standbyRuntimeEnabled: true,
+		idleAgentKeepCount: 1,
+		idleAgentTimeoutMin: 5,
+		standbyRuntimeEnabled: false,
 		// session-store 读取路径默认开启（条目表落盘后收益已证明，见 docs/archive/plans/session-data-plane-plan.md §8.11）：
 		// 渲染层不展示这个开关，但默认值必须与 main SettingsStore 一致，避免读到 undefined 而误判为关闭。
 		sessionStoreEnabled: true,
@@ -1182,6 +1319,7 @@ export function createDefaultAppSettings(): AppSettings {
 		catalogAutoUpdate: true,
 		// 与主进程 defaultSettings 保持一致：更新源默认 GitHub 官方，自定义镜像前缀留空
 		updateSource: "github",
+		customUpdateSourceUrl: "",
 		// 与主进程 defaultSettings 保持一致：offline 默认关，让模型目录随启动刷新
 		piRpcOffline: false,
 		piRpcNoExtensions: false,
