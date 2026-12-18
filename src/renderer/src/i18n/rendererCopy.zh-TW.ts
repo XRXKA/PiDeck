@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 9bc0de165e03e0a3aec691e7653fa8c6c275ae69e7e0796954b745b90cd4bebd（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: e76e3eaff8bacb0efabb4adc0fbbab8ecb25675e86b6969e92a535da694fc99b（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -4013,6 +4013,15 @@ export const zhTW: Record<TranslationKey, string> = {
 	"drawer.collapsePanel": "摺疊面板",
 	"drawer.collapseAllDirs": "收起全部目錄",
 	"drawer.revealActiveFile": "定位當前編輯檔案",
+	"drawer.toolbarBtnIssueFilter": "按 Issue 篩選",
+	"drawer.toolbarBtnRepoFilter": "按倉庫篩選",
+	"drawer.toolbarBtnSort": "檔案排序",
+	"drawer.toolbarBtnCompactPackages": "摺疊中間包",
+	"drawer.toolbarBtnSearch": "搜尋檔案",
+	"drawer.toolbarBtnOpenFolder": "開啟資料夾",
+	"drawer.toolbarBtnRefresh": "重新整理",
+	"drawer.toolbarBtnRevealActiveFile": "定位當前檔案",
+	"drawer.toolbarBtnCollapseAll": "收起全部目錄",
 	"drawer.expandAllDirs": "展開全部目錄",
 	"drawer.sourceControl": "原始碼管理",
 	"drawer.rpcLog": "RPC 日誌",
@@ -5030,6 +5039,14 @@ export const zhTW: Record<TranslationKey, string> = {
 	"settings.wallpaperEngineUnsupported": "此裝置不支援播放",
 	"settings.wallpaperEnginePlaybackFailed": "影片桌布無法在此裝置上播放（可能缺少對應解碼器），改為顯示預覽圖；沒有預覽圖時不顯示桌布",
 	"settings.wallpaperEngineUnreadable": "無法讀取該目錄",
+	"settings.themeFollowWallpaper": "主題跟隨桌布變化",
+	"settings.themeFollowWallpaperDesc": "從當前影片桌布或背景圖中提取主色，並採用溫和的反差色溫文字與強調色，兼顧氛圍與閱讀清晰度",
+	"settings.themeFollowWallpaperMode": "桌布取色模式",
+	"settings.themeFollowWallpaperModeDesc": "影片桌布可隨播放畫面每 2~3 秒平滑變色，或僅按初始主色保持穩定",
+	"settings.themeFollowWallpaperModeDynamic": "隨畫面平滑變化",
+	"settings.themeFollowWallpaperModeStatic": "僅按初始主色固定",
+	"settings.themeFollowWallpaperAutoScheme": "自動隨桌布切換明暗",
+	"settings.themeFollowWallpaperAutoSchemeDesc": "開啟後根據桌布整體亮度自動切換淺色或深色主題；關閉則保持當前明暗模式",
 	"settings.sectionCustomThemes": "自定義主題",
 	"settings.customThemesDesc": "主題是 userData/custom-themes/ 目錄下的 JSON 檔案（token 白名單色板，亮暗雙檔）。可在此新建/編輯，或點「AI 開發指南」生成指南讓 AI 幫你寫。",
 	"settings.customThemesNew": "新建主題",
@@ -5538,6 +5555,10 @@ export const zhTW: Record<TranslationKey, string> = {
 	"settings.fileTabOpenModeDesc": "設定從檔案樹或搜尋結果中單擊檔案時，開啟為常駐標籤頁還是臨時預覽標籤頁。",
 	"settings.fileTabOpenMode.permanent": "常駐標籤頁（預設）",
 	"settings.fileTabOpenMode.preview": "臨時預覽（單擊替換，雙擊常駐）",
+	"settings.docxOpenMode": "Word (.docx) 開啟模式",
+	"settings.docxOpenModeDesc": "預設以輕量只讀模式開啟 Word 文件，不載入編輯引擎以提升開啟與切換標籤頁速度。",
+	"settings.docxOpenMode.readonly": "快速只讀（預設，支援目錄與搜尋）",
+	"settings.docxOpenMode.edit": "完整編輯（支援修改與儲存）",
 	"settings.fileOpenTool": "檔案開啟方式",
 	"settings.fileOpenToolDesc": "按檔案型別選擇點選本地檔案時的預設開啟方式。",
 	"settings.fileOpenTool.builtin": "內建應用",

@@ -113,6 +113,7 @@ export const GitTab = memo(function GitTab(props: GitTabProps) {
 			{draft.enableGitManagement && (
 				<>
 					<SettingRow
+						anchor="git-diff-open-tool"
 						title={
 							<>
 								<span>{t("settings.gitDiffOpenTool")}</span>

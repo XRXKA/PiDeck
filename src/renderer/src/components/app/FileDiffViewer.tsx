@@ -218,6 +218,8 @@ export function FileDiffViewer(props: {
 		setDirty(false);
 		reportDirty(false);
 		setPreview(defaultPreview);
+		setHlCount(0);
+		setMdSearchOpen(false);
 		// 清掉上一个文件的 Blob URL（媒体预览随 tab 切换失效）
 		revokeMediaUrl();
 		setMediaUrl(null);
@@ -620,13 +622,13 @@ export function FileDiffViewer(props: {
 					)}
 					{!isDiffMode && !loading && !error && (
 						<FileViewerActionControls
-							canSearch={(preview && isMarkdown) || (!preview && !dedicatedPreview)}
+							canSearch={(preview && isMarkdown) || (!preview && !dedicatedPreview) || officePreviewKind === "docx"}
 							searchActive={preview && isMarkdown ? mdSearchOpen : false}
 							onSearch={() => (preview && isMarkdown ? setMdSearchOpen((open) => !open) : void requestEditorFind())}
-							canZoom={(preview && isMarkdown) || (!preview && !dedicatedPreview) || isImage || (preview && isSvg)}
+							canZoom={(preview && isMarkdown) || (!preview && !dedicatedPreview) || isImage || (preview && isSvg) || officePreviewKind === "docx"}
 							zoomPercent={viewerZoom}
 							onZoomChange={setViewerZoom}
-							canHighlight={(preview && isMarkdown) || (!preview && !dedicatedPreview)}
+							canHighlight={(preview && isMarkdown) || (!preview && !dedicatedPreview) || officePreviewKind === "docx"}
 							userHighlightCount={hlCount}
 							onToggleSelectionHighlight={() => setHlCount((c) => requestEditorToggleHighlight() ?? c)}
 							onClearHighlights={() => setHlCount((c) => requestEditorClearHighlights() ?? c)}
@@ -719,7 +721,21 @@ export function FileDiffViewer(props: {
 						{/* CSV/TSV：解析成二维表格（引号感知，行/列上限内截断） */}
 						{!isDiffMode && preview && isCsv && <CsvPreview key={`${props.filePath}:${reloadNonce}`} content={content} onChange={readOnlyView ? undefined : handleEditorChange} />}
 						{/* Office/压缩包：自带读盘 + lazy 解析器，父层不再读第二遍 */}
-						{!isDiffMode && officePreviewKind && <BinaryFilePreview key={`${props.filePath}:${reloadNonce}`} kind={officePreviewKind} filePath={fileAccessPath} fileAccessScope={props.fileAccessScope} readOnly={readOnlyView} theme={props.theme} onDirtyChange={setDirty} />}
+						{!isDiffMode && officePreviewKind && (
+							<BinaryFilePreview
+								key={`${props.filePath}:${reloadNonce}`}
+								kind={officePreviewKind}
+								filePath={fileAccessPath}
+								fileAccessScope={props.fileAccessScope}
+								reloadNonce={reloadNonce}
+								readOnly={readOnlyView}
+								theme={props.theme}
+								zoomPercent={viewerZoom}
+								onZoomChange={setViewerZoom}
+								onUserHighlightCountChange={setHlCount}
+								onDirtyChange={setDirty}
+							/>
+						)}
 						{/* SVG 预览：文本内容直接编码为 data URL（无 Blob 生命周期管理） */}
 						{!isDiffMode && preview && isSvg && (
 							<div className="file-diff-media-preview">
@@ -730,6 +746,7 @@ export function FileDiffViewer(props: {
 						{!isDiffMode && preview && isMarkdown && (
 							<Suspense fallback={<ViewerLoadingFallback />}>
 								<MarkraMarkdownEditor
+									key={props.filePath}
 									value={content}
 									filePath={props.filePath}
 									readOnly={readOnlyView}
@@ -750,6 +767,7 @@ export function FileDiffViewer(props: {
 							<div style={{ height: "100%", flexDirection: "column" }}>
 								<Suspense fallback={<ViewerLoadingFallback />}>
 									<MonacoEditor
+										key={props.filePath}
 										value={content}
 										lineSeparator={lineSeparatorRef.current}
 										language={language}

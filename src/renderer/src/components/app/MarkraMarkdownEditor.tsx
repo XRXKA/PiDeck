@@ -36,8 +36,8 @@ import "../../../../../vendor/markra/editor/src/markraEditor.css";
 import "../../styles/markra-theme.css";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
-import { setEditorFindHandler } from "../../utils/editorFindBridge";
-import { setEditorHighlightHandlers } from "../../utils/editorHighlightBridge";
+import { registerEditorFindHandler } from "../../utils/editorFindBridge";
+import { registerEditorHighlightHandlers } from "../../utils/editorHighlightBridge";
 import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { Button } from "../ui-shadcn/button";
@@ -166,6 +166,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 
 	/** 打开查找框并自动带入当前选中文本（修复 Markra 选中后按 Ctrl+F 不直接搜索的问题）。 */
 	const openFindWithSelection = useCallback(() => {
+		if (!paperRef.current?.isConnected || paperRef.current.closest(".hidden")) return false;
 		const view = viewRef.current;
 		if (view) {
 			const main = view.state.selection.main;
@@ -186,28 +187,31 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	}, [runSearch]);
 
 	useEffect(() => {
-		setEditorFindHandler(() => openFindWithSelection());
-		setEditorHighlightHandlers({
-			toggleSelection: () => {
-				const view = viewRef.current;
-				if (!view) return 0;
-				const main = view.state.selection.main;
-				view.dispatch({ effects: toggleUserHighlightEffect.of({ from: main.from, to: main.to }) });
-				const count = countUserHighlights(view);
-				onUserHighlightCountChangeRef.current?.(count);
-				return count;
+		const unregisterFind = registerEditorFindHandler(() => openFindWithSelection());
+		const unregisterHighlight = registerEditorHighlightHandlers(
+			{
+				toggleSelection: () => {
+					const view = viewRef.current;
+					if (!view) return 0;
+					const main = view.state.selection.main;
+					view.dispatch({ effects: toggleUserHighlightEffect.of({ from: main.from, to: main.to }) });
+					const count = countUserHighlights(view);
+					onUserHighlightCountChangeRef.current?.(count);
+					return count;
+				},
+				clearAll: () => {
+					const view = viewRef.current;
+					if (!view) return 0;
+					view.dispatch({ effects: clearUserHighlightsEffect.of() });
+					onUserHighlightCountChangeRef.current?.(0);
+					return 0;
+				},
 			},
-			clearAll: () => {
-				const view = viewRef.current;
-				if (!view) return 0;
-				view.dispatch({ effects: clearUserHighlightsEffect.of() });
-				onUserHighlightCountChangeRef.current?.(0);
-				return 0;
-			},
-		});
+			() => Boolean(paperRef.current?.isConnected && !paperRef.current.closest(".hidden")),
+		);
 		return () => {
-			setEditorFindHandler(null);
-			setEditorHighlightHandlers(null);
+			unregisterFind();
+			unregisterHighlight();
 		};
 	}, [openFindWithSelection]);
 
@@ -303,6 +307,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (!isEditorFindShortcut(event)) return;
+			if (!paperRef.current?.isConnected || paperRef.current.closest(".hidden")) return;
 			const target = event.target instanceof Element ? event.target : null;
 			if (target?.closest(".monaco-editor")) return;
 			if (isEditableTarget(target) && !paperRef.current?.contains(target) && !searchInputRef.current?.contains(target)) return;

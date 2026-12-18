@@ -5,6 +5,8 @@ import { ensureI18nLocale, isI18nLocaleLoaded, resolveLocale, setI18nLocale } fr
 import type { AppSettings } from "../../../../shared/types";
 import { applyAppearanceWithTransition } from "./appearanceTransition";
 import { isVideoWallpaperActive } from "./videoWallpaper";
+import { useStaticWallpaperColorSampler } from "./useWallpaperColorSampler";
+import { buildWallpaperDynamicTokens, getWallpaperColorSample, resolveWallpaperEffectiveDark, subscribeWallpaperColorSample, type WallpaperColorSample } from "./wallpaperDynamicTheme";
 
 // 壁纸模式已注入的 token 键（effect 重跑/清除设置时需要跨运行保留，避免漏清）
 let injectedWallpaperTokens = new Set<string>();
@@ -118,6 +120,8 @@ export function applyFontSizeAttributes(root: HTMLElement, settings: AppSettings
 export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: { settings: AppSettings; systemLanguage: string | null; settingsLoaded: boolean }): void {
 	// 启动默认值和首次权威 settings 都直接应用；只有此后用户/系统触发的切换才播放动画。
 	const hasAppliedAuthoritativeAppearanceRef = useRef(false);
+	const pendingAppearanceTransitionRef = useRef(false);
+	const syncWallpaperTokensRef = useRef<(() => void) | null>(null);
 	// 系统明暗（prefers-color-scheme）与跟随时间当前时刻提为 state：驱动 resolvedTheme 重算。
 	const [systemPrefersDark, setSystemPrefersDark] = useState(() => Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches));
 	const [scheduleNow, setScheduleNow] = useState<Date | null>(null);
@@ -128,6 +132,21 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 		systemPrefersDark,
 		now: scheduleNow ?? undefined,
 	});
+	const videoWallpaperActive = isVideoWallpaperActive(settings);
+	const hasAnyWallpaper = Boolean(settings.backgroundImage) || videoWallpaperActive;
+	const followWallpaperEnabled = Boolean(settings.themeFollowWallpaper) && hasAnyWallpaper;
+	useStaticWallpaperColorSampler({
+		enabled: Boolean(settings.themeFollowWallpaper),
+		backgroundImage: settings.backgroundImage,
+		videoWallpaperActive,
+	});
+	const [wallpaperSample, setWallpaperSample] = useState<WallpaperColorSample | null>(() => getWallpaperColorSample());
+	useEffect(() => {
+		setWallpaperSample(getWallpaperColorSample());
+		return subscribeWallpaperColorSample(setWallpaperSample);
+	}, []);
+	const effectiveIsDark = resolveWallpaperEffectiveDark(followWallpaperEnabled ? wallpaperSample : null, resolvedTheme === "dark", Boolean(settings.themeFollowWallpaperAutoScheme));
+	const effectiveTheme = effectiveIsDark ? "dark" : "light";
 
 	const resolvedLocale = resolveLocale(settings.language, systemLanguage ?? undefined);
 	// 词典按需加载后，切语言可能要先加载另一份 chunk：已加载时仍同步生效（绘制前），
@@ -186,7 +205,15 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 		// data-theme(浅暗) + data-appearance(表面色板) + data-accent(主题自带主色)。
 		// 保持直调字面 applyAppearanceAttributes(document.documentElement, …)：wallpaperThemeSync
 		// 契约扫描锚定该语句定位本 effect，改形状会误报「effect not found」。
-		const apply = () => applyAppearanceAttributes(document.documentElement, settings, systemPrefersDark);
+		pendingAppearanceTransitionRef.current = true;
+		const apply = () => {
+			applyAppearanceAttributes(document.documentElement, settings, systemPrefersDark);
+			if (followWallpaperEnabled && settings.themeFollowWallpaperAutoScheme) {
+				document.documentElement.dataset.theme = effectiveTheme;
+			}
+			pendingAppearanceTransitionRef.current = false;
+			syncWallpaperTokensRef.current?.();
+		};
 		// 启动默认值 → 权威 settings 的两次应用都不做页面快照；否则窗口尚未激活时
 		// Chromium 会跳过动画，并把 ready rejection 泄漏成全局「未处理异常」。
 		applyAppearanceWithTransition({
@@ -199,7 +226,7 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 		if (settingsLoaded) hasAppliedAuthoritativeAppearanceRef.current = true;
 		// 依赖 theme 与 accent：只改主题色时也必须重新应用 data-accent（否则界面不变）
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- settings 是整对象入参，列全字段反而脆弱；与既有行为一致（见 App.tsx 迁出前同注释）
-	}, [resolvedTheme, settings.theme, settings.themeScheduleLightStart, settings.themeScheduleDarkStart, settings.accent, settings.themeStyle, settings.themePalette, settingsLoaded, systemPrefersDark]);
+	}, [resolvedTheme, effectiveTheme, followWallpaperEnabled, settings.themeFollowWallpaperAutoScheme, settings.theme, settings.themeScheduleLightStart, settings.themeScheduleDarkStart, settings.accent, settings.themeStyle, settings.themePalette, settingsLoaded, systemPrefersDark]);
 
 	// 外观主题自定义覆盖 + 换肤背景图统一管理（原两个 effect 互相清除：
 	// 皮肤 effect 清 token 时误清壁纸注入、背景 effect 的 else 分支又误清皮肤 bg 键——
@@ -212,6 +239,7 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 		// 错档 token 注入 inline 样式并压过样式表，亮暗切换后界面停留在上一档。
 		// resolvedTheme 与 applyAppearanceAttributes 写入 data-theme 用同一输入派生，等价且即时。
 		const isDark = resolvedTheme === "dark";
+		const wallpaperIsDark = effectiveIsDark;
 		const BG_TOKENS = [
 			"--color-bg-app",
 			"--color-bg-sidebar",
@@ -231,75 +259,93 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 			"--color-chat-table-bg",
 		];
 
-		// 1. 自定义外观主题覆盖：customThemeOverrides 总是叠加在内置外观主题之上
-		//    （inline 样式优先于 stylesheet 的 [data-appearance] 块，语义=「自定义压过内置」）。
-		//    内置主题（classic-green/graphite/sea-blue/warm-beige）的表面色板由 CSS
-		//    [data-appearance] 块承担，这里不再注入内置皮肤变量，避免 inline 与样式表互相覆盖。
-		//    注入逻辑与设置弹窗预览共用 applyCustomThemeTokens（见上）。
-		applyCustomThemeTokens(root, settings, isDark);
+		const syncTokens = () => {
+			// 1. 自定义外观主题覆盖：customThemeOverrides 总是叠加在内置外观主题之上
+			//    （inline 样式优先于 stylesheet 的 [data-appearance] 块，语义=「自定义压过内置」）。
+			//    内置主题（classic-green/graphite/sea-blue/warm-beige）的表面色板由 CSS
+			//    [data-appearance] 块承担，这里不再注入内置皮肤变量，避免 inline 与样式表互相覆盖。
+			//    注入逻辑与设置弹窗预览共用 applyCustomThemeTokens（见上）。
+			applyCustomThemeTokens(root, settings, isDark);
 
-		// 2. 换肤背景图：遮罩同色渐变（浅白/暗黑）+ 壁纸模式 token 半透明注入。
-		//    存储语义=图片可见度（0=全遮，1=图全显）；滑块 80% → 遮罩 0.2 → 图 80% 透出。
-		// Wallpaper Engine 视频壁纸与静态图共用同一套壁纸模式（面板透明度档位/遮罩），
-		// 视频本身由 WallpaperVideoLayer 渲染；视频生效时不再挂静态图，避免两层同时解码。
-		const videoWallpaper = isVideoWallpaperActive(settings);
-		root.dataset.bgImage = settings.backgroundImage ? "on" : "off";
-		if (videoWallpaper) root.dataset.bgImage = "on";
-		if (settings.backgroundImage || videoWallpaper) {
-			// 采样前先摘掉上一轮注入的壁纸 token：inline style 在 cascade 上压过
-			// :root[data-theme="dark"] 样式表，不摘的话 getComputedStyle 读到的是
-			// 上一轮主题烤进的旧值，重注入又基于旧值——背景被永久焊死在注入时的
-			// 明暗（暗色启动后亮色坏、亮色启动后暗色坏，即主题互相「打架」的根因）。
-			for (const k of injectedWallpaperTokens) root.style.removeProperty(k);
-			injectedWallpaperTokens.clear();
-			injectedWallpaperValues.clear();
-			if (settings.backgroundImage && !videoWallpaper) root.style.setProperty("--app-bg-image", `url("pideck-bg://local/${encodeURIComponent(settings.backgroundImage)}")`);
-			else root.style.removeProperty("--app-bg-image");
-			const alpha = Math.min(1, Math.max(0, 1 - settings.backgroundImageOpacity));
-			// 面板不透明度与遮罩同步并加 10% 基础偏移（面板更实一点，可读性更好）：
-			// 滑块 80% → 面板 30%；100% → 10%（图完整显示）；0% → 100%（纯色）
-			const panelMix = Math.min(100, Math.round(alpha * 100) + 10);
-			const rgb = isDark ? "0,0,0" : "255,255,255";
-			root.style.setProperty("--app-bg-mask", `linear-gradient(rgba(${rgb},${alpha}), rgba(${rgb},${alpha}))`);
-			// 半透明 token：getComputedStyle 取当前计算值（含皮肤覆盖）→ 静态 color-mix，无循环引用。
-			// 壁纸模式下所有面板统一用 --color-bg-app 作基色 + 同一个 panelMix，
-			// 保证侧栏/会话区/抽屉透出的图片明暗完全一致
-			const cs = getComputedStyle(root);
-			const base = cs.getPropertyValue("--color-bg-app").trim();
-			// 供弹窗覆盖规则使用：纯色基色 + 面板不透明度（弹窗 = 面板 + 10% 更实）
-			if (base) root.style.setProperty("--wallpaper-base", base);
-			root.style.setProperty("--wallpaper-panel-alpha", `${panelMix}%`);
-			for (const k of BG_TOKENS) {
-				const v = cs.getPropertyValue(k).trim();
-				if (v) {
-					const wallpaperValue = `color-mix(in srgb, ${base} ${panelMix}%, transparent)`;
-					root.style.setProperty(k, wallpaperValue);
-					injectedWallpaperTokens.add(k);
-					injectedWallpaperValues.set(k, wallpaperValue);
+			// 2. 换肤背景图：遮罩同色渐变（浅白/暗黑）+ 壁纸模式 token 半透明注入。
+			//    存储语义=图片可见度（0=全遮，1=图全显）；滑块 80% → 遮罩 0.2 → 图 80% 透出。
+			// Wallpaper Engine 视频壁纸与静态图共用同一套壁纸模式（面板透明度档位/遮罩），
+			// 视频本身由 WallpaperVideoLayer 渲染；视频生效时不再挂静态图，避免两层同时解码。
+			const videoWallpaper = isVideoWallpaperActive(settings);
+			root.dataset.bgImage = settings.backgroundImage ? "on" : "off";
+			if (videoWallpaper) root.dataset.bgImage = "on";
+			if (settings.backgroundImage || videoWallpaper) {
+				// 采样前先摘掉上一轮注入的壁纸 token：inline style 在 cascade 上压过
+				// :root[data-theme="dark"] 样式表，不摘的话 getComputedStyle 读到的是
+				// 上一轮主题烤进的旧值，重注入又基于旧值——背景被永久焊死在注入时的
+				// 明暗（暗色启动后亮色坏、亮色启动后暗色坏，即主题互相「打架」的根因）。
+				for (const k of injectedWallpaperTokens) root.style.removeProperty(k);
+				injectedWallpaperTokens.clear();
+				injectedWallpaperValues.clear();
+				if (followWallpaperEnabled && wallpaperSample) {
+					const dynamicTokens = buildWallpaperDynamicTokens(wallpaperSample.seedArgb, wallpaperIsDark);
+					for (const [k, v] of Object.entries(dynamicTokens)) {
+						root.style.setProperty(k, v);
+						injectedWallpaperTokens.add(k);
+						injectedWallpaperValues.set(k, v);
+					}
 				}
+				if (settings.backgroundImage && !videoWallpaper) root.style.setProperty("--app-bg-image", `url("pideck-bg://local/${encodeURIComponent(settings.backgroundImage)}")`);
+				else root.style.removeProperty("--app-bg-image");
+				const alpha = Math.min(1, Math.max(0, 1 - settings.backgroundImageOpacity));
+				// 面板不透明度与遮罩同步并加 10% 基础偏移（面板更实一点，可读性更好）：
+				// 滑块 80% → 面板 30%；100% → 10%（图完整显示）；0% → 100%（纯色）
+				const panelMix = Math.min(100, Math.round(alpha * 100) + 10);
+				const rgb = wallpaperIsDark ? "0,0,0" : "255,255,255";
+				root.style.setProperty("--app-bg-mask", `linear-gradient(rgba(${rgb},${alpha}), rgba(${rgb},${alpha}))`);
+				// 半透明 token：getComputedStyle 取当前计算值（含皮肤覆盖）→ 静态 color-mix，无循环引用。
+				// 壁纸模式下所有面板统一用 --color-bg-app 作基色 + 同一个 panelMix，
+				// 保证侧栏/会话区/抽屉透出的图片明暗完全一致
+				const cs = getComputedStyle(root);
+				const base = cs.getPropertyValue("--color-bg-app").trim();
+				// 供弹窗覆盖规则使用：纯色基色 + 面板不透明度（弹窗 = 面板 + 10% 更实）
+				if (base) root.style.setProperty("--wallpaper-base", base);
+				root.style.setProperty("--wallpaper-panel-alpha", `${panelMix}%`);
+				for (const k of BG_TOKENS) {
+					const v = cs.getPropertyValue(k).trim();
+					if (v) {
+						const wallpaperValue = `color-mix(in srgb, ${base} ${panelMix}%, transparent)`;
+						root.style.setProperty(k, wallpaperValue);
+						injectedWallpaperTokens.add(k);
+						injectedWallpaperValues.set(k, wallpaperValue);
+					}
+				}
+				// Select/Dropdown/Popover 会 portal 到 body，不能继承 DialogContent 的局部变量。
+				// 单独给浮层保留 92% 以上的底色，避免半透明面板 token 让菜单内容透出并误读为“透明坏了”。
+				const floatingMix = Math.max(92, Math.min(100, panelMix + 40));
+				const popoverValue = `color-mix(in srgb, ${base} ${floatingMix}%, transparent)`;
+				root.style.setProperty("--color-bg-popover", popoverValue);
+				root.style.setProperty("--wallpaper-floating-alpha", `${floatingMix}%`);
+				injectedWallpaperTokens.add("--color-bg-popover");
+				injectedWallpaperValues.set("--color-bg-popover", popoverValue);
+			} else {
+				root.style.removeProperty("--app-bg-image");
+				root.style.removeProperty("--app-bg-mask");
+				// 只清本 effect 注入过的壁纸 token，绝不误清皮肤设置的 bg 键
+				for (const k of injectedWallpaperTokens) root.style.removeProperty(k);
+				injectedWallpaperTokens.clear();
+				injectedWallpaperValues.clear();
+				root.style.removeProperty("--wallpaper-base");
+				root.style.removeProperty("--wallpaper-panel-alpha");
+				root.style.removeProperty("--wallpaper-floating-alpha");
 			}
-			// Select/Dropdown/Popover 会 portal 到 body，不能继承 DialogContent 的局部变量。
-			// 单独给浮层保留 92% 以上的底色，避免半透明面板 token 让菜单内容透出并误读为“透明坏了”。
-			const floatingMix = Math.max(92, Math.min(100, panelMix + 40));
-			const popoverValue = `color-mix(in srgb, ${base} ${floatingMix}%, transparent)`;
-			root.style.setProperty("--color-bg-popover", popoverValue);
-			root.style.setProperty("--wallpaper-floating-alpha", `${floatingMix}%`);
-			injectedWallpaperTokens.add("--color-bg-popover");
-			injectedWallpaperValues.set("--color-bg-popover", popoverValue);
-		} else {
-			root.style.removeProperty("--app-bg-image");
-			root.style.removeProperty("--app-bg-mask");
-			// 只清本 effect 注入过的壁纸 token，绝不误清皮肤设置的 bg 键
-			for (const k of injectedWallpaperTokens) root.style.removeProperty(k);
-			injectedWallpaperTokens.clear();
-			injectedWallpaperValues.clear();
-			root.style.removeProperty("--wallpaper-base");
-			root.style.removeProperty("--wallpaper-panel-alpha");
-			root.style.removeProperty("--wallpaper-floating-alpha");
+		};
+
+		syncWallpaperTokensRef.current = syncTokens;
+		// startViewTransition 异步写入 data-theme / data-palette 前，getComputedStyle(root)
+		// 会读到旧明暗/旧配色的 --color-bg-app 并把错色烤进 inline style 导致颜色严重偏移；
+		// 过渡挂起期间跳过本次提前采样，由上方 apply() 在写入新属性后立即调用 syncTokens()。
+		if (!pendingAppearanceTransitionRef.current) {
+			syncTokens();
 		}
 		// resolvedTheme 必须进依赖：系统明暗翻转/时间边界到达时壁纸 inline token 要按新明暗重算，
 		// 否则上一主题烤进的 color-mix 基色焊死在 root.style 上压过样式表（issue #297）
-	}, [resolvedTheme, settings.themePalette, settings.theme, settings.customTheme, settings.customThemeOverrides, settings.backgroundImage, settings.backgroundImageOpacity, settings.weWorkshopDir, settings.weWallpaperId]);
+	}, [resolvedTheme, effectiveTheme, effectiveIsDark, followWallpaperEnabled, wallpaperSample, settings.themePalette, settings.theme, settings.customTheme, settings.customThemeOverrides, settings.backgroundImage, settings.backgroundImageOpacity, settings.weWorkshopDir, settings.weWallpaperId]);
 
 	// 字号与命名字体预设由 data 属性选择 CSS token；只有 custom 字体需要注入用户输入。
 	useEffect(() => {

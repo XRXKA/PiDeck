@@ -6,7 +6,7 @@ import { ipcChannels } from "../../shared/ipc";
 import { APP_DISPLAY_NAME_MAX_LENGTH, CUSTOM_LOGO_DATA_URL_MAX_LENGTH } from "../../shared/types/settings";
 import { DEFAULT_IMAGE_GEN_OUTPUT_FORMAT, DEFAULT_IMAGE_GEN_SIZE, DEFAULT_IMAGE_GEN_WATERMARK, parseImageGenOutputFormat, parseImageGenSize, parseImageGenWatermark } from "../../shared/imageGenParams";
 import { DEFAULT_RECENT_PAGE_SIZE, DEFAULT_SESSION_PAGE_SIZE, normalizeSidebarPageSize } from "../../shared/sidebarPaging";
-import { createDefaultFileOpenToolByType, FILE_OPEN_TYPE_CATEGORIES, type FileOpenToolByType } from "../../shared/fileOpenTool";
+import { createDefaultFileOpenToolByType, FILE_OPEN_TYPE_CATEGORIES, normalizeFileOpenEnums, sanitizeFileOpenPatch, type FileOpenToolByType } from "../../shared/fileOpenTool";
 import { createDefaultExternalEditorSettings, createDefaultSoundAlertSettings, DEFAULT_PET_SCALE, DEFAULT_TOAST_DURATION_MS, TOAST_DURATION_STICKY_MS, normalizeSoundAlertSettings, type AppSettings, type TerminalConfirmCloseMode, type TerminalCursorStyle, type TerminalThemeId } from "../../shared/types";
 import { normalizePinnedSessionIds } from "../../shared/pinnedSessions";
 import { normalizeSessionSortMode } from "../../shared/sessionSort";
@@ -158,17 +158,15 @@ const defaultSettings: AppSettings = {
 	backgroundImageOpacity: 0.8,
 	weWorkshopDir: "",
 	weWallpaperId: "",
+	themeFollowWallpaper: false,
+	themeFollowWallpaperMode: "dynamic",
+	themeFollowWallpaperAutoScheme: false,
 	language: "system",
-	// 默认最大化：与历史 createWindow 在 ready-to-show 后 maximize() 的行为一致
-	// （1480×960 只是最大化前的兜底尺寸，不是最终展示态）
 	startupWindowMode: "last",
 	piEnvironmentChecked: false,
 	sessionTabOpenMode: "preview",
-	// 草稿本按项目隔离：切项目时右栏草稿随之切换；「全局」为所有项目共用一份
 	scratchPadScope: "project",
-	// 侧栏分组标题栏冻结默认关闭：保持历史行为（标题随列表滚走），用户可在设置里开启
 	sidebarStickyGroupHeaders: false,
-	// 侧栏滚动条默认显示：长列表需要能拖动；关掉等于恢复旧观感（只有滚轮）
 	sidebarShowScrollbar: true,
 	// 会话列表展开步长默认 5：侧栏没有虚拟列表，一次渲染几百行会卡；0 = 全部
 	sidebarSessionPageSize: DEFAULT_SESSION_PAGE_SIZE,
@@ -190,6 +188,7 @@ const defaultSettings: AppSettings = {
 	fileOpenTool: "builtin",
 	fileOpenToolByType: createDefaultFileOpenToolByType(),
 	fileTabOpenMode: "permanent",
+	docxOpenMode: "readonly",
 	composerHistoryArrowUp: true,
 	gitCommitMessagePrompt: `请根据以下 git diff 生成一条中文 git commit message。
 
@@ -521,8 +520,7 @@ export class SettingsStore {
 					this.settings[key] = Boolean(defaultSettings[key]);
 				}
 			}
-			if (this.settings.fileOpenTool !== "builtin" && this.settings.fileOpenTool !== "system") this.settings.fileOpenTool = defaultSettings.fileOpenTool;
-			if (this.settings.fileTabOpenMode !== "permanent" && this.settings.fileTabOpenMode !== "preview") this.settings.fileTabOpenMode = defaultSettings.fileTabOpenMode;
+			normalizeFileOpenEnums(this.settings, defaultSettings);
 			this.settings.fileOpenToolByType = normalizeFileOpenToolByType(this.settings.fileOpenToolByType, this.settings.fileOpenTool);
 			// 会话列表展开步长：非数字/越界夹回可用区间，0 保留（= 一次展开全部）。
 			this.settings.sidebarSessionPageSize = normalizeSidebarPageSize(this.settings.sidebarSessionPageSize, DEFAULT_SESSION_PAGE_SIZE);
@@ -807,8 +805,7 @@ export class SettingsStore {
 				delete safePatch[key];
 			}
 		}
-		if ("fileOpenTool" in safePatch && safePatch.fileOpenTool !== "builtin" && safePatch.fileOpenTool !== "system") delete safePatch.fileOpenTool;
-		if ("fileTabOpenMode" in safePatch && safePatch.fileTabOpenMode !== "permanent" && safePatch.fileTabOpenMode !== "preview") delete safePatch.fileTabOpenMode;
+		sanitizeFileOpenPatch(safePatch as Record<string, unknown>);
 		if ("fileOpenToolByType" in safePatch) {
 			if (!safePatch.fileOpenToolByType || typeof safePatch.fileOpenToolByType !== "object") {
 				delete safePatch.fileOpenToolByType;

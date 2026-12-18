@@ -3,7 +3,7 @@ import { atomWithStorage } from "jotai/utils";
 import type { BusySendDelivery } from "../../../shared/busySendDelivery";
 import type { AgentBackend } from "../../../shared/types";
 import { createDefaultFileOpenToolByType } from "../../../shared/fileOpenTool";
-import { APP_DISPLAY_NAME_DEFAULT, type FileOpenTool, type FileOpenToolByType, type FileTabOpenMode, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
+import { APP_DISPLAY_NAME_DEFAULT, type DocxOpenMode, type FileOpenTool, type FileOpenToolByType, type FileTabOpenMode, type GitDiffOpenTool, type LogoStyle } from "../../../shared/types/settings";
 import type { QuickMessagesSnapshot } from "../../../shared/types/quickMessages";
 import type { ReplyActionsSnapshot } from "../../../shared/types/replyActions";
 import { isModuleHidden } from "../../../shared/hiddenModules";
@@ -123,6 +123,9 @@ export const fileOpenToolByTypeAtom = atom<FileOpenToolByType>(createDefaultFile
 
 /** 从文件面板点击打开文件时，标签页默认打开模式（permanent | preview）。 */
 export const fileTabOpenModeAtom = atom<FileTabOpenMode>("permanent");
+
+/** 内置打开 Word (.docx) 时的默认模式（readonly = 快速只读，edit = 完整编辑）。 */
+export const docxOpenModeAtom = atom<DocxOpenMode>("readonly");
 
 /** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
 export const composerHistoryArrowUpAtom = atom<boolean>(true);

@@ -7,8 +7,9 @@ import type { ProjectFileAccessScope, ProjectFileTarget } from "../../../../../s
 import { t } from "../../../i18n";
 import { cn } from "../../../lib/utils";
 import { bytesToBase64 } from "../../../utils/base64Bytes";
-import { setEditorFindHandler } from "../../../utils/editorFindBridge";
+import { registerEditorFindHandler } from "../../../utils/editorFindBridge";
 import { showNotice } from "../../../utils/notice";
+import { invalidateBinaryBytesCache } from "./BinaryFilePreview";
 import { buildNumberedOutlineLabels } from "./docxOutlineNumbering";
 
 const DEFAULT_DOCX_FONT_FAMILY = "Microsoft YaHei";
@@ -117,6 +118,7 @@ export default function DocxPreview(props: { bytes: Uint8Array; filePath?: strin
 			if (!buffer) return;
 			const base64 = bytesToBase64(new Uint8Array(buffer));
 			await writeBinary(props.filePath, base64, props.fileAccessScope);
+			invalidateBinaryBytesCache();
 			props.onDirtyChange?.(false);
 			showNotice(t("editor.saved"), 2000);
 		} catch (error) {
@@ -127,13 +129,12 @@ export default function DocxPreview(props: { bytes: Uint8Array; filePath?: strin
 	}, [props.readOnly, props.filePath, props.fileAccessScope, props.onDirtyChange, saving]);
 
 	useEffect(() => {
-		const unregister = setEditorFindHandler(() => {
-			if (!hostRef.current?.isConnected) return false;
+		return registerEditorFindHandler(() => {
+			if (!hostRef.current?.isConnected || hostRef.current.closest(".hidden")) return false;
 			setNavTab("find");
 			setNavOpen(true);
 			return true;
 		});
-		return unregister;
 	}, []);
 
 	useEffect(() => {
@@ -141,7 +142,7 @@ export default function DocxPreview(props: { bytes: Uint8Array; filePath?: strin
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
 			const el = hostRef.current;
-			if (!el || !el.isConnected) return;
+			if (!el || !el.isConnected || el.closest(".hidden")) return;
 			event.preventDefault();
 			event.stopPropagation();
 			void handleSave();

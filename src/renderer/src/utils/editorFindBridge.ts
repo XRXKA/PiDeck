@@ -1,23 +1,33 @@
 /**
  * 文件面板 ↔ 编辑器的查找快捷键仲裁。
  *
- * 背景：抽屉文件面板自己占用了 Ctrl/Cmd+F（issue #215，打开文件名搜索），而用户从文件树点开
- * 一个文件后焦点仍停在树行上——此时按 Ctrl+F 得到的是「按文件名搜文件」，不是「在当前文件里
- * 查找」，用户感受就是「编辑器里根本没有搜索」。
- *
- * 规则：有文件在编辑器里打开时，Ctrl+F 归编辑器；没有编辑器可查时，面板保留自己的搜索语义。
- * 桥只做「有没有人接管」这一件事——不 import CodeMirror，避免把编辑器全家桶拉进主 chunk
- * （懒加载守卫见 tests/fileDiffPreview.test.mjs）。
+ * 支持多个保活编辑器实例（Monaco / Markra / Docx）同时挂载：
+ * 每个实例注册自己的 handler，仅当自身处于可见激活态（非 `.hidden`）时返回 true 接管。
  */
 
-let handler: (() => boolean) | null = null;
+type FindHandler = () => boolean;
 
-/** 由 CodeMirrorEditor 在模块加载时登记；返回 false 表示当前没有可查找的编辑器实例。 */
-export function setEditorFindHandler(next: (() => boolean) | null): void {
-	handler = next;
+let legacyHandler: FindHandler | null = null;
+const registeredHandlers: FindHandler[] = [];
+
+/** 兼容旧的单槽注册入口。 */
+export function setEditorFindHandler(next: FindHandler | null): void {
+	legacyHandler = next;
+}
+
+/** 按组件实例注册查找处理器，返回清理函数。 */
+export function registerEditorFindHandler(fn: FindHandler): () => void {
+	registeredHandlers.push(fn);
+	return () => {
+		const idx = registeredHandlers.lastIndexOf(fn);
+		if (idx >= 0) registeredHandlers.splice(idx, 1);
+	};
 }
 
 /** 请求在活动编辑器里打开查找面板；true = 已接管，调用方应让出快捷键。 */
 export function requestEditorFind(): boolean {
-	return handler?.() ?? false;
+	for (let i = registeredHandlers.length - 1; i >= 0; i -= 1) {
+		if (registeredHandlers[i]()) return true;
+	}
+	return legacyHandler?.() ?? false;
 }

@@ -51,10 +51,6 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 		{ value: "split", label: t("settings.workspaceContentOpenMode.split") },
 		{ value: "maximize", label: t("settings.workspaceContentOpenMode.maximize") },
 	];
-	const fileTabOpenModeOptions: SelectOption[] = [
-		{ value: "permanent", label: t("settings.fileTabOpenMode.permanent") },
-		{ value: "preview", label: t("settings.fileTabOpenMode.preview") },
-	];
 	const busySendDeliveryOptions: SelectOption[] = [
 		{ value: "steer", label: t("settings.busySendDeliverySteer") },
 		{ value: "followUp", label: t("settings.busySendDeliveryFollowUp") },
@@ -336,30 +332,6 @@ export const CommonTab = memo(function CommonTab(props: CommonTabProps) {
 						</SelectTrigger>
 						<SelectContent>
 							{workspaceContentOpenModeOptions.map((option) => (
-								<SelectItem key={option.value} value={option.value}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</SettingRow>
-				<SettingRow
-					anchor="common-file-tab-open-mode"
-					title={
-						<>
-							<span>{t("settings.fileTabOpenMode")}</span>
-							<DirtyMarker dirty={isDirty("fileTabOpenMode")} label={t("settings.fileTabOpenMode")} />
-						</>
-					}
-					description={t("settings.fileTabOpenModeDesc")}
-					alignEnd={false}
-				>
-					<Select value={draft.fileTabOpenMode ?? "permanent"} onValueChange={(value) => updateDraft({ fileTabOpenMode: value as AppSettings["fileTabOpenMode"] })}>
-						<SelectTrigger className="w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{fileTabOpenModeOptions.map((option) => (
 								<SelectItem key={option.value} value={option.value}>
 									{option.label}
 								</SelectItem>

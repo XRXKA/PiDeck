@@ -6,8 +6,8 @@ import jsonWorker from "monaco-editor/language/json/json.worker?worker";
 import tsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { memo, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
-import { setEditorFindHandler } from "../../utils/editorFindBridge";
-import { setEditorHighlightHandlers } from "../../utils/editorHighlightBridge";
+import { registerEditorFindHandler } from "../../utils/editorFindBridge";
+import { registerEditorHighlightHandlers } from "../../utils/editorHighlightBridge";
 import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui-shadcn/dropdown-menu";
@@ -125,12 +125,16 @@ function rangesOverlapOrContain(a: monaco.IRange, b: monaco.IRange): boolean {
 	return !(endsBeforeStart || startsAfterEnd);
 }
 
+function isVisibleMonacoDom(dom: HTMLElement | null | undefined): dom is HTMLElement {
+	return Boolean(dom && dom.isConnected && !dom.closest(".hidden"));
+}
+
 function openActiveMonacoFind(): boolean {
-	const editor = activeEditor;
-	const dom = editor?.getDomNode();
-	if (!editor || !dom?.isConnected) return false;
-	editor.focus();
-	void editor.getAction("actions.find")?.run();
+	const target = mountedEditors.find((ed) => ed === activeEditor && isVisibleMonacoDom(ed.getDomNode())) ?? mountedEditors.find((ed) => isVisibleMonacoDom(ed.getDomNode()));
+	if (!target) return false;
+	activeEditor = target;
+	target.focus();
+	void target.getAction("actions.find")?.run();
 	return true;
 }
 
@@ -145,45 +149,46 @@ function handleGlobalMonacoFindShortcut(event: KeyboardEvent) {
 
 if (typeof window !== "undefined") window.addEventListener("keydown", handleGlobalMonacoFindShortcut);
 
-setEditorFindHandler(openActiveMonacoFind);
-setEditorHighlightHandlers({
-	toggleSelection: () => {
-		const editor = activeEditor;
-		const dom = editor?.getDomNode();
-		if (!editor || !dom?.isConnected) return 0;
-		const selection = editor.getSelection();
-		const state = highlightsByEditor.get(editor);
-		if (!selection || !state) return state?.entries.length ?? 0;
+registerEditorFindHandler(openActiveMonacoFind);
+registerEditorHighlightHandlers(
+	{
+		toggleSelection: () => {
+			const editor = mountedEditors.find((ed) => ed === activeEditor && isVisibleMonacoDom(ed.getDomNode())) ?? mountedEditors.find((ed) => isVisibleMonacoDom(ed.getDomNode()));
+			if (!editor) return 0;
+			const selection = editor.getSelection();
+			const state = highlightsByEditor.get(editor);
+			if (!selection || !state) return state?.entries.length ?? 0;
 
-		const remaining = state.entries.filter((entry) => !rangesOverlapOrContain(entry.range, selection));
-		if (remaining.length !== state.entries.length) {
-			state.entries = remaining;
-		} else if (!selection.isEmpty()) {
-			state.entries = [
-				...state.entries,
-				{
-					id: `${Date.now()}-${Math.random()}`,
-					range: {
-						startLineNumber: selection.startLineNumber,
-						startColumn: selection.startColumn,
-						endLineNumber: selection.endLineNumber,
-						endColumn: selection.endColumn,
+			const remaining = state.entries.filter((entry) => !rangesOverlapOrContain(entry.range, selection));
+			if (remaining.length !== state.entries.length) {
+				state.entries = remaining;
+			} else if (!selection.isEmpty()) {
+				state.entries = [
+					...state.entries,
+					{
+						id: `${Date.now()}-${Math.random()}`,
+						range: {
+							startLineNumber: selection.startLineNumber,
+							startColumn: selection.startColumn,
+							endLineNumber: selection.endLineNumber,
+							endColumn: selection.endColumn,
+						},
 					},
-				},
-			];
-		}
-		return syncEditorHighlights(editor);
+				];
+			}
+			return syncEditorHighlights(editor);
+		},
+		clearAll: () => {
+			const editor = mountedEditors.find((ed) => ed === activeEditor && isVisibleMonacoDom(ed.getDomNode())) ?? mountedEditors.find((ed) => isVisibleMonacoDom(ed.getDomNode()));
+			if (!editor) return 0;
+			const state = highlightsByEditor.get(editor);
+			if (!state) return 0;
+			state.entries = [];
+			return syncEditorHighlights(editor);
+		},
 	},
-	clearAll: () => {
-		const editor = activeEditor;
-		const dom = editor?.getDomNode();
-		if (!editor || !dom?.isConnected) return 0;
-		const state = highlightsByEditor.get(editor);
-		if (!state) return 0;
-		state.entries = [];
-		return syncEditorHighlights(editor);
-	},
-});
+	() => mountedEditors.some((ed) => isVisibleMonacoDom(ed.getDomNode())),
+);
 
 /**
  * Code - OSS 核心编辑器（Monaco Editor）轻量封装：

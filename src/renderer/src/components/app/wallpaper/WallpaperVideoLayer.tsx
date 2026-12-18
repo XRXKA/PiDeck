@@ -4,6 +4,7 @@ import { showNotice } from "../../../utils/notice";
 import { wallpaperEnginePreviewUrl, wallpaperEngineVideoUrl } from "../../../../../shared/wallpaperEngine";
 import type { AppSettings } from "../../../../../shared/types";
 import { isVideoWallpaperActive, shouldPlayVideoWallpaper, videoWallpaperRender } from "../../../hooks/appearance/videoWallpaper";
+import { useVideoWallpaperColorSampler } from "../../../hooks/appearance/useWallpaperColorSampler";
 import { t } from "../../../i18n";
 
 /**
@@ -17,10 +18,11 @@ import { t } from "../../../i18n";
  * - <video> error（如无 GPU 环境解不了 HEVC）→ 提示一次并回退到预览图；预览也失败则不显示壁纸。
  * - 全局只有一个实例；关闭或切换时清空 src 并 load()，立即释放解码器与缓冲。
  */
-export function WallpaperVideoLayer({ settings }: { settings: Pick<AppSettings, "weWorkshopDir" | "weWallpaperId"> }) {
+export function WallpaperVideoLayer({ settings }: { settings: Pick<AppSettings, "weWorkshopDir" | "weWallpaperId" | "themeFollowWallpaper" | "themeFollowWallpaperMode"> }) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const active = isVideoWallpaperActive(settings);
 	const src = active ? wallpaperEngineVideoUrl(settings.weWallpaperId) : "";
+	const previewUrl = active ? wallpaperEnginePreviewUrl(settings.weWallpaperId) : "";
 	// 失败状态按 src 记录：切换到别的壁纸自动重置
 	const [failedSrc, setFailedSrc] = useState("");
 	const [previewFailedSrc, setPreviewFailedSrc] = useState("");
@@ -47,6 +49,16 @@ export function WallpaperVideoLayer({ settings }: { settings: Pick<AppSettings, 
 		if (playable) void video.play().catch(() => undefined);
 		else video.pause();
 	}, [playable, src, render]);
+
+	useVideoWallpaperColorSampler({
+		enabled: Boolean(settings.themeFollowWallpaper),
+		mode: settings.themeFollowWallpaperMode ?? "dynamic",
+		playable,
+		videoSrc: src,
+		previewUrl,
+		render,
+		videoRef,
+	});
 
 	// 切换/关闭时显式释放：React 卸载 <video> 不保证立刻回收媒体管线
 	useEffect(() => {

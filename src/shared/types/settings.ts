@@ -14,8 +14,8 @@ import type { WebRemoteSettings } from "./webRemoteSettings";
 // 外网访问族的字段与枚举在独立子契约里（settings.ts 是存量巨文件，只准降不准升）。
 export { WEB_REMOTE_CLOUDFLARED_PROTOCOLS, type WebRemoteCloudflaredProtocol, type WebRemoteSettings } from "./webRemoteSettings";
 
-import { createDefaultFileOpenToolByType, type FileOpenTool, type FileOpenToolByType } from "../fileOpenTool";
-export { type FileOpenTool, type FileOpenToolByType, type FileOpenTypeCategory } from "../fileOpenTool";
+import { createDefaultFileOpenToolByType, type DocxOpenMode, type FileOpenTool, type FileOpenToolByType, type FileTabOpenMode } from "../fileOpenTool";
+export { type DocxOpenMode, type FileOpenTool, type FileOpenToolByType, type FileOpenTypeCategory, type FileTabOpenMode } from "../fileOpenTool";
 export type SendShortcutMode = "enter-send" | "ctrl-enter-send" | "shift-enter-send";
 export type GitDiffOpenTool = "builtin" | "beyond-compare";
 export type TpsDisplayMode = "streaming" | "endToEnd";
@@ -93,7 +93,6 @@ export type WebNetworkAddress = {
 };
 /** 文件/Git Diff 在中间栏的默认打开方式：分屏与会话并排，或占满中间栏 */
 export type WorkspaceContentOpenMode = "split" | "maximize";
-export type FileTabOpenMode = "permanent" | "preview";
 /** 会话 Tab 打开模式：preview=单击为临时预览（发消息后自动晋升常驻），permanent=单击即常驻共存 */
 export type SessionTabOpenMode = "preview" | "permanent";
 /** 草稿本作用域：project=每个项目一份（默认，列表同时可读写全局草稿）；global=所有项目共用一份。 */
@@ -199,14 +198,16 @@ export type AppSettings = WebRemoteSettings & {
 	 * 按当前亮暗选档注入；切换回内置皮肤时清除。快照内嵌于设置文件，主题文件被删后观感不丢。
 	 */
 	customTheme?: CustomThemeSnapshot;
-	/** 背景图文件名（userData/backgrounds/ 目录下），空串=不启用 */
+	/** 背景图文件名（userData/backgrounds/），空串=不启用；可见度 0-1 */
 	backgroundImage: string;
-	/** 背景图可见度 0-1：0=背景色完全遮住图片，1=图片全显；面板/弹层会按语义分档透出 */
 	backgroundImageOpacity: number;
-	/** Wallpaper Engine 工坊目录（steamapps/workshop/content/431960），空串=未设置 */
+	/** Wallpaper Engine 工坊目录与视频壁纸 ID（与 backgroundImage 共存时视频优先） */
 	weWorkshopDir: string;
-	/** 选中的 Wallpaper Engine 视频壁纸工坊 ID（纯数字），空串=不启用；与 backgroundImage 同时存在时视频优先 */
 	weWallpaperId: string;
+	/** 主题跟随壁纸取色：支持 Wallpaper Engine 视频壁纸与静态背景图 */
+	themeFollowWallpaper: boolean;
+	themeFollowWallpaperMode: "dynamic" | "static";
+	themeFollowWallpaperAutoScheme: boolean;
 	/** 界面语言，system 跟随系统语言；pseudo 用于长文案布局压力测试 */
 	language: AppLanguageMode;
 	/** 启动时主窗口几何预设，默认 last（上次窗口位置和大小，读不到时顺延 maximized） */
@@ -235,11 +236,11 @@ export type AppSettings = WebRemoteSettings & {
 	enableGitManagement: boolean;
 	/** 点击源代码管理列出的文件变化时，使用内置对比还是 Beyond Compare 打开。 */
 	gitDiffOpenTool: GitDiffOpenTool;
-	/** 在文件面板点击文件时，默认打开方式（兜底）。 */
+	/** 在文件面板点击文件时，默认打开方式（兜底）与按类型打开方式。 */
 	fileOpenTool: FileOpenTool;
-	/** 按文件类型设置打开方式（内置应用 / 系统应用）。 */
 	fileOpenToolByType: FileOpenToolByType;
 	fileTabOpenMode: FileTabOpenMode;
+	docxOpenMode: DocxOpenMode;
 	/** 消息输入框首行按方向键上（↑）时是否回溯上一次输入的历史消息；关闭时仅将光标移至输入框最前。 */
 	composerHistoryArrowUp: boolean;
 	/** Git 提交摘要生成提示词模板，{diff} 会被替换为实际 diff 内容 */
@@ -1028,21 +1029,18 @@ export function createDefaultAppSettings(): AppSettings {
 		backgroundImageOpacity: 0.8,
 		weWorkshopDir: "",
 		weWallpaperId: "",
+		themeFollowWallpaper: false,
+		themeFollowWallpaperMode: "dynamic",
+		themeFollowWallpaperAutoScheme: false,
 		language: "system",
 		startupWindowMode: "last",
 		piEnvironmentChecked: false,
-		/** 扩展禁用白名单：与 SettingsStore 默认一致，空数组 = 不启用白名单（首屏未拉到真实设置前的默认值） */
 		disabledExtensions: [],
-		/** 技能禁用列表：与 SettingsStore 默认一致，空数组 = 不启用技能白名单 */
 		disabledSkills: [],
-		/** 提示词模板禁用列表：与 SettingsStore 默认一致，空数组 = 不启用模板白名单 */
 		disabledPrompts: [],
 		sessionTabOpenMode: "preview",
-		// 与 main SettingsStore 默认一致：草稿本按项目隔离，切项目右栏内容随之切换
 		scratchPadScope: "project",
-		// 与 main SettingsStore 默认一致：标题生成默认开启，侧栏不再全是「新会话」
 		autoSessionTitle: true,
-		// 与 main SettingsStore 默认一致：忙碌时发送默认「插入当前回合」
 		busySendDelivery: "steer",
 		tpsDisplayMode: "streaming",
 		// 遗留字段：快捷消息已改存独立配置文件 userData/quick-messages.json（见 useQuickMessages），
@@ -1053,6 +1051,7 @@ export function createDefaultAppSettings(): AppSettings {
 		fileOpenTool: "builtin",
 		fileOpenToolByType: createDefaultFileOpenToolByType(),
 		fileTabOpenMode: "permanent",
+		docxOpenMode: "readonly",
 		composerHistoryArrowUp: true,
 		gitCommitMessagePrompt: "请根据以下 git diff 生成一条中文 git commit message。\n\n变更描述：\n{diff}\n\nGitmoji 对应关系：\n✨ feat - 新功能\n🐛 fix - Bug 修复\n📚 docs - 文档更新\n💎 style - 代码格式\n♻️ refactor - 重构\n🧪 test - 测试\n🔧 chore - 构建/工具",
 		gitCommitMessageProvider: "",

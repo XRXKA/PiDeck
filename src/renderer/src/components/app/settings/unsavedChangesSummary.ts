@@ -66,6 +66,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "linkOpenMode", tab: "common", itemKey: "settings.linkOpenMode" },
 	{ field: "workspaceContentOpenMode", tab: "common", itemKey: "settings.workspaceContentOpenMode" },
 	{ field: "fileTabOpenMode", tab: "common", itemKey: "settings.fileTabOpenMode" },
+	{ field: "docxOpenMode", tab: "common", itemKey: "settings.docxOpenMode" },
 	{ field: "fileOpenToolByType", tab: "common", itemKey: "settings.fileOpenTool" },
 	{ field: "gitDiffOpenTool", tab: "git", itemKey: "settings.gitDiffOpenTool" },
 	{ field: "expandInterimDuringStream", tab: "common", itemKey: "settings.expandInterimDuringStream" },
@@ -106,6 +107,11 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "customTheme", tab: "appearance", itemKey: "settings.sectionCustomThemes" },
 	{ field: "backgroundImage", tab: "appearance", itemKey: "settings.backgroundImage" },
 	{ field: "backgroundImageOpacity", tab: "appearance", itemKey: "settings.backgroundImage" },
+	{ field: "weWorkshopDir", tab: "appearance", itemKey: "settings.wallpaperEngine" },
+	{ field: "weWallpaperId", tab: "appearance", itemKey: "settings.wallpaperEngine" },
+	{ field: "themeFollowWallpaper", tab: "appearance", itemKey: "settings.themeFollowWallpaper" },
+	{ field: "themeFollowWallpaperMode", tab: "appearance", itemKey: "settings.themeFollowWallpaper" },
+	{ field: "themeFollowWallpaperAutoScheme", tab: "appearance", itemKey: "settings.themeFollowWallpaper" },
 	// 品牌自定义三项：都紧跟「主题与背景」里的 Logo 行（自定义图与风格联动，但不合并——图与风格各自可单独改）
 	{ field: "logoStyle", tab: "appearance", itemKey: "settings.logoStyle" },
 	{ field: "logoCustomImage", tab: "appearance", itemKey: "settings.logoCustomImage" },
@@ -182,6 +188,7 @@ const FIELD_CATALOG: readonly FieldCatalogEntry[] = [
 	{ field: "externalEditors", tab: "editors", itemKey: "settings.sectionEditors" },
 	// Git 区块原在常用设置，随独立 tab 挪到「开发者」簇（web/editors 之后、dev 之前）
 	{ field: "enableGitManagement", tab: "git", itemKey: "settings.gitManagement" },
+	{ field: "gitDiffOpenTool", tab: "git", itemKey: "settings.gitDiffOpenTool" },
 	{ field: "gitCommitMessageProvider", tab: "git", itemKey: "settings.gitCommitMessageModel" },
 	{ field: "gitCommitMessageModel", tab: "git", itemKey: "settings.gitCommitMessageModel" },
 	{ field: "favoriteModels", tab: "git", itemKey: "settings.gitCommitMessageModel" },

@@ -322,6 +322,7 @@ const SETTINGS_ROW_ANCHORS = [
 	},
 	{ tab: "common", slug: "common-file-open-tool", labelKey: "settings.fileOpenTool", keywords: ["文件打开方式", "系统应用", "外部程序", "文件类型", "markdown", "pdf", "office", "file open", "system app"] },
 	{ tab: "common", slug: "common-file-tab-open-mode", labelKey: "settings.fileTabOpenMode", keywords: ["常驻", "临时", "预览标签", "文件标签", "file tab", "permanent", "preview"] },
+	{ tab: "common", slug: "common-docx-open-mode", labelKey: "settings.docxOpenMode", keywords: ["word", "docx", "只读", "编辑", "性能", "加速", "readonly"] },
 	{
 		tab: "common",
 		slug: "common-single-instance",
@@ -432,6 +433,7 @@ const SETTINGS_ROW_ANCHORS = [
 		labelKey: "settings.wallpaperEngine",
 		keywords: ["动态壁纸", "视频壁纸", "壁纸引擎", "wallpaper engine", "video wallpaper", "workshop"],
 	},
+	{ tab: "appearance", slug: "appearance-theme-follow-wallpaper", labelKey: "settings.themeFollowWallpaper", keywords: ["主题跟随壁纸", "壁纸取色", "壁纸取色模式", "自动随壁纸切换明暗", "动态主题", "跟随壁纸", "wallpaper theme", "follow wallpaper"] },
 	{
 		tab: "appearance",
 		slug: "appearance-font-size-per-area",
@@ -476,6 +478,7 @@ const SETTINGS_ROW_ANCHORS = [
 		labelKey: "settings.gitManagement",
 		keywords: ["git 面板", "git 管理", "版本控制", "侧栏 git", "git"],
 	},
+	{ tab: "git", slug: "git-diff-open-tool", labelKey: "settings.gitDiffOpenTool", keywords: ["差异对比", "文件对比", "Beyond Compare", "git diff", "diff tool", "compare"] },
 	{
 		tab: "git",
 		slug: "git-commit-message-prompt",

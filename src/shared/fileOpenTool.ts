@@ -3,6 +3,20 @@
  */
 
 export type FileOpenTool = "builtin" | "system";
+export type FileTabOpenMode = "permanent" | "preview";
+export type DocxOpenMode = "readonly" | "edit";
+
+export function normalizeFileOpenEnums(target: { fileOpenTool?: unknown; fileTabOpenMode?: unknown; docxOpenMode?: unknown }, fallback: { fileOpenTool: FileOpenTool; fileTabOpenMode: FileTabOpenMode; docxOpenMode: DocxOpenMode }): void {
+	if (target.fileOpenTool !== "builtin" && target.fileOpenTool !== "system") target.fileOpenTool = fallback.fileOpenTool;
+	if (target.fileTabOpenMode !== "permanent" && target.fileTabOpenMode !== "preview") target.fileTabOpenMode = fallback.fileTabOpenMode;
+	if (target.docxOpenMode !== "readonly" && target.docxOpenMode !== "edit") target.docxOpenMode = fallback.docxOpenMode;
+}
+
+export function sanitizeFileOpenPatch(patch: Record<string, unknown>): void {
+	if ("fileOpenTool" in patch && patch.fileOpenTool !== "builtin" && patch.fileOpenTool !== "system") delete patch.fileOpenTool;
+	if ("fileTabOpenMode" in patch && patch.fileTabOpenMode !== "permanent" && patch.fileTabOpenMode !== "preview") delete patch.fileTabOpenMode;
+	if ("docxOpenMode" in patch && patch.docxOpenMode !== "readonly" && patch.docxOpenMode !== "edit") delete patch.docxOpenMode;
+}
 
 export type FileOpenTypeCategory = "markdown" | "pdf" | "office" | "image" | "code" | "other";
 

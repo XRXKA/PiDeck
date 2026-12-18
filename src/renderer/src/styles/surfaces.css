@@ -456,7 +456,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-panel);
+  background: var(--color-bg-page, var(--color-bg-panel));
   overflow: hidden;
 }
 /* ── 设置弹窗头部 ─────────────────────────── */
@@ -466,8 +466,8 @@
   display: grid;
   grid-template-columns: 196px minmax(0, 1fr);
   flex: 1;
-  /* 与右侧设置项同底：默认浅色整页 panel 白，不再给左侧单独叠灰 */
-  background: var(--color-bg-panel);
+  /* 透出 .settings-modal 的画布底色（与 MD 文档同档），避免壁纸模式下双层叠底过深 */
+  background: transparent;
 }
 
 /* 侧边栏导航：紧凑设计，仅图标+标签。

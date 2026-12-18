@@ -18,6 +18,7 @@ import { ChatLayoutSettings } from "./ChatLayoutSettings";
 import { ComposerFeaturesSection } from "./ComposerFeaturesSection";
 import { CustomThemeSection } from "./CustomThemeSection";
 import { WallpaperEngineSection } from "./WallpaperEngineSection";
+import { WallpaperThemeFollowSettings } from "./WallpaperThemeFollowSettings";
 import { Check, Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -47,8 +48,7 @@ export const AppearanceTab = memo(function AppearanceTab(props: AppearanceTabPro
 		{ value: "light", label: t("settings.themeLight") },
 		{ value: "dark", label: t("settings.themeDark") },
 	];
-	// 主色（accent）不再单独暴露：每套配色自带推荐主色，选配色即连带写入 settings.accent；
-	// 真正需要自定义颜色的用户走下方「自定义主题」主题包（配色选 custom）。
+	// 主色（accent）随配色预设联动写入；自定义颜色走主题包（themePalette="custom"）。
 	const fontSizeOptions: SelectOption[] = [
 		{ value: "compact", label: t("settings.fontSizeCompact") },
 		{ value: "medium", label: t("settings.fontSizeMedium") },
@@ -252,12 +252,12 @@ export const AppearanceTab = memo(function AppearanceTab(props: AppearanceTabPro
 						<span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{Math.round((draft.backgroundImageOpacity ?? 0.8) * 100)}%</span>
 					</div>
 				</SettingRow>
+				<WallpaperThemeFollowSettings draft={draft} updateDraft={updateDraft} isDirty={isDirty} />
 			</SettingsSection>
 
 			{/* 字体 */}
 			<SettingsSection id="settings-section-appearance-fonts" title={t("settings.sectionFonts")}>
-				{/* 窗口缩放：与字号设置同分组，避免「字变大」两个入口分散在不同分组；
-           提示文案说明其与字号档位的区别（缩放=整体，字号=仅文字）。 */}
+				{/* 窗口缩放与字号同分组（缩放=整体，字号=仅文字）。 */}
 				<SettingRow
 					title={
 						<>

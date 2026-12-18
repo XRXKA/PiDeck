@@ -22,10 +22,12 @@ import { filterFileTreeByRepos } from "../../utils/fileTreeRepoFilter";
 import { FILE_SORT_DEFAULT_DIRECTION, FILE_SORT_OPTIONS, type FileSortDirection, type FileSortMode, sortFileNodes } from "../../utils/fileTreeSort";
 import { useFileTreeStickyAppearance } from "../../hooks/files/useFileTreeStickyAppearance";
 import { Button } from "../ui-shadcn/button";
-import { AllReposHiddenNotice, GitRepoVisibilityBar } from "../workspace/GitRepoVisibilityBar";
+import { AllReposHiddenNotice, GitIssueFilterDropdown, GitRepoFilterDropdown } from "../workspace/GitRepoVisibilityBar";
 import { FileSearchResults } from "./FileSearchResults";
 import { FileSortControl } from "./FileSortControl";
+import { FilesToolbarVisibilityMenu } from "./FilesToolbarVisibilityMenu";
 import { FileTreeNodeRow } from "./FileTreeRows";
+import { filesHiddenToolbarButtonsAtom, isFilesToolbarButtonVisible } from "./filesToolbarVisibility";
 
 export type FilesPanelProps = {
 	visible?: boolean;
@@ -80,6 +82,8 @@ function FilesPanelBody(props: FilesPanelProps & { services: ProjectServices | n
 	}, [sortDirection]);
 
 	const [compactPackages, setCompactPackages] = useAtom(compactMiddlePackagesAtom);
+	const hiddenToolbarButtons = useAtomValue(filesHiddenToolbarButtonsAtom);
+	const showToolbarBtn = (id: Parameters<typeof isFilesToolbarButtonVisible>[1]) => isFilesToolbarButtonVisible(hiddenToolbarButtons, id);
 	const fileSearch = useFileSearch({ services: props.services, projectId: props.projectId, contentSearchSupported: props.contentSearchSupported });
 	const contentSearchSupported = props.services ? props.services.capabilities.files.contentSearch : props.contentSearchSupported !== false;
 	const gitStatus = useFileTreeGitStatus({ projectId: props.projectId, projectRoot: props.projectRoot });
@@ -189,22 +193,28 @@ function FilesPanelBody(props: FilesPanelProps & { services: ProjectServices | n
 			onKeyDown={handlePanelKeyDown}
 			onContextMenu={handlePanelContextMenu}
 		>
-			<div data-file-tree-toolbar="" className="panel-action-row flex h-7 min-w-0 shrink-0 items-center justify-end gap-1 border-b border-border/40 bg-bg-page-raised px-2 text-xs text-muted-foreground sticky top-0 z-20">
-				<div className="panel-action-buttons flex min-w-0 items-center gap-0.5">
-					<FileSortControl sortMode={sortMode} sortDirection={sortDirection} onSortModeChange={setSortMode} onToggleDirection={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))} />
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						className={cn("icon-only inline-grid size-6 place-items-center rounded-md", compactPackages ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground")}
-						onClick={() => setCompactPackages((v) => !v)}
-						title={t("drawer.compactPackages")}
-						aria-label={t("drawer.compactPackages")}
-						aria-pressed={compactPackages}
-					>
-						<FolderTree size={13} aria-hidden="true" />
-					</Button>
-					{props.projectId && (
+			<div data-file-tree-toolbar="" className="panel-action-row flex h-7 min-w-0 shrink-0 flex-nowrap items-center justify-between gap-1 border-b border-border/40 bg-bg-page-raised px-2 text-xs text-muted-foreground sticky top-0 z-20">
+				<div className="flex min-w-0 items-center gap-0.5">
+					{!searchOpen && repoFilter.hasMultipleRepos && showToolbarBtn("issueFilter") && <GitIssueFilterDropdown issues={repoFilter.issues} selectedIssue={repoFilter.selectedIssue} onSelectIssue={repoFilter.selectIssue} compact />}
+					{!searchOpen && repoFilter.hasMultipleRepos && showToolbarBtn("repoFilter") && <GitRepoFilterDropdown items={repoFilter.repoBarItems} hiddenKeys={repoFilter.hiddenKeys} selectedIssue={repoFilter.selectedIssue} onToggle={repoFilter.toggleRepo} onShowAll={repoFilter.showAll} compact />}
+				</div>
+				<div className="panel-action-buttons flex min-w-0 shrink-0 items-center gap-0.5">
+					{showToolbarBtn("sort") && <FileSortControl sortMode={sortMode} sortDirection={sortDirection} onSortModeChange={setSortMode} onToggleDirection={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))} />}
+					{showToolbarBtn("compactPackages") && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							className={cn("icon-only inline-grid size-6 place-items-center rounded-md", compactPackages ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground")}
+							onClick={() => setCompactPackages((v) => !v)}
+							title={t("drawer.compactPackages")}
+							aria-label={t("drawer.compactPackages")}
+							aria-pressed={compactPackages}
+						>
+							<FolderTree size={13} aria-hidden="true" />
+						</Button>
+					)}
+					{props.projectId && showToolbarBtn("search") && (
 						<Button
 							type="button"
 							variant="ghost"
@@ -218,39 +228,43 @@ function FilesPanelBody(props: FilesPanelProps & { services: ProjectServices | n
 							<Search size={13} aria-hidden="true" />
 						</Button>
 					)}
-					{props.onOpenFolder && (
+					{props.onOpenFolder && showToolbarBtn("openFolder") && (
 						<Button type="button" variant="ghost" size="icon-sm" className="icon-only inline-grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground" onClick={props.onOpenFolder} title={t("drawer.openFolder")} aria-label={t("drawer.openFolder")}>
 							<Folder size={13} />
 						</Button>
 					)}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						className="icon-only inline-grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-						onClick={() => {
-							props.onRefreshFiles();
-							void gitStatus.refresh();
-							void repoFilter.refreshRepos();
-						}}
-						title={t("common.refresh")}
-						aria-label={t("common.refresh")}
-					>
-						<RefreshCw size={13} className={repoFilter.refreshingRepos ? "animate-pideck-spin" : undefined} />
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						className="icon-only inline-grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
-						onClick={() => void revealActiveFile()}
-						title={t("drawer.revealActiveFile")}
-						aria-label={t("drawer.revealActiveFile")}
-						disabled={!canRevealActiveFile}
-					>
-						<LocateFixed size={13} />
-					</Button>
-					{props.onCollapseAll && (
+					{showToolbarBtn("refresh") && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							className="icon-only inline-grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+							onClick={() => {
+								props.onRefreshFiles();
+								void gitStatus.refresh();
+								void repoFilter.refreshRepos();
+							}}
+							title={t("common.refresh")}
+							aria-label={t("common.refresh")}
+						>
+							<RefreshCw size={13} className={repoFilter.refreshingRepos ? "animate-pideck-spin" : undefined} />
+						</Button>
+					)}
+					{showToolbarBtn("revealActiveFile") && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							className="icon-only inline-grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+							onClick={() => void revealActiveFile()}
+							title={t("drawer.revealActiveFile")}
+							aria-label={t("drawer.revealActiveFile")}
+							disabled={!canRevealActiveFile}
+						>
+							<LocateFixed size={13} />
+						</Button>
+					)}
+					{props.onCollapseAll && showToolbarBtn("collapseAll") && (
 						<Button
 							type="button"
 							variant="ghost"
@@ -264,25 +278,9 @@ function FilesPanelBody(props: FilesPanelProps & { services: ProjectServices | n
 							<ChevronsDownUp size={13} />
 						</Button>
 					)}
+					<FilesToolbarVisibilityMenu />
 				</div>
 			</div>
-			{!searchOpen && repoFilter.hasMultipleRepos && (
-				<GitRepoVisibilityBar
-					items={repoFilter.repoBarItems}
-					hiddenKeys={repoFilter.hiddenKeys}
-					selectedIssue={repoFilter.selectedIssue}
-					issues={repoFilter.issues}
-					onToggle={repoFilter.toggleRepo}
-					onSelectIssue={repoFilter.selectIssue}
-					onShowAll={repoFilter.showAll}
-					onRefresh={() => {
-						props.onRefreshFiles();
-						void gitStatus.refresh();
-						void repoFilter.refreshRepos();
-					}}
-					refreshing={repoFilter.refreshingRepos}
-				/>
-			)}
 			{searchOpen ? (
 				<FileSearchResults
 					query={fileSearch.query}
