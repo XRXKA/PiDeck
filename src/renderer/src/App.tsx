@@ -2002,7 +2002,7 @@ export function App() {
 			// 会话树保持挂载，关闭覆盖层即原样还原（滚动/草稿/终端内存态不丢）。
 			session={
 				<div className="relative flex h-full min-h-0 min-w-0 flex-col">
-					{chatPaneSessionNode}
+					<div className={activeWorkspacePage !== null ? "hidden" : "flex min-h-0 flex-1 flex-col"}>{chatPaneSessionNode}</div>
 					<HostPluginPageOverlay projectId={activeProject?.id} sessionId={currentSessionId} />
 					{/* 页面式工作区（定时任务 / 智能体）：会话 Tab 栏里的专属页面 Tab，覆盖会话列；
 					    关闭 Tab 才卸载，失活时 hidden 保留页面内状态 */}

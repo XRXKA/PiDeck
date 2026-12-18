@@ -150,10 +150,10 @@ export function buildWallpaperDynamicTokens(seedArgb: number, isDark: boolean): 
 		const bgHover = hctHex(baseHue, 9 * surfaceChromaScale, 20);
 		const bgActive = hctHex(baseHue, 11 * surfaceChromaScale, 24);
 
-		const textPrimary = hctHex(contrastHue, 10 * textChromaScale, 94);
-		const textSecondary = hctHex(contrastHue, 12 * textChromaScale, 82);
-		const textTertiary = hctHex(contrastHue, 12 * textChromaScale, 72);
-		const textFaint = hctHex(contrastHue, 10 * textChromaScale, 58);
+		const textPrimary = hctHex(contrastHue, 8 * textChromaScale, 96);
+		const textSecondary = hctHex(contrastHue, 10 * textChromaScale, 88);
+		const textTertiary = hctHex(contrastHue, 10 * textChromaScale, 81);
+		const textFaint = hctHex(contrastHue, 9 * textChromaScale, 72);
 		const textInverse = hctHex(baseHue, 6 * surfaceChromaScale, 10);
 
 		const accent = hctHex(contrastHue, accentChroma, 76);

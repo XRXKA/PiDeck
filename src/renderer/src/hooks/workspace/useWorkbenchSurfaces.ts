@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { WorkspaceContentOpenMode } from "../../../../shared/types";
+import type { ProjectFileTarget, WorkspaceContentOpenMode } from "../../../../shared/types";
+import { buildEditorTabLabels } from "../../utils/editorTabs";
 import { type WorkbenchSurfaceState, workbenchContentFolded, workbenchShowsContent, workbenchTabActive } from "../../utils/workbenchSurfaces";
 
 /**
@@ -16,7 +17,7 @@ import { type WorkbenchSurfaceState, workbenchContentFolded, workbenchShowsConte
  *   所以两个方向都要在点击处显式上报；下面的 effect 只兜树/消息里的打开动作
  *   （打开文件、切到别的会话）。
  */
-type WorkbenchTabInput = { id: string; filePath: string; label?: string };
+type WorkbenchTabInput = { id: string; filePath: string; label?: string; fileTarget?: Pick<ProjectFileTarget, "projectId" | "relativePath"> };
 type GitDiffInput = { projectId: string; filePath: string; label: string };
 
 export type WorkbenchSurfacesInput = {
@@ -112,9 +113,10 @@ export function useWorkbenchSurfaces(input: WorkbenchSurfacesInput): WorkbenchSu
 		toggleGitDiffDisplayMode();
 	}, [revealContent, toggleGitDiffDisplayMode]);
 
+	const tabLabels = buildEditorTabLabels(editorTabs);
 	const fileTabs: WorkbenchTabItem[] = editorTabs.map((tab) => ({
 		id: tab.id,
-		label: tab.label ?? tab.filePath.split(/[/\\]/).pop() ?? tab.filePath,
+		label: tabLabels.get(tab.id) ?? tab.label ?? tab.filePath.split(/[/\\]/).pop() ?? tab.filePath,
 		title: tab.filePath,
 		preview: tab.id === previewEditorTabId,
 		// 让位给会话时文件面不在前台，Tab 不能再画选中态（否则两个 Tab 同时像当前 Tab）

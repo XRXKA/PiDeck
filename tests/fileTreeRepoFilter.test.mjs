@@ -71,4 +71,6 @@ test("resolveActiveFileRelativeDir resolves Windows and relative paths inside pr
 	assert.equal(resolveActiveFileRelativeDir("d:/repo/README.md", "D:\\repo\\"), "");
 	assert.equal(resolveActiveFileRelativeDir("src/index.ts", "D:\\repo"), "src");
 	assert.equal(resolveActiveFileRelativeDir("C:\\other\\file.txt", "D:\\repo"), null);
+	assert.equal(resolveActiveFileRelativeDir("project:proj-1\u0000ISCLI3.0/CLI-Guide/05_BFD.md", "D:\\repo"), "ISCLI3.0/CLI-Guide");
+	assert.equal(resolveActiveFileRelativeDir("project:proj-1\u0000README.md", "D:\\repo"), "");
 });

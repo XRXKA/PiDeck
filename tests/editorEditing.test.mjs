@@ -5,17 +5,21 @@ import { rendererAppSource } from "./helpers/rendererAppSources.mjs";
 
 test("FileDiffViewer: view mode is editable, diff mode is read-only render", () => {
 	const viewer = readFileSync("src/renderer/src/components/app/FileDiffViewer.tsx", "utf8");
+	const workbench = readFileSync("src/renderer/src/components/workspace/WorkbenchContent.tsx", "utf8");
 	// view 模式：有 saveContent 时可编辑（源码即编辑），无独立编辑按钮；
 	// 项目外文件（allowSave=false → saveContent 缺失）必须真的只读，不能“能打字但永不保存”。
 	assert.match(viewer, /<MonacoEditor/);
 	assert.match(viewer, /const readOnlyView = !isDiffMode && !props\.saveContent/);
+	assert.match(viewer, /const canEditDiff = isDiffMode && !props\.isCommitDiff && Boolean\(props\.saveContent\)/);
 	assert.match(viewer, /readOnly=\{readOnlyView\}/);
 	assert.doesNotMatch(viewer, /readOnly=\{false\}/);
 	// 只读要显式可见（头部“只读”徽标 + 说明），Ctrl+S 也要给回话而不是静默无反应
 	assert.match(viewer, /editor\.readOnlyBadge/);
-	assert.match(viewer, /if \(readOnlyView\) \{\n\s*showNotice\(t\("editor\.readOnlyHint"\)\);/);
-	// diff 模式：只读差异对比视图（CodeDiffView），不再有编辑态切换/编辑按钮
+	assert.match(viewer, /if \(!canSaveDocument\) \{\n\s*showNotice\(t\("editor\.readOnlyHint"\)\);/);
+	// diff 模式：未提交文件走可编辑 MonacoDiffEditor，已提交历史（isCommitDiff）走只读 CodeDiffView 且不传入 saveContent
+	assert.match(viewer, /<MonacoDiffEditor/);
 	assert.match(viewer, /<CodeDiffView/);
+	assert.match(workbench, /saveContent=\{props\.gitDiff\.isCommitDiff \? undefined : props\.saveContent\}/);
 	assert.doesNotMatch(viewer, /Edit3/);
 	assert.doesNotMatch(viewer, /PencilOff/);
 	assert.doesNotMatch(viewer, /setReadOnly/);

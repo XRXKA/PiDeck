@@ -390,11 +390,11 @@ Gitmoji 对应关系：
 	defaultAgentBackendManual: false,
 
 	// ── DSH 外部会话：默认启动时只读扫磁盘入侧栏（不 boot host）──
-	dshAutoImportSessions: true,
+	dshAutoImportSessions: false,
 
 	// ── DSH host 手动停止：默认 false（按需自动启动）；用户在配置页停止后持久化，
 	// 跨重启不再自动 fork（不想用 DSH 的用户不用反复停）──
-	dshManualStopped: false,
+	dshManualStopped: true,
 
 	// ── DSH agent-team 实验预设：默认关（组合层完全不注入）；开启需重启 host 生效 ──
 	dshAgentTeamPreset: false,

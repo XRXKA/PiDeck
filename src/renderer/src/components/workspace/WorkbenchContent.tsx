@@ -104,6 +104,7 @@ export function WorkbenchContent(props: WorkbenchContentProps) {
 						isCommitDiff={props.gitDiff.isCommitDiff}
 						onClose={props.onCloseGitDiff}
 						readContent={props.readContent}
+						saveContent={props.gitDiff.isCommitDiff ? undefined : props.saveContent}
 						theme={props.theme}
 						maxFileSizeMB={props.maxFileSizeMB}
 						chromeTabsExternal

@@ -19,6 +19,7 @@ import MediaPreview from "./preview/MediaPreview";
 /** 预览面板自动换行的本机偏好键（值 "wrap" / "scroll"）。 */
 const FILE_WORD_WRAP_KEY = "pideck.filePreview.wordWrap";
 const MonacoEditor = lazy(() => import("./MonacoEditor").then((m) => ({ default: m.MonacoEditor })));
+const MonacoDiffEditor = lazy(() => import("./MonacoDiffEditor").then((m) => ({ default: m.MonacoDiffEditor })));
 const MarkraMarkdownEditor = lazy(() => import("./MarkraMarkdownEditor").then((m) => ({ default: m.MarkraMarkdownEditor })));
 const CodeDiffView = lazy(() => import("./CodeDiffView").then((m) => ({ default: m.CodeDiffView })));
 import { formatFilePathRef } from "../session/composer/chips";
@@ -185,7 +186,11 @@ export function FileDiffViewer(props: {
 	const fileAccessPath = props.fileTarget ?? props.filePath;
 	// 只读查看：项目外文件经安全门打开时没有 saveContent（allowSave=false），编辑器只展示不可输入。
 	const readOnlyView = !isDiffMode && !props.saveContent;
+	// 未提交文件的 Diff（isCommitDiff !== true）允许在右侧直接修改并落盘；已提交历史 Diff 严格只读。
+	const canEditDiff = isDiffMode && !props.isCommitDiff && Boolean(props.saveContent);
+	const canSaveDocument = Boolean(props.saveContent) && (!isDiffMode || canEditDiff);
 	const fileName = props.filePath.split(/[/\\]/).pop() ?? props.filePath;
+	const parentDir = props.filePath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
 	const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
 	const isMarkdown = ext === "md" || ext === "mdx";
 	const isHtml = ext === "html" || ext === "htm";
@@ -386,7 +391,7 @@ export function FileDiffViewer(props: {
 			saveTimerRef.current = null;
 		}
 		const saveContent = props.saveContent;
-		if (isDiffMode || !saveContent) return Promise.resolve(true);
+		if (!canSaveDocument || !saveContent) return Promise.resolve(true);
 		if (!saveReadyRef.current) return Promise.resolve(!dirtyRef.current);
 		if (savePendingRef.current) return savePendingRef.current;
 		const saveGeneration = saveGenerationRef.current;
@@ -424,11 +429,11 @@ export function FileDiffViewer(props: {
 		});
 		savePendingRef.current = pending;
 		return pending;
-	}, [isDiffMode, props.saveContent, props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.fileAccessScope?.projectId]);
+	}, [canSaveDocument, props.saveContent, props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.fileAccessScope?.projectId]);
 
 	// 更新安装会直接终止 Electron；把活跃文本编辑器的防抖保存提升为可等待的前置任务。
 	useEffect(() => {
-		if (isDiffMode || !props.saveContent) return;
+		if (!canSaveDocument) return;
 		setUpdateInstallPreflightTasks((current) => {
 			const next = new Map(current);
 			next.set(updateInstallPreflightId, saveNow);
@@ -442,7 +447,7 @@ export function FileDiffViewer(props: {
 				return next;
 			});
 		};
-	}, [isDiffMode, props.saveContent, saveNow, setUpdateInstallPreflightTasks, updateInstallPreflightId]);
+	}, [canSaveDocument, saveNow, setUpdateInstallPreflightTasks, updateInstallPreflightId]);
 
 	const scheduleAutoSave = useCallback(() => {
 		if (!props.saveContent || !saveReadyRef.current) return;
@@ -461,22 +466,22 @@ export function FileDiffViewer(props: {
 			if ((e.ctrlKey || e.metaKey) && e.key === "s") {
 				e.preventDefault();
 				// 只读文件的 Ctrl+S 必须给个回话：否则用户只会看到按键毫无反应。
-				if (readOnlyView) {
+				if (!canSaveDocument) {
 					showNotice(t("editor.readOnlyHint"));
 					return;
 				}
 				void saveNow();
 			}
 		},
-		[readOnlyView, saveNow],
+		[canSaveDocument, saveNow],
 	);
 
 	useEffect(() => {
-		if (!isDiffMode && props.active !== false) {
+		if ((!isDiffMode || canEditDiff) && props.active !== false) {
 			window.addEventListener("keydown", handleKeyDown);
 			return () => window.removeEventListener("keydown", handleKeyDown);
 		}
-	}, [isDiffMode, props.active, handleKeyDown]);
+	}, [isDiffMode, canEditDiff, props.active, handleKeyDown]);
 
 	// 卸载时取消挂起的自动保存 timer + 释放媒体 Blob URL（生命周期配对）
 	useEffect(() => {
@@ -491,7 +496,7 @@ export function FileDiffViewer(props: {
 
 	const handleEditorChange = useCallback(
 		(value: string) => {
-			if (!saveReadyRef.current || readOnlyView) return;
+			if (!saveReadyRef.current || !canSaveDocument) return;
 			// 先写 ref 再触发 React 更新，保证 debounce timer 不会保存上一个 render 的值。
 			contentRef.current = value;
 			setContent(value);
@@ -499,7 +504,7 @@ export function FileDiffViewer(props: {
 			props.onDirty?.();
 			scheduleAutoSave();
 		},
-		[scheduleAutoSave, props.onDirty, readOnlyView],
+		[scheduleAutoSave, props.onDirty, canSaveDocument],
 	);
 
 	// 用系统默认程序打开（docx→Word/WPS、xlsx→Excel…）：二进制文件在 PiDeck 内只能展示，
@@ -587,10 +592,13 @@ export function FileDiffViewer(props: {
 						<ArrowLeft size={18} />
 					</Button>
 				)}
-				{/* Tab 栏负责切换；操作区同时显示当前文件名，避免用户只看到一排无语义的动作钮。 */}
-				<span className="file-diff-title min-w-0 flex-1 truncate" title={props.filePath}>
-					{fileName}
-					{dirty && t("editor.unsavedMarker")}
+				{/* Tab 栏负责切换；操作区同时显示当前文件名与父目录路径，同名文档在不同目录下也能一眼区分。 */}
+				<span className="file-diff-title flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden" title={props.filePath}>
+					<span className="shrink-0 truncate">
+						{fileName}
+						{dirty && t("editor.unsavedMarker")}
+					</span>
+					{parentDir && <span className="min-w-0 truncate text-caption font-normal text-muted-foreground">{parentDir}</span>}
 				</span>
 				{/* 只读查看（项目外文件确认后打开）必须显式标出来：编辑器可选中/复制但不可输入，
 				    否则用户会在这里打了半天字才发现既没有自动保存、Ctrl+S 也没有任何反应。 */}
@@ -793,7 +801,11 @@ export function FileDiffViewer(props: {
 						{isDiffMode && (
 							<div style={{ height: "100%", flexDirection: "column" }}>
 								<Suspense fallback={<ViewerLoadingFallback />}>
-									<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
+									{canEditDiff ? (
+										<MonacoDiffEditor original={original} modified={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} lineSeparator={lineSeparatorRef.current} onChange={handleEditorChange} />
+									) : (
+										<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
+									)}
 								</Suspense>
 							</div>
 						)}

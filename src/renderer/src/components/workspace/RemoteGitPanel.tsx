@@ -149,7 +149,7 @@ function RemoteRepoPanel(props: {
 				onOpenCommitFileDiff={(commit, file) => {
 					void services.git
 						.refFileDiff(commit.parents[0] ?? null, commit.hash, file.target, repoTarget)
-						.then((result) => props.onShowDiff({ projectId: project.id, target: result.target, filePath: result.displayPath, originalContent: result.originalContent, modifiedContent: result.modifiedContent, label: diffLabel(result.displayPath, commit.shortHash) }))
+						.then((result) => props.onShowDiff({ projectId: project.id, target: result.target, filePath: result.displayPath, originalContent: result.originalContent, modifiedContent: result.modifiedContent, label: diffLabel(result.displayPath, commit.shortHash), isCommitDiff: true }))
 						.catch((error: unknown) => showNotice(remoteGitErrorText(error), 6000, "error"));
 				}}
 				onOpenWorkspaceFileDiff={(group, target) => {

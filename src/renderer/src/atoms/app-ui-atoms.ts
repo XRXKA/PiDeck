@@ -147,8 +147,8 @@ export const composerHistoryArrowUpAtom = atom<boolean>(true);
  */
 export const hiddenModulesAtom = atom<readonly string[]>([]);
 
-/** DSH 后端入口是否隐藏：配置管理的 DSH 分页 + 新建会话的 DSH 后端选项。 */
-export const dshModuleHiddenAtom = atom((get) => isModuleHidden(get(hiddenModulesAtom), "dsh"));
+/** DSH 后端入口始终隐藏（定制版不暴露 DSH，同时保留上游文件结构以便无冲突同步）。 */
+export const dshModuleHiddenAtom = atom(() => true);
 
 /** 生图入口是否隐藏：输入框后端下拉里的生图选项。 */
 export const imageGenModuleHiddenAtom = atom((get) => isModuleHidden(get(hiddenModulesAtom), "imagegen"));

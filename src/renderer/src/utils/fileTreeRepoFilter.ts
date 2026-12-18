@@ -54,6 +54,7 @@ export function filterFileTreeByRepos(nodes: readonly FileTreeNode[], visibleRep
 }
 
 const WINDOWS_ABS_RE = /^[A-Za-z]:\//;
+const PROJECT_FILE_KEY_RE = /^project:[^\u0000]+\u0000([\s\S]*)$/;
 
 /**
  * 将当前激活编辑器文件路径转换为项目内的父目录相对路径（"" 表示项目根目录）。
@@ -61,7 +62,9 @@ const WINDOWS_ABS_RE = /^[A-Za-z]:\//;
  */
 export function resolveActiveFileRelativeDir(activeFilePath: string | null, projectRoot?: string): string | null {
 	if (!activeFilePath) return null;
-	const normalizedFile = activeFilePath.replace(/\\/g, "/");
+	const keyMatch = PROJECT_FILE_KEY_RE.exec(activeFilePath);
+	const rawPath = keyMatch ? keyMatch[1] : activeFilePath;
+	const normalizedFile = rawPath.replace(/\\/g, "/");
 	const isAbs = normalizedFile.startsWith("/") || WINDOWS_ABS_RE.test(normalizedFile);
 
 	let rel: string;

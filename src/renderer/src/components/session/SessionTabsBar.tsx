@@ -804,6 +804,7 @@ function EditorWorkbenchTab(props: { tab: WorkbenchEditorTabItem; onSelect?: (ta
 			data-close-id={tab.id}
 			aria-selected={Boolean(tab.active)}
 			aria-label={tab.title ?? tab.label}
+			title={tab.title ?? tab.label}
 			className={cn(
 				// 显式标明 length 只设字号、不带行高（行高紧随其后用 leading-(--line-height-tab)）。
 				"session-tab group relative flex h-7 shrink-0 cursor-pointer select-none items-center rounded-md border px-2 text-[length:var(--font-size-tab)] leading-(--line-height-tab) transition-[color,background-color,border-color,box-shadow,transform] duration-base",

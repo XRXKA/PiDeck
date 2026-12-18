@@ -135,7 +135,7 @@ export const ModuleVisibilitySection = memo(function ModuleVisibilitySection(pro
 			}
 			description={t("settings.modules.sectionDesc")}
 		>
-			{HIDEABLE_MODULE_IDS.map((moduleId) => {
+			{HIDEABLE_MODULE_IDS.filter((moduleId) => moduleId !== "dsh").map((moduleId) => {
 				const hidden = isModuleHidden(hiddenModules, moduleId);
 				const label = t(MODULE_LABEL_KEYS[moduleId]);
 				const badgeKey = activeBadge(moduleId);

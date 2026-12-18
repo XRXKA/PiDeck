@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { renderAsync } from "docx-preview";
 import { ChevronDown, ChevronUp, ListTree, Loader2, PanelRightClose, X } from "lucide-react";
 import { t } from "../../../i18n";
@@ -25,8 +25,8 @@ const OUTLINE_LEVELS: readonly { maxLevel: 1 | 2 | 3 | 6; label: string }[] = [
 	{ maxLevel: 6, label: "all" },
 ];
 
-function escapeDocxStyleClass(styleId: string): string {
-	return `docx_${styleId.replace(/[ .]+/g, "-").replace(/[&]+/g, "and").toLowerCase()}`;
+function escapeDocxStyleClass(styleId: string, className = "docx"): string {
+	return `${className}_${styleId.replace(/[ .]+/g, "-").replace(/[&]+/g, "and").toLowerCase()}`;
 }
 
 type ParsedDocxStyle = {
@@ -37,7 +37,7 @@ type ParsedDocxStyle = {
 	paragraphProps?: { outlineLevel?: number | null };
 };
 
-function buildHeadingStyleMapFromDoc(doc: { stylesPart?: { styles?: ParsedDocxStyle[] } } | null | undefined): Map<string, 1 | 2 | 3 | 4 | 5 | 6> {
+function buildHeadingStyleMapFromDoc(doc: { stylesPart?: { styles?: ParsedDocxStyle[] } } | null | undefined, className = "docx"): Map<string, 1 | 2 | 3 | 4 | 5 | 6> {
 	const result = new Map<string, 1 | 2 | 3 | 4 | 5 | 6>();
 	const styles = doc?.stylesPart?.styles;
 	if (!Array.isArray(styles)) return result;
@@ -69,7 +69,7 @@ function buildHeadingStyleMapFromDoc(doc: { stylesPart?: { styles?: ParsedDocxSt
 	for (const style of styles) {
 		if (style.target !== "p" || !style.id) continue;
 		const lvl = resolveLevel(style.id);
-		if (lvl) result.set(escapeDocxStyleClass(style.id), lvl);
+		if (lvl) result.set(escapeDocxStyleClass(style.id, className), lvl);
 	}
 	return result;
 }
@@ -102,21 +102,22 @@ function extractRenderedHeadings(root: HTMLElement, styleClassMap: ReadonlyMap<s
 	return nodes;
 }
 
-function syncBodyHeadingNumbers(headings: readonly DocxHeadingNode[], styleHost: HTMLElement): void {
+function syncBodyHeadingNumbers(headings: readonly DocxHeadingNode[], styleHost: HTMLElement, className = "docx"): void {
 	if (headings.length === 0) return;
 	const minLvl = headings.reduce((min, h) => Math.min(min, h.level), 6);
 	const numbers = computeOutlineNumbers(headings.map((h) => ({ depth: Math.max(0, h.level - minLvl) })));
+	const numClassRe = new RegExp(`\\b${className}-num-\\d+-\\d+\\b`);
 	let applied = false;
 	for (let i = 0; i < headings.length; i += 1) {
 		const el = headings[i].element;
-		if (!/\bdocx-num-\d+-\d+\b/.test(el.className)) continue;
+		if (!numClassRe.test(el.className)) continue;
 		if (/^\d+(?:\.\d+)*(?:[\s.、):：-]|$)/.test(headings[i].text)) continue;
 		el.setAttribute("data-docx-heading-num", `${numbers[i]} `);
 		applied = true;
 	}
 	if (applied) {
 		const styleEl = document.createElement("style");
-		styleEl.textContent = "p[data-docx-heading-num]::before { content: attr(data-docx-heading-num) !important; }";
+		styleEl.textContent = `.${className}-wrapper p[data-docx-heading-num]::before { content: attr(data-docx-heading-num) !important; }`;
 		styleHost.appendChild(styleEl);
 	}
 }
@@ -272,6 +273,8 @@ function toggleDomUserHighlightSelection(root: HTMLElement): number {
  */
 export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPercent?: number; onZoomChange?: (nextZoom: number) => void; onUserHighlightCountChange?: (count: number) => void }) {
 	const { zoomPercent = 100, onZoomChange, onUserHighlightCountChange } = props;
+	const rawInstanceId = useId();
+	const docxClassName = useMemo(() => `docx-${rawInstanceId.replace(/[^a-zA-Z0-9_-]/g, "")}`, [rawInstanceId]);
 	const hostRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const styleRef = useRef<HTMLDivElement>(null);
@@ -310,6 +313,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 		void (async () => {
 			try {
 				const doc = await renderAsync(props.bytes.slice(), body, styleHost, {
+					className: docxClassName,
 					inWrapper: true,
 					breakPages: true,
 					ignoreLastRenderedPageBreak: false,
@@ -327,8 +331,8 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 					return;
 				}
 				sanitizeRenderedDocx(body);
-				const extracted = extractRenderedHeadings(body, buildHeadingStyleMapFromDoc(doc));
-				syncBodyHeadingNumbers(extracted, styleHost);
+				const extracted = extractRenderedHeadings(body, buildHeadingStyleMapFromDoc(doc, docxClassName));
+				syncBodyHeadingNumbers(extracted, styleHost, docxClassName);
 				setHeadings(extracted);
 				setRendering(false);
 			} catch (e) {
@@ -342,7 +346,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 			body.innerHTML = "";
 			styleHost.innerHTML = "";
 		};
-	}, [props.bytes]);
+	}, [props.bytes, docxClassName]);
 
 	const openFindWithSelection = useCallback(() => {
 		if (!hostRef.current?.isConnected || hostRef.current.closest(".hidden")) return false;

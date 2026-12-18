@@ -90,3 +90,40 @@ test("editor tab target identity ignores display path differences", () => {
 	assert.equal(json(result.tabs.map((entry) => entry.id)), json(["a"]));
 	assert.equal(result.activeId, "a");
 });
+
+test("openPermanentEditorTab keeps same-name files from different paths open simultaneously", () => {
+	const { openPermanentEditorTab } = loadEditorTabs();
+	const first = { ...tab("a", "ISCLI3.0/CLI-Guide/05_BFD.md"), fileTarget: { projectId: "sonic", relativePath: "ISCLI3.0/CLI-Guide/05_BFD.md" } };
+	const second = { ...tab("b", "ISCLI3.0/ISCLI-Guide/05_BFD.md"), fileTarget: { projectId: "sonic", relativePath: "ISCLI3.0/ISCLI-Guide/05_BFD.md" } };
+	const result = openPermanentEditorTab([first], null, second);
+	assert.equal(json(result.tabs.map((entry) => entry.id)), json(["a", "b"]));
+	assert.equal(result.activeId, "b");
+});
+
+test("buildEditorTabLabels keeps unique filenames compact and disambiguates same-name tabs with shortest unique parent path", () => {
+	const { buildEditorTabLabels } = loadEditorTabs();
+	const labels = buildEditorTabLabels([
+		{ id: "1", filePath: "ISCLI3.0/AIDC-CLI-Guide/05_BFD.md" },
+		{ id: "2", filePath: "ISCLI3.0/AIDC-ISCLI-Guide/05_BFD.md" },
+		{ id: "3", filePath: "README.md" },
+		{ id: "4", filePath: "pkg-a/src/index.ts" },
+		{ id: "5", filePath: "pkg-b/src/index.ts" },
+	]);
+	assert.equal(labels.get("1"), "05_BFD.md · AIDC-CLI-Guide");
+	assert.equal(labels.get("2"), "05_BFD.md · AIDC-ISCLI-Guide");
+	assert.equal(labels.get("3"), "README.md");
+	assert.equal(labels.get("4"), "index.ts · pkg-a/src");
+	assert.equal(labels.get("5"), "index.ts · pkg-b/src");
+});
+
+test("buildEditorTabLabels handles root vs nested same-name files and preserves explicit labels", () => {
+	const { buildEditorTabLabels } = loadEditorTabs();
+	const labels = buildEditorTabLabels([
+		{ id: "1", filePath: "manual.docx" },
+		{ id: "2", filePath: "archive/manual.docx" },
+		{ id: "3", filePath: "a/manual.docx", label: "manual.docx (Diff)" },
+	]);
+	assert.equal(labels.get("1"), "manual.docx · .");
+	assert.equal(labels.get("2"), "manual.docx · archive");
+	assert.equal(labels.get("3"), "manual.docx (Diff)");
+});

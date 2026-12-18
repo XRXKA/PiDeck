@@ -2609,6 +2609,16 @@ select:focus-visible {
    透明度走通用弹窗基线，不再单独降档。此前它们跟随面板档（背景图可见度 80%
    → 仅 30% 不透明），弹窗下方的正文会透进设置内容、文字与下层互相穿透，
    观感发虚（用户反馈「有些弹窗页面太透了」）。 */
+/* 暗色壁纸透明场景：壁纸透出后默认暗色灰字对比度衰减、显得过暗；
+   统一抬升次级/辅助/弱化文字亮度，保持柔和层级且清晰易读。 */
+:root[data-theme="dark"][data-bg-image="on"] {
+  --color-text-primary: #f4f4f1;
+  --color-foreground: #f4f4f1;
+  --color-text-secondary: #deded9;
+  --color-text-tertiary: #c8c8c2;
+  --color-muted-foreground: #c8c8c2;
+  --color-text-faint: #b4b4ae;
+}
 /* 品牌 Logo 卡片默认纯白底板；壁纸模式下切换为与当前主题/壁纸基色融合的磨砂玻璃质感
    （不能在 JSX 挂 Tailwind bg-white，否则 utilities 层会压过 legacy 层的壁纸规则）。 */
 .logo-mark-framed {

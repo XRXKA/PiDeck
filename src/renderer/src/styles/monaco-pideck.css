@@ -1,0 +1,32 @@
+/*
+ * PiDeck 内置 Monaco Editor / DiffEditor 样式修正：
+ * 1. Tailwind Preflight 的 box-sizing: border-box 会把 Monaco Find Widget 的
+ *    16px + 3px padding 按钮压缩成 10px 命中区，这里恢复为 Monaco 预期的 content-box；
+ * 2. Standalone Monaco 将工具栏按钮 tooltip（.workbench-hover）挂在编辑器容器内，
+ *    容易在顶部被容器裁切、或叠在关闭按钮/光标下方抢占 pointer 事件导致无限闪烁且点不中关闭钮；
+ *    统一关闭 tooltip 的 pointer-events，并下移避开顶部边框与鼠标指针。
+ */
+
+.monaco-editor .find-widget .button,
+.monaco-editor .find-widget .monaco-custom-toggle {
+	box-sizing: content-box;
+}
+
+.monaco-editor .context-view:has(.workbench-hover),
+.monaco-editor .context-view .workbench-hover-container,
+.monaco-editor .context-view .monaco-hover.workbench-hover {
+	pointer-events: none !important;
+	z-index: 60;
+}
+
+.monaco-editor .context-view.top:has(.workbench-hover) {
+	transform: translateY(56px);
+}
+
+.monaco-editor .context-view.bottom:has(.workbench-hover) {
+	transform: translateY(10px);
+}
+
+.monaco-editor .context-view .workbench-hover-pointer {
+	display: none;
+}

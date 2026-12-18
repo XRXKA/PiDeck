@@ -13,6 +13,7 @@ import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui-shadcn/dropdown-menu";
 import { ensureMonacoShikiSupport, isMonacoShikiReady } from "./monacoShiki";
 import { stepViewerZoom } from "./preview/fileViewerZoom";
+import "../../styles/monaco-pideck.css";
 
 type GlobalWithMonacoEnv = typeof globalThis & {
 	MonacoEnvironment?: {
@@ -236,6 +237,7 @@ export const MonacoEditor = memo(function MonacoEditor({ value, onChange, langua
 			theme: monacoTheme,
 			readOnly,
 			automaticLayout: true,
+			fixedOverflowWidgets: true,
 			wordWrap: wordWrap ? "on" : "off",
 			fontSize: Math.round((13 * zoomPercent) / 100),
 			mouseWheelZoom: false,
