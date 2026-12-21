@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { type Layout, type LayoutChangedMeta, type PanelImperativeHandle } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../ui-shadcn/resizable";
 import { AppHeader } from "../AppHeader";
@@ -178,21 +178,16 @@ export function AppShell(props: AppShellProps) {
 	drawerWidthRef.current = drawerWidth;
 	const notifyLayoutResized = useNotifyLayoutResized();
 
-	// 抽屉/侧栏“刚打开”标志：closed→open 时给内容容器挂一次进入动画类；
-	// 动画结束（onAnimationEnd）移除。面板库 collapse/expand 是即时宽度，
-	// 内容动画只动 transform/opacity，且播完无残留。
-	const [drawerEntering, setDrawerEntering] = useState(false);
+	// 左侧栏“刚打开”标志：closed→open 时给内容容器挂一次进入动画类；
+	// 必须用 useLayoutEffect（首帧绘制前挂载动画类），关闭时复位防止中断残留。
+	// 右侧抽屉不再挂 opacity/transform 进场动画：在动态壁纸视频层上，
+	// 0→1 透明过渡与 GPU 合成层建立/销毁会在展开与结束瞬间触发肉眼可见闪烁。
 	const [listEntering, setListEntering] = useState(false);
-	const prevDrawerOpenRef = useRef(false);
 	const prevListOpenRef = useRef(false);
-	useEffect(() => {
-		const open = Boolean(drawer) && !drawerCollapsed;
-		if (open && !prevDrawerOpenRef.current) setDrawerEntering(true);
-		prevDrawerOpenRef.current = open;
-	}, [drawer, drawerCollapsed]);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const open = !listCollapsed;
 		if (open && !prevListOpenRef.current) setListEntering(true);
+		else if (!open) setListEntering(false);
 		prevListOpenRef.current = open;
 	}, [listCollapsed]);
 
@@ -228,26 +223,32 @@ export function AppShell(props: AppShellProps) {
 		else if (panel.isCollapsed()) panel.resize(listWidthRef.current);
 	}, [listCollapsed]);
 
-	// 抽屉 Panel 常驻挂载（drawer=null 时折叠 0 宽），此 effect 统一同步折叠态；
-	// 推迟一帧 + 容错：常驻挂载后约束始终就绪，保留 try/catch 仅为防御。
-	useEffect(() => {
+	// 抽屉 Panel 常驻挂载（drawer=null 时折叠 0 宽）：优先在 useLayoutEffect 同步展开/折叠，
+	// 让首帧即按目标宽度绘制（避免先画 0/旧宽再跳到 drawerWidth 的闪烁）；
+	// 若启动初期约束尚未就绪抛出异常，再退回一帧 rAF 重试。
+	useLayoutEffect(() => {
 		const panel = drawerPanelRef.current;
 		if (!panel) return;
-		const frame = requestAnimationFrame(() => {
-			try {
-				// drawer 为空时必须折叠（常驻挂载下避免空面板意外展开）
-				if (!drawer || drawerCollapsed) {
-					if (!panel.isCollapsed()) panel.collapse();
-				} else if (panel.isCollapsed()) {
-					// expand() 无历史会落到 minSize(180)。清缓存后保存宽度是默认 320，
-					// 写成 180 再被宽度 effect resize(320)，就是打开抽屉后一直闪、点一下才停。
-					panel.resize(drawerWidthRef.current);
-				}
-			} catch {
-				/* 约束未就绪，忽略本轮同步 */
+		const apply = () => {
+			if (!drawer || drawerCollapsed) {
+				if (!panel.isCollapsed()) panel.collapse();
+			} else if (panel.isCollapsed()) {
+				panel.resize(drawerWidthRef.current);
 			}
-		});
-		return () => cancelAnimationFrame(frame);
+		};
+		try {
+			apply();
+			return;
+		} catch {
+			const frame = requestAnimationFrame(() => {
+				try {
+					apply();
+				} catch {
+					/* 约束未就绪，忽略本轮同步 */
+				}
+			});
+			return () => cancelAnimationFrame(frame);
+		}
 	}, [drawerCollapsed, drawer]);
 
 	// ── 外部宽度变化 → 面板（跳过拖拽回写产生的等值同步，防反馈回路） ──
@@ -503,13 +504,7 @@ export function AppShell(props: AppShellProps) {
             且无法再双击恢复（见 splitter-left 注释，2026-08 用户反馈）。 */}
 				<ResizableHandle className="splitter splitter-right" data-active={Boolean(drawer) && !drawerCollapsed} disableDoubleClick />
 				<ResizablePanel id="drawer" panelRef={drawerPanelRef} collapsible={!drawerPinned} collapsedSize={0} minSize={drawerPinned ? DRAWER_WIDTH_MIN_PINNED : DRAWER_WIDTH_MIN} maxSize={DRAWER_WIDTH_MAX} groupResizeBehavior="preserve-pixel-size" defaultSize={0} className="shell-panel-drawer">
-					<div
-						ref={drawerPanelElementRef}
-						className={cn("h-full min-w-0", drawerEntering && "drawer-content-enter")}
-						onAnimationEnd={(event) => {
-							if (event.target === event.currentTarget) setDrawerEntering(false);
-						}}
-					>
+					<div ref={drawerPanelElementRef} className="h-full min-w-0">
 						{/* 右侧边栏：上半区为原抽屉宿主（props 不变），下半区为 App 注入的常驻面板。
 						    纵向分组嵌在 drawer Panel 内部，不进入水平 Group 的直系子节点。 */}
 						<RightSidebarStack

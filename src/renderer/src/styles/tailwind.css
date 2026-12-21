@@ -432,6 +432,7 @@
   :root[data-bg-image="on"] .session-tabs-bar,
   :root[data-bg-image="on"] .chat-header,
   :root[data-bg-image="on"] .drawer-activity-rail,
+  :root[data-bg-image="on"] .drawer-titlebar-spacer,
   :root[data-bg-image="on"] .window-controls {
     background: transparent;
   }

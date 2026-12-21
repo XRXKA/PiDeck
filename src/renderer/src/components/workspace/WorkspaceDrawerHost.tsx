@@ -96,7 +96,7 @@ export function WorkspaceDrawerHost(props: WorkspaceDrawerHostProps) {
 						    （壁纸模式窗口控件背景透明，重叠会叠出更深的双线）。
 						    原生标题栏下 --window-drag-height 为 0，元素不占高也不画线；simple 模式
 						    没有 40px 标题栏行，同样不画线（见 styles/tailwind.css 的 workspace-titlebar）。 */}
-						<div className="relative h-[var(--window-drag-height)] shrink-0 bg-bg-page workspace-titlebar:mr-[var(--window-controls-width)] workspace-titlebar:border-b workspace-titlebar:border-border/40">
+						<div className="drawer-titlebar-spacer relative h-[var(--window-drag-height)] shrink-0 bg-bg-page workspace-titlebar:mr-[var(--window-controls-width)] workspace-titlebar:border-b workspace-titlebar:border-border/40">
 							{/* 抽屉开关落在标题栏这一行、贴住抽屉左边界（用户要求与分栏竖线对齐，2026-10）。
 							    z 必须高于 .window-drag-layer 的 900：顶栏整条是窗口拖拽热区，压不过它的按钮
 							    收不到点击（.session-tabs-bar 用 930 是同一原因）；-webkit-app-region:no-drag
