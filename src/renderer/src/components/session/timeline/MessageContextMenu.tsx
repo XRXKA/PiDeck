@@ -7,9 +7,14 @@
  * 「复制为文本 / 复制为 Markdown」，避免三个「复制」并列），动作回抛给 useMessageContextMenu 的 controller。
  */
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../ui-shadcn/dropdown-menu";
+import { useStore } from "jotai";
 import { t } from "../../../i18n";
 import type { ReactNode } from "react";
+import { agentProfilesAtom } from "../../../atoms/agent-atoms";
+import { botGroupsAtom, openBotGroupsPageAtom, upsertBotGroupPlanAtom } from "../../../atoms/bot-group-atoms";
 import { useMessageContextMenu, type MessageContextMenuState } from "../../../hooks/useMessageContextMenu";
+import { parseCoordinatorPlan } from "../../../utils/botGroupOrchestrator";
+import { showNotice } from "../../../utils/notice";
 import { planMessageContextMenuCopyKinds, type MessageContextMenuCopyKind } from "./messageContextMenuPolicy";
 
 /** 右键只更新菜单。消息列表作为 children 原样复用，避免重新计算虚拟行。 */
@@ -32,9 +37,36 @@ function copyItemLabel(kind: MessageContextMenuCopyKind): string {
 }
 
 export function MessageContextMenu(props: { state: MessageContextMenuState | null; onCopy: (kind: MessageContextMenuCopyKind) => void; onSelectAll: () => void; onFavorite: (kind: "message" | "selection") => void; onClose: () => void }) {
+	const store = useStore();
 	const state = props.state;
 	if (!state) return null;
 	const copyKinds = planMessageContextMenuCopyKinds(state);
+	const planCandidateText = state.messageText || state.liveText;
+	const hasPlanBlock = state.messageRole !== "user" && /```pideck-plan\b/i.test(planCandidateText);
+	const handleImportPlan = () => {
+		const groups = store.get(botGroupsAtom);
+		if (groups.length === 0) {
+			showNotice(t("botGroups.importPlanNoGroup"), 3000, "warning");
+			props.onClose();
+			return;
+		}
+		const group = groups[0];
+		const agents = store.get(agentProfilesAtom);
+		const members = group.memberAgentIds
+			.map((id) => agents.find((a) => a.id === id))
+			.filter((a): a is NonNullable<typeof a> => a !== undefined)
+			.map((a) => ({ id: a.id, name: a.name }));
+		const parsed = parseCoordinatorPlan(planCandidateText, group, members);
+		if (!parsed.ok) {
+			showNotice(t(`botGroups.importPlanError.${parsed.error}`), 3500, "warning");
+			props.onClose();
+			return;
+		}
+		store.set(upsertBotGroupPlanAtom, parsed.plan);
+		store.set(openBotGroupsPageAtom);
+		showNotice(t("botGroups.importPlanSuccess", { count: parsed.plan.steps.length }), 2500);
+		props.onClose();
+	};
 	return (
 		<DropdownMenu
 			// 坐标变化即重挂：同一会话内二次右键要按新坐标重新定位，复用旧锚点会把菜单留在上一处。
@@ -83,6 +115,7 @@ export function MessageContextMenu(props: { state: MessageContextMenuState | nul
 						{state.messageRole === "user" ? (state.messageFavorited ? t("favorites.unsaveUserMessage") : t("favorites.saveUserMessage")) : state.messageFavorited ? t("favorites.unsaveMessage") : t("favorites.saveMessage")}
 					</DropdownMenuItem>
 				)}
+				{hasPlanBlock && <DropdownMenuItem onSelect={handleImportPlan}>{t("botGroups.importPlanFromReply")}</DropdownMenuItem>}
 				{state.canSelectAll && copyKinds.length > 0 && <DropdownMenuSeparator />}
 				{state.canSelectAll && <DropdownMenuItem onSelect={props.onSelectAll}>{t("common.selectAll")}</DropdownMenuItem>}
 			</DropdownMenuContent>

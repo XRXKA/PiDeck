@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { createSessionOnce } from "../../utils/sessionCreation";
 import type { NoticeKind } from "../../utils/notice";
 import type { AgentBackend, AgentProfile, Project, SessionLaunchPreferences, SessionRecord } from "../../../../shared/types";
+import { formatAgentPersonaPrompt } from "../../../../shared/agentPersonaFormat";
 import type { SessionWorkspaceChrome } from "../useSessionWorkspaceChrome";
 
 /**
@@ -40,6 +41,7 @@ export interface AppSessionCreation {
 	createSessionDraftWithTab: (projectId?: string, preferences?: SessionLaunchPreferences, backend?: AgentBackend) => Promise<SessionRecord | undefined>;
 	createAnonymousSessionWithTab: (projectId?: string, preferences?: SessionLaunchPreferences) => Promise<SessionRecord | undefined>;
 	handleFeedbackCreateSession: (prompt: string) => Promise<boolean>;
+	sendAgentToSession: (payload: { agentId: string; text: string }) => Promise<{ projectId: string; sessionId: string } | null>;
 	handleAgentSendToSession: (payload: { agentId: string; text: string }) => Promise<boolean>;
 	handleAgentUseAgent: (agent: AgentProfile) => Promise<boolean>;
 }
@@ -108,12 +110,12 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 	 *   硬塞 acp 会建出无法激活的草稿），生图/生视频后端没有「提示词 agent」语义。
 	 *   其余后端一律回落 pi——智能体角色设定本来就是 pi 原生 agentMessage 的语言。
 	 */
-	const handleAgentSendToSession = useCallback(
-		async ({ agentId, text }: { agentId: string; text: string }): Promise<boolean> => {
+	const sendAgentToSession = useCallback(
+		async ({ agentId, text }: { agentId: string; text: string }): Promise<{ projectId: string; sessionId: string } | null> => {
 			const agent = store.get(agentProfilesAtom).find((profile) => profile.id === agentId);
 			const project = projects.find((candidate) => candidate.id === activeProjectId);
 			const trimmed = text.trim();
-			if (!agent || !project || !trimmed) return false;
+			if (!agent || !project || !trimmed) return null;
 			const backend: AgentBackend = effectiveAgentBackend === "dsh" ? "dsh" : "pi";
 			try {
 				const title = buildAgentSessionTitle(agent);
@@ -127,7 +129,7 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 				upsertSession(session);
 				selectSessionCommand(project.id, session.id, false);
 				workspaceChrome.registerOpenSession(session.id, "permanent");
-				const persona = agent.systemPrompt.trim();
+				const persona = formatAgentPersonaPrompt(agent);
 				const hiddenPersona = session.backend !== "dsh";
 				const payload = `${persona}\n\n${trimmed}`;
 				const result = await api.sessions.sendPrompt({
@@ -138,16 +140,18 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 				});
 				if (!result.accepted) {
 					showToast(result.error || t("agentInvoke.errorTitle"), 4000, "error");
-					return false;
+					return null;
 				}
-				return true;
+				return { projectId: project.id, sessionId: session.id };
 			} catch (error) {
 				showToast(error instanceof Error ? error.message : String(error), 4000, "error");
-				return false;
+				return null;
 			}
 		},
 		[activeProjectId, effectiveAgentBackend, projects, selectSessionCommand, showToast, store, upsertSession, workspaceChrome],
 	);
+
+	const handleAgentSendToSession = useCallback(async (payload: { agentId: string; text: string }): Promise<boolean> => (await sendAgentToSession(payload)) !== null, [sendAgentToSession]);
 
 	/**
 	 * 智能体「使用」：带着该智能体回到新会话页（不建会话、不发请求）。
@@ -176,5 +180,5 @@ export function useAppSessionCreation(deps: AppSessionCreationDeps): AppSessionC
 		[activeProjectId, selectProjectCommand, showToast, store],
 	);
 
-	return { createSessionDraftWithTab, createAnonymousSessionWithTab, handleFeedbackCreateSession, handleAgentSendToSession, handleAgentUseAgent };
+	return { createSessionDraftWithTab, createAnonymousSessionWithTab, handleFeedbackCreateSession, sendAgentToSession, handleAgentSendToSession, handleAgentUseAgent };
 }

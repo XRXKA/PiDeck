@@ -1,5 +1,5 @@
 import { agentEventTags } from "../../shared/ipc";
-import { applyBoundAgentPersona } from "../agents/agentPersonaInstruction";
+import { applyBoundAgentPersona, formatAgentPersonaPrompt } from "../agents/agentPersonaInstruction";
 import { createAcpModelRateAnnotator } from "../acp/acpModelRates";
 import { downgradeRunningStartedBefore, downgradeStaleRunning } from "../pi/derivedSubagents";
 import type { AcpSessionConfigOption } from "../../shared/types/acp";
@@ -43,7 +43,7 @@ export function createWebRuntimeDeps(ctx: WebServiceContext) {
 			// 绑定智能体的会话：仅在首轮把角色设定拼进载荷（pi 走隐藏通道，dsh/acp 退化为可见前缀）。
 			// 桌面 IPC 是另一个发送入口，两边共用 applyBoundAgentPersona 的判定与组合语义；
 			// 注入点必须在 send 之前——会话首条一旦落盘，角色设定就随上下文生效。
-			const persona = getAgentProfileStore()?.getBoundAgent(input.sessionId)?.systemPrompt;
+			const persona = formatAgentPersonaPrompt(getAgentProfileStore()?.getBoundAgent(input.sessionId)) || undefined;
 			const record = persona ? getSessionCatalog().get(input.sessionId) : undefined;
 			const applied = applyBoundAgentPersona({
 				prompt: input,

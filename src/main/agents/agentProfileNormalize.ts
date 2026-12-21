@@ -12,7 +12,9 @@ import {
 	AGENT_PROFILE_CATEGORIES,
 	AGENT_PROFILE_DESCRIPTION_MAX_CHARS,
 	AGENT_PROFILE_ICON_MAX_CHARS,
+	AGENT_PROFILE_MAX_NORMS,
 	AGENT_PROFILE_NAME_MAX_CHARS,
+	AGENT_PROFILE_NORM_MAX_CHARS,
 	AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS,
 	AGENT_PROFILE_THINKING_LEVELS,
 	type AgentMarketSettings,
@@ -79,6 +81,8 @@ export type NormalizedAgentProfileContent = {
 	description: string;
 	icon: string;
 	systemPrompt: string;
+	norms?: string[];
+	autoCheck?: boolean;
 	category: AgentProfileCategory;
 	model?: AgentModelRef;
 	backend?: AgentProfileBackend;
@@ -152,12 +156,15 @@ function normalizePersistedAgent(value: unknown, now: number): AgentProfile | un
 	const thinkingLevel = isAgentThinkingLevel(value.thinkingLevel) ? value.thinkingLevel : undefined;
 	// 名字缺失时用 id 兜底：比「未命名」可定位，也不会把主进程文案写进用户数据。
 	const name = clampText(trimmedText(value.name), AGENT_PROFILE_NAME_MAX_CHARS) || id;
+	const norms = normalizeNorms(value.norms);
 	return {
 		id,
 		name,
 		description: clampText(trimmedText(value.description), AGENT_PROFILE_DESCRIPTION_MAX_CHARS),
 		icon: clampText(trimmedText(value.icon), AGENT_PROFILE_ICON_MAX_CHARS),
 		systemPrompt: clampText(trimmedText(value.systemPrompt), AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS),
+		...(norms ? { norms } : {}),
+		...(typeof value.autoCheck === "boolean" ? { autoCheck: value.autoCheck } : {}),
 		...(model ? { model } : {}),
 		...(backend ? { backend } : {}),
 		...(thinkingLevel ? { thinkingLevel } : {}),
@@ -245,11 +252,14 @@ export function sanitizeSettingsPatch(patch: UpdateAgentMarketSettingsInput): Up
 
 export function normalizeCreateInput(input: CreateAgentProfileInput): NormalizedAgentProfileContent {
 	const model = normalizeModelRef(input.model);
+	const norms = normalizeNorms(input.norms);
 	return {
 		name: normalizeRequiredText(input.name, "Agent name", AGENT_PROFILE_NAME_MAX_CHARS),
 		description: normalizeOptionalText(input.description, AGENT_PROFILE_DESCRIPTION_MAX_CHARS),
 		icon: normalizeOptionalText(input.icon, AGENT_PROFILE_ICON_MAX_CHARS),
 		systemPrompt: normalizeRequiredText(input.systemPrompt, "Agent system prompt", AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS),
+		...(norms ? { norms } : {}),
+		...(typeof input.autoCheck === "boolean" ? { autoCheck: input.autoCheck } : {}),
 		category: isAgentProfileCategory(input.category) ? input.category : "general",
 		...(model ? { model } : {}),
 		// 未知后端/思考强度静默丢弃 = 跟随默认：IPC 边界已先拒绝非法枚举。
@@ -284,7 +294,31 @@ export function applyAgentProfilePatch(current: AgentProfile, patch: AgentProfil
 		if (isAgentThinkingLevel(patch.thinkingLevel)) next.thinkingLevel = patch.thinkingLevel;
 		else delete next.thinkingLevel;
 	}
+	if (Object.hasOwn(patch, "norms")) {
+		const norms = normalizeNorms(patch.norms);
+		if (norms) next.norms = norms;
+		else delete next.norms;
+	}
+	if (Object.hasOwn(patch, "autoCheck")) {
+		if (typeof patch.autoCheck === "boolean") next.autoCheck = patch.autoCheck;
+		else delete next.autoCheck;
+	}
 	return next;
+}
+
+function normalizeNorms(value: unknown): string[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	const norms: string[] = [];
+	const seen = new Set<string>();
+	for (const entry of value) {
+		if (typeof entry !== "string") continue;
+		const cleaned = clampText(entry.trim(), AGENT_PROFILE_NORM_MAX_CHARS);
+		if (!cleaned || seen.has(cleaned)) continue;
+		seen.add(cleaned);
+		norms.push(cleaned);
+		if (norms.length >= AGENT_PROFILE_MAX_NORMS) break;
+	}
+	return norms.length > 0 ? norms : undefined;
 }
 
 /**

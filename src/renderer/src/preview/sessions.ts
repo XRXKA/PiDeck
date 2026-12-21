@@ -5,7 +5,7 @@ import { now, projects, getSessions, noop } from "./fixtures";
 /**
  * 会话域桩：会话列表/运行时/用量统计，以及会话分组与会话关联。
  */
-export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageStats" | "sessionGroups" | "linkedSessions"> {
+export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageStats" | "sessionGroups" | "botGroups" | "linkedSessions"> {
 	return {
 		sessions: {
 			list: async () => getSessions(),
@@ -355,6 +355,23 @@ export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageS
 			},
 			delete: async () => false,
 			reorder: async () => [],
+			onChanged: () => () => {},
+		},
+		botGroups: {
+			getSnapshot: async () => ({ groups: [], plans: {}, migratedFromLocal: true }),
+			saveGroup: async () => {
+				throw new Error("preview stub");
+			},
+			deleteGroup: async () => {
+				throw new Error("preview stub");
+			},
+			savePlan: async () => {
+				throw new Error("preview stub");
+			},
+			deletePlan: async () => {
+				throw new Error("preview stub");
+			},
+			migrate: async () => ({ groups: [], plans: {}, migratedFromLocal: true }),
 			onChanged: () => () => {},
 		},
 		// 关联会话：预览/Web 端没有宿主编排，快照恒空、作答返回失败。

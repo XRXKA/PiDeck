@@ -89,6 +89,23 @@ export function AgentMarketDetail({ agent, selectionDefault, usePending, onClose
 					{/* scroll-ok: text —— 单一文本块（pre / markdown 正文），没有行列表可切，虚拟化无从下手。 */}
 					<pre className="max-h-[300px] overflow-y-auto rounded-lg border border-border/40 bg-bg-muted/40 p-2 font-mono text-micro leading-relaxed break-words whitespace-pre-wrap text-foreground/90">{agent.systemPrompt}</pre>
 				</div>
+				{agent.norms && agent.norms.length > 0 && (
+					<div className="flex flex-col gap-1">
+						<span className="text-micro font-medium text-foreground">{t("agentMarket.fieldNorms")}</span>
+						<ul className="list-disc space-y-1 rounded-lg border border-border/40 bg-bg-muted/30 py-2 pr-3 pl-5 text-micro leading-snug text-foreground/85">
+							{agent.norms.map((norm) => (
+								<li key={norm}>{norm}</li>
+							))}
+						</ul>
+					</div>
+				)}
+				{agent.autoCheck === true && (
+					<div>
+						<Badge variant="neutral" size="sm">
+							{t("agentMarket.autoCheckBadge")}
+						</Badge>
+					</div>
+				)}
 				<span className="text-micro text-text-tertiary">{usage}</span>
 			</div>
 

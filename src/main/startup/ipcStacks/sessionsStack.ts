@@ -3,6 +3,7 @@ import type { ImageSessionStore } from "../../imagegen/ImageSessionStore";
 import type { VideoSessionStore } from "../../videogen/VideoSessionStore";
 import type { AcpAgentManager } from "../../acp/AcpAgentManager";
 import type { AgentProfileStore } from "../../agents/AgentProfileStore";
+import { formatAgentPersonaPrompt } from "../../agents/agentPersonaInstruction";
 import type { DshAgentManager } from "../../dsh/DshAgentManager";
 import type { DshHost } from "../../dsh/DshHost";
 import type { DshPluginInstallService } from "../../dsh/DshPluginInstallService";
@@ -139,7 +140,7 @@ export function registerSessionsStack(ctx: SessionsStackContext): (projectId: st
 		sessionCatalog,
 		// 会话 ↔ 智能体绑定：绑定的会话每次发送注入角色设定（pi 隐藏 agentMessage，
 		// dsh/acp 退化为可见前缀，由 sessionIpc 的 composeAgentInstruction 统一组合）。
-		resolveSessionAgentInstruction: (sessionId) => agentProfileStore?.getBoundAgent(sessionId)?.systemPrompt,
+		resolveSessionAgentInstruction: (sessionId) => formatAgentPersonaPrompt(agentProfileStore?.getBoundAgent(sessionId)) || undefined,
 		sessionRuntimeCoordinator,
 		agentManager,
 		configManager,

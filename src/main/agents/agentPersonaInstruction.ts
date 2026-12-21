@@ -47,6 +47,8 @@ export type AgentPersonaGateInput = {
  * 后续轮次沿用上下文即可；每轮重拼会在模型上下文里出现重复的角色设定。
  * 发送失败/被拒绝时状态仍是 draft，下一次发送会重新注入。
  */
+export { formatAgentPersonaPrompt, type AgentPersonaSource } from "../../shared/agentPersonaFormat";
+
 export function shouldInjectAgentPersona(input: AgentPersonaGateInput): boolean {
 	return input.sessionStatus === "draft" && !input.alreadyInjected;
 }

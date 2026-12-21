@@ -7,14 +7,14 @@
  * - 关闭页面 Tab 才从列表移除，页面子树卸载（下次打开是全新状态）；
  * - 已打开的页面重复点入口只激活，不重复建 Tab。
  */
-export type WorkspacePageId = "settings" | "automation" | "agents" | "favorites";
+export type WorkspacePageId = "settings" | "automation" | "agents" | "botGroups" | "favorites";
 
 /**
- * 页面 Tab 的固定展示顺序（不是打开顺序）：设置 → 定时任务 → 智能体 → 收藏。
+ * 页面 Tab 的固定展示顺序（不是打开顺序）：设置 → 定时任务 → 智能体 → 群聊 → 收藏。
  * 否则「先点哪个就先出现」，同一组入口每次位置都变；用户要求收藏排在智能体下面。
  * 设置排最前：它是系统级页面，与侧栏「设置」入口的位置语义一致。
  */
-export const WORKSPACE_PAGE_ORDER: readonly WorkspacePageId[] = ["settings", "automation", "agents", "favorites"];
+export const WORKSPACE_PAGE_ORDER: readonly WorkspacePageId[] = ["settings", "automation", "agents", "botGroups", "favorites"];
 
 /** 按固定顺序整理已打开的页面 id（不改变状态里的打开记录，只影响 Tab 栏呈现顺序）。 */
 export function sortWorkspacePageIds(ids: readonly WorkspacePageId[]): WorkspacePageId[] {
@@ -31,7 +31,7 @@ export type WorkspacePageTabState = {
 export const EMPTY_WORKSPACE_PAGE_TAB_STATE: WorkspacePageTabState = { tabs: [], active: null };
 
 export function isWorkspacePageId(value: unknown): value is WorkspacePageId {
-	return value === "settings" || value === "automation" || value === "agents" || value === "favorites";
+	return value === "settings" || value === "automation" || value === "agents" || value === "botGroups" || value === "favorites";
 }
 
 /** 打开并激活页面：已打开的 Tab 只激活，不重复登记（侧栏入口重复点回到已有页面）。 */

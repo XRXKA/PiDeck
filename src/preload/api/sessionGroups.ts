@@ -8,6 +8,7 @@ import { ipcChannels } from "../../shared/ipc";
 import { subscribe } from "./ipcHelpers";
 import type { AnswerLinkedSessionProposalInput, AnswerLinkedSessionProposalResult, LinkedSessionsSnapshot } from "../../shared/types/linkedSessions";
 import type { SessionGroup } from "../../shared/types/sessionGroups";
+import type { BotGroup, BotGroupPlan, BotGroupsMigrateInput, BotGroupsSnapshot } from "../../shared/types/botGroups";
 
 export const sessionGroupsApi = {
 	// ── 会话分组（userData/session-groups.json）：侧栏只读消费，写入方是插件页 ──
@@ -17,6 +18,15 @@ export const sessionGroupsApi = {
 		delete: (groupId: string) => ipcRenderer.invoke(ipcChannels.sessionGroupsDelete, groupId) as Promise<boolean>,
 		reorder: (groupIds: string[]) => ipcRenderer.invoke(ipcChannels.sessionGroupsReorder, groupIds) as Promise<SessionGroup[]>,
 		onChanged: (callback: () => void) => subscribe(ipcChannels.sessionGroupsChanged, callback),
+	},
+	botGroups: {
+		getSnapshot: () => ipcRenderer.invoke(ipcChannels.botGroupsGetSnapshot) as Promise<BotGroupsSnapshot>,
+		saveGroup: (group: BotGroup) => ipcRenderer.invoke(ipcChannels.botGroupsSaveGroup, group) as Promise<BotGroupsSnapshot>,
+		deleteGroup: (groupId: string) => ipcRenderer.invoke(ipcChannels.botGroupsDeleteGroup, groupId) as Promise<BotGroupsSnapshot>,
+		savePlan: (plan: BotGroupPlan) => ipcRenderer.invoke(ipcChannels.botGroupsSavePlan, plan) as Promise<BotGroupsSnapshot>,
+		deletePlan: (groupId: string) => ipcRenderer.invoke(ipcChannels.botGroupsDeletePlan, groupId) as Promise<BotGroupsSnapshot>,
+		migrate: (input: BotGroupsMigrateInput) => ipcRenderer.invoke(ipcChannels.botGroupsMigrate, input) as Promise<BotGroupsSnapshot>,
+		onChanged: (callback: () => void) => subscribe(ipcChannels.botGroupsChanged, callback),
 	},
 	linkedSessions: {
 		snapshot: () => ipcRenderer.invoke(ipcChannels.linkedSessionsSnapshot) as Promise<LinkedSessionsSnapshot>,

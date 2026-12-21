@@ -1,10 +1,13 @@
 import { app, ipcMain, net } from "electron";
 import type { BrowserWindow } from "electron";
 import { spawn } from "node:child_process";
+import { join } from "node:path";
 import type { AutomationStore } from "../../automation/AutomationStore";
 import type { AgentProfileStore } from "../../agents/AgentProfileStore";
 import type { FavoritesStore } from "../../favorites/FavoritesStore";
 import type { SessionGroupStore } from "../../sessionGroups/sessionGroupStore";
+import { BotGroupStore } from "../../botGroups/BotGroupStore";
+import { registerBotGroupsIpc } from "../../ipc/botGroupsIpc";
 import type { LinkedSessionService } from "../../linkedSessions/LinkedSessionService";
 import type { LinkedSessionStore } from "../../linkedSessions/LinkedSessionStore";
 import { registerLinkedSessionsIpc } from "../../ipc/linkedSessionsIpc";
@@ -146,6 +149,13 @@ export function registerAgentsStack(ctx: AgentsStackContext): void {
 	if (favoritesStore) registerFavoritesIpc({ store: favoritesStore, appLogger });
 	// 会话分组：侧栏只读消费 + 插件页写入，同一份 store（userData/session-groups.json）。
 	if (sessionGroupStore) registerSessionGroupsIpc({ store: sessionGroupStore, appLogger });
+	const botGroupStore = new BotGroupStore(join(app.getPath("userData"), "bot-groups.json"));
+	botGroupStore.onChanged(() => {
+		const win = ctx.getMainWindow();
+		if (win && !win.isDestroyed()) win.webContents.send(ipcChannels.botGroupsChanged, null);
+	});
+	void botGroupStore.load();
+	registerBotGroupsIpc({ store: botGroupStore, appLogger });
 	if (linkedSessionStore && linkedSessionService) registerLinkedSessionsIpc({ store: linkedSessionStore, service: linkedSessionService, appLogger });
 	registerAgentInvokeIpc(ipcMain, agentInvokeService);
 	// 系统级划词浮窗：状态/隐藏/「发送到 PiDeck」（文本插入主窗口当前会话输入框）。

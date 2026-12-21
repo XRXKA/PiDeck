@@ -16,6 +16,7 @@
 import { AGENT_INVOKE_INSTRUCTION_MAX_CHARS, AGENT_INVOKE_TEXT_MAX_CHARS, type AgentInvokeInput, type AgentInvokeResult, type AgentProfile, type AgentThinkingLevel } from "../../shared/types/agentProfile";
 import type { EnhanceErrorKind } from "../../shared/types/enhance";
 import type { EnhanceAcceptResult, EnhanceRunCallbacks } from "../pi/enhance/EnhancePromptService";
+import { formatAgentPersonaPrompt } from "./agentPersonaInstruction";
 
 /**
  * 受理失败时的 message 用稳定机器标记：errorKind 决定渲染层文案，message 只进
@@ -121,7 +122,7 @@ export class AgentInvokeService {
 
 		const agent = this.profiles.get(input.agentId);
 		if (!agent) return invalidRequest(AGENT_NOT_FOUND_MESSAGE);
-		const systemPrompt = agent.systemPrompt.trim();
+		const systemPrompt = formatAgentPersonaPrompt(agent);
 		// 空角色设定不能回落侧车内置的「提示词改写」模板：那会把翻译请求当成草稿重写，
 		// 结果与用户预期完全错位。直接拒绝，让渲染层提示重新编辑该智能体。
 		if (!systemPrompt) return invalidRequest(AGENT_EMPTY_PROMPT_MESSAGE);

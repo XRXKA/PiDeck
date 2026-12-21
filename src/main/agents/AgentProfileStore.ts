@@ -172,6 +172,8 @@ export class AgentProfileStore {
 			description: source.description,
 			icon: source.icon,
 			systemPrompt: source.systemPrompt,
+			...(source.norms?.length ? { norms: [...source.norms] } : {}),
+			...(typeof source.autoCheck === "boolean" ? { autoCheck: source.autoCheck } : {}),
 			category: source.category,
 			...(source.model ? { model: { ...source.model } } : {}),
 			...(source.backend ? { backend: source.backend } : {}),

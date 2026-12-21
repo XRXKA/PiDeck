@@ -12,6 +12,8 @@ import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui-shadcn/dropdown-menu";
 import { ensureMonacoShikiSupport, isMonacoShikiReady } from "./monacoShiki";
+import { MONACO_FIND_OPTIONS } from "./monaco/monacoFindOptions";
+import { restoreCodeEditorViewState, saveCodeEditorViewState } from "./monaco/monacoViewStateCache";
 import { stepViewerZoom } from "./preview/fileViewerZoom";
 import "../../styles/monaco-pideck.css";
 
@@ -46,6 +48,7 @@ export type MonacoEditorProps = {
 	zoomPercent?: number;
 	onZoomChange?: (nextZoom: number) => void;
 	theme?: "light" | "dark";
+	viewStateKey?: string;
 };
 
 type SelectionMenu = {
@@ -196,7 +199,7 @@ registerEditorHighlightHandlers(
  * - 使用 VS Code 原生主题（vs / vs-dark），不应用 PiDeck 自定义色板；
  * - 仅启用核心编辑、查找替换、折叠、换行、缩放与阅读高亮等基础能力。
  */
-export const MonacoEditor = memo(function MonacoEditor({ value, onChange, language, height = "100%", lineSeparator, readOnly = false, onAttachSelection, initialLine, wordWrap = true, zoomPercent = 100, onZoomChange, theme = "dark" }: MonacoEditorProps) {
+export const MonacoEditor = memo(function MonacoEditor({ value, onChange, language, height = "100%", lineSeparator, readOnly = false, onAttachSelection, initialLine, wordWrap = true, zoomPercent = 100, onZoomChange, theme = "dark", viewStateKey }: MonacoEditorProps) {
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 	const suppressOnChangeRef = useRef(false);
@@ -238,6 +241,7 @@ export const MonacoEditor = memo(function MonacoEditor({ value, onChange, langua
 			readOnly,
 			automaticLayout: true,
 			fixedOverflowWidgets: true,
+			find: MONACO_FIND_OPTIONS,
 			wordWrap: wordWrap ? "on" : "off",
 			fontSize: Math.round((13 * zoomPercent) / 100),
 			mouseWheelZoom: false,
@@ -290,10 +294,13 @@ export const MonacoEditor = memo(function MonacoEditor({ value, onChange, langua
 			const clamped = Math.min(Math.max(1, targetLine), model.getLineCount());
 			editor.setPosition({ lineNumber: clamped, column: 1 });
 			editor.revealLineInCenter(clamped);
+		} else {
+			restoreCodeEditorViewState(viewStateKey, editor);
 		}
 
 		return () => {
 			disposed = true;
+			saveCodeEditorViewState(viewStateKey, editor);
 			hostEl.removeEventListener("wheel", onWheel, { capture: true });
 			focusSub.dispose();
 			changeSub.dispose();

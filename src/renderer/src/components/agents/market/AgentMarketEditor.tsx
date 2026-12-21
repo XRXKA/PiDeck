@@ -4,7 +4,9 @@ import {
 	AGENT_PROFILE_BACKENDS,
 	AGENT_PROFILE_CATEGORIES,
 	AGENT_PROFILE_DESCRIPTION_MAX_CHARS,
+	AGENT_PROFILE_MAX_NORMS,
 	AGENT_PROFILE_NAME_MAX_CHARS,
+	AGENT_PROFILE_NORM_MAX_CHARS,
 	AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS,
 	AGENT_PROFILE_THINKING_LEVELS,
 	type AgentModelRef,
@@ -66,6 +68,8 @@ export function AgentMarketEditor({ agent, onSaved, onCancel }: AgentMarketEdito
 	const [description, setDescription] = useState(agent?.description ?? "");
 	const [category, setCategory] = useState<AgentProfileCategory>(agent?.category ?? "general");
 	const [systemPrompt, setSystemPrompt] = useState(agent?.systemPrompt ?? "");
+	const [normsText, setNormsText] = useState(() => (agent?.norms ?? []).join("\n"));
+	const [autoCheck, setAutoCheck] = useState<boolean>(agent?.autoCheck === true);
 	const [selectedModel, setSelectedModel] = useState<AgentModelRef | undefined>(() => initialModelOf(agent));
 	const [backend, setBackend] = useState<AgentProfileBackend | undefined>(agent?.backend);
 	const [thinkingLevel, setThinkingLevel] = useState<AgentThinkingLevel | undefined>(agent?.thinkingLevel);
@@ -89,6 +93,14 @@ export function AgentMarketEditor({ agent, onSaved, onCancel }: AgentMarketEdito
 		}
 		setSaving(true);
 		try {
+			const norms = Array.from(
+				new Set(
+					normsText
+						.split(/\r?\n/)
+						.map((line) => line.trim().slice(0, AGENT_PROFILE_NORM_MAX_CHARS))
+						.filter(Boolean),
+				),
+			).slice(0, AGENT_PROFILE_MAX_NORMS);
 			const base = {
 				name: name.trim(),
 				description: description.trim(),
@@ -96,9 +108,11 @@ export function AgentMarketEditor({ agent, onSaved, onCancel }: AgentMarketEdito
 				category,
 				systemPrompt: systemPrompt.trim(),
 			};
-			// update 始终带上 backend / thinkingLevel 键（值为 undefined = 跟随默认）：IPC 结构化克隆保留自有键，
-			// 主进程据此删除字段；create 省略等价于未指定。
-			const saved = agent ? await actions.updateAgent(agent.id, { ...base, model: selectedModel ?? EMPTY_AGENT_MODEL_REF, backend, thinkingLevel }) : await actions.createAgent({ ...base, ...(selectedModel ? { model: selectedModel } : {}), ...(backend ? { backend } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) });
+			// update 始终带上 backend / thinkingLevel / norms / autoCheck 键（值空 = 清除/关闭），
+			// create 仅在有值时携带，避免空配置膨胀。
+			const saved = agent
+				? await actions.updateAgent(agent.id, { ...base, norms, autoCheck, model: selectedModel ?? EMPTY_AGENT_MODEL_REF, backend, thinkingLevel })
+				: await actions.createAgent({ ...base, ...(norms.length > 0 ? { norms } : {}), ...(autoCheck ? { autoCheck: true } : {}), ...(selectedModel ? { model: selectedModel } : {}), ...(backend ? { backend } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) });
 			// 失败时 actions 已 toast 并返回 null：保留表单内容，用户改完可直接重试。
 			if (saved) onSaved();
 		} finally {
@@ -252,6 +266,22 @@ export function AgentMarketEditor({ agent, onSaved, onCancel }: AgentMarketEdito
 						<Textarea id="agent-market-prompt" value={systemPrompt} onChange={(event) => setSystemPrompt(event.target.value)} placeholder={t("agentMarket.fieldSystemPromptPlaceholder")} maxLength={AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS} rows={12} className="min-h-[220px] resize-y font-mono text-xs leading-relaxed" />
 						<p className="text-micro leading-snug text-muted-foreground">{t("agentMarket.fieldSystemPromptHint")}</p>
 					</div>
+
+					<div className="flex flex-col gap-1">
+						<Label htmlFor="agent-market-norms" className="text-xs font-medium">
+							{t("agentMarket.fieldNorms")}
+						</Label>
+						<Textarea id="agent-market-norms" value={normsText} onChange={(event) => setNormsText(event.target.value)} placeholder={t("agentMarket.fieldNormsPlaceholder")} rows={4} className="min-h-[88px] resize-y font-mono text-xs leading-relaxed" />
+						<p className="text-micro leading-snug text-muted-foreground">{t("agentMarket.fieldNormsHint")}</p>
+					</div>
+
+					<label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/50 bg-bg-muted/20 px-3 py-2">
+						<input type="checkbox" checked={autoCheck} onChange={(event) => setAutoCheck(event.target.checked)} className="mt-0.5 size-3.5 shrink-0 accent-primary" />
+						<span className="flex min-w-0 flex-col gap-0.5">
+							<span className="text-xs font-medium text-foreground">{t("agentMarket.fieldAutoCheck")}</span>
+							<span className="text-micro leading-snug text-muted-foreground">{t("agentMarket.fieldAutoCheckHint")}</span>
+						</span>
+					</label>
 				</div>
 			</div>
 

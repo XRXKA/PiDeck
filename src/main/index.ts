@@ -25,7 +25,7 @@ import { LinkedSessionService, lastAssistantTextSince, linkedSessionDraftPrefere
 import { LinkedSessionStore } from "./linkedSessions/LinkedSessionStore";
 import { registerLinkedSessionsIpc } from "./ipc/linkedSessionsIpc";
 import { AgentInvokeService } from "./agents/AgentInvokeService";
-import { applyBoundAgentPersona } from "./agents/agentPersonaInstruction";
+import { applyBoundAgentPersona, formatAgentPersonaPrompt } from "./agents/agentPersonaInstruction";
 import { AutomationScheduler } from "./automation/AutomationScheduler";
 import { AutomationRunCoordinator } from "./automation/AutomationRunCoordinator";
 import { registerAutomationIpc } from "./ipc/automationIpc";
@@ -3176,7 +3176,7 @@ function registerIpc() {
 		remoteSessionDelete,
 		replaceAgentSession,
 		resolveWslSessionScanner: (identity) => wslSessionScannerFor(identity),
-		resolveSessionAgentInstruction: (sessionId) => agentProfileStore?.getBoundAgent(sessionId)?.systemPrompt,
+		resolveSessionAgentInstruction: (sessionId) => formatAgentPersonaPrompt(agentProfileStore?.getBoundAgent(sessionId)) || undefined,
 		runDshForeignSync,
 		sessionCatalog,
 		sessionForkCommands,

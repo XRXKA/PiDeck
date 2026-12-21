@@ -52,6 +52,10 @@ export type AgentProfile = {
 	icon: string;
 	/** 角色设定 / 系统提示词：一次性调用作为 system 消息，发送到会话作为 agentMessage 前缀。 */
 	systemPrompt: string;
+	/** 工作规范条目（借鉴 PiBot，与角色人设分离，便于逐条维护与叠加项目规范）。 */
+	norms?: string[];
+	/** 改完代码后是否建议自动执行检查。 */
+	autoCheck?: boolean;
 	/** 首选模型；缺省 = 跟随当前会话 / 设置链（与提示词增强同一优先级，见 shared/enhanceModelPreference）。 */
 	model?: AgentModelRef;
 	/** 「使用」新建会话时的 agent 后端；缺省 = 跟随设置里的默认后端。 */
@@ -81,6 +85,12 @@ export const BUILTIN_PIDECK_HELPER_AGENT_ID = "builtin-pideck-helper";
 export const BUILTIN_PIDECK_DIAGNOSTIC_AGENT_ID = "builtin-pideck-diagnostic";
 export const BUILTIN_PIDECK_PLUGIN_DEV_AGENT_ID = "builtin-pideck-plugin-dev";
 
+/** 多智能体协作内置角色预设（参考 PiBot 内置角色分工）：全栈开发 / 测试工程师 / 代码审查员 / 研究员。 */
+export const BUILTIN_ROLE_FULLSTACK_ID = "builtin-role-fullstack";
+export const BUILTIN_ROLE_QA_ID = "builtin-role-qa";
+export const BUILTIN_ROLE_REVIEWER_ID = "builtin-role-reviewer";
+export const BUILTIN_ROLE_RESEARCHER_ID = "builtin-role-researcher";
+
 /**
  * 组件图标编码前缀：`lucide:<id>`（id 取自渲染层内置图标目录）。
  * 不带前缀的 icon 一律按用户输入的 emoji 文本渲染，旧数据无需迁移。
@@ -93,6 +103,8 @@ export const AGENT_PROFILE_DESCRIPTION_MAX_CHARS = 300;
 /** 单个 emoji，或 `lucide:<id>` 组件图标编码；空串由渲染层回退为机器人图标。 */
 export const AGENT_PROFILE_ICON_MAX_CHARS = 40;
 export const AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS = 16_000;
+export const AGENT_PROFILE_NORM_MAX_CHARS = 300;
+export const AGENT_PROFILE_MAX_NORMS = 32;
 export const AGENT_INVOKE_TEXT_MAX_CHARS = 16_000;
 export const AGENT_INVOKE_INSTRUCTION_MAX_CHARS = 500;
 
@@ -128,6 +140,8 @@ export type CreateAgentProfileInput = {
 	description?: string;
 	icon?: string;
 	systemPrompt: string;
+	norms?: string[];
+	autoCheck?: boolean;
 	category?: AgentProfileCategory;
 	model?: AgentModelRef;
 	backend?: AgentProfileBackend;

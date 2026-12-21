@@ -11,7 +11,9 @@ import { ipcChannels } from "../../shared/ipc";
 import {
 	AGENT_PROFILE_DESCRIPTION_MAX_CHARS,
 	AGENT_PROFILE_ICON_MAX_CHARS,
+	AGENT_PROFILE_MAX_NORMS,
 	AGENT_PROFILE_NAME_MAX_CHARS,
+	AGENT_PROFILE_NORM_MAX_CHARS,
 	AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS,
 	type AgentChangedEvent,
 	type AgentMarketSettings,
@@ -221,6 +223,8 @@ function parseCreateInput(value: unknown): CreateAgentProfileInput {
 	if (!isRecord(value)) throw new Error("Invalid agent profile input");
 	const description = parseOptionalText(value.description, "description", AGENT_PROFILE_DESCRIPTION_MAX_CHARS);
 	const icon = parseOptionalText(value.icon, "icon", AGENT_PROFILE_ICON_MAX_CHARS);
+	const norms = parseNorms(value.norms);
+	const autoCheck = parseOptionalBoolean(value.autoCheck, "autoCheck");
 	const category = parseCategory(value.category);
 	const model = parseModelRef(value.model);
 	const backend = parseBackend(value.backend);
@@ -230,6 +234,8 @@ function parseCreateInput(value: unknown): CreateAgentProfileInput {
 		systemPrompt: parseRequiredText(value.systemPrompt, "system prompt", AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS),
 		...(description === undefined ? {} : { description }),
 		...(icon === undefined ? {} : { icon }),
+		...(norms === undefined ? {} : { norms }),
+		...(autoCheck === undefined ? {} : { autoCheck }),
 		...(category === undefined ? {} : { category }),
 		...(model ? { model } : {}),
 		// 新建时 null 与缺省同义：没有「清除」语义，直接不写该字段（= 跟随默认）。
@@ -246,6 +252,8 @@ function parseUpdatePatch(value: unknown): AgentProfilePatch {
 	if (value.description !== undefined) patch.description = parseOptionalText(value.description, "description", AGENT_PROFILE_DESCRIPTION_MAX_CHARS) ?? "";
 	if (value.icon !== undefined) patch.icon = parseOptionalText(value.icon, "icon", AGENT_PROFILE_ICON_MAX_CHARS) ?? "";
 	if (value.systemPrompt !== undefined) patch.systemPrompt = parseRequiredText(value.systemPrompt, "system prompt", AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS);
+	if (Object.hasOwn(value, "norms")) patch.norms = parseNorms(value.norms) ?? [];
+	if (Object.hasOwn(value, "autoCheck")) patch.autoCheck = parseOptionalBoolean(value.autoCheck, "autoCheck");
 	if (value.category !== undefined) patch.category = parseCategory(value.category) ?? "general";
 	const model = parseModelRef(value.model);
 	if (model !== undefined) patch.model = model;
@@ -254,6 +262,31 @@ function parseUpdatePatch(value: unknown): AgentProfilePatch {
 	if (Object.hasOwn(value, "backend")) patch.backend = parseBackend(value.backend);
 	if (Object.hasOwn(value, "thinkingLevel")) patch.thinkingLevel = parseThinkingLevel(value.thinkingLevel);
 	return patch;
+}
+
+/** 工作规范条目数组：缺省/null = 未提供；空数组 = 清空；逐条去首尾空白并卡条数与长度上限。 */
+function parseNorms(value: unknown): string[] | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (!Array.isArray(value)) throw new Error("Invalid agent profile: norms");
+	if (value.length > AGENT_PROFILE_MAX_NORMS) throw new Error("Agent norms has too many items");
+	const norms: string[] = [];
+	const seen = new Set<string>();
+	for (const entry of value) {
+		if (typeof entry !== "string") throw new Error("Invalid agent profile: norms item");
+		const text = entry.trim();
+		if (!text) continue;
+		if (text.length > AGENT_PROFILE_NORM_MAX_CHARS) throw new Error("Agent norm item is too long");
+		if (seen.has(text)) continue;
+		seen.add(text);
+		norms.push(text);
+	}
+	return norms;
+}
+
+function parseOptionalBoolean(value: unknown, label: string): boolean | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (typeof value !== "boolean") throw new Error(`Invalid agent profile: ${label}`);
+	return value;
 }
 
 /**

@@ -783,6 +783,7 @@ export function FileDiffViewer(props: {
 								<Suspense fallback={<ViewerLoadingFallback />}>
 									<MonacoEditor
 										key={props.filePath}
+										viewStateKey={props.filePath}
 										value={content}
 										lineSeparator={lineSeparatorRef.current}
 										language={language}
@@ -802,7 +803,7 @@ export function FileDiffViewer(props: {
 							<div style={{ height: "100%", flexDirection: "column" }}>
 								<Suspense fallback={<ViewerLoadingFallback />}>
 									{canEditDiff ? (
-										<MonacoDiffEditor original={original} modified={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} lineSeparator={lineSeparatorRef.current} onChange={handleEditorChange} />
+										<MonacoDiffEditor original={original} modified={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} lineSeparator={lineSeparatorRef.current} onChange={handleEditorChange} onAttachSelection={handleAttachSelection} />
 									) : (
 										<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
 									)}

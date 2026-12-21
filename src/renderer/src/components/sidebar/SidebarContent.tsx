@@ -28,6 +28,7 @@ import { UpdateDotHint } from "./UpdateDotHint";
 import { AnnouncementCenter } from "./AnnouncementCenter";
 import { AutomationDockButton } from "../automation/AutomationDockButton";
 import { AgentMarketDockButton } from "../agents/AgentMarketDockButton";
+import { BotGroupsDockButton } from "../botGroups/BotGroupsDockButton";
 import { FavoritesDockButton } from "./FavoritesDockButton";
 import { HostPluginDockButtons } from "../plugins/HostPluginDockButtons";
 import { MorphingSearch } from "../motion/morphing-search";
@@ -388,12 +389,13 @@ export function SidebarContent(props: SidebarContentProps) {
 						<span className="min-w-0 flex-1 truncate">{t("app.searchSessions")}</span>
 						<kbd className={ACTION_KBD_CLASS}>{searchKbd}</kbd>
 					</button>
+					{/* 智能体与群聊作为一级入口平铺在顶部动作区，不收进「更多」。 */}
+					<AgentMarketDockButton />
+					<BotGroupsDockButton />
 					{/* 宿主插件面板入口：插件贡献的行是用户自己装的模块入口，固定排在「更多」之上——
-					    否则「更多」展开的三件套会夹在插件行之前，越展开越乱。无已启用面板时组件自身不渲染。 */}
+					    否则「更多」展开的两件套会夹在插件行之前，越展开越乱。无已启用面板时组件自身不渲染。 */}
 					<HostPluginDockButtons projectId={props.currentProjectId} sessionId={props.currentSessionId} />
-					{/* 低频入口折叠组：定时任务 / 智能体 / 收藏，固定排在动作区最末（插件行之后）。展开后按原顺序平铺，
-					    不改变各自行为（定时任务仍有运行中呼吸点，智能体/收藏各自打开页面 Tab）。
-					    箭头与树节点同向：收起指向右（▸），展开转向下（▾）——不是反过来的「收起下指、展开上指」。 */}
+					{/* 低频入口折叠组：定时任务 / 收藏，固定排在动作区最末（插件行之后）。 */}
 					<button type="button" className={ACTION_ROW_CLASS} aria-expanded={moreActionsOpen} aria-controls="sidebar-more-actions" title={t("common.more")} onClick={() => setMoreActionsOpen((v) => !v)}>
 						<ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-fast", moreActionsOpen && "rotate-90")} aria-hidden="true" />
 						<span className="min-w-0 flex-1 truncate">{t("common.more")}</span>
@@ -401,7 +403,6 @@ export function SidebarContent(props: SidebarContentProps) {
 					{moreActionsOpen ? (
 						<div id="sidebar-more-actions" className="flex flex-col gap-1">
 							<AutomationDockButton />
-							<AgentMarketDockButton />
 							<FavoritesDockButton />
 						</div>
 					) : null}

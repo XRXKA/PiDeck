@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { createStore } from "jotai";
-import { Bot, Clock, Settings2, Star, type LucideIcon } from "lucide-react";
+import { Bot, Clock, Settings2, Star, Users, type LucideIcon } from "lucide-react";
 import { sessionRecordsAtom, sessionRuntimeBySessionIdAtomFamily } from "../../atoms";
 import { isLiveRuntimeStatus, resolveSessionReloadMode, type SessionRunAction, type SessionRunControlView } from "../../utils/sessionCommands";
 import { sortWorkspacePageIds, type WorkspacePageId } from "../../utils/workspacePageTabs";
@@ -25,6 +25,7 @@ const WORKSPACE_PAGE_TAB_META: Record<WorkspacePageId, { titleKey: TranslationKe
 	settings: { titleKey: "settings.title", icon: Settings2 },
 	automation: { titleKey: "automation.title", icon: Clock },
 	agents: { titleKey: "agentMarket.title", icon: Bot },
+	botGroups: { titleKey: "botGroups.title", icon: Users },
 	favorites: { titleKey: "favorites.title", icon: Star },
 };
 

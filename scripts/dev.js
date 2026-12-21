@@ -26,6 +26,60 @@ function createDevEnvironment({ platform = process.platform, env = process.env, 
 	return nextEnv;
 }
 
+/**
+ * 探测开发态 worktree 隔离信息（参考 Orca ORCA_DEV_INSTANCE）：
+ * - 非主工作树或 detached HEAD 时自动以 worktree 目录名作为隔离键，避免抢占默认 PiDeck-dev 与 5181；
+ * - 显式传入 PIDECK_DEV_BRANCH 时保持用户值优先。
+ */
+function resolveWorktreeDevInfo({ cwd = path.join(__dirname, ".."), env = process.env, execGit = null } = {}) {
+	const runGit =
+		execGit ??
+		((args) => {
+			try {
+				return require("node:child_process")
+					.execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000, windowsHide: true })
+					.trim();
+			} catch {
+				return "";
+			}
+		});
+	const explicit = String(env.PIDECK_DEV_BRANCH ?? "").trim();
+	const rawBranch = explicit || runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+	const gitDir = runGit(["rev-parse", "--git-dir"]);
+	const commonDir = runGit(["rev-parse", "--git-common-dir"]);
+	const isLinkedWorktree = Boolean(gitDir && commonDir && path.resolve(cwd, gitDir) !== path.resolve(cwd, commonDir));
+	const sanitize = (value) =>
+		String(value || "")
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/-+/g, "-")
+			.replace(/^[-.]+|[-.]+$/g, "")
+			.slice(0, 48) || "detached";
+	const shared = new Set(["main", "master", "dev", "develop"]);
+	let branch = rawBranch && rawBranch !== "HEAD" ? rawBranch : isLinkedWorktree ? `wt-${path.basename(cwd)}` : "";
+	if (!explicit && isLinkedWorktree && (!branch || shared.has(sanitize(branch)))) {
+		branch = `wt-${path.basename(cwd)}`;
+	}
+	const segment = branch ? sanitize(branch) : "";
+	const isShared = !segment || shared.has(segment);
+	let vitePort = 5181;
+	if (!isShared) {
+		let hash = 2166136261;
+		for (let i = 0; i < segment.length; i += 1) {
+			hash ^= segment.charCodeAt(i);
+			hash = Math.imul(hash, 16777619);
+		}
+		vitePort = 5182 + ((hash >>> 0) % 100);
+	}
+	return {
+		branch: branch || undefined,
+		isLinkedWorktree,
+		userDataDirName: isShared ? "PiDeck-dev" : `PiDeck-dev-${segment}`,
+		vitePort,
+	};
+}
+
 function isLinuxWaylandWithXDisplay({ platform = process.platform, env = process.env } = {}) {
 	if (platform !== "linux") return false;
 	if (
@@ -152,9 +206,15 @@ function runDev() {
 			// 忽略失败，仅影响中文显示
 		}
 	}
+	const devEnv = createDevEnvironment();
+	const devInfo = resolveWorktreeDevInfo({ env: devEnv });
+	if (devInfo.branch && !devEnv.PIDECK_DEV_BRANCH) {
+		devEnv.PIDECK_DEV_BRANCH = devInfo.branch;
+	}
+	console.log(`[dev] instance branch=${devInfo.branch ?? "shared"} linkedWorktree=${devInfo.isLinkedWorktree} userData=${devInfo.userDataDirName} vitePort=${devInfo.vitePort}`);
 	const child = spawn(invocation.command, invocation.args, {
 		stdio: "inherit",
-		env: createDevEnvironment(),
+		env: devEnv,
 	});
 	child.on("exit", (code, signal) => {
 		if (signal) {
@@ -178,6 +238,7 @@ module.exports = {
 	createDevEnvironment,
 	getElectronViteInvocation,
 	isLinuxWaylandWithXDisplay,
+	resolveWorktreeDevInfo,
 	runDev,
 	withDefaultElectronArgs,
 };

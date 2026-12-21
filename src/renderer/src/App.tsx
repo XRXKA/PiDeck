@@ -45,6 +45,7 @@ import { SettingsFeatureRoot } from "./components/app/SettingsFeatureRoot";
 import { hostPluginPanelAtom } from "./atoms/host-plugin-atoms";
 import { AutomationPage } from "./components/automation/AutomationPage";
 import { AgentMarketPage } from "./components/agents/AgentMarketPage";
+import { BotGroupsPage } from "./components/botGroups/BotGroupsPage";
 import { FavoritesPage } from "./components/favorites/FavoritesPage";
 import { useRename } from "./hooks/useRename";
 import { useProjectRuntimeCapabilities } from "./hooks/useRuntimeCapabilities";
@@ -1275,7 +1276,7 @@ export function App() {
 
 	// 会话创建入口族（新建草稿/匿名会话、问题反馈会话、智能体「发送到会话」/「使用」）
 	// 收口到 useAppSessionCreation：App 只接选中态、在途闸门与草稿写入，动作实现与文案都在 hook 内。
-	const { createSessionDraftWithTab, createAnonymousSessionWithTab, handleFeedbackCreateSession, handleAgentSendToSession, handleAgentUseAgent } = useAppSessionCreation({
+	const { createSessionDraftWithTab, createAnonymousSessionWithTab, handleFeedbackCreateSession, sendAgentToSession, handleAgentSendToSession, handleAgentUseAgent } = useAppSessionCreation({
 		store,
 		activeProjectId,
 		effectiveAgentBackend,
@@ -2013,10 +2014,9 @@ export function App() {
 						}}
 					/>
 					<AgentMarketPage active={activeWorkspacePage === "agents"} onUseAgent={handleAgentUseAgent} />
-					{/* 收藏：整条回复 / 划选片段的本地快照，页面式 Tab（与智能体同一层级） */}
+					<BotGroupsPage active={activeWorkspacePage === "botGroups"} activeProject={activeProject} onStartGroupSession={(agentId, text) => sendAgentToSession({ agentId, text })} onOpenSession={(projectId, sessionId) => void openSidebarSessionByIdWithTab(projectId, sessionId, "permanent")} />
 					<FavoritesPage active={activeWorkspacePage === "favorites"} />
-					{/* 设置：从 80vw×80vh 弹框迁成会话列页面（不再遮住工作区），失活只 hidden 保挂载，
-					    关闭 Tab 才卸载（内存草稿随之丢弃，所以关闭叉先走页面的未保存确认） */}
+					{/* 设置：覆盖会话列，失活保挂载，关闭 Tab 才卸载 */}
 					<SettingsFeatureRoot
 						settings={settings}
 						piUpdate={piUpdate}

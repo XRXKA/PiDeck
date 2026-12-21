@@ -24,7 +24,7 @@ test("usage 计数落盘合并：窗口内多次 recordUsage 只写一轮盘，f
 });
 
 const { AgentProfileStore } = loadTsCommonJs("src/main/agents/AgentProfileStore.ts");
-const { BUILTIN_AGENT_SEED_CREATED_AT, getBuiltinSeed } = loadTsCommonJs("src/main/agents/builtinAgents.ts");
+const { BUILTIN_AGENT_SEED_CREATED_AT, BUILTIN_AGENT_SEEDS, getBuiltinSeed } = loadTsCommonJs("src/main/agents/builtinAgents.ts");
 const { AGENT_PROFILE_DESCRIPTION_MAX_CHARS, AGENT_PROFILE_ICON_MAX_CHARS, AGENT_PROFILE_NAME_MAX_CHARS, AGENT_PROFILE_SYSTEM_PROMPT_MAX_CHARS, BUILTIN_TRANSLATE_AGENT_ID } = loadTsCommonJs("src/shared/types.ts");
 
 /** 每个用例一份独立的临时 userData 目录：store 只认注入的 filePath，互不干扰。 */
@@ -51,7 +51,13 @@ test("load seeds the builtin translation agent on a fresh profile file", async (
 	await withStore(async ({ filePath }) => {
 		const store = new AgentProfileStore(filePath);
 		const snapshot = await store.load(1_000);
-		assert.equal(snapshot.agents.length, 4);
+		assert.equal(snapshot.agents.length, BUILTIN_AGENT_SEEDS.length);
+		assert.equal(snapshot.agents.length, 8);
+		const roles = snapshot.agents.filter((agent) => agent.id.startsWith("builtin-role-"));
+		assert.deepEqual(
+			Array.from(roles, (agent) => agent.id),
+			["builtin-role-fullstack", "builtin-role-qa", "builtin-role-reviewer", "builtin-role-researcher"],
+		);
 		const [translate] = snapshot.agents;
 		// PiDeck 相关内置智能体：小助手 / 问题诊断 / 插件开发（提示词是产品内容，不是 UI 文案）。
 		const pideck = snapshot.agents.filter((agent) => agent.id.startsWith("builtin-pideck-"));
@@ -89,7 +95,7 @@ test("load seeds the builtin translation agent on a fresh profile file", async (
 		// 种子本身已落盘，重启不再依赖内存补种。
 		const persisted = await readPersisted(filePath);
 		assert.equal(persisted.version, 1);
-		assert.equal(persisted.agents.length, 4);
+		assert.equal(persisted.agents.length, BUILTIN_AGENT_SEEDS.length);
 	});
 });
 
@@ -126,7 +132,7 @@ test("create/update/delete bump revision, emit changed events, and keep unspecif
 
 		assert.equal(await store.delete(created.id), true);
 		assert.equal(store.get(created.id), undefined);
-		assert.equal(store.list().length, 4);
+		assert.equal(store.list().length, BUILTIN_AGENT_SEEDS.length);
 		assert.equal(store.getSnapshot().revision, 4);
 		assert.deepEqual(events, [1, 2, 3, 4]);
 
@@ -263,9 +269,9 @@ test("load recovers from corrupted JSON with an empty state plus the builtin see
 		const snapshot = await store.load(1_000);
 		assert.equal(snapshot.revision, 0);
 		assert.deepEqual(plain(snapshot.settings), { selectionToolEnabled: true, systemSelectionEnabled: false, selectionToolAgentId: null, sessionAgentBindings: {} });
-		assert.equal(snapshot.agents.length, 4);
+		assert.equal(snapshot.agents.length, BUILTIN_AGENT_SEEDS.length);
 		assert.equal(snapshot.agents[0].id, BUILTIN_TRANSLATE_AGENT_ID);
-		assert.equal((await readPersisted(filePath)).agents.length, 4);
+		assert.equal((await readPersisted(filePath)).agents.length, BUILTIN_AGENT_SEEDS.length);
 	});
 });
 
@@ -294,7 +300,7 @@ test("load keeps a selection that points at a re-seeded builtin agent", async ()
 		await writeFile(filePath, JSON.stringify({ version: 1, revision: 2, settings: { selectionToolEnabled: true, selectionToolAgentId: BUILTIN_TRANSLATE_AGENT_ID }, agents: [{ id: "custom", name: "自定义", systemPrompt: "设定" }] }), "utf8");
 		const store = new AgentProfileStore(filePath);
 		const snapshot = await store.load(1_000);
-		assert.equal(snapshot.agents.length, 5);
+		assert.equal(snapshot.agents.length, BUILTIN_AGENT_SEEDS.length + 1);
 		assert.equal(snapshot.settings.selectionToolAgentId, BUILTIN_TRANSLATE_AGENT_ID);
 	});
 });
@@ -392,7 +398,7 @@ test("create rejects blank required fields at the store boundary", async () => {
 		await store.load(1_000);
 		await assert.rejects(() => store.create({ name: "  ", systemPrompt: "设定" }), /Agent name is required/);
 		await assert.rejects(() => store.create({ name: "名字", systemPrompt: "" }), /Agent system prompt is required/);
-		assert.equal(store.list().length, 4);
+		assert.equal(store.list().length, BUILTIN_AGENT_SEEDS.length);
 	});
 });
 
@@ -406,7 +412,7 @@ test("reads return deep copies that cannot mutate the store", async () => {
 		const snapshot = store.getSnapshot();
 		snapshot.agents[0].name = "被外部改掉";
 		snapshot.settings.selectionToolEnabled = false;
-		assert.equal(store.list().length, 4);
+		assert.equal(store.list().length, BUILTIN_AGENT_SEEDS.length);
 		assert.equal(store.get(BUILTIN_TRANSLATE_AGENT_ID).name, "翻译官");
 		assert.equal(store.getSnapshot().settings.selectionToolEnabled, true);
 	});
@@ -599,7 +605,7 @@ test("reorder 之后新建/复制追加到末尾，删除从顺序里剔除", as
 		const store = new AgentProfileStore(filePath);
 		const snapshot = await store.load(1_000);
 		const ids = Array.from(snapshot.agents, (agent) => agent.id);
-		const custom = [ids[1], ids[0], ids[2], ids[3]];
+		const custom = [ids[1], ids[0], ...ids.slice(2)];
 		await store.reorder(custom);
 
 		const created = await store.create({ name: "新智能体", description: "描述", systemPrompt: "设定", category: "general" }, 2_000);
@@ -658,5 +664,28 @@ test("thinkingLevel 支持创建、读盘白名单归一化、更新清除与复
 		await writeFile(filePath, JSON.stringify(persisted), "utf8");
 		const reloaded = await new AgentProfileStore(filePath).load(6_000);
 		assert.equal("thinkingLevel" in reloaded.agents.find((agent) => agent.id === copy.id), false);
+	});
+});
+
+test("norms 和 autoCheck 支持创建、更新清除、复制与持久化归一化", async () => {
+	await withStore(async ({ filePath }) => {
+		const store = new AgentProfileStore(filePath);
+		await store.load(1_000);
+		const created = await store.create({ name: "规范助手", systemPrompt: "基础人设", norms: ["  先跑主路径  ", "先跑主路径", "", "补齐单测"], autoCheck: true }, 2_000);
+		assert.deepEqual(Array.from(created.norms), ["先跑主路径", "补齐单测"]);
+		assert.equal(created.autoCheck, true);
+
+		const copy = await store.duplicate(created.id, 3_000);
+		assert.deepEqual(Array.from(copy.norms), ["先跑主路径", "补齐单测"]);
+		assert.equal(copy.autoCheck, true);
+
+		const cleared = await store.update(created.id, { norms: [], autoCheck: false }, 4_000);
+		assert.equal("norms" in cleared, false);
+		assert.equal(cleared.autoCheck, false);
+
+		const reloaded = await new AgentProfileStore(filePath).load(5_000);
+		const persistedCopy = reloaded.agents.find((agent) => agent.id === copy.id);
+		assert.deepEqual(Array.from(persistedCopy.norms), ["先跑主路径", "补齐单测"]);
+		assert.equal(persistedCopy.autoCheck, true);
 	});
 });

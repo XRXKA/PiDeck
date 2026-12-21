@@ -1,6 +1,7 @@
 import { gitPanelChannels } from "./ipcGitPanelChannels";
 import { windowChannels } from "./ipcWindowChannels";
 import { piResourceChannels } from "./ipcPiResourceChannels";
+import { botGroupsChannels, sessionGroupsChannels } from "./ipcBotGroupsChannels";
 
 export const ipcChannels = {
 	// Git 面板的通道（远端 Git 全部 + 本机可还原丢弃）集中在 ipcGitPanelChannels.ts。
@@ -399,12 +400,9 @@ export const ipcChannels = {
 	favoritesRemove: "favorites:remove",
 	favoritesRemoveMany: "favorites:remove-many",
 	favoritesReorder: "favorites:reorder",
-	/** 会话分组：本地 profile/session-groups.json（宿主数据），插件 v3 经 host API 读写同一份。 */
-	sessionGroupsList: "session-groups:list",
-	sessionGroupsSave: "session-groups:save",
-	sessionGroupsDelete: "session-groups:delete",
-	sessionGroupsReorder: "session-groups:reorder",
-	sessionGroupsChanged: "session-groups:changed",
+	/** 会话分组与多智能体群聊：见 ipcBotGroupsChannels.ts。 */
+	...sessionGroupsChannels,
+	...botGroupsChannels,
 	/** 关联会话（子对话，docs/host-boundaries.md 例外九）：快照 / 提议卡片作答 / 归档 / 变化推送。 */
 	linkedSessionsSnapshot: "linked-sessions:snapshot",
 	linkedSessionsAnswer: "linked-sessions:answer",
