@@ -1,4 +1,6 @@
-import { Copy, Pencil, Pin, RotateCcw, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Copy, Eye, Pencil, Pin, RotateCcw, Trash2, X } from "lucide-react";
+import { formatAgentPersonaPrompt } from "../../../../../shared/agentPersonaFormat";
 import type { AgentProfile } from "../../../../../shared/types/agentProfile";
 import { t } from "../../../i18n";
 import { AgentIcon } from "../AgentIcon";
@@ -34,7 +36,10 @@ interface AgentMarketDetailProps {
  */
 export function AgentMarketDetail({ agent, selectionDefault, usePending, onClose, onUse, onEdit, onRequestDelete }: AgentMarketDetailProps) {
 	const actions = useAgentMarketActions();
+	const [showInjectedPreview, setShowInjectedPreview] = useState(false);
 	const usage = agent.usageCount > 0 ? t("agentMarket.usage", { count: agent.usageCount }) : t("agentMarket.neverUsed");
+	const injectedPrompt = showInjectedPreview ? formatAgentPersonaPrompt(agent) : "";
+	const approxTokens = injectedPrompt ? Math.ceil(injectedPrompt.length / 3) : 0;
 
 	return (
 		<aside className="flex w-[320px] shrink-0 flex-col border-l border-border/40" aria-label={t("agentMarket.detailTitle")}>
@@ -106,6 +111,18 @@ export function AgentMarketDetail({ agent, selectionDefault, usePending, onClose
 						</Badge>
 					</div>
 				)}
+				<div className="flex flex-col gap-1">
+					<button type="button" onClick={() => setShowInjectedPreview((v) => !v)} className="inline-flex items-center gap-1 self-start text-micro font-medium text-muted-foreground hover:text-foreground">
+						<Eye className="size-3" aria-hidden="true" />
+						{showInjectedPreview ? t("agentMarket.hideInjectedPreview") : t("agentMarket.showInjectedPreview")}
+					</button>
+					{showInjectedPreview && (
+						<div className="flex flex-col gap-1 rounded-lg border border-border/40 bg-bg-muted/30 p-2">
+							<span className="text-micro text-muted-foreground">{t("agentMarket.injectedPreviewMeta", { chars: injectedPrompt.length, tokens: approxTokens })}</span>
+							<pre className="max-h-[220px] overflow-y-auto font-mono text-micro leading-relaxed break-words whitespace-pre-wrap text-foreground/90">{injectedPrompt}</pre>
+						</div>
+					)}
+				</div>
 				<span className="text-micro text-text-tertiary">{usage}</span>
 			</div>
 

@@ -1,11 +1,12 @@
-import { useAtomValue, useSetAtom } from "jotai";
-import { useEffect, useRef, useState } from "react";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { selectAtom } from "jotai/utils";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentProfile, ChatMessage } from "../../../../shared/types";
 import type { BotGroup, BotGroupPlan } from "../../../../shared/types/botGroups";
 import { applyBotGroupsSnapshotAtom, hydrateBotGroupsAtom, upsertBotGroupPlanAtom } from "../../atoms/bot-group-atoms";
 import { sessionRuntimeByIdAtom } from "../../atoms/session-atoms";
 import { sessionMessagesCacheAtom } from "../../atoms/session-state-atoms";
-import { attachStepSession, evaluateAutoHandoff, transitionPlanStep } from "../../utils/botGroupOrchestrator";
+import { attachStepSession, computeWatchedSessionsSignature, evaluateAutoHandoff, transitionPlanStep } from "../../utils/botGroupOrchestrator";
 import { isSessionTurnRunning } from "../../utils/sessionActivityClock";
 
 export type PendingGroupHandoff = {
@@ -16,7 +17,7 @@ export type PendingGroupHandoff = {
 	nextPlan: BotGroupPlan;
 };
 
-/** 从会话消息缓存取出最新已完成的 assistant 最终回复（stopReason === "stop"）。 */
+/** 从会话消息缓存取出最新已完成的 assistant 最终回复（排除 toolUse / pending 中间态）。 */
 function readLastCompletedAssistantReply(cache: Record<string, { messages: ChatMessage[] } | undefined>, sessionId: string): string {
 	const messages = cache[sessionId]?.messages;
 	if (!messages) return "";
@@ -40,22 +41,51 @@ function isSessionRunning(runtimes: Record<string, { sessionId?: string; state?:
 }
 
 /**
- * 群聊主进程同步 + 受控自动交接 Hook：
- * - 挂载时执行一次 hydrate（含从旧 localStorage 的幂等迁移），并订阅 botGroups:changed；
- * - 监听运行中步骤关联会话的完成态，经过 evaluateAutoHandoff（防误唤醒 / 防递归 / 止损水位线 / 幂等 / 轮次上限）：
- *   - `plan.autoHandoff === true` 时自动派发并绑定新 sessionId；
- *   - 否则放入 `pendingHandoffs` 供用户在计划卡上确认派发（默认安全确认模式）。
+ * 群聊主进程同步 + 受控自动交接 Hook（性能隔离版）：
+ * - 不直接订阅全局 `sessionMessagesCacheAtom` / `sessionRuntimeByIdAtom`；
+ * - 仅对「运行中且已绑定 sessionId 的群聊步骤」通过 `selectAtom` 派生布尔签名字符串，
+ *   流式输出期间签名不变 → 零重渲染；
+ * - 只有某个监听会话变为非运行态时，才通过 `store.get(sessionMessagesCacheAtom)` 惰性读取最终回复；
+ * - 用 ref 稳定 `onStartGroupSession`，避免父级内联箭头函数反复触发 effect。
  */
 export function useBotGroupAutoHandoff(params: { groups: readonly BotGroup[]; plansByGroup: Record<string, BotGroupPlan>; agentMap: ReadonlyMap<string, AgentProfile>; onStartGroupSession: (agentId: string, text: string) => Promise<{ projectId: string; sessionId: string } | null> }) {
 	const { groups, plansByGroup, agentMap, onStartGroupSession } = params;
+	const store = useStore();
 	const hydrate = useSetAtom(hydrateBotGroupsAtom);
 	const applySnapshot = useSetAtom(applyBotGroupsSnapshotAtom);
 	const upsertPlan = useSetAtom(upsertBotGroupPlanAtom);
-	const runtimes = useAtomValue(sessionRuntimeByIdAtom);
-	const messageCache = useAtomValue(sessionMessagesCacheAtom);
+
+	const onStartRef = useRef(onStartGroupSession);
+	onStartRef.current = onStartGroupSession;
 
 	const [pendingHandoffs, setPendingHandoffs] = useState<Record<string, PendingGroupHandoff>>({});
 	const evaluatedRepliesRef = useRef<Set<string>>(new Set());
+
+	const watchedKey = useMemo(() => {
+		const ids: string[] = [];
+		for (const group of groups) {
+			const plan = plansByGroup[group.id];
+			if (!plan || plan.status !== "running") continue;
+			const runningStep = plan.steps.find((s) => s.status === "running" && s.sessionId);
+			if (runningStep?.sessionId) ids.push(runningStep.sessionId);
+		}
+		return ids.sort().join("\0");
+	}, [groups, plansByGroup]);
+
+	// 只派生基础类型 string：没有被监听步骤时立即返回 ""，有步骤时仅在运行态翻转才触发重渲染。
+	const runningSignatureAtom = useMemo(
+		() =>
+			selectAtom(
+				sessionRuntimeByIdAtom,
+				(runtimes) => {
+					if (!watchedKey) return "";
+					return computeWatchedSessionsSignature(watchedKey.split("\0"), (id) => isSessionRunning(runtimes, id));
+				},
+				Object.is,
+			),
+		[watchedKey],
+	);
+	const runningSignature = useAtomValue(runningSignatureAtom);
 
 	useEffect(() => {
 		void hydrate();
@@ -67,6 +97,9 @@ export function useBotGroupAutoHandoff(params: { groups: readonly BotGroup[]; pl
 	}, [applySnapshot, hydrate]);
 
 	useEffect(() => {
+		if (!watchedKey) return;
+		const runtimes = store.get(sessionRuntimeByIdAtom);
+		const messageCache = store.get(sessionMessagesCacheAtom);
 		for (const group of groups) {
 			const plan = plansByGroup[group.id];
 			if (!plan || plan.status !== "running") continue;
@@ -92,13 +125,14 @@ export function useBotGroupAutoHandoff(params: { groups: readonly BotGroup[]; pl
 				speakerAgentId: runningStep.ownerAgentId,
 				replyText,
 				members,
+				group,
 			});
 			if (result.action !== "handoff") continue;
 
 			if (plan.autoHandoff) {
 				const marked = result.targetStepId ? transitionPlanStep(result.nextPlan, result.targetStepId, "running") : result.nextPlan;
 				upsertPlan(marked);
-				void onStartGroupSession(result.targetAgentId, result.prompt).then((created) => {
+				void onStartRef.current(result.targetAgentId, result.prompt).then((created) => {
 					if (created && result.targetStepId) {
 						upsertPlan(attachStepSession(marked, result.targetStepId, created));
 					}
@@ -116,7 +150,7 @@ export function useBotGroupAutoHandoff(params: { groups: readonly BotGroup[]; pl
 				}));
 			}
 		}
-	}, [agentMap, groups, messageCache, onStartGroupSession, plansByGroup, runtimes, upsertPlan]);
+	}, [agentMap, groups, plansByGroup, runningSignature, store, upsertPlan, watchedKey]);
 
 	const confirmHandoff = async (groupId: string) => {
 		const item = pendingHandoffs[groupId];
@@ -128,7 +162,7 @@ export function useBotGroupAutoHandoff(params: { groups: readonly BotGroup[]; pl
 		});
 		const marked = item.targetStepId ? transitionPlanStep(item.nextPlan, item.targetStepId, "running") : item.nextPlan;
 		upsertPlan(marked);
-		const created = await onStartGroupSession(item.targetAgentId, item.prompt);
+		const created = await onStartRef.current(item.targetAgentId, item.prompt);
 		if (created && item.targetStepId) {
 			upsertPlan(attachStepSession(marked, item.targetStepId, created));
 		}

@@ -12,6 +12,7 @@ import {
 	BOT_GROUP_MIN_AUTO_ROUNDS,
 	BOT_GROUP_MIN_MEMBERS,
 	type BotGroup,
+	type BotGroupHandoffMode,
 	type BotGroupPlan,
 	type BotGroupPlanStatus,
 	type BotGroupPlanStep,
@@ -35,6 +36,8 @@ type PersistedBotGroupState = {
 
 const VALID_STEP_STATUSES = new Set<BotGroupStepStatus>(["pending", "running", "passed", "failed", "skipped"]);
 const VALID_PLAN_STATUSES = new Set<BotGroupPlanStatus>(["draft", "running", "paused", "stopped", "completed"]);
+const VALID_HANDOFF_MODES = new Set<BotGroupHandoffMode>(["coordinator-hub", "all-members", "allowlist"]);
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -76,12 +79,28 @@ export function normalizeBotGroupRecord(raw: unknown, now = Date.now()): BotGrou
 	if (memberAgentIds.length < BOT_GROUP_MIN_MEMBERS) return null;
 	const rawCoord = clampText(raw.coordinatorAgentId, MAX_ID_CHARS);
 	const coordinatorAgentId = memberAgentIds.includes(rawCoord) ? rawCoord : memberAgentIds[0];
+	const memberSet = new Set(memberAgentIds);
+	const watchingMemberIds = normalizeStringArray(raw.watchingMemberIds, 64, MAX_ID_CHARS).filter((mid) => memberSet.has(mid));
+	const handoffMode = typeof raw.handoffMode === "string" && VALID_HANDOFF_MODES.has(raw.handoffMode as BotGroupHandoffMode) ? (raw.handoffMode as BotGroupHandoffMode) : undefined;
+	let handoffAllow: Record<string, string[]> | undefined;
+	if (isRecord(raw.handoffAllow)) {
+		const cleaned: Record<string, string[]> = {};
+		for (const [senderId, targets] of Object.entries(raw.handoffAllow)) {
+			if (PROTOTYPE_KEYS.has(senderId) || !memberSet.has(senderId)) continue;
+			const validTargets = normalizeStringArray(targets, 64, MAX_ID_CHARS).filter((tid) => tid !== senderId && memberSet.has(tid));
+			if (validTargets.length > 0) cleaned[senderId] = validTargets;
+		}
+		if (Object.keys(cleaned).length > 0) handoffAllow = cleaned;
+	}
 	return {
 		id,
 		name,
 		description: clampText(raw.description, MAX_TEXT_CHARS),
 		memberAgentIds,
 		coordinatorAgentId,
+		...(watchingMemberIds.length > 0 ? { watchingMemberIds } : {}),
+		...(handoffMode ? { handoffMode } : {}),
+		...(handoffAllow ? { handoffAllow } : {}),
 		maxAutoRounds: clampRounds(raw.maxAutoRounds),
 		createdAt: finiteNonNegative(raw.createdAt, now),
 		updatedAt: finiteNonNegative(raw.updatedAt, now),
@@ -140,6 +159,7 @@ export function normalizeBotGroupPlanRecord(raw: unknown, now = Date.now()): Bot
 		autoRoundCount: finiteNonNegative(raw.autoRoundCount, 0),
 		maxAutoRounds: clampRounds(raw.maxAutoRounds),
 		...(raw.autoHandoff === true ? { autoHandoff: true } : {}),
+		...(raw.archived === true ? { archived: true } : {}),
 		sequence: Math.max(1, finiteNonNegative(raw.sequence, 1)),
 		stoppedThroughSequence: finiteNonNegative(raw.stoppedThroughSequence, 0),
 		handedOffKeys: normalizeStringArray(raw.handedOffKeys, BOT_GROUP_MAX_HANDOFF_KEYS, MAX_TITLE_CHARS),

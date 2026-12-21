@@ -4,9 +4,9 @@
  * - 借鉴 Orca：提取 `@成员名` 交接前先屏蔽围栏代码块 / 行内代码 / 引用块，避免误唤醒。
  */
 
-import { BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS, BOT_GROUP_MAX_AUTO_ROUNDS, BOT_GROUP_MIN_AUTO_ROUNDS, BOT_GROUP_MIN_MEMBERS, type BotGroup } from "../../../shared/types/botGroups";
+import { BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS, BOT_GROUP_MAX_AUTO_ROUNDS, BOT_GROUP_MIN_AUTO_ROUNDS, BOT_GROUP_MIN_MEMBERS, type BotGroup, type BotGroupHandoffMode } from "../../../shared/types/botGroups";
 
-export { BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS, BOT_GROUP_MAX_AUTO_ROUNDS, BOT_GROUP_MIN_AUTO_ROUNDS, BOT_GROUP_MIN_MEMBERS, type BotGroup };
+export { BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS, BOT_GROUP_MAX_AUTO_ROUNDS, BOT_GROUP_MIN_AUTO_ROUNDS, BOT_GROUP_MIN_MEMBERS, type BotGroup, type BotGroupHandoffMode };
 
 export type BotGroupTemplateId = "dev-lite" | "research-writing";
 
@@ -93,6 +93,9 @@ export function normalizeBotGroup(raw: unknown): BotGroup | null {
 	if (memberIds.length < BOT_GROUP_MIN_MEMBERS) return null;
 	const rawCoordinator = typeof item.coordinatorAgentId === "string" ? item.coordinatorAgentId : "";
 	const coordinatorAgentId = memberIds.includes(rawCoordinator) ? rawCoordinator : memberIds[0];
+	const memberSet = new Set(memberIds);
+	const watchingMemberIds = Array.isArray(item.watchingMemberIds) ? Array.from(new Set(item.watchingMemberIds.filter((v): v is string => typeof v === "string" && memberSet.has(v)))) : [];
+	const handoffMode: BotGroupHandoffMode | undefined = item.handoffMode === "coordinator-hub" || item.handoffMode === "all-members" || item.handoffMode === "allowlist" ? item.handoffMode : undefined;
 	const now = Date.now();
 	return {
 		id,
@@ -100,10 +103,29 @@ export function normalizeBotGroup(raw: unknown): BotGroup | null {
 		description: typeof item.description === "string" ? item.description.trim() : "",
 		memberAgentIds: memberIds,
 		coordinatorAgentId,
+		...(watchingMemberIds.length > 0 ? { watchingMemberIds } : {}),
+		...(handoffMode ? { handoffMode } : {}),
 		maxAutoRounds: clampMaxAutoRounds(item.maxAutoRounds),
 		createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : now,
 		updatedAt: typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) ? item.updatedAt : now,
 	};
+}
+
+/**
+ * 交接路由权限判定（借鉴 Reman `directMessage.allow`）：
+ * - 未配置或 `coordinator-hub`（默认）：统筹可与所有成员互通，非统筹成员只能交接给统筹；
+ * - `all-members`：群内所有成员两两互通；
+ * - `allowlist`：仅允许 `handoffAllow[speakerId]` 中显式列出的目标。
+ */
+export function canHandoffBetween(group: Pick<BotGroup, "coordinatorAgentId" | "handoffMode" | "handoffAllow">, speakerId: string, targetId: string): boolean {
+	if (!speakerId || !targetId || speakerId === targetId) return false;
+	const mode = group.handoffMode ?? "coordinator-hub";
+	if (mode === "all-members") return true;
+	if (mode === "allowlist") {
+		const allowed = group.handoffAllow?.[speakerId] ?? [];
+		return allowed.includes(targetId);
+	}
+	return speakerId === group.coordinatorAgentId || targetId === group.coordinatorAgentId;
 }
 
 /**
@@ -144,14 +166,21 @@ export function extractMentionedMemberIds(reply: string, members: readonly { id:
 /** 生成发起群聊协作时交给统筹智能体的结构化说明（注入新会话草稿，由用户确认后发送）。 */
 export function buildGroupCollaborationPrompt(group: BotGroup, memberNames: readonly { id: string; name: string; description?: string; norms?: readonly string[] }[]): string {
 	const coordinator = memberNames.find((m) => m.id === group.coordinatorAgentId)?.name ?? group.coordinatorAgentId;
+	const watchingSet = new Set(group.watchingMemberIds ?? []);
+	const modeLabel = (group.handoffMode ?? "coordinator-hub") === "all-members" ? "全员互通" : (group.handoffMode ?? "coordinator-hub") === "allowlist" ? "按白名单互通" : "仅统筹与成员互通";
 	const lines = [
 		`[群聊协作：${group.name}]`,
 		group.description ? `目标：${group.description}` : "",
 		`统筹：${coordinator}`,
+		`交接规则：${modeLabel}`,
 		`自动来回上限：${group.maxAutoRounds} 轮`,
 		"成员分工：",
 		...memberNames.map((m) => {
-			const header = `- @${m.name}${m.id === group.coordinatorAgentId ? "（统筹）" : ""}${m.description ? `：${m.description}` : ""}`;
+			const tags: string[] = [];
+			if (m.id === group.coordinatorAgentId) tags.push("统筹");
+			if (watchingSet.has(m.id)) tags.push("关注全群");
+			const tagText = tags.length > 0 ? `（${tags.join(" / ")}）` : "";
+			const header = `- @${m.name}${tagText}${m.description ? `：${m.description}` : ""}`;
 			const norms = (m.norms ?? []).map((n) => n.trim()).filter(Boolean);
 			return norms.length > 0 ? `${header}\n  工作规范：${norms.join("；")}` : header;
 		}),

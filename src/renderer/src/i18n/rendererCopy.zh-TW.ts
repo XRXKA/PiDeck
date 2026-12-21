@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: e069fcfe605959a7b96a81000b41d64b9471322f5c9afbbf099dbb0edfe41b81（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: ea8ffc4843e37432aa072f7452f95ecd82f2912431e530e1030dc54f400bf55d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -8532,6 +8532,19 @@ export const zhTW: Record<TranslationKey, string> = {
 	"botGroups.memorySaved": "已寫入 {count} 條專案記憶到 AGENTS.md",
 	"botGroups.memorySaveFailed": "寫入 AGENTS.md 失敗：{error}",
 	"botGroups.memoryStepDone": "步驟已完成（計劃狀態：{status}）",
+	"botGroups.watchingBadge": "關注",
+	"botGroups.watchingHint": "開啟後，未顯式 @ 成員時也會喚醒該成員",
+	"botGroups.fieldHandoffMode": "交接規則",
+	"botGroups.handoffMode.coordinatorHub": "僅統籌與成員互通（推薦）",
+	"botGroups.handoffMode.allMembers": "全員互通",
+	"botGroups.previewPrompt": "預覽提示詞",
+	"botGroups.perspectiveLabel": "視角：",
+	"botGroups.perspectiveAll": "全部",
+	"botGroups.archivePlan": "歸檔",
+	"botGroups.unarchivePlan": "展開",
+	"botGroups.archivedBadge": "已歸檔",
+	"botGroups.copyResumeSummary": "複製續接摘要",
+	"botGroups.resumeSummaryCopied": "已複製未完成步驟續接摘要",
 	"botGroups.planLabel": "執行計劃",
 	"botGroups.startPlan": "開始計劃",
 	"botGroups.resume": "繼續",
@@ -8576,6 +8589,9 @@ export const zhTW: Record<TranslationKey, string> = {
 	"agentMarket.fieldAutoCheck": "自動檢查偏好",
 	"agentMarket.fieldAutoCheckHint": "開啟後，在提示詞中附帶提醒智慧體改完程式碼主動跑相關檢查命令。",
 	"agentMarket.autoCheckBadge": "自動檢查",
+	"agentMarket.showInjectedPreview": "預覽實際注入提示詞",
+	"agentMarket.hideInjectedPreview": "收起注入預覽",
+	"agentMarket.injectedPreviewMeta": "共 {chars} 字元（約 {tokens} token）",
 	"agentMarket.nameRequired": "請填寫名稱",
 	"agentMarket.promptRequired": "請填寫角色設定",
 	"agentMarket.detailTitle": "智慧體詳情",

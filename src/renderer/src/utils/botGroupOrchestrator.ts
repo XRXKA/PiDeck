@@ -6,8 +6,8 @@
  *   2. `stoppedThroughSequence` 单调递增止损水位线，停止后迟到的异步回调不得继续派发。
  */
 
-import type { BotGroupPlan, BotGroupPlanStatus, BotGroupPlanStep, BotGroupStepResolution, BotGroupStepStatus } from "../../../shared/types/botGroups";
-import { extractMentionedMemberIds } from "./botGroups";
+import type { BotGroup, BotGroupPlan, BotGroupPlanStatus, BotGroupPlanStep, BotGroupStepResolution, BotGroupStepStatus } from "../../../shared/types/botGroups";
+import { canHandoffBetween, extractMentionedMemberIds } from "./botGroups";
 
 export type { BotGroupPlan, BotGroupPlanStatus, BotGroupPlanStep, BotGroupStepResolution, BotGroupStepStatus };
 
@@ -73,12 +73,45 @@ export function setPlanAutoHandoff(plan: BotGroupPlan, enabled: boolean, now = D
 	return { ...plan, autoHandoff: enabled ? true : undefined, updatedAt: now };
 }
 
-export type EvaluateAutoHandoffResult = { action: "none" } | { action: "blocked"; reason: "recursive" | "limit" | "stopped" | "not_running" | "duplicate" | "round_limit" | "self" } | { action: "handoff"; targetAgentId: string; targetStepId?: string; prompt: string; nextPlan: BotGroupPlan };
+/** 归档/取消归档计划（借鉴 Reman：全完成后自动可收起，避免旧计划干扰当前视图）。 */
+export function setPlanArchived(plan: BotGroupPlan, archived: boolean, now = Date.now()): BotGroupPlan {
+	return { ...plan, archived: archived ? true : undefined, updatedAt: now };
+}
 
 /**
- * 评估已完成步骤的回复是否应交接给下一个成员（融合 Orca 防误唤醒/幂等/止损水位线 + PiBot 防递归/轮次上限）：
+ * 计划摘要防压缩丢失判定（借鉴 Reman `Plans.restore`）：
+ * 只有计划仍有未完成步骤且上一份计划摘要已不在上下文中时，才建议重新补回。
+ */
+export function shouldRestorePlanSummary(input: { plan: BotGroupPlan; lastSummaryVisible: boolean }): boolean {
+	if (input.plan.archived || input.plan.status === "completed") return false;
+	const hasUnfinished = input.plan.steps.some((s) => s.status !== "passed" && s.status !== "skipped");
+	return hasUnfinished && !input.lastSummaryVisible;
+}
+
+/** 生成精简的未完成步骤续接摘要（供长会话恢复上下文时一键复制注入）。 */
+export function formatUnfinishedPlanSummary(plan: BotGroupPlan, agentMap: ReadonlyMap<string, { name: string }>): string {
+	const unfinished = plan.steps.filter((s) => s.status !== "passed" && s.status !== "skipped");
+	if (unfinished.length === 0) return "";
+	const lines = [`[活跃计划续接：${plan.title}]`, ...unfinished.map((s) => `- [${s.status}] ${s.title}（负责：@${agentMap.get(s.ownerAgentId)?.name ?? s.ownerAgentId}${s.worktreeBranch ? `，分支：${s.worktreeBranch}` : ""}）`)];
+	return lines.join("\n");
+}
+
+/**
+ * 为当前处于 running 且绑定了 sessionId 的群聊步骤生成稳定签名（`sid:0|sid:1`）。
+ * 供 `selectAtom` 精确隔离流式渲染：只要没有被监听步骤从运行态变为完成态，签名字符串完全相同，零重渲染。
+ */
+export function computeWatchedSessionsSignature(sessionIds: readonly string[], isRunningFn: (sessionId: string) => boolean): string {
+	if (sessionIds.length === 0) return "";
+	return sessionIds.map((id) => `${id}:${isRunningFn(id) ? "1" : "0"}`).join("|");
+}
+
+export type EvaluateAutoHandoffResult = { action: "none" } | { action: "blocked"; reason: "recursive" | "limit" | "stopped" | "not_running" | "duplicate" | "round_limit" | "self" | "disallowed_route" } | { action: "handoff"; targetAgentId: string; targetStepId?: string; prompt: string; nextPlan: BotGroupPlan };
+
+/**
+ * 评估已完成步骤的回复是否应交接给下一个成员（融合 Orca 防误唤醒/幂等/止损水位线 + PiBot 防递归/轮次上限 + Reman watching/allowlist）：
  * - 优先识别回复中的 `@成员名`（已屏蔽代码块/行内代码/引用块）；
- * - 若未点名任何成员，则自动检查是否存在依赖已满足且尚未派发的 ready 步骤（顺序交接）。
+ * - 若未点名任何成员，优先回退到依赖已满足的 ready 步骤，再回退到群内 `watchingMemberIds` 关注成员；
+ * - 若传入 `group`，强校验 `canHandoffBetween` 协作路由白名单。
  */
 export function evaluateAutoHandoff(
 	plan: BotGroupPlan,
@@ -87,6 +120,7 @@ export function evaluateAutoHandoff(
 		speakerAgentId: string;
 		replyText: string;
 		members: readonly { id: string; name: string }[];
+		group?: Pick<BotGroup, "coordinatorAgentId" | "watchingMemberIds" | "handoffMode" | "handoffAllow">;
 		depth?: number;
 		usedDelegations?: number;
 		now?: number;
@@ -103,7 +137,15 @@ export function evaluateAutoHandoff(
 		targetStep = ready[0];
 		targetAgentId = targetStep.ownerAgentId;
 	}
+	if (!targetAgentId && input.group?.watchingMemberIds?.length) {
+		const memberIdSet = new Set(input.members.map((m) => m.id));
+		targetAgentId = input.group.watchingMemberIds.find((id) => id !== input.speakerAgentId && memberIdSet.has(id));
+	}
 	if (!targetAgentId) return { action: "none" };
+
+	if (input.group && !canHandoffBetween(input.group, input.speakerAgentId, targetAgentId)) {
+		return { action: "blocked", reason: "disallowed_route" };
+	}
 
 	const reserved = reserveGroupHandoff(plan, { sequence: input.sequence, speakerId: input.speakerAgentId, targetId: targetAgentId }, input.now);
 	if (!reserved.allowed) return { action: "blocked", reason: reserved.reason };

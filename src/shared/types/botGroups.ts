@@ -11,6 +11,8 @@ export const BOT_GROUP_COUNT_LIMIT = 200;
 export const BOT_GROUP_MAX_STEPS = 64;
 export const BOT_GROUP_MAX_HANDOFF_KEYS = 512;
 
+export type BotGroupHandoffMode = "coordinator-hub" | "all-members" | "allowlist";
+
 export type BotGroup = {
 	id: string;
 	name: string;
@@ -19,6 +21,12 @@ export type BotGroup = {
 	memberAgentIds: string[];
 	/** 统筹智能体 id（必须属于 memberAgentIds）。 */
 	coordinatorAgentId: string;
+	/** 关注成员（借鉴 Reman `watching`）：未显式 @ 成员时，只有关注成员才会被唤醒。 */
+	watchingMemberIds?: string[];
+	/** 交接拓扑（借鉴 Reman `directMessage.allow`）：默认仅统筹与成员互通，减少无关越级交接。 */
+	handoffMode?: BotGroupHandoffMode;
+	/** 自定义允许交接白名单（handoffMode === "allowlist" 时生效）：senderId → allowedTargetIds。 */
+	handoffAllow?: Record<string, string[]>;
 	/** Bot 之间自动交接的轮次上限（1–30）。 */
 	maxAutoRounds: number;
 	createdAt: number;
@@ -58,6 +66,8 @@ export type BotGroupPlan = {
 	maxAutoRounds: number;
 	/** 是否在步骤完成且检测到 @成员名 时自动派发（关闭时弹出确认条，默认关闭）。 */
 	autoHandoff?: boolean;
+	/** 是否已归档（借鉴 Reman：全完成后可归档收起，不占活跃视图）。 */
+	archived?: boolean;
 	/** 单调递增请求序号 */
 	sequence: number;
 	/** 止损水位线：≤ 该序号的所有交接/回调全部作废 */

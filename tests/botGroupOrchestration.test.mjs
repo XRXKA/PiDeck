@@ -249,3 +249,19 @@ test("evaluateAutoHandoff respects code masking, ready-step fallback, stop water
 	// Worktree 分支名清洗
 	assert.equal(buildStepWorktreeBranch("Group 1!", "step/2"), "bot/group-1/step-2");
 });
+
+test("computeWatchedSessionsSignature stays stable during streaming and flips only on running state change", () => {
+	const { computeWatchedSessionsSignature } = loadOrchestrator();
+	assert.equal(
+		computeWatchedSessionsSignature([], () => true),
+		"",
+	);
+	const sigRunningA = computeWatchedSessionsSignature(["s1", "s2"], (id) => id === "s1");
+	const sigRunningB = computeWatchedSessionsSignature(["s1", "s2"], (id) => id === "s1");
+	assert.equal(sigRunningA, sigRunningB);
+	assert.equal(sigRunningA, "s1:1|s2:0");
+	assert.equal(
+		computeWatchedSessionsSignature(["s1", "s2"], () => false),
+		"s1:0|s2:0",
+	);
+});

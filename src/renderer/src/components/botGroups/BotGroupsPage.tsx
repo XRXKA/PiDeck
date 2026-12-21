@@ -1,13 +1,26 @@
 import { useAtomValue, useSetAtom } from "jotai";
-import { Download, ListChecks, Play, Plus, Trash2, Upload, Users } from "lucide-react";
+import { Download, Eye, ListChecks, Play, Plus, Trash2, Upload, Users } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { agentProfilesAtom } from "../../atoms/agent-atoms";
 import { botGroupPlansAtom, botGroupsAtom, botGroupsPageOpenAtom, deleteBotGroupAtom, upsertBotGroupAtom, upsertBotGroupPlanAtom } from "../../atoms/bot-group-atoms";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
 import type { Project } from "../../../../shared/types";
-import { BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS, BOT_GROUP_MAX_AUTO_ROUNDS, BOT_GROUP_MIN_AUTO_ROUNDS, BOT_GROUP_MIN_MEMBERS, BOT_GROUP_TEMPLATES, buildGroupCollaborationPrompt, clampMaxAutoRounds, sanitizeBranchInput, usesStandaloneClonePolicy, type BotGroup, type BotGroupTemplate } from "../../utils/botGroups";
-import { attachStepSession, createGroupPlan, parseCoordinatorPlan, pausePlan, resolveFailedStep, setPlanAutoHandoff, startOrResumePlan, stopPlan, transitionPlanStep, type BotGroupStepResolution, type BotGroupStepStatus } from "../../utils/botGroupOrchestrator";
+import {
+	BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS,
+	BOT_GROUP_MAX_AUTO_ROUNDS,
+	BOT_GROUP_MIN_AUTO_ROUNDS,
+	BOT_GROUP_MIN_MEMBERS,
+	BOT_GROUP_TEMPLATES,
+	buildGroupCollaborationPrompt,
+	clampMaxAutoRounds,
+	sanitizeBranchInput,
+	usesStandaloneClonePolicy,
+	type BotGroup,
+	type BotGroupHandoffMode,
+	type BotGroupTemplate,
+} from "../../utils/botGroups";
+import { attachStepSession, createGroupPlan, parseCoordinatorPlan, pausePlan, resolveFailedStep, setPlanArchived, setPlanAutoHandoff, startOrResumePlan, stopPlan, transitionPlanStep, type BotGroupStepResolution, type BotGroupStepStatus } from "../../utils/botGroupOrchestrator";
 import { exportBotGroupAsPiBotTeam, parsePiBotTeamJson } from "../../utils/pibotTeamCodec";
 import { showNotice } from "../../utils/notice";
 import { Button } from "../ui-shadcn/button";
@@ -23,8 +36,14 @@ export interface BotGroupsPageProps {
 	onOpenSession?: (projectId: string, sessionId: string) => void;
 }
 
-export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOpenSession }: BotGroupsPageProps) {
+/** 未打开「群聊」Tab 时不挂载内部实现，避免任何 atom 订阅、hydrate 或渲染开销。 */
+export function BotGroupsPage(props: BotGroupsPageProps) {
 	const open = useAtomValue(botGroupsPageOpenAtom);
+	if (!open) return null;
+	return <BotGroupsPageContent {...props} />;
+}
+
+function BotGroupsPageContent({ active, activeProject, onStartGroupSession, onOpenSession }: BotGroupsPageProps) {
 	const groups = useAtomValue(botGroupsAtom);
 	const plansByGroup = useAtomValue(botGroupPlansAtom);
 	const agents = useAtomValue(agentProfilesAtom);
@@ -38,18 +57,19 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
+	const [watchingIds, setWatchingIds] = useState<string[]>([]);
+	const [handoffMode, setHandoffMode] = useState<BotGroupHandoffMode>("coordinator-hub");
 	const [coordinatorId, setCoordinatorId] = useState<string>("");
 	const [maxAutoRounds, setMaxAutoRounds] = useState<number>(BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS);
 	const [planImportGroupId, setPlanImportGroupId] = useState<string | null>(null);
 	const [planImportText, setPlanImportText] = useState("");
 	const [memoryGroupId, setMemoryGroupId] = useState<string | null>(null);
+	const [previewPromptGroupId, setPreviewPromptGroupId] = useState<string | null>(null);
 
 	const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
 	const { pendingHandoffs, confirmHandoff, dismissHandoff } = useBotGroupAutoHandoff({ groups, plansByGroup, agentMap, onStartGroupSession });
 	const canUseProjectGit = Boolean(activeProject && activeProject.kind !== "chat" && typeof activeProject.path === "string" && activeProject.path.trim().length > 0);
 	const standaloneCloneOnly = usesStandaloneClonePolicy(activeProject);
-
-	if (!open) return null;
 
 	const resetForm = () => {
 		setCreating(false);
@@ -57,6 +77,8 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 		setName("");
 		setDescription("");
 		setSelectedIds([]);
+		setWatchingIds([]);
+		setHandoffMode("coordinator-hub");
 		setCoordinatorId("");
 		setMaxAutoRounds(BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS);
 	};
@@ -68,6 +90,8 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 		setDescription(template ? t(template.descKey) : "");
 		const initialMembers = agents.slice(0, Math.min(agents.length, template ? template.memberRoles.length : 2)).map((a) => a.id);
 		setSelectedIds(initialMembers);
+		setWatchingIds(initialMembers[0] ? [initialMembers[0]] : []);
+		setHandoffMode("coordinator-hub");
 		setCoordinatorId(initialMembers[0] ?? "");
 		setMaxAutoRounds(template?.defaultMaxAutoRounds ?? BOT_GROUP_DEFAULT_MAX_AUTO_ROUNDS);
 	};
@@ -78,6 +102,8 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 		setName(group.name);
 		setDescription(group.description);
 		setSelectedIds(group.memberAgentIds);
+		setWatchingIds(group.watchingMemberIds ?? []);
+		setHandoffMode(group.handoffMode ?? "coordinator-hub");
 		setCoordinatorId(group.coordinatorAgentId);
 		setMaxAutoRounds(group.maxAutoRounds);
 	};
@@ -86,6 +112,7 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 		setSelectedIds((prev) => {
 			if (prev.includes(id)) {
 				const next = prev.filter((item) => item !== id);
+				setWatchingIds((w) => w.filter((item) => item !== id));
 				if (coordinatorId === id) setCoordinatorId(next[0] ?? "");
 				return next;
 			}
@@ -93,6 +120,10 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 			if (!coordinatorId) setCoordinatorId(id);
 			return next;
 		});
+	};
+
+	const toggleWatching = (id: string) => {
+		setWatchingIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
 	};
 
 	const handleSave = () => {
@@ -113,6 +144,8 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 			description: description.trim(),
 			memberAgentIds: selectedIds,
 			coordinatorAgentId: selectedIds.includes(coordinatorId) ? coordinatorId : selectedIds[0],
+			...(watchingIds.filter((id) => selectedIds.includes(id)).length > 0 ? { watchingMemberIds: watchingIds.filter((id) => selectedIds.includes(id)) } : {}),
+			handoffMode,
 			maxAutoRounds: clampMaxAutoRounds(maxAutoRounds),
 			createdAt: existing?.createdAt ?? now,
 			updatedAt: now,
@@ -316,19 +349,38 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 													<span className="min-w-0 flex-1 truncate text-caption font-medium text-foreground">{agent.name}</span>
 												</button>
 												{checked && (
-													<button type="button" onClick={() => setCoordinatorId(agent.id)} className={cn("shrink-0 rounded px-1.5 py-0.5 text-micro transition-colors", isCoord ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
-														{isCoord ? t("botGroups.coordinator") : t("botGroups.setCoordinator")}
-													</button>
+													<div className="flex shrink-0 items-center gap-1">
+														<button
+															type="button"
+															onClick={() => toggleWatching(agent.id)}
+															className={cn("rounded px-1.5 py-0.5 text-micro transition-colors", watchingIds.includes(agent.id) ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-muted text-muted-foreground hover:text-foreground")}
+															title={t("botGroups.watchingHint")}
+														>
+															{t("botGroups.watchingBadge")}
+														</button>
+														<button type="button" onClick={() => setCoordinatorId(agent.id)} className={cn("rounded px-1.5 py-0.5 text-micro transition-colors", isCoord ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
+															{isCoord ? t("botGroups.coordinator") : t("botGroups.setCoordinator")}
+														</button>
+													</div>
 												)}
 											</div>
 										);
 									})}
 								</div>
 							</div>
-							<label className="flex max-w-xs flex-col gap-1.5 text-caption text-foreground">
-								<span>{t("botGroups.fieldMaxRounds")}</span>
-								<input type="number" min={BOT_GROUP_MIN_AUTO_ROUNDS} max={BOT_GROUP_MAX_AUTO_ROUNDS} value={maxAutoRounds} onChange={(e) => setMaxAutoRounds(clampMaxAutoRounds(Number(e.target.value)))} className="h-9 rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-ring" />
-							</label>
+							<div className="flex flex-wrap gap-4">
+								<label className="flex max-w-xs flex-col gap-1.5 text-caption text-foreground">
+									<span>{t("botGroups.fieldMaxRounds")}</span>
+									<input type="number" min={BOT_GROUP_MIN_AUTO_ROUNDS} max={BOT_GROUP_MAX_AUTO_ROUNDS} value={maxAutoRounds} onChange={(e) => setMaxAutoRounds(clampMaxAutoRounds(Number(e.target.value)))} className="h-9 rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-ring" />
+								</label>
+								<label className="flex max-w-xs flex-col gap-1.5 text-caption text-foreground">
+									<span>{t("botGroups.fieldHandoffMode")}</span>
+									<select value={handoffMode} onChange={(e) => setHandoffMode(e.target.value as BotGroupHandoffMode)} className="h-9 rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-ring">
+										<option value="coordinator-hub">{t("botGroups.handoffMode.coordinatorHub")}</option>
+										<option value="all-members">{t("botGroups.handoffMode.allMembers")}</option>
+									</select>
+								</label>
+							</div>
 							<div className="flex items-center justify-end gap-2 pt-2">
 								<Button type="button" variant="ghost" size="sm" onClick={resetForm}>
 									{t("common.cancel")}
@@ -389,11 +441,13 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 															const agent = agentMap.get(id);
 															if (!agent) return null;
 															const isCoord = id === coord?.id;
+															const isWatching = group.watchingMemberIds?.includes(id) === true;
 															return (
 																<span key={id} className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-micro", isCoord ? "bg-primary/15 text-foreground" : "bg-muted text-muted-foreground")}>
 																	<AgentIcon icon={agent.icon} className="size-3 shrink-0" />
 																	{agent.name}
 																	{isCoord && ` · ${t("botGroups.coordinator")}`}
+																	{isWatching && ` · ${t("botGroups.watchingBadge")}`}
 																</span>
 															);
 														})}
@@ -421,6 +475,10 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 													>
 														{t("botGroups.importPlan")}
 													</Button>
+													<Button type="button" variant="ghost" size="xs" onClick={() => setPreviewPromptGroupId((prev) => (prev === group.id ? null : group.id))}>
+														<Eye className="size-3" aria-hidden="true" />
+														{t("botGroups.previewPrompt")}
+													</Button>
 													<Button type="button" variant="ghost" size="xs" onClick={() => openEdit(group)}>
 														{t("agentMarket.edit")}
 													</Button>
@@ -429,6 +487,17 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 														{t("botGroups.start")}
 													</Button>
 												</div>
+												{previewPromptGroupId === group.id && (
+													<pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-micro whitespace-pre-wrap text-foreground/90">
+														{buildGroupCollaborationPrompt(
+															group,
+															group.memberAgentIds
+																.map((id) => agentMap.get(id))
+																.filter((a): a is NonNullable<typeof a> => a !== undefined)
+																.map((a) => ({ id: a.id, name: a.name, description: a.description, norms: a.norms })),
+														)}
+													</pre>
+												)}
 												{planImportGroupId === group.id && (
 													<div className="mt-2 flex flex-col gap-2 rounded-lg border border-border/60 bg-background/70 p-3">
 														<textarea value={planImportText} onChange={(e) => setPlanImportText(e.target.value)} placeholder={t("botGroups.importPlanPlaceholder")} rows={5} className="w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-micro outline-none focus:border-ring" />
@@ -468,6 +537,7 @@ export function BotGroupsPage({ active, activeProject, onStartGroupSession, onOp
 															onConfirmHandoff={() => void confirmHandoff(group.id)}
 															onDismissHandoff={() => dismissHandoff(group.id)}
 															onOpenMemoryExport={() => setMemoryGroupId((prev) => (prev === group.id ? null : group.id))}
+															onToggleArchive={(archived) => upsertPlan(setPlanArchived(plansByGroup[group.id], archived))}
 														/>
 														{memoryGroupId === group.id && activeProject && <BotGroupMemoryPreview plan={plansByGroup[group.id]} project={activeProject} onClose={() => setMemoryGroupId(null)} />}
 													</div>

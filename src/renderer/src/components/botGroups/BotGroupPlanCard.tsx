@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { AlertCircle, BookMarked, CheckCircle2, CircleDashed, ExternalLink, GitBranch, Loader2, Pause, Play, RotateCcw, SkipForward, Square } from "lucide-react";
+import { AlertCircle, Archive, BookMarked, CheckCircle2, CircleDashed, ClipboardCopy, ExternalLink, GitBranch, Loader2, Pause, Play, RotateCcw, SkipForward, Square } from "lucide-react";
 import type { AgentProfile } from "../../../../shared/types";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
+import { writeClipboard } from "../../utils/clipboard";
+import { showNotice } from "../../utils/notice";
 import { buildStepWorktreeBranch, sanitizeBranchInput } from "../../utils/botGroups";
-import { getReadyPlanSteps, type BotGroupPlan, type BotGroupStepResolution, type BotGroupStepStatus } from "../../utils/botGroupOrchestrator";
+import { formatUnfinishedPlanSummary, getReadyPlanSteps, type BotGroupPlan, type BotGroupStepResolution, type BotGroupStepStatus } from "../../utils/botGroupOrchestrator";
 import { AgentIcon } from "../agents/AgentIcon";
 import { Button } from "../ui-shadcn/button";
 import type { PendingGroupHandoff } from "./useBotGroupAutoHandoff";
@@ -31,6 +33,7 @@ export type BotGroupPlanCardProps = {
 	onConfirmHandoff?: () => void;
 	onDismissHandoff?: () => void;
 	onOpenMemoryExport?: () => void;
+	onToggleArchive?: (archived: boolean) => void;
 };
 
 const STATUS_BADGE: Record<BotGroupPlan["status"], string> = {
@@ -54,9 +57,27 @@ export function BotGroupPlanCard(props: BotGroupPlanCardProps) {
 	const [reassignChoice, setReassignChoice] = useState<Record<string, string>>({});
 	const [editingBranchStepId, setEditingBranchStepId] = useState<string | null>(null);
 	const [branchInput, setBranchInput] = useState("");
+	const [perspectiveId, setPerspectiveId] = useState<string>("all");
 	const readyIds = new Set(getReadyPlanSteps(plan).map((s) => s.id));
 	const doneCount = plan.steps.filter((s) => s.status === "passed" || s.status === "skipped").length;
 	const hasMemoryEntries = plan.steps.some((s) => s.status === "passed" || Boolean(s.note));
+	const hasUnfinished = plan.steps.some((s) => s.status !== "passed" && s.status !== "skipped");
+	const ownedIds = perspectiveId === "all" ? null : new Set(plan.steps.filter((s) => s.ownerAgentId === perspectiveId).map((s) => s.id));
+	const visibleSteps = ownedIds ? plan.steps.filter((s) => s.ownerAgentId === perspectiveId || s.dependsOn.some((dep) => ownedIds.has(dep))) : plan.steps;
+	if (plan.archived) {
+		return (
+			<div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-micro text-muted-foreground">
+				<span className="truncate">
+					{plan.title} · {t("botGroups.archivedBadge")}
+				</span>
+				{props.onToggleArchive && (
+					<Button type="button" variant="ghost" size="xs" onClick={() => props.onToggleArchive?.(false)}>
+						{t("botGroups.unarchivePlan")}
+					</Button>
+				)}
+			</div>
+		);
+	}
 
 	return (
 		<div className="rounded-xl border border-border bg-card p-4 shadow-xs">
@@ -82,6 +103,28 @@ export function BotGroupPlanCard(props: BotGroupPlanCardProps) {
 						<Button type="button" variant="outline" size="xs" onClick={props.onOpenMemoryExport}>
 							<BookMarked className="size-3" aria-hidden="true" />
 							{t("botGroups.exportMemory")}
+						</Button>
+					)}
+					{hasUnfinished && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="xs"
+							onClick={() => {
+								const summary = formatUnfinishedPlanSummary(plan, agentMap);
+								if (!summary) return;
+								void writeClipboard(summary);
+								showNotice(t("botGroups.resumeSummaryCopied"), 2000);
+							}}
+						>
+							<ClipboardCopy className="size-3" aria-hidden="true" />
+							{t("botGroups.copyResumeSummary")}
+						</Button>
+					)}
+					{plan.status === "completed" && props.onToggleArchive && (
+						<Button type="button" variant="ghost" size="xs" onClick={() => props.onToggleArchive?.(true)}>
+							<Archive className="size-3" aria-hidden="true" />
+							{t("botGroups.archivePlan")}
 						</Button>
 					)}
 					{plan.status !== "running" && plan.status !== "completed" && (
@@ -119,8 +162,27 @@ export function BotGroupPlanCard(props: BotGroupPlanCardProps) {
 				</div>
 			)}
 
+			{memberIds.length > 1 && (
+				<div className="mt-2.5 flex flex-wrap items-center gap-1 text-micro">
+					<span className="mr-1 text-muted-foreground">{t("botGroups.perspectiveLabel")}</span>
+					<button type="button" onClick={() => setPerspectiveId("all")} className={cn("rounded px-1.5 py-0.5 transition-colors", perspectiveId === "all" ? "bg-primary/15 text-foreground" : "bg-muted/60 text-muted-foreground hover:text-foreground")}>
+						{t("botGroups.perspectiveAll")}
+					</button>
+					{memberIds.map((id) => {
+						const m = agentMap.get(id);
+						if (!m) return null;
+						return (
+							<button key={id} type="button" onClick={() => setPerspectiveId(id)} className={cn("rounded px-1.5 py-0.5 transition-colors", perspectiveId === id ? "bg-primary/15 text-foreground" : "bg-muted/60 text-muted-foreground hover:text-foreground")}>
+								@{m.name}
+							</button>
+						);
+					})}
+				</div>
+			)}
+
 			<ol className="mt-3 flex flex-col gap-2">
-				{plan.steps.map((step, idx) => {
+				{visibleSteps.map((step) => {
+					const idx = plan.steps.findIndex((s) => s.id === step.id);
 					const owner = agentMap.get(step.ownerAgentId);
 					const isReady = readyIds.has(step.id);
 					const otherMembers = memberIds.filter((id) => id !== step.ownerAgentId && agentMap.has(id));
