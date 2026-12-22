@@ -17,21 +17,20 @@ export function findActiveHeadingIndexByTop(tops: readonly number[], threshold =
 }
 
 /**
- * Scroll only the outline container so the active item remains visible.
+ * Scroll only the outline container so the active item sits vertically centered in the outline box.
  * Uses `scrollTop` math instead of `scrollIntoView()` to avoid scrolling the document/workbench.
  */
-export function scrollOutlineItemIntoView(container: HTMLElement | null, item: HTMLElement | null, margin = 16): void {
+export function scrollOutlineItemIntoView(container: HTMLElement | null, item: HTMLElement | null): void {
 	if (!container || !item) return;
 	const containerRect = container.getBoundingClientRect();
 	const itemRect = item.getBoundingClientRect();
-	const visibleTop = containerRect.top + margin;
-	const visibleBottom = containerRect.bottom - margin;
-	if (itemRect.top >= visibleTop && itemRect.bottom <= visibleBottom) return;
-	if (itemRect.top < visibleTop) {
-		container.scrollTop += itemRect.top - visibleTop;
-	} else {
-		container.scrollTop += itemRect.bottom - visibleBottom;
-	}
+	const containerCenter = containerRect.top + containerRect.height / 2;
+	const itemCenter = itemRect.top + itemRect.height / 2;
+	const delta = itemCenter - containerCenter;
+	if (Math.abs(delta) < 1) return;
+	const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+	const nextScrollTop = Math.min(maxScrollTop, Math.max(0, container.scrollTop + delta));
+	container.scrollTop = nextScrollTop;
 }
 
 /**

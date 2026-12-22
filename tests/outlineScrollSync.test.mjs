@@ -16,26 +16,37 @@ test("findActiveHeadingIndexByTop picks the last heading at or above the thresho
 	assert.equal(findActiveHeadingIndexByTop([-50, 10, 65], 48), 1);
 });
 
-test("scrollOutlineItemIntoView adjusts only container scrollTop when active item is outside view", () => {
-	const makeEl = (top, bottom, scrollTop = 100) => ({
+test("scrollOutlineItemIntoView centers the active item inside the outline container and clamps bounds", () => {
+	const makeEl = (top, bottom, scrollTop = 100, scrollHeight = 1000, clientHeight = 300) => ({
 		scrollTop,
-		getBoundingClientRect: () => ({ top, bottom }),
+		scrollHeight,
+		clientHeight,
+		getBoundingClientRect: () => ({ top, bottom, height: bottom - top }),
 	});
 
-	// Already inside [100+16, 400-16] = [116, 384] -> untouched
-	const visibleNav = makeEl(100, 400, 120);
-	scrollOutlineItemIntoView(visibleNav, makeEl(150, 180), 16);
-	assert.equal(visibleNav.scrollTop, 120);
+	// Container [100, 400] center = 250; item [236, 264] center = 250 -> untouched
+	const centeredNav = makeEl(100, 400, 120);
+	scrollOutlineItemIntoView(centeredNav, makeEl(236, 264));
+	assert.equal(centeredNav.scrollTop, 120);
 
-	// Above visible area (top 80 < 116) -> scrolls up by 36
+	// Item above center: item [136, 164] center = 150 -> delta = -100 -> scrolls up to 100
 	const aboveNav = makeEl(100, 400, 200);
-	scrollOutlineItemIntoView(aboveNav, makeEl(80, 108), 16);
-	assert.equal(aboveNav.scrollTop, 164);
+	scrollOutlineItemIntoView(aboveNav, makeEl(136, 164));
+	assert.equal(aboveNav.scrollTop, 100);
 
-	// Below visible area (bottom 430 > 384) -> scrolls down by 46
+	// Item below center (even if visible near the bottom!): item [356, 384] center = 370 -> delta = +120 -> scrolls down to 170
 	const belowNav = makeEl(100, 400, 50);
-	scrollOutlineItemIntoView(belowNav, makeEl(402, 430), 16);
-	assert.equal(belowNav.scrollTop, 96);
+	scrollOutlineItemIntoView(belowNav, makeEl(356, 384));
+	assert.equal(belowNav.scrollTop, 170);
+
+	// Clamps to [0, scrollHeight - clientHeight]
+	const topClampNav = makeEl(100, 400, 20, 1000, 300);
+	scrollOutlineItemIntoView(topClampNav, makeEl(136, 164));
+	assert.equal(topClampNav.scrollTop, 0);
+
+	const bottomClampNav = makeEl(100, 400, 650, 1000, 300);
+	scrollOutlineItemIntoView(bottomClampNav, makeEl(356, 384));
+	assert.equal(bottomClampNav.scrollTop, 700);
 
 	// Null safety
 	scrollOutlineItemIntoView(null, makeEl(0, 20));
