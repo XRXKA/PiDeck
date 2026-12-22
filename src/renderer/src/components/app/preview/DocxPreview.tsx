@@ -11,6 +11,7 @@ import { registerEditorFindHandler } from "../../../utils/editorFindBridge";
 import { showNotice } from "../../../utils/notice";
 import { invalidateBinaryBytesCache } from "./BinaryFilePreview";
 import { buildNumberedOutlineLabels } from "./docxOutlineNumbering";
+import { useScrollActiveOutlineItem } from "./outlineScrollSync";
 
 const DEFAULT_DOCX_FONT_FAMILY = "Microsoft YaHei";
 const SUPPORTED_WINDOWS_FAMILIES = ["Microsoft YaHei", "微软雅黑", "SimSun", "宋体", "SimHei", "黑体", "KaiTi", "楷体", "FangSong", "仿宋", "Calibri", "Arial", "Times New Roman", "Consolas"] as const;
@@ -42,7 +43,9 @@ function NumberedNavigationHeadings() {
 	const { tab } = useNavigationPane();
 	const { items, selectedBlockId, goTo, isEmpty } = useDocumentOutline();
 	const [filter, setFilter] = useState("");
+	const listRef = useRef<HTMLDivElement | null>(null);
 	const labels = useMemo(() => buildNumberedOutlineLabels(items), [items]);
+	useScrollActiveOutlineItem(listRef, selectedBlockId, tab === "headings");
 
 	if (tab !== "headings") return null;
 
@@ -60,7 +63,7 @@ function NumberedNavigationHeadings() {
 				className="mb-2 h-7 w-full shrink-0 rounded border border-border bg-bg-input px-2 text-caption text-text-primary outline-none placeholder:text-muted-foreground"
 			/>
 			{/* scroll-ok: bounded —— 单篇 Word 文档的大纲标题列表，条目数随文档结构自然有界。 */}
-			<div className="min-h-0 flex-1 overflow-y-auto">
+			<div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
 				{isEmpty ? (
 					<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
 				) : visible.length === 0 ? (
@@ -74,6 +77,7 @@ function NumberedNavigationHeadings() {
 									<button
 										type="button"
 										title={label}
+										data-outline-active={active ? "true" : undefined}
 										onClick={() => goTo(item.heading.blockId)}
 										style={{ paddingLeft: `${8 + Math.max(0, item.depth) * 12}px` }}
 										className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", active ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}

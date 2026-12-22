@@ -12,6 +12,7 @@ import { defaultUrlTransform } from "../../session/MarkdownLinkCore";
 import { UNTRUSTED_MARKDOWN_REHYPE_PLUGINS } from "../../session/markdownSanitize";
 import { MarkdownStream } from "../../session/MarkdownStream";
 import { extractMarkdownHeadings, filterHeadingsByMaxLevel, findActiveVisibleHeadingIndex } from "./markdownOutline";
+import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./outlineScrollSync";
 import { applySearchHighlights, clearSearchHighlights, clearUserHighlights, countUserHighlights, setActiveSearchMatch, toggleSelectionHighlight } from "./markdownSearchHighlight";
 import { stepViewerZoom } from "./fileViewerZoom";
 
@@ -55,6 +56,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	const [maxLevel, setMaxLevel] = useState<1 | 2 | 3 | 6>(6);
 	const [activeIndex, setActiveIndex] = useState(0);
 	const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+	const outlineNavRef = useRef<HTMLElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const searchMatchesRef = useRef<HTMLElement[]>([]);
 	const rafRef = useRef<number | null>(null);
@@ -102,13 +104,11 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 		if (elements.length === 0) return;
 
 		const containerTop = container.getBoundingClientRect().top;
-		let current = 0;
-		for (let i = 0; i < elements.length && i < headings.length; i++) {
-			const top = elements[i].getBoundingClientRect().top - containerTop;
-			if (top <= 48) current = i;
-			else break;
-		}
-		setActiveIndex(current);
+		const count = Math.min(elements.length, headings.length);
+		const tops: number[] = [];
+		for (let i = 0; i < count; i++) tops.push(elements[i].getBoundingClientRect().top - containerTop);
+		const current = findActiveHeadingIndexByTop(tops);
+		if (current >= 0) setActiveIndex((prev) => (prev === current ? prev : current));
 	}, [getRenderedHeadingElements, headings.length]);
 
 	const handleScroll = useCallback(() => {
@@ -220,6 +220,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	);
 
 	const hasOutline = headings.length > 0;
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIndex, outlineOpen && hasOutline);
 
 	return (
 		<div className="relative flex h-full min-h-0 w-full overflow-hidden">
@@ -301,7 +302,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 						})}
 					</div>
 					{/* scroll-ok: bounded —— 单篇文档标题大纲，条目量受单文件大小上限约束。 */}
-					<nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+					<nav ref={outlineNavRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
 						{visibleHeadings.length === 0 ? (
 							<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
 						) : (
@@ -314,6 +315,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 											<button
 												type="button"
 												title={item.text}
+												data-outline-active={active ? "true" : undefined}
 												onClick={() => jumpToHeading(item.index)}
 												style={{ paddingLeft: `${8 + indentLevel * 12}px` }}
 												className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", active ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}

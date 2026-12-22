@@ -26,6 +26,7 @@ import { Tabs, TabsList, TabsTrigger } from "../motion/tabs";
 import { Dock, DockItem } from "../motion/dock";
 import { UpdateDotHint } from "./UpdateDotHint";
 import { AnnouncementCenter } from "./AnnouncementCenter";
+import { NotificationCenter } from "./NotificationCenter";
 import { AutomationDockButton } from "../automation/AutomationDockButton";
 import { AgentMarketDockButton } from "../agents/AgentMarketDockButton";
 import { BotGroupsDockButton } from "../botGroups/BotGroupsDockButton";
@@ -516,14 +517,10 @@ export function SidebarContent(props: SidebarContentProps) {
           的 DockItem 内——否则 224px 气泡会溢出侧栏左缘被裁剪（回归见 updateDotHintAnchor）。 */}
 			{!props.isLanWeb && (
 				<div className="relative flex shrink-0 items-center px-2 pb-2 pt-1">
-					{/* 首次解释气泡：圆点第一次出现时指向设置按钮（Material feature discovery），
-              与 Dock 同级挂载（铺满行宽，箭头指向最左侧的设置按钮） */}
 					<UpdateDotHint hasPendingUpdate={hasPendingUpdate} onOpenSettings={() => props.onOpenSettings?.()} />
 					<Dock size={32} className="w-full justify-between">
 						<DockItem>
 							<div className="relative size-full">
-								{/* 有可用更新时：圆点 + 富 tooltip 清单（谁有更新、版本号），点击进入设置页查看。
-                  aria-label 保留更新文案，读屏与纯键盘用户不依赖视觉圆点。 */}
 								<Tooltip delayDuration={300}>
 									<TooltipTrigger asChild>
 										<Button type="button" variant="ghost" className="size-full rounded-full text-muted-foreground hover:bg-bg-hover hover:text-foreground" aria-label={hasPendingUpdate ? t("settings.titleWithUpdate") : t("settings.title")} onClick={props.onOpenSettings}>
@@ -545,16 +542,16 @@ export function SidebarContent(props: SidebarContentProps) {
 										)}
 									</TooltipContent>
 								</Tooltip>
-								{/* 更新角标：PiDeck / Pi CLI / 模型目录任一有可提示更新时显示圆点 */}
 								{hasPendingUpdate && <span className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-[var(--color-accent)] ring-2 ring-[var(--color-bg-sidebar)]" aria-hidden="true" />}
 							</div>
 						</DockItem>
-						{/* 公告中心入口：未读红点在组件内部按 atom 派生（单一 owner） */}
+						<DockItem>
+							<NotificationCenter />
+						</DockItem>
 						<DockItem>
 							<AnnouncementCenter />
 						</DockItem>
 						<DockItem>
-							{/* 反馈入口：与设置/公告统一 styled Tooltip（原生 title 移除，防双弹）；aria-label 保留读屏契约 */}
 							<Tooltip delayDuration={300}>
 								<TooltipTrigger asChild>
 									<Button type="button" variant="ghost" className="size-full rounded-full text-muted-foreground hover:bg-bg-hover hover:text-foreground" aria-label={t("feedback.title")} onClick={props.onOpenFeedback}>

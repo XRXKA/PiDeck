@@ -12,6 +12,8 @@ import { createTsSandbox } from "./helpers/createTsSandbox.mjs";
  */
 function loadNotice(noticeHistory) {
 	const sonnerCalls = [];
+	const inboxCalls = [];
+	const inboxDismissed = [];
 	const notice = createTsSandbox({
 		stubs: {
 			react: { createElement: (component, props) => ({ component, props }) },
@@ -26,10 +28,14 @@ function loadNotice(noticeHistory) {
 			"../i18n": { t: (key) => key },
 			"./clipboard": { writeClipboard: async () => true },
 			"./noticeHistory": noticeHistory,
+			"./notificationInboxStore": {
+				pushInboxNotice: (entry) => inboxCalls.push(entry),
+				dismissInboxNotice: (id) => inboxDismissed.push(id),
+			},
 		},
 		globals: { document: undefined, window: undefined, CSS: { escape: (v) => v } },
 	})("src/renderer/src/utils/notice.ts");
-	return { notice, sonnerCalls };
+	return { notice, sonnerCalls, inboxCalls, inboxDismissed };
 }
 
 it("时长口径为全局统一：设置档覆盖各档默认与调用方显式时长，仅常驻保留", () => {
@@ -156,23 +162,24 @@ it("历史表格筛选：最新在前，级别精确匹配、关键词命中标�
 	assert.deepEqual(ids({ search: "不存在", kind: "all" }), [], "无命中返回空数组");
 });
 
-it("重放历史条目还原 kind/标题/正文，时长沿用当前全局档（常驻条目仍常驻）", () => {
+it("重放历史条目写入通知收件箱而非右上角弹窗，时长沿用当前全局档（常驻条目仍常驻）", () => {
 	const recorded = [];
-	const { notice, sonnerCalls } = loadNotice({ recordNoticeHistory: (entry) => recorded.push(entry) });
+	const { notice, sonnerCalls, inboxCalls } = loadNotice({ recordNoticeHistory: (entry) => recorded.push(entry) });
 	notice.setToasterReady(true);
 	notice.configureNoticeDefaults({ toastDurationMs: 7000 });
 	notice.showNotice("正文详情", 5000, "error", "会话失败");
 	notice.showNotice("需要手动处理", Number.POSITIVE_INFINITY, "error", "会话中断");
 	sonnerCalls.length = 0;
+	inboxCalls.length = 0;
 
 	notice.replayNoticeEntry(recorded[0]);
 	notice.replayNoticeEntry(recorded[1]);
-	assert.equal(sonnerCalls.length, 2);
-	const card = sonnerCalls[0].render("toast-id");
-	assert.equal(card.props.title, "会话失败");
-	assert.equal(card.props.description, "正文详情");
-	assert.equal(card.props.kind, "error");
+	assert.equal(sonnerCalls.length, 0, "不再弹出右上角 sonner toast");
+	assert.equal(inboxCalls.length, 2);
+	assert.equal(inboxCalls[0].title, "会话失败");
+	assert.equal(inboxCalls[0].description, "正文详情");
+	assert.equal(inboxCalls[0].kind, "error");
 	// 重放不还原当初的显式时长：时长归当前配置档管（与全局统一口径一致）
-	assert.equal(sonnerCalls[0].options.duration, 7000);
-	assert.equal(sonnerCalls[1].options.duration, Number.POSITIVE_INFINITY, "常驻条目重放后仍常驻");
+	assert.equal(inboxCalls[0].duration, 7000);
+	assert.equal(inboxCalls[1].duration, Number.POSITIVE_INFINITY, "常驻条目重放后仍常驻");
 });

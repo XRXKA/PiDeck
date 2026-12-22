@@ -15,8 +15,9 @@ test("toaster mounted state is reported explicitly, not probed via DOM", () => {
 	assert.match(notice, /export function setToasterReady/);
 	assert.doesNotMatch(notice, /querySelector\("\[data-sonner-toaster\]"\)/);
 	assert.match(toaster, /setToasterReady\(true\)/);
-	// 顶部 offset 必须让开自定义标题栏拖拽区，否则关闭按钮点击被 drag 命中测试吞掉
-	assert.match(toaster, /var\(--window-drag-height/);
+	// 通知已收敛至左下角「通知」中心，右上角不再渲染 SonnerToaster 浮层
+	assert.doesNotMatch(toaster, /position="top-right"/);
+	assert.match(notice, /pushInboxNotice\(/);
 });
 
 test("sonner toast uses neutral panel tokens instead of the dark pill", () => {

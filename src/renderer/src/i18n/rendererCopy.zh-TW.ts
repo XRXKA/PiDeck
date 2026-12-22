@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: ea8ffc4843e37432aa072f7452f95ecd82f2912431e530e1030dc54f400bf55d（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: 0ecb0f1e4fd5087cebb052d5ae9e39e4800cb3ad61836da8498fddc3661ab4a7（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -1725,6 +1725,14 @@ export const zhTW: Record<TranslationKey, string> = {
 	"notice.historyColumn.actions": "操作",
 	"notice.historyResults": "共 {count} 條",
 	"notice.historyNoMatch": "沒有匹配的通知，換個關鍵詞或級別試試",
+	"notice.centerTitle": "通知",
+	"notice.centerUnreadAria": "通知（{count} 條未讀）",
+	"notice.centerUnreadBadge": "{count} 條新通知",
+	"notice.centerEmpty": "暫無新通知",
+	"notice.centerEmptyHint": "會話等待確認、任務完成等訊息會顯示在這裡",
+	"notice.centerMarkAllRead": "全部已讀",
+	"notice.centerClear": "清空",
+	"notice.centerDismiss": "移除",
 	"common.delete": "刪除",
 	"common.paste": "貼上",
 	"common.deleteConfirm": "確認刪除",

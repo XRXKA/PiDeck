@@ -42,6 +42,7 @@ import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { Button } from "../ui-shadcn/button";
 import { extractMarkdownHeadings, filterHeadingsByMaxLevel, findActiveVisibleHeadingIndex } from "./preview/markdownOutline";
+import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./preview/outlineScrollSync";
 import { stepViewerZoom } from "./preview/fileViewerZoom";
 
 const toggleUserHighlightEffect = StateEffect.define<{ from: number; to: number }>();
@@ -133,6 +134,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	const { value, filePath, readOnly = false, theme = "dark", zoomPercent = 100, onZoomChange, onChange, onOpenExternal, searchOpen = false, onSearchOpenChange, onUserHighlightCountChange } = props;
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const paperRef = useRef<HTMLDivElement | null>(null);
+	const outlineNavRef = useRef<HTMLElement | null>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const [mountedView, setMountedView] = useState<EditorView | null>(null);
 	const editableCompartment = useMemo(() => new Compartment(), []);
@@ -364,6 +366,39 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	};
 
 	const hasOutline = headings.length > 0;
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline);
+
+	useEffect(() => {
+		const paper = paperRef.current;
+		const view = mountedView;
+		if (!paper || !view || headings.length === 0) return;
+		let rafId: number | null = null;
+		const sync = () => {
+			rafId = null;
+			const anchors = readCodeMirrorHeadingAnchors(view.state);
+			if (anchors.length === 0) return;
+			const paperTop = paper.getBoundingClientRect().top;
+			const docTop = view.documentTop;
+			const count = Math.min(anchors.length, headings.length);
+			const tops: number[] = [];
+			for (let i = 0; i < count; i += 1) {
+				tops.push(docTop + view.lineBlockAt(anchors[i].from).top - paperTop);
+			}
+			const next = findActiveHeadingIndexByTop(tops);
+			if (next >= 0) setActiveHeadingIdx((current) => (current === next ? current : next));
+		};
+		const onScroll = () => {
+			if (rafId !== null) return;
+			rafId = window.requestAnimationFrame(sync);
+		};
+		sync();
+		paper.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			paper.removeEventListener("scroll", onScroll);
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+		};
+	}, [mountedView, headings]);
+
 	const bodyFontSizePx = Math.round((16 * zoomPercent) / 100);
 
 	return (
@@ -437,7 +472,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 							))}
 						</div>
 						{/* scroll-ok: bounded —— 单篇 Markdown 文档的大纲标题列表，条目数随文档结构自然有界。 */}
-						<nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+						<nav ref={outlineNavRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
 							{visibleHeadings.length === 0 ? (
 								<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
 							) : (
@@ -447,6 +482,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 											<button
 												type="button"
 												title={item.text}
+												data-outline-active={item.index === activeVisibleIdx ? "true" : undefined}
 												onClick={() => jumpToHeading(item.index)}
 												style={{ paddingLeft: `${8 + Math.max(0, item.level - minLevel) * 12}px` }}
 												className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", item.index === activeVisibleIdx ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}

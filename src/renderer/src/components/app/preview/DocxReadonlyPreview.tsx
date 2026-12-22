@@ -9,6 +9,8 @@ import { isEditorFindShortcut } from "../../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../../utils/fileSearchTrigger";
 import { Button } from "../../ui-shadcn/button";
 import { buildNumberedOutlineLabels, computeOutlineNumbers } from "./docxOutlineNumbering";
+import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./outlineScrollSync";
+import { findActiveVisibleHeadingIndex } from "./markdownOutline";
 import { stepViewerZoom } from "./fileViewerZoom";
 
 type DocxHeadingNode = {
@@ -278,6 +280,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 	const hostRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const styleRef = useRef<HTMLDivElement>(null);
+	const outlineNavRef = useRef<HTMLElement>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const hitsRef = useRef<HTMLElement[]>([]);
 	const zoomPercentRef = useRef(zoomPercent);
@@ -292,7 +295,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 	const [headings, setHeadings] = useState<DocxHeadingNode[]>([]);
 	const [outlineOpen, setOutlineOpen] = useState(true);
 	const [maxLevel, setMaxLevel] = useState<1 | 2 | 3 | 6>(6);
-	const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+	const [activeHeadingIdx, setActiveHeadingIdx] = useState(0);
 
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -334,6 +337,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 				const extracted = extractRenderedHeadings(body, buildHeadingStyleMapFromDoc(doc, docxClassName));
 				syncBodyHeadingNumbers(extracted, styleHost, docxClassName);
 				setHeadings(extracted);
+				setActiveHeadingIdx(0);
 				setRendering(false);
 			} catch (e) {
 				if (cancelled) return;
@@ -443,9 +447,34 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 
 	const minLevel = useMemo(() => (headings.length === 0 ? 1 : headings.reduce((m, item) => Math.min(m, item.level), 6)), [headings]);
 	const numberedLabels = useMemo(() => buildNumberedOutlineLabels(headings.map((h) => ({ depth: Math.max(0, h.level - minLevel), heading: { text: h.text } }))), [headings, minLevel]);
-	const visibleHeadings = useMemo(() => headings.map((item, idx) => ({ item, label: numberedLabels[idx] })).filter(({ item }) => maxLevel >= 6 || item.level <= maxLevel), [headings, numberedLabels, maxLevel]);
+	const indexedHeadings = useMemo(() => headings.map((item, index) => ({ ...item, index })), [headings]);
+	const activeVisibleIdx = useMemo(() => findActiveVisibleHeadingIndex(indexedHeadings, activeHeadingIdx, maxLevel), [indexedHeadings, activeHeadingIdx, maxLevel]);
+	const visibleHeadings = useMemo(() => indexedHeadings.map((item, idx) => ({ item, label: numberedLabels[idx] })).filter(({ item }) => maxLevel >= 6 || item.level <= maxLevel), [indexedHeadings, numberedLabels, maxLevel]);
 
 	const hasOutline = headings.length > 0;
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline);
+
+	useEffect(() => {
+		const body = bodyRef.current;
+		if (!body || rendering || headings.length === 0) return;
+		let rafId: number | null = null;
+		const sync = () => {
+			rafId = null;
+			const bodyTop = body.getBoundingClientRect().top;
+			const next = findActiveHeadingIndexByTop(headings.map((h) => h.element.getBoundingClientRect().top - bodyTop));
+			if (next >= 0) setActiveHeadingIdx((current) => (current === next ? current : next));
+		};
+		const onScroll = () => {
+			if (rafId !== null) return;
+			rafId = window.requestAnimationFrame(sync);
+		};
+		sync();
+		body.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			body.removeEventListener("scroll", onScroll);
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+		};
+	}, [headings, rendering, zoomPercent]);
 
 	return (
 		<div
@@ -532,27 +561,31 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 						))}
 					</div>
 					{/* scroll-ok: bounded —— 单篇 Word 文档的大纲标题列表，条目数随文档结构自然有界。 */}
-					<nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+					<nav ref={outlineNavRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
 						{visibleHeadings.length === 0 ? (
 							<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>
 						) : (
 							<ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-								{visibleHeadings.map(({ item, label }) => (
-									<li key={item.id}>
-										<button
-											type="button"
-											title={label}
-											onClick={() => {
-												setActiveHeadingId(item.id);
-												item.element.scrollIntoView({ behavior: "smooth", block: "start" });
-											}}
-											style={{ paddingLeft: `${8 + Math.max(0, item.level - minLevel) * 12}px` }}
-											className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", item.id === activeHeadingId ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}
-										>
-											{label}
-										</button>
-									</li>
-								))}
+								{visibleHeadings.map(({ item, label }) => {
+									const active = item.index === activeVisibleIdx;
+									return (
+										<li key={item.id}>
+											<button
+												type="button"
+												title={label}
+												data-outline-active={active ? "true" : undefined}
+												onClick={() => {
+													setActiveHeadingIdx(item.index);
+													item.element.scrollIntoView({ behavior: "smooth", block: "start" });
+												}}
+												style={{ paddingLeft: `${8 + Math.max(0, item.level - minLevel) * 12}px` }}
+												className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", active ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}
+											>
+												{label}
+											</button>
+										</li>
+									);
+								})}
 							</ul>
 						)}
 					</nav>

@@ -16,9 +16,8 @@ const sidebar = readFileSync("src/renderer/src/components/sidebar/SidebarContent
 test("v3 sidebar bottom actions render inside a full-width beUI Dock", () => {
 	assert.match(sidebar, /import \{ Dock, DockItem \} from "\.\.\/motion\/dock";/);
 	assert.match(sidebar, /<Dock size=\{32\} className="w-full justify-between">/);
-	// 4 项 = 3 个动作（设置/反馈/主题）+ 1 个公告中心入口。官网按钮已并入侧栏顶部的
-	// AboutPopover（关于弹框，faf93859），不再占用 dock 空间。
-	assert.equal((sidebar.match(/<DockItem>/g) || []).length, 4);
+	// 5 项 = 3 个动作（设置/反馈/主题）+ 通知中心 + 公告中心入口。
+	assert.equal((sidebar.match(/<DockItem>/g) || []).length, 5);
 });
 
 test("dock keeps the three actions and delegates the homepage link to AboutPopover", () => {
@@ -40,9 +39,14 @@ test("dock keeps the three actions and delegates the homepage link to AboutPopov
 	// 回归：原生 title 不得回潮（与 styled Tooltip 双弹且样式割裂）
 	assert.doesNotMatch(dockBlock, /title=\{t\("feedback\.title"\)\}/);
 	assert.doesNotMatch(dockBlock, /title=\{themeToggleTitle\}/);
+	// 通知中心必须位于「设置」和「问题反馈」之间。
+	const settingsPos = dockBlock.indexOf("onOpenSettings");
+	const notifyPos = dockBlock.indexOf("<NotificationCenter />");
+	const feedbackPos = dockBlock.indexOf("onOpenFeedback");
+	assert.ok(settingsPos >= 0 && notifyPos > settingsPos && feedbackPos > notifyPos, "NotificationCenter must sit between Settings and Feedback");
 	// 按钮本体仍是 shadcn ghost Button（hover 观感由 utility 承担）；
-	// AnnouncementCenter 内部有自己的 ghost 按钮，先把公告入口整段剔除再数动作按钮。
-	const dockActions = dockBlock.replace(/<DockItem>\s*<AnnouncementCenter \/>\s*<\/DockItem>/, "");
+	// 通知与公告入口内部各自有 ghost 按钮，先剔除再数动作按钮。
+	const dockActions = dockBlock.replace(/<DockItem>\s*<AnnouncementCenter \/>\s*<\/DockItem>/, "").replace(/<DockItem>\s*<NotificationCenter \/>\s*<\/DockItem>/, "");
 	assert.equal((dockActions.match(/variant="ghost"/g) || []).length, 3);
 	// 官网入口已从 dock 迁入 AboutPopover（关于弹框），官方站点链接必须仍在
 	const about = readFileSync("src/renderer/src/components/app/AboutPopover.tsx", "utf8");

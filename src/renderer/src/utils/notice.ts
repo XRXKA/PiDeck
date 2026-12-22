@@ -17,6 +17,7 @@ import { writeClipboard } from "./clipboard";
 import { addActiveNotice, removeActiveNotice } from "./noticeCountStore";
 import { recordNoticeHistory } from "./noticeHistory";
 import type { NoticeHistoryEntry } from "./noticeHistory";
+import { dismissInboxNotice, pushInboxNotice } from "./notificationInboxStore";
 import { t } from "../i18n";
 
 /**
@@ -320,41 +321,25 @@ export function showNotice(
 	} as const;
 	recordNoticeHistory(historyInput);
 	void window?.piDesktop?.noticeHistory?.record(historyInput)?.catch(() => undefined);
-	if (!toasterMounted()) {
-		return showFallbackNotice(text, resolvedDuration, kind, title, actions, id);
-	}
-	// 统一走自定义卡片（toast.custom）：一张卡片承载「图标 + 标题/正文 + 复制/关闭 + 操作按钮」，
-	// 不再依赖 sonner 内置 title/description/action 布局——后者把按钮塞在正文右侧同一行，
-	// 长文案 + 双按钮时会挤成一团（历史 issue）。卡片内容见 NoticeToastCard。
-	// 有标题时标题为主文案、正文退为描述；无标题（含空字符串）时整段作为主文案。
+	// 应用内消息统一收进左下角「通知」中心，不再在窗口右上角弹出浮层 toast。
 	const noticeId = id !== undefined ? id : `notice-${++nextSonnerNoticeId}`;
-	const cardTitle = title ? title : text;
-	const cardDescription = title ? text : undefined;
-	addActiveNotice(noticeId);
-	toast.custom(
-		(toastId) =>
-			createElement(NoticeToastCard, {
-				toastId,
-				kind: kind ?? "neutral",
-				title: cardTitle,
-				description: cardDescription,
-				actions,
-			}),
-		{
-			id: noticeId,
-			duration: resolvedDuration,
-			// sonner 的超时/手动/外部 dismiss 最终都走 delete → onDismiss（见其源码
-			// toast.delete 分支），是唯一可靠的「消失」信号。同 id 顶掉时 sonner 合并选项、
-			// 生效的仍是首弹闭包，但 remove 按 id 幂等，先后触发也只减一次。
-			onDismiss: () => removeActiveNotice(noticeId),
-		},
-	);
+	pushInboxNotice({
+		id: String(noticeId),
+		timestamp: Date.now(),
+		kind: historyInput.kind,
+		title: historyInput.title,
+		description: historyInput.description,
+		duration: resolvedDuration,
+		actions,
+	});
 	return noticeId;
 }
 
-/** 精准关闭由 showNotice 返回的通知，不影响其他全局 toast。 */
+/** 精准关闭由 showNotice 返回的通知，不影响其他通知。 */
 export function dismissNotice(id: NoticeId | undefined) {
 	if (id === undefined) return;
+	dismissInboxNotice(id);
+	removeActiveNotice(id);
 	if (toasterMounted()) {
 		toast.dismiss(id);
 		return;
