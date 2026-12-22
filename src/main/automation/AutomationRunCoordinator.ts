@@ -4,13 +4,10 @@ import { isAutomationRunTerminal } from "../../shared/types";
 import { isLocalProject } from "../../shared/projectLocation";
 import { mainProcessT, type MainProcessLocale } from "../../shared/i18n/mainProcessCopy";
 /**
- * 复用渲染层发送链路的模式标记构造函数，让「普通/计划/目标」的隐藏标记格式只有一份
- * 定义，避免主进程与渲染进程各写一套后悄悄漂移。
- *
- * 允许从 renderer 深层路径 import 的原因：该模块唯一的本地依赖已下沉到
- * `shared/expandedRefBlocks`（主进程本就可用），所以它不依赖任何 renderer 运行时。
+ * 复用共享层的模式标记构造函数，让「普通/计划/目标」的隐藏标记格式只有一份定义，
+ * 避免主进程与渲染进程各写一套后悄悄漂移，同时保持 main 不反向依赖 renderer。
  */
-import { buildComposerPromptSubmission } from "../../renderer/src/composerBehavior";
+import { buildComposerPromptSubmission } from "../../shared/composerModeMarkers";
 import type { GitService } from "../git/GitService";
 import type { AppLogger } from "../logging/AppLogger";
 import type { ProjectStore } from "../projects/ProjectStore";

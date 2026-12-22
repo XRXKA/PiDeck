@@ -119,6 +119,7 @@ export function AgentMarketDetail({ agent, selectionDefault, usePending, onClose
 					{showInjectedPreview && (
 						<div className="flex flex-col gap-1 rounded-lg border border-border/40 bg-bg-muted/30 p-2">
 							<span className="text-micro text-muted-foreground">{t("agentMarket.injectedPreviewMeta", { chars: injectedPrompt.length, tokens: approxTokens })}</span>
+							{/* scroll-ok: text —— 单一文本块（pre），预览注入提示词原文，无行列表可切。 */}
 							<pre className="max-h-[220px] overflow-y-auto font-mono text-micro leading-relaxed break-words whitespace-pre-wrap text-foreground/90">{injectedPrompt}</pre>
 						</div>
 					)}

@@ -160,6 +160,7 @@ export function DrawerSurface(props: DrawerSurfaceProps) {
 					<RemoteProjectPanel projectId={files.activeProject.id} projectName={files.activeProject.name} onViewFile={files.viewFilePath} onOpenFile={(target) => files.viewFilePath(target, "permanent")} />
 				</div>
 			) : showFilesHost ? (
+				/* scroll-ok: nested —— 通用抽屉滚动壳，内部 FilesPanel 已通过 rootWindow 分批挂载控制 DOM 预算；此处拿不到子级行集合。 */
 				<div className={cn("drawer-content-frame overflow-y-auto overscroll-contain [scrollbar-gutter:stable]", !isFilesActive && "hidden")} aria-hidden={!isFilesActive || undefined}>
 					<DrawerContent
 						panel="files"

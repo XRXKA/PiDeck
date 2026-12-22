@@ -3,22 +3,15 @@ export type SendShortcut = "enter-send" | "ctrl-enter-send" | "shift-enter-send"
 export type ComposerEnterIntent = "ignore" | "newline" | "send";
 
 import type { AgentBackend, ComposerAgentMode } from "@shared/types";
-import { PI_DECK_GOAL_MODE_MARKER, PI_DECK_PLAN_MODE_MARKER } from "../../shared/composerModeMarkers";
+import { buildComposerPromptSubmission, type ComposerPromptSubmission, PI_DECK_GOAL_MODE_MARKER, PI_DECK_PLAN_MODE_MARKER } from "../../shared/composerModeMarkers";
 import { formatPromptTemplateBlock } from "./components/session/composer/referenceBlocks";
 import { extractFrontmatter, stripFrontmatter } from "./utils/frontmatter";
 import { computeProtectedRanges, overlapsProtected } from "./utils/protectedText";
 import { parseCommandArgs, substituteArgs } from "./utils/templateArgs";
 
-// 标记字面量定义搬到 `@shared/composerModeMarkers`（主进程发送边界兜底要用同一份），这里只转出，
-// 保持既有导入路径不变（renderer 内部与测试仍从本模块取）。
-export { PI_DECK_GOAL_MODE_MARKER, PI_DECK_PLAN_MODE_MARKER };
-
-export type ComposerPromptSubmission = {
-	/** 用户在 PiDeck 时间线里看到的原始消息，不能包含桌面端内部控制标记。 */
-	message: string;
-	/** 仅发给 pi agent/extension 的隐藏消息，用于触发桌面端专属模式。 */
-	agentMessage?: string;
-};
+// 模式标记与提交构造方法下沉到 `@shared/composerModeMarkers`（主进程自动化与发送边界复用同一份），
+// 这里只转出，保持渲染层与测试的既有导入路径不变。
+export { buildComposerPromptSubmission, type ComposerPromptSubmission, PI_DECK_GOAL_MODE_MARKER, PI_DECK_PLAN_MODE_MARKER };
 
 /**
  * 构造发送给主进程的 composer 快照。
@@ -351,31 +344,6 @@ export function parsePiGoalWidget(lines: readonly string[] | undefined):
 		maxGoalRounds: Number(match[3]),
 		...(phaseToken === "blocked" && lines[2]?.trim() ? { blockReason: lines[2].trim() } : {}),
 	};
-}
-
-export function buildComposerPromptSubmission(message: string, mode: ComposerAgentMode): ComposerPromptSubmission {
-	const trimmed = message.trim();
-	// 斜线命令原样发送，让 pi 解析执行——plan/goal 模式下也能用 /plan off、/goal pause。
-	// 否则隐藏标记前缀会把命令变成普通消息发给 LLM。
-	if (trimmed.startsWith("/")) return { message };
-
-	if (mode === "plan") {
-		const visibleInstruction = trimmed || "请根据已附加的图片或上下文先制定实施计划。";
-		return {
-			message,
-			agentMessage: [PI_DECK_PLAN_MODE_MARKER, visibleInstruction, "", "请先只做只读分析，不要修改文件。最后必须输出以 `Plan:` 开头的编号计划，格式如下：", "Plan:", "1. 第一步", "2. 第二步"].join("\n"),
-		};
-	}
-
-	if (mode === "goal") {
-		const visibleInstruction = trimmed || "请继续当前目标。";
-		return {
-			message,
-			agentMessage: [PI_DECK_GOAL_MODE_MARKER, visibleInstruction].join("\n"),
-		};
-	}
-
-	return { message };
 }
 
 type ComposerKeyboardState = {

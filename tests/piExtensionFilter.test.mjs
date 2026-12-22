@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DESKTOP_PARK_SUFFIX, isDesktopBlockedExtension, parkBlockedExtensionsInDir, restoreAllParkedExtensions, scanExtensionDir, unparkBlockedExtensions } from "./piExtensionFilter";
+import { DESKTOP_PARK_SUFFIX, isDesktopBlockedExtension, parkBlockedExtensionsInDir, restoreAllParkedExtensions, scanExtensionDir, unparkBlockedExtensions } from "../src/main/pi/piExtensionFilter.ts";
 
 test("isDesktopBlockedExtension matches codeisland variants only", () => {
 	assert.equal(isDesktopBlockedExtension("codeisland.ts"), true);

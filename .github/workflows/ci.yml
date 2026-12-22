@@ -95,7 +95,7 @@ jobs:
         #   没有这条守卫，前三次拆分（index.ts / App.tsx / AgentManager）都在几周内回涨。
         # - check:package-json：顶层段完整（2026-11-15 直推 dev 把 dependencies 段头删了，
         #   JSON 仍合法、npm ci 不报错，三笔 CI 红在 ERR_MODULE_NOT_FOUND）。
-        run: npm run check:ipc-wiring && npm run check:test-shape && npm run check:file-size && npm run check:scroll-containers && npm run check:package-json
+        run: npm run check:ipc-wiring && npm run check:layer-boundaries && npm run check:test-shape && npm run check:file-size && npm run check:scroll-containers && npm run check:package-json
 
       - name: Generate app icon
         run: npm run make-icon

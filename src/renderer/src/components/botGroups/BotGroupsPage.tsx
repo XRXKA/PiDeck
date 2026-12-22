@@ -322,6 +322,7 @@ function BotGroupsPageContent({ active, activeProject, onStartGroupSession, onOp
 				</div>
 			</div>
 
+			{/* scroll-ok: nested —— 多区块混合页面（创建表单 / 固定模板卡片 / 多列群组网格），非单列列表无法直接套 VirtualStack。 */}
 			<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
 				{creating ? (
 					<div className="mx-auto max-w-2xl rounded-xl border border-border bg-card p-5 shadow-xs">
@@ -488,15 +489,18 @@ function BotGroupsPageContent({ active, activeProject, onStartGroupSession, onOp
 													</Button>
 												</div>
 												{previewPromptGroupId === group.id && (
-													<pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-micro whitespace-pre-wrap text-foreground/90">
-														{buildGroupCollaborationPrompt(
-															group,
-															group.memberAgentIds
-																.map((id) => agentMap.get(id))
-																.filter((a): a is NonNullable<typeof a> => a !== undefined)
-																.map((a) => ({ id: a.id, name: a.name, description: a.description, norms: a.norms })),
-														)}
-													</pre>
+													<>
+														{/* scroll-ok: text —— 单一文本块（pre），预览群组协作提示词原文。 */}
+														<pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-border/60 bg-muted/30 p-3 font-mono text-micro whitespace-pre-wrap text-foreground/90">
+															{buildGroupCollaborationPrompt(
+																group,
+																group.memberAgentIds
+																	.map((id) => agentMap.get(id))
+																	.filter((a): a is NonNullable<typeof a> => a !== undefined)
+																	.map((a) => ({ id: a.id, name: a.name, description: a.description, norms: a.norms })),
+															)}
+														</pre>
+													</>
 												)}
 												{planImportGroupId === group.id && (
 													<div className="mt-2 flex flex-col gap-2 rounded-lg border border-border/60 bg-background/70 p-3">

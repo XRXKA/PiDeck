@@ -458,6 +458,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 		>
 			<div ref={styleRef} hidden />
 			<div className="relative min-w-0 flex-1 overflow-hidden">
+				{/* scroll-ok: text —— docx-preview 渲染的单一文档正文，非列表无法虚拟化。 */}
 				<div ref={bodyRef} className="h-full w-full overflow-auto" style={{ fontFamily: '"Microsoft YaHei", "微软雅黑", sans-serif', zoom: zoomPercent !== 100 ? `${zoomPercent}%` : undefined }} />
 				{rendering && !error && (
 					<div className="absolute inset-0 grid place-items-center bg-background/60">
@@ -530,6 +531,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 							</button>
 						))}
 					</div>
+					{/* scroll-ok: bounded —— 单篇 Word 文档的大纲标题列表，条目数随文档结构自然有界。 */}
 					<nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
 						{visibleHeadings.length === 0 ? (
 							<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>

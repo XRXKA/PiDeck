@@ -59,6 +59,7 @@ function NumberedNavigationHeadings() {
 				aria-label={t("editor.searchPlaceholder")}
 				className="mb-2 h-7 w-full shrink-0 rounded border border-border bg-bg-input px-2 text-caption text-text-primary outline-none placeholder:text-muted-foreground"
 			/>
+			{/* scroll-ok: bounded —— 单篇 Word 文档的大纲标题列表，条目数随文档结构自然有界。 */}
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{isEmpty ? (
 					<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>

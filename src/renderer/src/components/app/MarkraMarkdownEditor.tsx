@@ -436,6 +436,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 								</button>
 							))}
 						</div>
+						{/* scroll-ok: bounded —— 单篇 Markdown 文档的大纲标题列表，条目数随文档结构自然有界。 */}
 						<nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
 							{visibleHeadings.length === 0 ? (
 								<p className="px-2 py-3 text-center text-caption text-muted-foreground">{t("editor.outlineEmptyAtLevel")}</p>

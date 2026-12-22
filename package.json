@@ -83,6 +83,7 @@
     "check:xueprompts": "node scripts/check-xueprompts.mjs",
     "check:electron": "node scripts/check-electron.mjs",
     "check:ipc-wiring": "node scripts/check-ipc-wiring.mjs",
+    "check:layer-boundaries": "node scripts/check-layer-boundaries.mjs",
     "check:test-shape": "node scripts/check-test-shape.mjs",
     "check:file-size": "node scripts/check-file-size.mjs",
     "check:package-json": "node scripts/check-package-json.mjs",

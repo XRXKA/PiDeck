@@ -64,6 +64,7 @@ export function BotGroupMemoryPreview(props: { plan: BotGroupPlan; project: Proj
 				<span className="text-caption font-medium text-foreground">{t("botGroups.memoryPreviewTitle")}</span>
 				<span className="text-micro text-muted-foreground">{entries.length}</span>
 			</div>
+			{/* scroll-ok: text —— 单一文本块（pre），预览即将写入的记忆文件内容。 */}
 			{loading ? <div className="py-3 text-micro text-muted-foreground">{t("botGroups.memoryLoading")}</div> : <pre className="max-h-48 overflow-auto rounded-md border border-border/50 bg-muted/30 p-2 font-mono text-micro whitespace-pre-wrap text-foreground/90">{nextContent}</pre>}
 			<div className="flex items-center justify-end gap-1.5">
 				<Button type="button" variant="ghost" size="xs" onClick={onClose} disabled={saving}>

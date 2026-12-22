@@ -8,13 +8,7 @@
  */
 
 import { isAbsolute, resolve } from "node:path";
-import type { SecurityAction, SecurityConfig, SecurityLevelConfig, SecurityPolicySnapshot } from "../../shared/types/security";
-
-/**
- * 敏感路径模式（本地副本，与 shared/types/security.ts 的 DEFAULT_SENSITIVE_PATH_PATTERNS
- * 及扩展内置列表对齐；保持无运行时依赖，便于 node --test 直接 import 本模块）。
- */
-const SENSITIVE_PATH_PATTERNS: string[] = ["(^|[\\\\/])\\.env([.$]|$)", "(^|[\\\\/])\\.git([\\\\/]|$)", "(^|[\\\\/])(id_rsa|id_ed25519|id_ecdsa)(\\.pub)?$", "(^|[\\\\/])\\.(npmrc|yarnrc|pnpm-workspace)([.$]|$)", "(\\.pem|\\.key|\\.p12)$"];
+import { DEFAULT_SENSITIVE_PATH_PATTERNS, type SecurityAction, type SecurityConfig, type SecurityLevelConfig, type SecurityPolicySnapshot } from "../../shared/types/security.ts";
 
 /** 路径分隔符归一化：Windows 反斜杠 → 正斜杠，便于统一比较 */
 export function normalizePathForCompare(p: string): string {
@@ -48,7 +42,7 @@ export function isPathInsideRoot(target: string, root: string): boolean {
  */
 export function matchesSensitivePath(filePath: string): boolean {
 	const normalized = normalizePathForCompare(filePath);
-	return SENSITIVE_PATH_PATTERNS.some((pattern) => {
+	return DEFAULT_SENSITIVE_PATH_PATTERNS.some((pattern) => {
 		try {
 			return new RegExp(pattern).test(normalized);
 		} catch {
