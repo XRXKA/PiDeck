@@ -84,6 +84,30 @@ function countUserHighlights(view: EditorView): number {
 	return count;
 }
 
+/**
+ * 读取当前选中的单行查找词。
+ * Markra 只读模式（contenteditable=false）及实时预览组件（代码块/表格/callout 等）内，
+ * CodeMirror 的 state.selection.main 常为空，需优先读取落在编辑器容器内的浏览器 DOM 选区。
+ */
+function readSelectedSearchText(view: EditorView | null, container: HTMLElement | null): string {
+	const domSelection = window.getSelection();
+	if (domSelection && !domSelection.isCollapsed && container) {
+		const { anchorNode, focusNode } = domSelection;
+		if ((anchorNode && container.contains(anchorNode)) || (focusNode && container.contains(focusNode))) {
+			const text = domSelection.toString().trim().split(/\r?\n/)[0]?.trim() ?? "";
+			if (text) return text;
+		}
+	}
+	if (view) {
+		const main = view.state.selection.main;
+		if (main.from < main.to) {
+			const text = view.state.sliceDoc(main.from, main.to).trim().split(/\r?\n/)[0]?.trim() ?? "";
+			if (text) return text;
+		}
+	}
+	return "";
+}
+
 const OUTLINE_LEVELS: readonly { maxLevel: 1 | 2 | 3 | 6; label: string }[] = [
 	{ maxLevel: 1, label: "H1" },
 	{ maxLevel: 2, label: "H2" },
@@ -164,18 +188,15 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 		scrollCodeMirrorSearchMatchIntoView(view, matches[clamped]);
 	}, []);
 
-	/** 打开查找框并自动带入当前选中文本（修复 Markra 选中后按 Ctrl+F 不直接搜索的问题）。 */
+	/** 打开查找框并自动带入当前选中文本（修复 Markra 只读态与实时预览组件内选中后 Ctrl+F 为空的问题）。 */
 	const openFindWithSelection = useCallback(() => {
 		if (!paperRef.current?.isConnected || paperRef.current.closest(".hidden")) return false;
-		const view = viewRef.current;
-		if (view) {
-			const main = view.state.selection.main;
-			if (main.from < main.to) {
-				const selected = view.state.sliceDoc(main.from, main.to).split(/\r?\n/)[0]?.trim() ?? "";
-				if (selected) {
-					setSearchQuery(selected);
-					runSearch(selected, 0);
-				}
+		const searchInputFocused = Boolean(searchInputRef.current && document.activeElement === searchInputRef.current);
+		if (!searchInputFocused) {
+			const selected = readSelectedSearchText(viewRef.current, paperRef.current);
+			if (selected) {
+				setSearchQuery(selected);
+				runSearch(selected, 0);
 			}
 		}
 		onSearchOpenChangeRef.current?.(true);
@@ -348,7 +369,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	return (
 		<MarkraEditorProvider view={mountedView}>
 			<div className="relative flex h-full min-h-0 w-full overflow-hidden">
-				<div ref={paperRef} data-theme={theme} style={{ "--editor-body-font-size": `${bodyFontSizePx}px` } as React.CSSProperties} className="markdown-paper min-w-0 flex-1">
+				<div ref={paperRef} data-theme={theme} style={{ "--editor-body-font-size": `${bodyFontSizePx}px` } as React.CSSProperties} className="markdown-paper paper-scroll min-w-0 flex-1">
 					<div ref={hostRef} className="min-h-full" />
 				</div>
 

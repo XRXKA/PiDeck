@@ -2,9 +2,11 @@
  * PiDeck 内置 Monaco Editor / DiffEditor 样式修正：
  * 1. Tailwind Preflight 的 box-sizing: border-box 会把 Monaco Find Widget 的
  *    16px + 3px padding 按钮压缩成 10px 命中区，这里恢复为 Monaco 预期的 content-box；
- * 2. Standalone Monaco 将工具栏按钮 tooltip（.workbench-hover）挂在编辑器容器内，
- *    容易在顶部被容器裁切、或叠在关闭按钮/光标下方抢占 pointer 事件导致无限闪烁且点不中关闭钮；
- *    统一关闭 tooltip 的 pointer-events，并下移避开顶部边框与鼠标指针。
+ * 2. Standalone Monaco 将工具栏按钮 tooltip（.context-view > .workbench-hover-container）
+ *    直接挂在宿主容器（.pideck-monaco-host）下，与 .monaco-editor 是兄弟节点而非后代。
+ *    此前只写 `.monaco-editor .context-view` 实际未命中任何元素，导致 tooltip 仍保持
+ *    pointer-events: auto 且顶部被 overflow: hidden 裁切，悬停关闭按钮时持续抢占事件闪烁。
+ *    同时保留 `.monaco-editor .context-view` 选择器以兼容嵌套容器场景。
  */
 
 .monaco-editor .find-widget .button,
@@ -12,6 +14,9 @@
 	box-sizing: content-box;
 }
 
+.pideck-monaco-host .context-view:has(.workbench-hover),
+.pideck-monaco-host .context-view .workbench-hover-container,
+.pideck-monaco-host .context-view .monaco-hover.workbench-hover,
 .monaco-editor .context-view:has(.workbench-hover),
 .monaco-editor .context-view .workbench-hover-container,
 .monaco-editor .context-view .monaco-hover.workbench-hover {
@@ -19,14 +24,17 @@
 	z-index: 60;
 }
 
-.monaco-editor .context-view.top:has(.workbench-hover) {
+.pideck-monaco-host:has(.find-widget.visible) .context-view.top:has(.workbench-hover),
+.monaco-editor:has(.find-widget.visible) .context-view.top:has(.workbench-hover) {
 	transform: translateY(56px);
 }
 
+.pideck-monaco-host .context-view.bottom:has(.workbench-hover),
 .monaco-editor .context-view.bottom:has(.workbench-hover) {
 	transform: translateY(10px);
 }
 
+.pideck-monaco-host .context-view .workbench-hover-pointer,
 .monaco-editor .context-view .workbench-hover-pointer {
 	display: none;
 }

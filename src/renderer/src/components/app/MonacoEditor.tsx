@@ -359,7 +359,7 @@ export const MonacoEditor = memo(function MonacoEditor({ value, onChange, langua
 	}, [value]);
 
 	return (
-		<div ref={hostRef} style={{ height, width: "100%", minHeight: 60 }} className="relative overflow-hidden">
+		<div ref={hostRef} style={{ height, width: "100%", minHeight: 60 }} className="pideck-monaco-host relative overflow-hidden">
 			{selectionMenu && (
 				<DropdownMenu
 					open

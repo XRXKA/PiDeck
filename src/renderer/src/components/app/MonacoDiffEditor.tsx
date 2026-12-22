@@ -230,7 +230,7 @@ export const MonacoDiffEditor = memo(function MonacoDiffEditor({ original, modif
 	}, [theme, shikiReady]);
 
 	return (
-		<div ref={hostRef} className="relative h-full w-full overflow-hidden">
+		<div ref={hostRef} className="pideck-monaco-host relative h-full w-full overflow-hidden">
 			{selectionMenu && (
 				<DropdownMenu
 					open
