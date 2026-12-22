@@ -438,6 +438,32 @@
   }
 }
 
+/* ── 壁纸模式文件树吸顶行毛玻璃遮罩 ────────────────────────────────────
+ * 壁纸模式下 --color-bg-page-raised 会被压成半透明（panelMix ≈ 30%），
+ * 1. 未滚动时工具栏与目录行保持透明，与上方抽屉栏/壁纸融为一体（避免顶部出现死黑横条）；
+ * 2. 实际滚动吸顶时（data-file-toolbar-stuck="true" / data-file-stuck="true"）
+ *    改用带背景模糊的高对比毛玻璃底板，既融合壁纸色调，又彻底遮住滚动经过的文字防止重叠。 */
+@layer utilities {
+  :root[data-bg-image="on"] .files-panel [data-file-tree-toolbar],
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level] {
+    background: transparent;
+  }
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level]:hover,
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level]:active {
+    background: var(--color-bg-muted);
+  }
+  :root[data-bg-image="on"] .files-panel [data-file-tree-toolbar][data-file-toolbar-stuck="true"],
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level][data-file-stuck="true"] {
+    background: color-mix(in srgb, var(--wallpaper-base, var(--color-bg-app)) 68%, transparent);
+    backdrop-filter: blur(28px) saturate(1.25);
+  }
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level][data-file-stuck="true"]:hover,
+  :root[data-bg-image="on"] .files-panel [data-file-sticky-level][data-file-stuck="true"]:active {
+    background: color-mix(in srgb, var(--color-text-primary) 12%, color-mix(in srgb, var(--wallpaper-base, var(--color-bg-app)) 68%, transparent));
+    backdrop-filter: blur(28px) saturate(1.25);
+  }
+}
+
 /* ── 壁纸模式内容层磨砂块透明化（第二波：输入框/用户气泡/工具卡片）──────────
  * composer-box 用 bg-card、user-turn-bubble 用 bg-muted/60、tool-card 用
  * bg-bg-panel（均为 utilities 层 utility），叠在 chat-pane 半透明白上形成双层白；

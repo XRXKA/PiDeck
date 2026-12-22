@@ -11,17 +11,32 @@ function rowAt(top, naturalTop, slotTop) {
 }
 
 /** hook 的 DOM / 帧 / observer 宿主：只替换浏览器边界，加载真实生产模块。 */
-function mount(rows, enabled = true) {
+function mount(rows, enabled = true, options = {}) {
 	const listeners = new Map();
+	const outerListeners = new Map();
 	const frames = new Map();
 	const observed = new Set();
 	let nextFrame = 0;
 	let cleanup;
 	let onResize;
 	let disconnected = false;
+	const scrollContainer = options.scrollContainer
+		? {
+				...options.scrollContainer,
+				scrollTop: options.scrollContainer.scrollTop ?? 0,
+				addEventListener: (name, listener) => outerListeners.set(name, listener),
+				removeEventListener: (name, listener) => {
+					if (outerListeners.get(name) === listener) outerListeners.delete(name);
+				},
+			}
+		: null;
+	const toolbar = options.toolbar ?? null;
 	const panel = {
 		clientTop: 0,
-		getBoundingClientRect: () => ({ top: 0 }),
+		scrollTop: options.scrollTop ?? 0,
+		getBoundingClientRect: () => ({ top: options.panelTop ?? 0 }),
+		closest: (selector) => (selector === ".drawer-content-frame" ? scrollContainer : null),
+		querySelector: (selector) => (selector === "[data-file-tree-toolbar]" ? toolbar : null),
 		querySelectorAll: () => rows,
 		addEventListener: (name, listener) => listeners.set(name, listener),
 		removeEventListener: (name, listener) => {
@@ -37,7 +52,7 @@ function mount(rows, enabled = true) {
 			},
 		},
 		globals: {
-			getComputedStyle: (row) => ({ top: `${row.slotTop}px` }),
+			getComputedStyle: (target) => (target === panel ? { overflowY: options.panelOverflowY ?? "auto" } : { top: `${target.slotTop}px` }),
 			requestAnimationFrame: (callback) => {
 				const id = ++nextFrame;
 				frames.set(id, callback);
@@ -62,12 +77,14 @@ function mount(rows, enabled = true) {
 	useFileTreeStickyAppearance({ current: panel }, [], new Set(), enabled);
 	return {
 		listeners,
+		outerListeners,
+		scrollContainer,
 		frames,
 		observed,
 		get disconnected() {
 			return disconnected;
 		},
-		scroll: () => listeners.get("scroll")?.(),
+		scroll: () => (options.panelOverflowY === "visible" && scrollContainer ? outerListeners.get("scroll")?.() : listeners.get("scroll")?.()),
 		resize: () => onResize?.(),
 		flush: () => {
 			const pending = [...frames.values()];
@@ -150,4 +167,63 @@ test("进入搜索视图时不注册文件树几何订阅", () => {
 	assert.equal(host.listeners.size, 0);
 	assert.equal(host.observed.size, 0);
 	assert.deepEqual(row.dataset, {});
+});
+
+test("面板自身 overflowY=auto 时即使外层存在 .drawer-content-frame 也监听面板自身", () => {
+	const toolbar = { dataset: {} };
+	const rows = [rowAt(28, -200, 28), rowAt(56, -172, 56)];
+	const host = mount(rows, true, {
+		panelOverflowY: "auto",
+		toolbar,
+		scrollTop: 0,
+		scrollContainer: {
+			clientTop: 0,
+			scrollTop: 0,
+			getBoundingClientRect: () => ({ top: 80 }),
+		},
+	});
+	assert.equal(host.listeners.size, 1);
+	assert.equal(host.outerListeners.size, 0);
+	host.unmount();
+	assert.equal(host.listeners.size, 0);
+});
+
+test("面板 overflowY=visible 时回退监听外层 .drawer-content-frame 并以视口顶部计算吸顶态", () => {
+	const toolbar = { dataset: {} };
+	const rows = [rowAt(108, -220, 28), rowAt(136, -192, 56), rowAt(164, -164, 84)];
+	const host = mount(rows, true, {
+		panelOverflowY: "visible",
+		panelTop: -240,
+		toolbar,
+		scrollContainer: {
+			clientTop: 0,
+			scrollTop: 0,
+			getBoundingClientRect: () => ({ top: 80 }),
+		},
+	});
+	assert.equal(host.listeners.size, 0);
+	assert.equal(host.outerListeners.size, 1);
+	assert.equal(toolbar.dataset.fileToolbarStuck, "false");
+	assert.deepEqual(
+		rows.map((row) => row.dataset.fileStuck),
+		["true", "true", "true"],
+	);
+	assert.deepEqual(
+		rows.map((row) => row.dataset.fileStickyLast),
+		["false", "false", "true"],
+	);
+	host.scrollContainer.scrollTop = 120;
+	rows[2].naturalTop = 164;
+	host.scroll();
+	host.flush();
+	assert.equal(toolbar.dataset.fileToolbarStuck, "true");
+	assert.equal(rows[2].dataset.fileStuck, "false");
+	assert.equal(rows[1].dataset.fileStickyLast, "true");
+	host.scrollContainer.scrollTop = 0;
+	host.scroll();
+	host.flush();
+	assert.equal(toolbar.dataset.fileToolbarStuck, "false");
+	host.unmount();
+	assert.equal(host.outerListeners.size, 0);
+	assert.deepEqual(toolbar.dataset, {});
 });
