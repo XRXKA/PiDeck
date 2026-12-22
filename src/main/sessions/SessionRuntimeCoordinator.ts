@@ -1079,7 +1079,7 @@ export class SessionRuntimeCoordinator {
 		// 带 agentId（每轮去重）、sessionId（点击跳转）与提问内容（展示在通知气泡里）
 		const rawQuestion = typeof event.payload.title === "string" ? event.payload.title : "";
 		const question = rawQuestion || (batchQuestions && batchQuestions[0]?.question ? batchQuestions[0].question : "");
-		this.agents.notifyAskPending(event.agentId, event.sessionId, title, question);
+		this.agents.notifyAskPending(event.agentId, event.sessionId, title, question, requestId);
 	}
 
 	/** Web / 飞书以外的只读快照：手机端轮询后渲染确认卡片。 */

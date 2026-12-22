@@ -48,6 +48,9 @@ test("AgentManager 的 Ask 通知改由独立开关门控，与通用通知解�
 	assert.match(source, /if \(!settings\.askNotificationEnabled\) return;/);
 	// 且不再引用通用开关作为 Ask 通知的条件
 	assert.doesNotMatch(source, /notifyAskPending[\s\S]{0,400}enableNotifications/);
+	// 去重按 agentId 分桶存 requestId，放行同一轮内的多次提问
+	assert.match(source, /notifyAskPending\(agentId: string, sessionId: string, sessionTitle: string, question: string, requestId\?: string\)/);
+	assert.match(source, /const key = requestId \|\| agentId;/);
 });
 
 test("设置面板与未保存摘要均提供该开关", () => {

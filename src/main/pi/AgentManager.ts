@@ -450,8 +450,8 @@ export class AgentManager {
 	 * 反向不可（否则首条消息会压住扩展模型标题）。
 	 */
 	private onAutomaticTitleChanged?: (agentId: string, title: string, source: AutomaticTitleSource) => void;
-	/** 已发送 ask 系统通知的 agent；新一轮 run（agent_start）时清除，避免同一轮多次提问刷屏。 */
-	private readonly notifiedAskAgents = new Set<string>();
+	/** 已发送 ask 系统通知的请求（按 agentId 分桶存 requestId）；新一轮 run 时清除，避免同请求重复提醒并放行同轮多次提问。 */
+	private readonly notifiedAskAgents = new Map<string, Set<string>>();
 	/** standby 池（单实例）：put 顶替/TTL 到期统一走 onExpire → stop 回收进程。 */
 	private readonly standbyPool = new StandbyAgentPool({
 		ttlMs: STANDBY_TTL_MS,
@@ -4382,22 +4382,18 @@ export class AgentManager {
 		return runtime;
 	}
 
-	/**
-	 * 会话收到 Ask 类 UI 请求时的桌面通知（SessionRuntimeCoordinator 调用，
-	 * 不再区分该会话是否聚焦：只要 Agent 在提问就提醒）。
-	 * 独立于 notifySessionEnd：由 askNotificationEnabled 单独门控（默认关闭），
-	 * 即使用户关闭通用会话结束通知，仍可单独开启提问提醒，反之亦然。
-	 * 每轮 run 只通知一次（去重标记在 agent_start 时清除），避免同一轮多次提问刷屏。
-	 */
-	notifyAskPending(agentId: string, sessionId: string, sessionTitle: string, question: string): void {
+	/** Ask 提问桌面通知（由 askNotificationEnabled 独立门控；按 agentId 分桶存 requestId，同轮多次提问各提醒一次）。 */
+	notifyAskPending(agentId: string, sessionId: string, sessionTitle: string, question: string, requestId?: string): void {
 		try {
 			const settings = this.settingsStore.get();
 			if (!settings.askNotificationEnabled) return;
 			// 仅失焦提醒：窗口在前台时用户就在看，不再弹系统通知（设置默认关闭时不生效）
 			if (!shouldAlertNow(settings.alertOnlyWhenUnfocused, isMainWindowFocused(this.getWindow()))) return;
 			if (!Notification.isSupported()) return;
-			if (this.notifiedAskAgents.has(agentId)) return;
-			this.notifiedAskAgents.add(agentId);
+			const seen = this.notifiedAskAgents.get(agentId) ?? this.notifiedAskAgents.set(agentId, new Set()).get(agentId)!;
+			const key = requestId || agentId;
+			if (seen.has(key)) return;
+			seen.add(key);
 
 			const appName = APP_DISPLAY_NAME;
 			const title = clampNotificationTitle(sessionTitle || appName);

@@ -105,7 +105,7 @@ src/
 
 ## 文件体量（增量门禁，防回流）
 
-存量现实（2026-10 核对）：`main/index.ts` 6724 行、`AgentManager.ts` 6439、`App.tsx` 3722，全仓 **86 个文件 >600 行**；三份拆分计划落地后都出现回涨。
+历史基线（2026-10）：`main/index.ts` 6724 行、`AgentManager.ts` 6439、`App.tsx` 3722，全仓 **86 个文件 >600 行**；经专项拆分后现行门禁基线见 `scripts/fileSizeBaseline.json`（截至 2026-12-22，hard 基线 99 条，`main/index.ts` 4903 / `App.tsx` 2136 / `GitPanel.tsx` 1073）。
 
 因此规则按「增量」执行，不再承诺全局 ≤400：
 
