@@ -92,17 +92,17 @@ test("file view and git diff open into workbench modes, not drawer overlays", ()
 	// App 不再挂 body modal 阅读面
 	assert.doesNotMatch(app, /editorMode === "modal"/);
 	assert.doesNotMatch(app, /gitDiffDisplayMode === "modal"/);
-	assert.match(content, /displayMode=\{props\.gitDiffDisplayMode\}/);
-	assert.match(content, /displayMode=\{props\.editorMode\}/);
+	assert.match(content, /displayMode=\{isGitDiff \? props\.gitDiffDisplayMode : props\.editorMode\}/);
 });
 
 test("both Git diff entry points use the workbench reading surface", () => {
-	assert.match(fileEditor, /dismissWorkbenchContent/);
-	assert.match(fileEditor, /closeGitDiff:\s*dismissWorkbenchContent/);
-	// 本机与远端共用同一个中间栏入口：打开 Git Diff 时自动占满中间栏（maximize），远端面板不再自带 displayMode。
-	const sharedEntry = fileEditor.slice(fileEditor.indexOf("const showGitDiff = useCallback"), fileEditor.indexOf("const dismissWorkbenchContent"));
+	assert.match(fileEditor, /const closeGitDiff = useCallback/);
+	assert.match(fileEditor, /if \(active\?\.isGitDiff\)/);
+	// 本机与远端共用同一个中间栏入口：打开 Git Diff 时以常驻 diff tab 共存并默认占满中间栏。
+	const sharedEntry = fileEditor.slice(fileEditor.indexOf("const showGitDiff = useCallback"), fileEditor.indexOf("const allowSaveEditorTab"));
 	assert.match(sharedEntry, /"maximize"/);
 	assert.match(sharedEntry, /setGitDiffDisplayMode\(mode\)/);
+	assert.match(sharedEntry, /isGitDiff: true/);
 	const openWorkspace = fileEditor.slice(fileEditor.indexOf("const openWorkspaceFileDiffFn"), fileEditor.indexOf("const openCommitFileDiffFn"));
 	assert.match(openWorkspace, /showGitDiff\(\{/);
 });

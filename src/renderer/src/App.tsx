@@ -1900,8 +1900,6 @@ export function App() {
 	}, [workspacePageRevealNonce]);
 	const selectWorkbenchTab = (id: string) => {
 		workbench.revealContent();
-		if (id.startsWith("git-diff:")) return;
-		if (workbench.hasGitDiff) dismissGitDiff();
 		selectEditorTab(id);
 	};
 	const requestCloseEditorTab = (id: string) =>
@@ -1911,12 +1909,7 @@ export function App() {
 			closeEditorTab,
 			overlays,
 		);
-	const closeWorkbenchTab = (id: string) => {
-		if (id.startsWith("git-diff:")) {
-			if (simpleMode) dismissGitDiff();
-			else closeGitDiff();
-		} else requestCloseEditorTab(id);
-	};
+	const closeWorkbenchTab = requestCloseEditorTab;
 	// 页面式插件面板伪 Tab：tab 模式下挂进 SessionTabsBar（打开时会话 Tab 退非选中，
 	// 点任意会话 Tab 即收起）；simple 模式不挂（插件页直接铺满会话区，由 Overlay 承担）。
 	const hostPluginPageTab = useHostPluginPageTab();
@@ -1925,7 +1918,7 @@ export function App() {
 		abortAgent,
 		sessionTabIds: workspaceChrome.sessionTabIds,
 		pageTabs: workspacePageTabItems,
-		closeEditor: (id) => (id.startsWith("git-diff:") ? dismissGitDiff() : requestCloseEditorTab(id)),
+		closeEditor: requestCloseEditorTab,
 		activeEditorId: workbench.editorTabs.find((tab) => tab.active)?.id,
 		pluginClose: hostPluginPageTab?.onClose,
 		dirtyEditorCount: dirtyEditorTabIds.size,
@@ -1955,16 +1948,9 @@ export function App() {
 			editorTabs={simpleMode ? [] : workbench.editorTabs}
 			onSelectEditorTab={(tabId) => {
 				workbench.revealContent();
-				if (workbench.hasGitDiff) return;
 				selectEditorTab(tabId);
 			}}
-			onCloseEditorTab={(tabId) => {
-				if (workbench.hasGitDiff) {
-					closeGitDiff();
-					return;
-				}
-				requestCloseEditorTab(tabId);
-			}}
+			onCloseEditorTab={requestCloseEditorTab}
 			onPromoteEditorPreview={promotePreviewEditorTab}
 		/>
 	);
@@ -1979,7 +1965,7 @@ export function App() {
 			gitDiff={workbench.hasGitDiff && gitDrawerDiff ? gitDrawerDiff : null}
 			gitDiffDisplayMode={simpleMode ? workbench.layout : gitDiffDisplayMode}
 			onToggleGitDiffMode={workbench.onToggleGitDiffMode}
-			onCloseGitDiff={simpleMode ? dismissGitDiff : closeGitDiff}
+			onCloseGitDiff={closeGitDiff}
 			activeTab={activeTab}
 			editorMode={simpleMode ? workbench.layout : editorMode}
 			onToggleEditorMode={workbench.onToggleEditorMode}

@@ -9,6 +9,8 @@ type EditorTabLike = {
 	originalContent: string;
 	modifiedContent?: string;
 	allowSave: boolean;
+	isGitDiff?: boolean;
+	isCommitDiff?: boolean;
 	label?: string;
 	preserveDrawer?: boolean;
 	/** 工具/消息文件入口的项目读取授权，随 tab 固化。 */
@@ -29,8 +31,8 @@ type GitDiffLike = {
 export type WorkbenchContentProps = {
 	theme: "dark" | "light";
 	maxFileSizeMB: number;
-	/** Git Diff 优先；无 Diff 时渲染编辑器 tab */
-	gitDiff: GitDiffLike | null;
+	/** 兼容字段：Git Diff 已统一作为 editorTabs 中的 diff tab 渲染 */
+	gitDiff?: GitDiffLike | null;
 	gitDiffDisplayMode: WorkspaceContentOpenMode;
 	onToggleGitDiffMode: () => void;
 	onCloseGitDiff: () => void;
@@ -62,55 +64,39 @@ export type WorkbenchContentProps = {
 export function WorkbenchContent(props: WorkbenchContentProps) {
 	return (
 		<>
-			{props.editorTabs.map((tab) => (
-				<div key={tab.id} className={props.activeTab?.id === tab.id && !props.gitDiff ? "flex h-full min-h-0 flex-col animate-pideck-drawer-switch" : "hidden"}>
-					<FileDiffViewer
-						active={props.activeTab?.id === tab.id && !props.gitDiff}
-						onDirty={() => props.onDirty(tab.id)}
-						onDirtyChange={(dirty) => props.onDirtyChange(tab.id, dirty)}
-						displayMode={props.editorMode}
-						filePath={tab.filePath}
-						fileTarget={tab.fileTarget}
-						activeTabId={tab.id}
-						fileAccessScope={tab.fileAccessScope}
-						mode={tab.mode}
-						onToggleMode={props.onToggleEditorMode}
-						originalContent={tab.mode === "diff" ? tab.originalContent : undefined}
-						initialLine={tab.initialLine}
-						modifiedContent={tab.modifiedContent}
-						onClose={() => props.onCloseEditor(tab.id)}
-						onOpenInBrowser={props.onOpenInBrowser}
-						readContent={props.readContent}
-						readOriginalContent={props.readOriginalContent}
-						saveContent={tab.allowSave ? props.saveContent : undefined}
-						onRequestEditable={tab.allowSave || !props.onAllowSaveTab ? undefined : () => props.onAllowSaveTab?.(tab.id)}
-						theme={props.theme}
-						maxFileSizeMB={props.maxFileSizeMB}
-						chromeTabsExternal
-					/>
-				</div>
-			))}
-			{props.gitDiff && (
-				<div key={`git-diff-host:${props.gitDiff.filePath}`} className="flex h-full min-h-0 flex-col animate-pideck-drawer-switch">
-					<FileDiffViewer
-						key="git-diff"
-						displayMode={props.gitDiffDisplayMode}
-						fileTarget={props.gitDiff.target}
-						filePath={props.gitDiff.filePath}
-						mode="diff"
-						onToggleMode={props.onToggleGitDiffMode}
-						originalContent={props.gitDiff.originalContent}
-						modifiedContent={props.gitDiff.modifiedContent}
-						isCommitDiff={props.gitDiff.isCommitDiff}
-						onClose={props.onCloseGitDiff}
-						readContent={props.readContent}
-						saveContent={props.gitDiff.isCommitDiff ? undefined : props.saveContent}
-						theme={props.theme}
-						maxFileSizeMB={props.maxFileSizeMB}
-						chromeTabsExternal
-					/>
-				</div>
-			)}
+			{props.editorTabs.map((tab) => {
+				const isActive = props.activeTab?.id === tab.id;
+				const isGitDiff = Boolean(tab.isGitDiff);
+				return (
+					<div key={tab.id} className={isActive ? "flex h-full min-h-0 flex-col animate-pideck-drawer-switch" : "hidden"}>
+						<FileDiffViewer
+							active={isActive}
+							onDirty={() => props.onDirty(tab.id)}
+							onDirtyChange={(dirty) => props.onDirtyChange(tab.id, dirty)}
+							displayMode={isGitDiff ? props.gitDiffDisplayMode : props.editorMode}
+							filePath={tab.filePath}
+							fileTarget={tab.fileTarget}
+							activeTabId={tab.id}
+							fileAccessScope={tab.fileAccessScope}
+							mode={tab.mode}
+							onToggleMode={isGitDiff ? props.onToggleGitDiffMode : props.onToggleEditorMode}
+							originalContent={tab.mode === "diff" ? tab.originalContent : undefined}
+							initialLine={tab.initialLine}
+							modifiedContent={tab.modifiedContent}
+							isCommitDiff={tab.isCommitDiff}
+							onClose={() => props.onCloseEditor(tab.id)}
+							onOpenInBrowser={props.onOpenInBrowser}
+							readContent={props.readContent}
+							readOriginalContent={props.readOriginalContent}
+							saveContent={tab.allowSave && !tab.isCommitDiff ? props.saveContent : undefined}
+							onRequestEditable={isGitDiff || tab.allowSave || !props.onAllowSaveTab ? undefined : () => props.onAllowSaveTab?.(tab.id)}
+							theme={props.theme}
+							maxFileSizeMB={props.maxFileSizeMB}
+							chromeTabsExternal
+						/>
+					</div>
+				);
+			})}
 		</>
 	);
 }

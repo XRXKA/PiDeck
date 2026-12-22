@@ -114,15 +114,14 @@ export function useWorkbenchSurfaces(input: WorkbenchSurfacesInput): WorkbenchSu
 	}, [revealContent, toggleGitDiffDisplayMode]);
 
 	const tabLabels = buildEditorTabLabels(editorTabs);
-	const fileTabs: WorkbenchTabItem[] = editorTabs.map((tab) => ({
+	const barTabs: WorkbenchTabItem[] = editorTabs.map((tab) => ({
 		id: tab.id,
 		label: tabLabels.get(tab.id) ?? tab.label ?? tab.filePath.split(/[/\\]/).pop() ?? tab.filePath,
 		title: tab.filePath,
 		preview: tab.id === previewEditorTabId,
 		// 让位给会话时文件面不在前台，Tab 不能再画选中态（否则两个 Tab 同时像当前 Tab）
-		active: workbenchTabActive(contentFolded, !hasGitDiff && tab.id === activeTabId),
+		active: workbenchTabActive(contentFolded, tab.id === activeTabId),
 	}));
-	const barTabs: WorkbenchTabItem[] = [...(simpleMode || !hasGitDiff ? fileTabs : []), ...(hasGitDiff && gitDiff ? [{ id: `git-diff:${gitDiff.filePath}`, label: gitDiff.label, title: gitDiff.filePath, preview: false, active: workbenchTabActive(contentFolded, true) }] : [])];
 
 	return {
 		hasGitDiff,

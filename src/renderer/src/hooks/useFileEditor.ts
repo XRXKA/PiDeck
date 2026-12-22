@@ -1,147 +1,21 @@
 import { projectFileKey } from "../utils/fileTreeLazy";
-import { t as i18nT } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSetAtom, useAtomValue } from "jotai";
 import { activeEditorFileAtom, fileOpenToolAtom, fileOpenToolByTypeAtom, fileTabOpenModeAtom, gitDiffOpenToolAtom } from "../atoms/app-ui-atoms";
 import { resolveFileOpenTool } from "../../../shared/fileOpenTool";
 import { openDiffWithBeyondCompare } from "../components/app/beyondCompareAction";
-import type { AgentTab, CommitEntry, GitChangedFile, GitResourceGroupType, Project, ProjectFileAccessScope, ProjectFileTarget } from "../../../shared/types";
+import type { CommitEntry, GitChangedFile, GitResourceGroupType, ProjectFileAccessScope, ProjectFileTarget } from "../../../shared/types";
 import type { WorkspaceContentOpenMode } from "../../../shared/types/settings";
-import type { DrawerPanel, SessionModifiedFile } from "../components/app/AppParts";
+import type { DrawerPanel } from "../components/app/AppParts";
 import { openPermanentEditorTab, openPreviewEditorTab, promotePreviewEditorTab as nextPreviewAfterPromote, type EditorTabOpenMode } from "../utils/editorTabs";
 import { resolveFileLinkPath } from "../utils/filePathLinks";
 import { getRendererHomeDir } from "../utils/rendererHomeDir";
+import type { EditorTab, EditorTabExtraMeta, GitDrawerDiff, UseFileEditorInput, UseFileEditorOutput } from "./useFileEditorTypes";
+
+export type { GitDrawerDiff, UseFileEditorInput, UseFileEditorOutput };
 
 const EDITOR_TAB_LIMIT = 5;
 const EDITOR_TAB_TEXT_BUDGET = 24 * 1024 * 1024;
-
-interface EditorTab {
-	id: string;
-	filePath: string;
-	fileTarget?: ProjectFileTarget;
-	mode: "view" | "diff";
-	originalContent: string;
-	modifiedContent?: string;
-	allowSave: boolean;
-	tabKey?: string;
-	label?: string;
-	preserveDrawer?: boolean;
-	/** 打开后滚动定位的目标行（1 起，来自 `path:line` 链接位置标记）；
-	 * 仅显式携带时写入，普通重复点击不覆盖已有定位。 */
-	initialLine?: number;
-	/** 项目文件入口的读取授权；随 tab 固化，不能在加载时改读当前焦点项目。 */
-	fileAccessScope?: ProjectFileAccessScope;
-	lastAccess: number;
-}
-
-/**
- * 中间栏 Git Diff 的载荷：本机（IPC 取内容）与远端（helper 取内容）共用同一个形状。
- * 远端面板自己取内容后交给 `showGitDiff`，位置/布局规则因此只有一处。
- */
-export interface GitDrawerDiff {
-	projectId: string;
-	target: ProjectFileTarget;
-	filePath: string;
-	originalContent: string;
-	modifiedContent: string;
-	label: string;
-	isCommitDiff?: boolean;
-}
-
-export interface UseFileEditorInput {
-	preserveTabsForGit?: boolean;
-	activeProjectId: string | undefined;
-	activeProjectIdRef: React.MutableRefObject<string | undefined>;
-	activeAgent: AgentTab | null;
-	activeProject: Project | null;
-	drawer: DrawerPanel | null;
-	modifiedFiles: SessionModifiedFile[];
-	setDrawer: (panel: DrawerPanel | null) => void;
-	setDrawerCollapsed: (collapsed: boolean) => void;
-	/** 设置中的默认打开方式；每次新打开文件/Diff 时采用 */
-	contentOpenMode: WorkspaceContentOpenMode;
-	showToast: (message: string, duration?: number) => void;
-	/** 读取文件内容的 API；maxBytes 用于编辑器大文件前置拦截（主进程 stat 检查，不传输超限内容） */
-	readFileContent: (path: string | ProjectFileTarget, maxBytes?: number, scope?: ProjectFileAccessScope) => Promise<string>;
-	/** 读取 Git 原始内容的 API */
-	readGitOriginalContent: (target: ProjectFileTarget) => Promise<string>;
-	/** 保存文件内容的 API；项目来源的 tab 必须把同一授权 scope 带到写入边界 */
-	writeFileContent: (path: string | ProjectFileTarget, content: string, scope?: ProjectFileAccessScope, expectedRevision?: string) => Promise<void>;
-	/** 系统打开文件 */
-	openFile: (path: string | ProjectFileTarget) => Promise<void>;
-	/** 获取 Git 工作区差异 */
-	workspaceFileDiff: (
-		projectId: string,
-		group: GitResourceGroupType,
-		target: ProjectFileTarget,
-		repoTarget?: ProjectFileTarget,
-	) => Promise<{
-		path: string;
-		target: ProjectFileTarget;
-		displayPath: string;
-		originalContent: string;
-		modifiedContent: string;
-	} | null>;
-	/** 获取 Git 提交文件差异 */
-	commitFileDiff: (
-		projectId: string,
-		hash: string,
-		target: ProjectFileTarget,
-		originalTarget?: ProjectFileTarget,
-		repoTarget?: ProjectFileTarget,
-	) => Promise<{
-		path: string;
-		target: ProjectFileTarget;
-		displayPath: string;
-		originalContent: string;
-		modifiedContent: string;
-	} | null>;
-	/** 翻译函数 */
-	t: typeof i18nT;
-}
-
-export interface UseFileEditorOutput {
-	/** 中间栏内容布局：分屏或占满中间栏（不再进侧栏抽屉） */
-	editorMode: WorkspaceContentOpenMode;
-	toggleEditorMode: () => void;
-	editorTabs: EditorTab[];
-	activeTabId: string | null;
-	activeTab: EditorTab | null;
-	editorTabAccessSequenceRef: React.MutableRefObject<number>;
-	readEditorFileContent: (path: string | ProjectFileTarget, maxBytes?: number, scope?: ProjectFileAccessScope) => Promise<string>;
-	readEditorOriginalContent: (target?: ProjectFileTarget) => Promise<string>;
-	saveEditorFileContent: (path: string | ProjectFileTarget, content: string, scope?: ProjectFileAccessScope, expectedRevision?: string) => Promise<void>;
-	openEditorTab: (path: string | ProjectFileTarget, mode: "view" | "diff", originalContent?: string, modifiedContent?: string, allowSave?: boolean, tabKey?: string, label?: string, preserveDrawer?: boolean, openMode?: EditorTabOpenMode, initialLine?: number, fileAccessScope?: ProjectFileAccessScope) => void;
-	closeEditorTab: (tabId: string) => void;
-	selectEditorTab: (tabId: string) => void;
-	/** dirty 翻转上报（Wave 5 关闭保护） */
-	markEditorTabDirty: (tabId: string, dirty: boolean) => void;
-	isEditorTabDirty: (tabId: string) => boolean;
-	dirtyEditorTabIds: ReadonlySet<string>;
-	/** 双击预览 Tab → 常驻 */
-	promotePreviewEditorTab: (tabId: string) => void;
-	/** 只读 tab（项目外文件）由用户显式「转为可编辑」后补上保存能力 */
-	allowSaveEditorTab: (tabId: string) => void;
-	/** VS Code 式预览 Tab id（斜体）；至多一个 */
-	previewEditorTabId: string | null;
-	openFilePath: (path: string | ProjectFileTarget) => void;
-	/** 单击默认 preview；双击传 permanent。readOnly=true 时不提供保存/自动保存（项目外文件）。远端文件入口用 ProjectFileTarget。 */
-	viewFilePath: (path: string | ProjectFileTarget, openMode?: EditorTabOpenMode, initialLine?: number, fileAccessScope?: ProjectFileAccessScope, readOnly?: boolean) => void;
-	diffFilePath: (path: string, originalContent?: string, content?: string) => void;
-	openWorkspaceFileDiff: (group: GitResourceGroupType, target: ProjectFileTarget, repoTarget?: ProjectFileTarget) => Promise<void>;
-	openCommitFileDiff: (commit: CommitEntry, file: GitChangedFile, repoTarget?: ProjectFileTarget) => Promise<void>;
-	closeGitDiff: () => void;
-	/** 仅关闭 Git Diff，保留所有文件 tab。closeGitDiff 会同时关闭已保存的 tab。 */
-	dismissGitDiff: () => void;
-	gitDiffDisplayMode: WorkspaceContentOpenMode;
-	gitDrawerDiff: GitDrawerDiff | null;
-	/** 中间栏展示一份 Git Diff（内容可由远端服务提供）；布局取设置内容打开方式。 */
-	showGitDiff: (diff: GitDrawerDiff) => void;
-	toggleGitDiffDisplayMode: () => void;
-	prevDrawerPanelRef: React.MutableRefObject<DrawerPanel | null>;
-	clearEditorBack: () => DrawerPanel | null;
-	gitDiffRequestSequenceRef: React.MutableRefObject<number>;
-}
 
 export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	const { activeProjectId, activeProjectIdRef, activeAgent, activeProject, drawer, modifiedFiles, setDrawer, setDrawerCollapsed, contentOpenMode, showToast, readFileContent, readGitOriginalContent, writeFileContent, openFile, workspaceFileDiff, commitFileDiff, t } = input;
@@ -171,9 +45,8 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 		setEditorMode(next);
 	}, []);
 
-	// ---- Git diff state（展示在中间栏 ContentHost，不再叠在抽屉里）----
+	// ---- Git diff state（以 diff tab 形式与普通文档 tab 共存）----
 	const gitDiffRequestSequenceRef = useRef(0);
-	const [gitDrawerDiff, setGitDrawerDiff] = useState<GitDrawerDiff | null>(null);
 	const [gitDiffDisplayMode, setGitDiffDisplayMode] = useState<WorkspaceContentOpenMode>(contentOpenMode);
 
 	const toggleGitDiffDisplayMode = useCallback(() => {
@@ -182,7 +55,6 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 
 	useEffect(() => {
 		gitDiffRequestSequenceRef.current += 1;
-		setGitDrawerDiff(null);
 		setGitDiffDisplayMode(contentOpenModeRef.current);
 	}, [activeProjectId]);
 
@@ -194,6 +66,8 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	const [dirtyEditorTabIds, setDirtyEditorTabIds] = useState<ReadonlySet<string>>(() => new Set());
 	const dirtyEditorTabIdsRef = useRef<Set<string>>(new Set());
 	const [activeTabId, setActiveTabId] = useState<string | null>(null);
+	const activeTabIdRef = useRef<string | null>(null);
+	activeTabIdRef.current = activeTabId;
 	/** VS Code 式预览 Tab：至多一个；单击打开会替换它 */
 	const [previewEditorTabId, setPreviewEditorTabId] = useState<string | null>(null);
 	// tabs / preview 同步 ref：openEditorTab/closeEditorTab 需要在 updater 外计算 next——
@@ -204,6 +78,18 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	const previewEditorTabIdRef = useRef<string | null>(null);
 	previewEditorTabIdRef.current = previewEditorTabId;
 	const activeTab = useMemo(() => editorTabs.find((t) => t.id === activeTabId) ?? null, [editorTabs, activeTabId]);
+	const gitDrawerDiff: GitDrawerDiff | null = useMemo(() => {
+		if (!activeTab?.isGitDiff || !activeTab.gitProjectId) return null;
+		return {
+			projectId: activeTab.gitProjectId,
+			target: activeTab.fileTarget as ProjectFileTarget,
+			filePath: activeTab.filePath,
+			originalContent: activeTab.originalContent,
+			modifiedContent: activeTab.modifiedContent ?? "",
+			label: activeTab.label ?? activeTab.filePath,
+			isCommitDiff: activeTab.isCommitDiff,
+		};
+	}, [activeTab]);
 	// 活跃文件路径同步到 atom：文件抽屉树行高亮「当前预览/编辑中的文件」（含预览 tab），
 	// tab 全关时回写 null 让高亮消失。见 activeEditorFileAtom 注释。
 	const setActiveEditorFile = useSetAtom(activeEditorFileAtom);
@@ -214,49 +100,10 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 		setActiveEditorFile(target === undefined ? (activeTab?.filePath ?? null) : projectFileKey(target));
 	}, [activeTab, setActiveEditorFile]);
 
-	/** 仅关掉 Git Diff，保留文件 tab（打开文件时不应毁掉已有预览/常驻栏） */
+	/** 仅取消尚未返回结果的 Git Diff 请求，保留已打开的 Git Diff 与文档 tab。 */
 	const dismissGitDiffOnly = useCallback(() => {
 		gitDiffRequestSequenceRef.current += 1;
-		setGitDrawerDiff(null);
-		setGitDiffDisplayMode(contentOpenModeRef.current);
 	}, []);
-
-	// 未落盘的正文和待执行的保存都在 viewer 内，必须保留对应 tab 的实例。
-	const dismissCleanEditorTabs = useCallback(() => {
-		const remaining = editorTabsRef.current.filter((tab) => dirtyEditorTabIdsRef.current.has(tab.id));
-		setEditorTabs(remaining);
-		setActiveTabId((current) => (remaining.some((tab) => tab.id === current) ? current : (remaining.at(-1)?.id ?? null)));
-		setPreviewEditorTabId(null);
-	}, []);
-
-	/**
-	 * 在中间栏展示一份 Git Diff。本机与远端同一条出口：打开源代码管理文件 Diff 时自动占满中间栏，
-	 * 布局仍保留右上角切换按钮可手动恢复分栏；关闭 Diff 后恢复设置里的默认布局。
-	 */
-	const showGitDiff = useCallback(
-		(diff: GitDrawerDiff) => {
-			const mode: WorkspaceContentOpenMode = "maximize";
-			// 简洁模式保留文件列表；标签模式打开 Git 时收起已保存的文件。
-			if (!preserveTabsForGitRef.current) {
-				dismissCleanEditorTabs();
-			}
-			editorModeRef.current = mode;
-			setEditorMode(mode);
-			setGitDiffDisplayMode(mode);
-			setGitDrawerDiff(diff);
-		},
-		[dismissCleanEditorTabs],
-	);
-
-	/** 关闭 Git Diff，保留仍有未保存内容的编辑器。 */
-	const dismissWorkbenchContent = useCallback(() => {
-		gitDiffRequestSequenceRef.current += 1;
-		setGitDrawerDiff(null);
-		setGitDiffDisplayMode(contentOpenModeRef.current);
-		dismissCleanEditorTabs();
-		editorModeRef.current = contentOpenModeRef.current;
-		setEditorMode(contentOpenModeRef.current);
-	}, [dismissCleanEditorTabs]);
 
 	// ---- IO callbacks ----
 	const readEditorFileContent = useCallback((path: string | ProjectFileTarget, maxBytes?: number, scope?: ProjectFileAccessScope) => readFileContent(path, maxBytes, scope), [readFileContent]);
@@ -281,9 +128,22 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	};
 
 	const openEditorTab = useCallback(
-		(path: string | ProjectFileTarget, mode: "view" | "diff", originalContent?: string, modifiedContent?: string, allowSave = true, tabKey?: string, label?: string, preserveDrawer = false, openMode: EditorTabOpenMode = "permanent", initialLine?: number, fileAccessScope?: ProjectFileAccessScope) => {
+		(
+			path: string | ProjectFileTarget,
+			mode: "view" | "diff",
+			originalContent?: string,
+			modifiedContent?: string,
+			allowSave = true,
+			tabKey?: string,
+			label?: string,
+			preserveDrawer = false,
+			openMode: EditorTabOpenMode = "permanent",
+			initialLine?: number,
+			fileAccessScope?: ProjectFileAccessScope,
+			extraMeta?: EditorTabExtraMeta,
+		) => {
 			const fileTarget = typeof path === "string" ? undefined : path;
-			const filePath = typeof path === "string" ? path : path.relativePath;
+			const filePath = extraMeta?.displayFilePath ?? (typeof path === "string" ? path : path.relativePath);
 			// updater 纯化：StrictMode 双调用下，updater 内 crypto.randomUUID/嵌套
 			// setState 会产生两个不同 id → activeTabId 与 editorTabs 不一致 → 首次空白。
 			// 改为在闭包内读同步 ref 计算 next，setState 传值（幂等，双调用安全）
@@ -298,6 +158,9 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 				originalContent: originalContent ?? "",
 				modifiedContent,
 				allowSave,
+				isGitDiff: extraMeta?.isGitDiff,
+				isCommitDiff: extraMeta?.isCommitDiff,
+				gitProjectId: extraMeta?.gitProjectId,
 				tabKey,
 				label,
 				preserveDrawer,
@@ -311,10 +174,14 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 				tab.id === strategy.activeId
 					? {
 							...tab,
+							filePath,
 							mode,
 							originalContent: originalContent ?? "",
 							modifiedContent,
 							allowSave,
+							isGitDiff: extraMeta?.isGitDiff,
+							isCommitDiff: extraMeta?.isCommitDiff,
+							gitProjectId: extraMeta?.gitProjectId,
 							tabKey,
 							label,
 							preserveDrawer,
@@ -337,6 +204,26 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	);
 
 	/**
+	 * 在中间栏以常驻 diff tab 展示一份 Git Diff。与普通文档 tab 共存，互不关闭、互不隐藏。
+	 * 本机与远端同一条出口：打开 Git Diff 时默认占满中间栏，切回普通文档时仍保持文档自己的布局。
+	 */
+	const showGitDiff = useCallback(
+		(diff: GitDrawerDiff) => {
+			const mode: WorkspaceContentOpenMode = "maximize";
+			setGitDiffDisplayMode(mode);
+			const targetIdentity = diff.target?.relativePath ?? diff.filePath;
+			const tabKey = diff.isCommitDiff ? `git-diff:commit:${diff.projectId}:${targetIdentity}:${diff.label ?? ""}` : `git-diff:workspace:${diff.projectId}:${targetIdentity}:${diff.label ?? ""}`;
+			openEditorTab(diff.target ?? diff.filePath, "diff", diff.originalContent, diff.modifiedContent, !diff.isCommitDiff, tabKey, diff.label, false, "permanent", undefined, undefined, {
+				isGitDiff: true,
+				isCommitDiff: diff.isCommitDiff,
+				gitProjectId: diff.projectId,
+				displayFilePath: diff.filePath,
+			});
+		},
+		[openEditorTab],
+	);
+
+	/**
 	 * 只读 tab「转为可编辑」：只读用 allowSave=false 表达，这里只在用户显式确认后
 	 * 把它翻成 true，FileDiffViewer 才会挂上自动保存与 Ctrl+S。
 	 * 只改目标 tab，不碰 scope——项目外文件仍然没有 projectId 边界，与打开时一致。
@@ -344,7 +231,7 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 	const allowSaveEditorTab = useCallback((tabId: string) => {
 		const prev = editorTabsRef.current;
 		const target = prev.find((tab) => tab.id === tabId);
-		if (!target || target.allowSave) return;
+		if (!target || target.allowSave || target.isCommitDiff || target.isGitDiff) return;
 		setEditorTabs(prev.map((tab) => (tab.id === tabId ? { ...tab, allowSave: true } : tab)));
 	}, []);
 
@@ -378,13 +265,23 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 				// 关闭最后一个 tab 后复位为设置默认布局，避免残留 maximize
 				editorModeRef.current = contentOpenModeRef.current;
 				setEditorMode(contentOpenModeRef.current);
-			} else if (tabId === activeTabId) {
+				setGitDiffDisplayMode(contentOpenModeRef.current);
+			} else if (tabId === activeTabIdRef.current) {
 				const neighborIdx = Math.min(idx, next.length - 1);
 				setActiveTabId(next[neighborIdx].id);
 			}
 		},
-		[activeTabId],
+		[markEditorTabDirty],
 	);
+
+	/** 关闭当前激活的 Git Diff tab，保留所有已打开的文档 tab 与其它 diff tab。 */
+	const closeGitDiff = useCallback(() => {
+		gitDiffRequestSequenceRef.current += 1;
+		const active = editorTabsRef.current.find((tab) => tab.id === activeTabIdRef.current);
+		if (active?.isGitDiff) {
+			closeEditorTab(active.id);
+		}
+	}, [closeEditorTab]);
 
 	const selectEditorTab = useCallback((tabId: string) => {
 		setEditorTabs((current) => current.map((tab) => (tab.id === tabId ? { ...tab, lastAccess: ++editorTabAccessSequenceRef.current } : tab)));
@@ -440,7 +337,7 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 				openFilePath(path);
 				return;
 			}
-			// 只清 Git Diff，保留已有文件 tab——否则预览/多 tab 无法成立
+			// 取消在途 Git Diff 请求，保留已打开的文档与 Git Diff tab
 			dismissGitDiffOnly();
 			const resolvedOpenMode = openMode ?? fileTabOpenModeRef.current ?? "permanent";
 			openEditorTab(path, "view", undefined, undefined, !readOnly, undefined, undefined, false, resolvedOpenMode, initialLine, fileAccessScope);
@@ -575,9 +472,7 @@ export function useFileEditor(input: UseFileEditorInput): UseFileEditorOutput {
 		openWorkspaceFileDiff: openWorkspaceFileDiffFn,
 		openCommitFileDiff: openCommitFileDiffFn,
 		showGitDiff,
-		// 阅读面关闭钮：清 Diff + 文件 tab，避免「关不完」
-		closeGitDiff: dismissWorkbenchContent,
-		// 与新打开文件 tab 同时使用时只清 Diff：Diff 在阅读面独占优先级，不清的话新 tab 被压住看起来“打不开”。
+		closeGitDiff,
 		dismissGitDiff: dismissGitDiffOnly,
 		gitDiffDisplayMode,
 		gitDrawerDiff,

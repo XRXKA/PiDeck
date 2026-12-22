@@ -19,7 +19,8 @@ test("FileDiffViewer: view mode is editable, diff mode is read-only render", () 
 	// diff 模式：未提交文件走可编辑 MonacoDiffEditor，已提交历史（isCommitDiff）走只读 CodeDiffView 且不传入 saveContent
 	assert.match(viewer, /<MonacoDiffEditor/);
 	assert.match(viewer, /<CodeDiffView/);
-	assert.match(workbench, /saveContent=\{props\.gitDiff\.isCommitDiff \? undefined : props\.saveContent\}/);
+	assert.match(workbench, /saveContent=\{tab\.allowSave && !tab\.isCommitDiff \? props\.saveContent : undefined\}/);
+	assert.match(workbench, /isCommitDiff=\{tab\.isCommitDiff\}/);
 	assert.doesNotMatch(viewer, /Edit3/);
 	assert.doesNotMatch(viewer, /PencilOff/);
 	assert.doesNotMatch(viewer, /setReadOnly/);
@@ -47,12 +48,13 @@ test("FileDiffViewer: read-only tab can only be unlocked through an explicit con
 	// 确认后只调宿主回调，不允许 FileDiffViewer 自己伪造保存能力
 	assert.match(viewer, /props\.onRequestEditable\?\.\(\)/);
 
-	// 宿主侧只翻目标 tab 的 allowSave，不偷偷给项目外路径补 scope（否则等于把写权限放宽到任意路径）
+	// 宿主侧只翻目标 tab 的 allowSave，不偷偷给项目外路径补 scope（否则等于把写权限放宽到任意路径），且禁止解锁 Git Diff tab
 	assert.match(hook, /const allowSaveEditorTab = useCallback\(\(tabId: string\) => \{/);
+	assert.match(hook, /if \(!target \|\| target\.allowSave \|\| target\.isCommitDiff \|\| target\.isGitDiff\) return;/);
 	assert.match(hook, /setEditorTabs\(prev\.map\(\(tab\) => \(tab\.id === tabId \? \{ \.\.\.tab, allowSave: true \} : tab\)\)\)/);
 	assert.match(hook, /allowSaveEditorTab,/);
-	// 接线：只有 allowSave=false 的 tab 才拿得到解锁回调
-	assert.match(workbench, /onRequestEditable=\{tab\.allowSave \|\| !props\.onAllowSaveTab \? undefined :/);
+	// 接线：只有非 Git Diff 且 allowSave=false 的 tab 才拿得到解锁回调
+	assert.match(workbench, /onRequestEditable=\{isGitDiff \|\| tab\.allowSave \|\| !props\.onAllowSaveTab \? undefined :/);
 	assert.match(workbench, /props\.onAllowSaveTab\?\.\(tab\.id\)/);
 	assert.match(app, /onAllowSaveTab=\{allowSaveEditorTab\}/);
 });

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAtom, useSetAtom } from "jotai";
-import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCircle2, ChevronDown, ChevronsDownUp, ChevronsUpDown, FileCode2, FolderGit2, GitBranch, GitCommitHorizontal, List, ListTree, Loader2, Plus, RefreshCw, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCircle2, ChevronDown, ChevronsDownUp, ChevronsUpDown, FileCode2, GitBranch, GitCommitHorizontal, List, ListTree, Loader2, Plus, RefreshCw, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "../ui-shadcn/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../ui-shadcn/alert-dialog";
 import { LOCAL_GIT_AUTO_REFRESH, useGitAutoRefresh, type GitAutoRefreshCapabilities } from "../../hooks/git/useGitAutoRefresh";
@@ -30,6 +30,7 @@ import { localGitOperationErrorText } from "../../utils/gitErrorPresentation";
 import { normalizeGitCapabilities, SHARED_GIT_BANNER_ITEM_IDS } from "../../utils/remoteGitCapabilityView";
 import { RemoteGitCapabilityBanner } from "../workspace/RemoteGitCapabilityBanner";
 import { GitInlineErrorNotice } from "./git/GitInlineErrorNotice";
+import { GitRepoCollapseButton } from "./git/GitRepoCollapseButton";
 import { BRANCH_BAR_HEIGHT } from "./git/gitPaneLayout";
 import { useGitBranchDropdown } from "./git/useGitBranchDropdown";
 import { useGitStatusRefresh } from "./git/useGitStatusRefresh";
@@ -212,6 +213,7 @@ export function GitPanel(props: GitPanelProps) {
 	const [groups, setGroups] = useState<GitResourceGroups>(EMPTY_GROUPS);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [repoCollapsed, setRepoCollapsed] = useState(false);
 	const commitInputRef = useRef<HTMLTextAreaElement | null>(null);
 	/** 右键“粘贴”在光标处插入文本：受控组件用 setRangeText 不触发 onChange，
 	 *  手动拼 next 值 + 恢复光标位置（rAF 等重渲染后再定位） */
@@ -731,12 +733,7 @@ export function GitPanel(props: GitPanelProps) {
 					{/* 当前分支 + 切换下拉：无边框、宽度收窄，把空间留给仓库名和提交区。 */}
 					<div className={`flex shrink-0 items-center gap-1 border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] px-2${layout === "changesOnly" ? " py-1" : " py-1.5"}`} ref={branchBarRef}>
 						{props.branchBarExtra}
-						{layout === "changesOnly" && props.repositoryLabel && (
-							<div className="flex min-w-0 flex-1 items-center gap-1 text-xs font-semibold text-[var(--git-panel-fg)]" title={props.repositoryLabel}>
-								<FolderGit2 size={13} className="shrink-0 text-muted-foreground" />
-								<span className="min-w-0 truncate">{props.repositoryLabel}</span>
-							</div>
-						)}
+						{layout === "changesOnly" && props.repositoryLabel && <GitRepoCollapseButton label={props.repositoryLabel} collapsed={repoCollapsed} onToggle={() => setRepoCollapsed((collapsed) => !collapsed)} />}
 						{showToolbarBtn("branch") && (
 							<Button
 								ref={branchTriggerRef}
@@ -854,74 +851,76 @@ export function GitPanel(props: GitPanelProps) {
 							{repoSyncToolbar}
 						</div>
 					</div>
-					<section
-						id={`git-pane-${paneIdPrefix}-changes`}
-						className={`flex min-h-0 flex-col overflow-hidden border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] last:border-b-0${layout === "changesOnly" ? " flex-[0_0_auto]" : paneState.open.changes ? " h-[calc(var(--git-pane-height)+32px)] flex-[0_0_auto]" : " h-[32px] flex-[0_0_auto]"}`}
-						style={layout === "changesOnly" ? undefined : paneStyle("changes")}
-					>
-						{layout !== "changesOnly" && (
-							<PaneHeader id={`${paneIdPrefix}-changes`} title={t("git.changes")} open={paneState.open.changes} onToggle={() => togglePane("changes")}>
-								{changesViewToolbar}
-							</PaneHeader>
-						)}
-						{(layout === "changesOnly" || paneState.open.changes) && (
-							<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-								{gitNotInstalled ? (
-									<div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-										{/* 未装 git 的空状态用统一的 lucide 矢量图标（三角警示 + 弱化色），弃用 emoji ⚡（跨平台字形不稳、显糙） */}
-										<TriangleAlert aria-hidden size={32} strokeWidth={1.5} className="text-text-tertiary" />
-										<div className="text-sm font-semibold text-text-primary">{t("git.gitNotInstalled")}</div>
-										<div className="max-w-[360px] text-xs leading-[22px] text-text-tertiary">{t("git.gitNotInstalledDesc")}</div>
-									</div>
-								) : notAGitRepo ? (
-									<div className="flex flex-col items-center gap-4 px-4 py-8 text-center">
-										<div className="text-control leading-[22px] text-[var(--git-desc-fg)]">{t("git.notAGitRepo")}</div>
-										<Button type="button" variant="ghost" size="sm" className=" h-auto px-2 text-control" disabled={initializing} onClick={() => void doInitRepo()}>
-											{initializing ? <Loader2 size={14} className="animate-pideck-spin" /> : t("git.initRepo")}
-										</Button>
-									</div>
-								) : commitBoxOpen ? (
-									<div className="flex shrink-0 flex-col gap-2 border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] px-3 pt-2 pb-3">
-										<GitCommitMessageInput inputRef={commitInputRef} currentBranch={props.currentBranch} value={commitMessage} onChange={setCommitMessage} onSubmit={() => void doCommit()} onPaste={pasteCommitClipboard} />
-										<div className="flex items-stretch gap-1">
-											{/* AI 摘要钮与「提交」同组同高（32px）：outline 白卡与上方提交框同语言 */}
-											<Button
-												type="button"
-												variant="outline"
-												size="icon"
-												className="size-8 shrink-0 text-text-secondary shadow-none hover:text-text-primary"
-												title={commitGenLoading ? t("git.generateCommitMessageProgress") : t("git.generateCommitMessage")}
-												aria-label={t("git.generateCommitMessage")}
-												disabled={commitGenLoading || mutating}
-												onClick={() => void runGenerateCommitMessage()}
-											>
-												{commitGenLoading ? <Loader2 size={14} className="animate-pideck-spin" /> : <Sparkles size={14} />}
-											</Button>
-											<Button variant="default" className="git-commit-btn min-w-0 flex-1" loading={committing} disabled={!canCommit} onClick={() => void doCommit()}>
-												{committing ? t("git.committing") : t("git.commit")}
+					{!(layout === "changesOnly" && repoCollapsed) && (
+						<section
+							id={`git-pane-${paneIdPrefix}-changes`}
+							className={`flex min-h-0 flex-col overflow-hidden border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] last:border-b-0${layout === "changesOnly" ? " flex-[0_0_auto]" : paneState.open.changes ? " h-[calc(var(--git-pane-height)+32px)] flex-[0_0_auto]" : " h-[32px] flex-[0_0_auto]"}`}
+							style={layout === "changesOnly" ? undefined : paneStyle("changes")}
+						>
+							{layout !== "changesOnly" && (
+								<PaneHeader id={`${paneIdPrefix}-changes`} title={t("git.changes")} open={paneState.open.changes} onToggle={() => togglePane("changes")}>
+									{changesViewToolbar}
+								</PaneHeader>
+							)}
+							{(layout === "changesOnly" || paneState.open.changes) && (
+								<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+									{gitNotInstalled ? (
+										<div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+											{/* 未装 git 的空状态用统一的 lucide 矢量图标（三角警示 + 弱化色），弃用 emoji ⚡（跨平台字形不稳、显糙） */}
+											<TriangleAlert aria-hidden size={32} strokeWidth={1.5} className="text-text-tertiary" />
+											<div className="text-sm font-semibold text-text-primary">{t("git.gitNotInstalled")}</div>
+											<div className="max-w-[360px] text-xs leading-[22px] text-text-tertiary">{t("git.gitNotInstalledDesc")}</div>
+										</div>
+									) : notAGitRepo ? (
+										<div className="flex flex-col items-center gap-4 px-4 py-8 text-center">
+											<div className="text-control leading-[22px] text-[var(--git-desc-fg)]">{t("git.notAGitRepo")}</div>
+											<Button type="button" variant="ghost" size="sm" className=" h-auto px-2 text-control" disabled={initializing} onClick={() => void doInitRepo()}>
+												{initializing ? <Loader2 size={14} className="animate-pideck-spin" /> : t("git.initRepo")}
 											</Button>
 										</div>
-										{commitGenLoading && <Progress value={commitGenProgress} className="h-1" aria-label={t("git.generateCommitMessageProgress")} />}
-									</div>
-								) : null}
+									) : commitBoxOpen ? (
+										<div className="flex shrink-0 flex-col gap-2 border-b border-[var(--git-panel-border)] bg-[var(--git-panel-bg)] px-3 pt-2 pb-3">
+											<GitCommitMessageInput inputRef={commitInputRef} currentBranch={props.currentBranch} value={commitMessage} onChange={setCommitMessage} onSubmit={() => void doCommit()} onPaste={pasteCommitClipboard} />
+											<div className="flex items-stretch gap-1">
+												{/* AI 摘要钮与「提交」同组同高（32px）：outline 白卡与上方提交框同语言 */}
+												<Button
+													type="button"
+													variant="outline"
+													size="icon"
+													className="size-8 shrink-0 text-text-secondary shadow-none hover:text-text-primary"
+													title={commitGenLoading ? t("git.generateCommitMessageProgress") : t("git.generateCommitMessage")}
+													aria-label={t("git.generateCommitMessage")}
+													disabled={commitGenLoading || mutating}
+													onClick={() => void runGenerateCommitMessage()}
+												>
+													{commitGenLoading ? <Loader2 size={14} className="animate-pideck-spin" /> : <Sparkles size={14} />}
+												</Button>
+												<Button variant="default" className="git-commit-btn min-w-0 flex-1" loading={committing} disabled={!canCommit} onClick={() => void doCommit()}>
+													{committing ? t("git.committing") : t("git.commit")}
+												</Button>
+											</div>
+											{commitGenLoading && <Progress value={commitGenProgress} className="h-1" aria-label={t("git.generateCommitMessageProgress")} />}
+										</div>
+									) : null}
 
-								{error && <GitInlineErrorNotice variant="changes" message={error} className="flex min-h-[22px] shrink-0 items-center gap-1 px-2 text-control text-[var(--git-conflict)]" icon={<TriangleAlert size={13} aria-hidden="true" className="shrink-0" />} />}
-								{!loading && total === 0 && !error && (
-									/* 工作区干净的完成态：勾图标 + 文案，替代裸一行灰字（用户需要一眼确认「没有待处理」而不是「加载失败」） */
-									<div className="git-status-msg flex min-h-[22px] shrink-0 items-center gap-1 px-2 text-control text-[var(--git-desc-fg)]">
-										<CheckCircle2 size={13} aria-hidden="true" className="shrink-0" />
-										{t("git.noPendingChanges")}
-									</div>
-								)}
+									{error && <GitInlineErrorNotice variant="changes" message={error} className="flex min-h-[22px] shrink-0 items-center gap-1 px-2 text-control text-[var(--git-conflict)]" icon={<TriangleAlert size={13} aria-hidden="true" className="shrink-0" />} />}
+									{!loading && total === 0 && !error && (
+										/* 工作区干净的完成态：勾图标 + 文案，替代裸一行灰字（用户需要一眼确认「没有待处理」而不是「加载失败」） */
+										<div className="git-status-msg flex min-h-[22px] shrink-0 items-center gap-1 px-2 text-control text-[var(--git-desc-fg)]">
+											<CheckCircle2 size={13} aria-hidden="true" className="shrink-0" />
+											{t("git.noPendingChanges")}
+										</div>
+									)}
 
-								{/* 变更区：三组共用 VirtualStack，避免大量文件拖慢渲染；changesOnly 由外层仓库列表滚动，
+									{/* 变更区：三组共用 VirtualStack，避免大量文件拖慢渲染；changesOnly 由外层仓库列表滚动，
 								不能阻断滚动链，否则自身无溢出时滚轮无法传给外层。 */}
-								<div ref={changesScrollRef} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]${layout === "changesOnly" ? "" : " overscroll-contain"}`}>
-									<ChangesGroupsStack scrollRef={changesScrollRef} groups={changeGroupSpecs} viewMode={changesViewMode} collapsedDirs={collapsedChangeDirs} onToggleDir={toggleChangeDir} mutating={mutating || committing} onOpenWorkspaceFileDiff={props.onOpenWorkspaceFileDiff} projectRoot={props.projectRoot} />
+									<div ref={changesScrollRef} className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]${layout === "changesOnly" ? "" : " overscroll-contain"}`}>
+										<ChangesGroupsStack scrollRef={changesScrollRef} groups={changeGroupSpecs} viewMode={changesViewMode} collapsedDirs={collapsedChangeDirs} onToggleDir={toggleChangeDir} mutating={mutating || committing} onOpenWorkspaceFileDiff={props.onOpenWorkspaceFileDiff} projectRoot={props.projectRoot} />
+									</div>
 								</div>
-							</div>
-						)}
-					</section>
+							)}
+						</section>
+					)}
 				</>
 			)}
 

@@ -2595,16 +2595,17 @@ select:focus-visible {
   backdrop-filter: blur(18px) saturate(1.3);
 }
 /* 壁纸模式下菜单与下拉浮层（更多操作 DropdownMenu / 右键 ContextMenu / Select / Popover）
-   与设置页、侧栏保持同一面板透明度，并叠加磨砂模糊保证菜单项清晰可读。 */
+   使用高遮挡磨砂玻璃（≥68% 基色 + 28px 背景模糊），既融合壁纸色调又彻底遮住下层文字防止重叠。
+   注意：不要手写位于标准属性之后的 -webkit-backdrop-filter，否则 LightningCSS 压缩时会丢弃标准
+   backdrop-filter 只留前缀版，导致 Electron/Chromium 中完全没有模糊效果。 */
 :root[data-bg-image="on"] [data-slot="dropdown-menu-content"],
 :root[data-bg-image="on"] [data-slot="dropdown-menu-sub-content"],
 :root[data-bg-image="on"] [data-slot="context-menu-content"],
 :root[data-bg-image="on"] [data-slot="context-menu-sub-content"],
 :root[data-bg-image="on"] [data-slot="select-content"],
 :root[data-bg-image="on"] [data-slot="popover-content"] {
-  --color-bg-popover: color-mix(in srgb, var(--wallpaper-base, var(--color-bg-app)) var(--wallpaper-panel-alpha, 30%), transparent);
-  backdrop-filter: blur(18px) saturate(1.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  --color-bg-popover: color-mix(in srgb, var(--wallpaper-base, var(--color-bg-app)) max(68%, var(--wallpaper-panel-alpha, 30%)), transparent);
+  backdrop-filter: blur(28px) saturate(1.35);
 }/* 工作台大弹框（Pi 配置管理 / 设置 / 项目资源 / 环境管理）：只做内部透明化，
    透明度走通用弹窗基线，不再单独降档。此前它们跟随面板档（背景图可见度 80%
    → 仅 30% 不透明），弹窗下方的正文会透进设置内容、文字与下层互相穿透，
@@ -2628,7 +2629,6 @@ select:focus-visible {
 :root[data-bg-image="on"] .logo-mark-framed {
   background: color-mix(in srgb, var(--wallpaper-base, var(--color-bg-app)) 32%, transparent);
   backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
   border: 1px solid color-mix(in srgb, var(--color-text-primary) 24%, transparent);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.24),

@@ -21,17 +21,31 @@ function editorHarness() {
 	return { render, open };
 }
 
-test("opening and dismissing Git Diff retains the dirty editor instance in tab navigation", () => {
+test("opening and dismissing Git Diff retains both dirty and clean document tabs", () => {
 	const { open, render } = editorHarness();
-	const id = open("edited.txt");
-	render().markEditorTabDirty(id, true);
-	open("clean.txt");
-	render().showGitDiff({ projectId: "p", filePath: "diff.txt" });
-	assert.ok(render().editorTabs.some((tab) => tab.id === id));
+	const dirtyId = open("edited.txt");
+	render().markEditorTabDirty(dirtyId, true);
+	const cleanId = open("clean.txt");
+	render().showGitDiff({ projectId: "p", target: { projectId: "p", relativePath: "diff.txt" }, filePath: "diff.txt", originalContent: "a", modifiedContent: "b", label: "diff.txt (Changes)" });
+	assert.ok(render().editorTabs.some((tab) => tab.id === dirtyId));
+	assert.ok(render().editorTabs.some((tab) => tab.id === cleanId));
+	assert.equal(render().gitDrawerDiff.filePath, "diff.txt");
+	assert.equal(render().editorTabs.length, 3);
+	const diffTabId = render().activeTabId;
+	// 切换回文档 tab 不关闭 Git Diff tab
+	render().selectEditorTab(cleanId);
+	assert.equal(render().activeTabId, cleanId);
+	assert.equal(render().gitDrawerDiff, null);
+	assert.ok(render().editorTabs.some((tab) => tab.id === diffTabId));
+	// 再切回 Git Diff tab 并关闭它，只关当前 diff tab，文档 tab 全部保留
+	render().selectEditorTab(diffTabId);
+	assert.equal(render().gitDrawerDiff.filePath, "diff.txt");
 	render().closeGitDiff();
-	assert.equal(render().activeTabId, id);
-	assert.equal(render().isEditorTabDirty(id), true);
-	assert.equal(render().editorTabs.length, 1);
+	assert.equal(render().gitDrawerDiff, null);
+	assert.equal(render().isEditorTabDirty(dirtyId), true);
+	assert.equal(render().editorTabs.length, 2);
+	assert.ok(render().editorTabs.some((tab) => tab.id === dirtyId));
+	assert.ok(render().editorTabs.some((tab) => tab.id === cleanId));
 });
 
 test("tab eviction skips unsaved editors and allows temporary overflow when every candidate is dirty", () => {
@@ -52,14 +66,36 @@ test("tab eviction skips unsaved editors and allows temporary overflow when ever
 	assert.ok(!retained.includes(ids[1]) && !retained.includes(clean));
 });
 
-test("Git Diff still replaces saved tabs in tab navigation", () => {
-	const { open, render } = editorHarness();
-	open("saved.txt");
-	render().showGitDiff({ projectId: "p", filePath: "diff.txt" });
-	assert.equal(render().gitDrawerDiff.filePath, "diff.txt");
-	assert.equal(render().editorTabs.length, 0);
-	assert.equal(render().activeTabId, null);
-	render().closeGitDiff();
-	assert.equal(render().gitDrawerDiff, null);
-	assert.equal(render().activeTabId, null);
+test("same file view, workspace diff, and commit diff coexist as independent tabs", () => {
+	const { render } = editorHarness();
+	render().viewFilePath({ projectId: "p", relativePath: "README.md" }, "permanent");
+	const docTabId = render().activeTabId;
+	render().showGitDiff({
+		projectId: "p",
+		target: { projectId: "p", relativePath: "README.md" },
+		filePath: "README.md",
+		originalContent: "v1",
+		modifiedContent: "v2",
+		label: "README.md (Changes)",
+	});
+	const wsDiffTabId = render().activeTabId;
+	render().showGitDiff({
+		projectId: "p",
+		target: { projectId: "p", relativePath: "README.md" },
+		filePath: "README.md",
+		originalContent: "v0",
+		modifiedContent: "v1",
+		label: "README.md (abc1234)",
+		isCommitDiff: true,
+	});
+	const commitDiffTabId = render().activeTabId;
+	assert.equal(render().editorTabs.length, 3);
+	assert.equal(new Set([docTabId, wsDiffTabId, commitDiffTabId]).size, 3);
+	assert.equal(render().editorTabs.find((tab) => tab.id === wsDiffTabId).allowSave, true);
+	assert.equal(render().editorTabs.find((tab) => tab.id === commitDiffTabId).allowSave, false);
+	// 打开新文档也不关闭已有 Git Diff tab
+	render().viewFilePath({ projectId: "p", relativePath: "other.md" }, "permanent");
+	assert.equal(render().editorTabs.length, 4);
+	assert.ok(render().editorTabs.some((tab) => tab.id === wsDiffTabId));
+	assert.ok(render().editorTabs.some((tab) => tab.id === commitDiffTabId));
 });

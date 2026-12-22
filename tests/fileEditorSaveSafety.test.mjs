@@ -122,7 +122,7 @@ function viewerHarness(initialProps = {}, find) {
 		},
 		stubs: {
 			react: { ...host.react, lazy: () => "L" + ++lazyId, Suspense: "suspense" },
-			jotai: { useSetAtom: () => setPreflight },
+			jotai: { useSetAtom: () => setPreflight, atom: (initial) => ({ init: initial }) },
 			...(find && { "../../utils/editorFindBridge": find.bridge }),
 			"../../i18n": { t: (key) => key },
 			"../../atoms/update-install-preflight": { updateInstallPreflightTasksAtom: {} },
@@ -490,6 +490,57 @@ test("保存被拒绝后展示可读错误并保留编辑内容和dirty，显式
 		assert.deepEqual(revisions, [sha256Revision(CRLF_DEFAULT), sha256Revision(CRLF_DEFAULT)]);
 		assert.equal(viewer.alert(), undefined);
 		assert.deepEqual(viewer.dirtyChanges, [true, false]);
+	} finally {
+		viewer.unmount();
+	}
+});
+
+test("可编辑 Diff：Git 返回归一化 LF 而磁盘是 CRLF 时，沿用磁盘原文与 CRLF 指纹避免误报冲突", async () => {
+	const viewer = viewerHarness({
+		mode: "diff",
+		isCommitDiff: false,
+		originalContent: "<template>one</template>\n<template>old</template>\n",
+		modifiedContent: "<template>one</template>\n<template>two</template>\n",
+		readContent: async () => CRLF_DEFAULT,
+	});
+	try {
+		viewer.render();
+		await viewer.settle();
+		await viewer.settle();
+		assert.equal(viewer.editor().props.modified, CRLF_DEFAULT);
+		assert.equal(viewer.editor().props.lineSeparator, "\r\n");
+		const edited = "<template>one</template>\r\n<template>two edited</template>\r\n";
+		viewer.editor().props.onChange(edited);
+		viewer.render();
+		await viewer.advance();
+		assert.equal(viewer.writes.length, 1);
+		assert.equal(viewer.writes[0][1], edited);
+		assert.equal(viewer.writes[0][3], sha256Revision(CRLF_DEFAULT));
+		assert.equal(viewer.alert(), undefined);
+	} finally {
+		viewer.unmount();
+	}
+});
+
+test("可编辑 Diff：磁盘内容与 modifiedContent 存在真实差异时，不静默替换并保留冲突基准", async () => {
+	const stagedSnapshot = "line1\nstaged\n";
+	const viewer = viewerHarness({
+		mode: "diff",
+		isCommitDiff: false,
+		originalContent: "line1\nhead\n",
+		modifiedContent: stagedSnapshot,
+		readContent: async () => "line1\nworking-tree\n",
+	});
+	try {
+		viewer.render();
+		await viewer.settle();
+		await viewer.settle();
+		assert.equal(viewer.editor().props.modified, stagedSnapshot);
+		viewer.editor().props.onChange("line1\nedited\n");
+		viewer.render();
+		await viewer.advance();
+		assert.equal(viewer.writes.length, 1);
+		assert.equal(viewer.writes[0][3], sha256Revision(stagedSnapshot));
 	} finally {
 		viewer.unmount();
 	}

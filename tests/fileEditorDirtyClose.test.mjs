@@ -16,7 +16,7 @@ import { rendererAppSource } from "./helpers/rendererAppSources.mjs";
  */
 
 const fileDiffViewer = readFileSync("src/renderer/src/components/app/FileDiffViewer.tsx", "utf8");
-const useFileEditor = readFileSync("src/renderer/src/hooks/useFileEditor.ts", "utf8");
+const useFileEditor = readFileSync("src/renderer/src/hooks/useFileEditor.ts", "utf8") + "\n" + readFileSync("src/renderer/src/hooks/useFileEditorTypes.ts", "utf8");
 const app = rendererAppSource;
 const workbenchContent = readFileSync("src/renderer/src/components/workspace/WorkbenchContent.tsx", "utf8");
 const zhCopy = readFileSync("src/renderer/src/i18n/rendererCopy.zh-CN.ts", "utf8");
@@ -47,10 +47,10 @@ test("useFileEditor：维护 dirtyEditorTabIds 集合，关闭 tab 时同步摘�
 test("App：三条关闭路径都过 requestCloseEditorTab gate（dirty → 确认框）", () => {
 	assert.match(app, /const\s+requestCloseEditorTab\s*=\s*\(id:\s*string\)\s*=>\s*closeEditorWithConfirmation\(/);
 	// closeWorkbenchTab（simple X）、onCloseEditorTab（tab 模式 X）、onCloseEditor（内容区关闭钮）
-	const closeWorkbench = app.slice(app.indexOf("const closeWorkbenchTab"), app.indexOf("const closeWorkbenchTab") + 400);
-	assert.match(closeWorkbench, /requestCloseEditorTab\(id\)/);
-	const editorTabClose = app.slice(app.indexOf("onCloseEditorTab="), app.indexOf("onCloseEditorTab=") + 300);
-	assert.match(editorTabClose, /requestCloseEditorTab\(tabId\)/);
+	const closeWorkbench = app.slice(app.indexOf("const closeWorkbenchTab"), app.indexOf("const closeWorkbenchTab") + 200);
+	assert.match(closeWorkbench, /requestCloseEditorTab/);
+	const editorTabClose = app.slice(app.indexOf("onCloseEditorTab="), app.indexOf("onCloseEditorTab=") + 200);
+	assert.match(editorTabClose, /requestCloseEditorTab/);
 	assert.ok(app.includes("onCloseEditor={requestCloseEditorTab}"), "内容区关闭与标签关闭应共用同一确认入口");
 });
 

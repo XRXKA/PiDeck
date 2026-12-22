@@ -1,6 +1,7 @@
 import type { ProjectFileAccessScope, ProjectFileTarget } from "../../../../shared/types";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
+import { resolveDiffModifiedContent } from "./fileDiffContent";
 import { t } from "../../i18n";
 import { ArrowLeft, Maximize, Minimize2, RefreshCw, Rows2, SquareSplitHorizontal, X, Eye, FileCode, Loader2, TriangleAlert, WrapText, ExternalLink } from "lucide-react";
 import { Button } from "../ui-shadcn/button";
@@ -238,6 +239,7 @@ export function FileDiffViewer(props: {
 		saveGenerationRef.current += 1;
 		savePendingRef.current = null;
 		saveReadyRef.current = false;
+		baselineRevisionRef.current = undefined;
 		if (saveTimerRef.current) {
 			clearTimeout(saveTimerRef.current);
 			saveTimerRef.current = null;
@@ -264,10 +266,7 @@ export function FileDiffViewer(props: {
 					setLoading(false);
 					return;
 				}
-				// 差异模式优先使用会话缓存原始内容（originalContent），
-				// 没有时降级到 Git HEAD；两者都无则左侧显示空（新增文件）。
-				// 修改后内容优先使用会话记录（modifiedContent），历史会话恢复时磁盘可能已变化。
-				const contentPromise = props.modifiedContent !== undefined ? Promise.resolve(props.modifiedContent) : props.readContent(fileAccessPath, maxFileSize, props.fileAccessScope);
+				const contentPromise = resolveDiffModifiedContent(props.readContent, fileAccessPath, maxFileSize, props.fileAccessScope, props.modifiedContent, canEditDiff);
 				const originalPromise = isDiffMode && props.originalContent !== undefined ? Promise.resolve(props.originalContent) : isDiffMode && props.readOriginalContent ? props.readOriginalContent(props.fileTarget).catch(() => "") : Promise.resolve("");
 				const [result, originalResult] = await Promise.all([contentPromise, originalPromise]);
 				if (!cancelled) {
@@ -286,11 +285,10 @@ export function FileDiffViewer(props: {
 					contentRef.current = result;
 					lineSeparatorRef.current = result.includes("\r\n") ? "\r\n" : "\n";
 					setContent(result);
-					// 自动保存基准快照：加载完成即视为「已落盘」状态，避免打开后无改动就触发写盘
 					lastSavedRef.current = result;
-					void contentRevision(result).then((revision) => {
-						if (!cancelled) baselineRevisionRef.current = revision;
-					});
+					const revision = await contentRevision(result);
+					if (cancelled) return;
+					baselineRevisionRef.current = revision;
 					setOriginal(originalResult);
 					// 空内容二次校验（仅绝对路径 + 查看/编辑模式）：主进程 readContent 对
 					// ENOENT 返回 ""（为「新建文件」流程保留的语义），死链直接渲染就是
@@ -354,9 +352,10 @@ export function FileDiffViewer(props: {
 		return () => {
 			cancelled = true;
 			saveReadyRef.current = false;
+			baselineRevisionRef.current = undefined;
 		};
 		// 监听历史 Diff 的两侧缓存；大小上限由下方 effect 单独处理，避免清理掉未保存编辑。
-	}, [props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.activeTabId, props.originalContent, props.modifiedContent, props.fileAccessScope?.projectId, isDiffMode, reloadNonce]);
+	}, [props.filePath, props.fileTarget?.projectId, props.fileTarget?.relativePath, props.activeTabId, props.originalContent, props.modifiedContent, props.fileAccessScope?.projectId, isDiffMode, canEditDiff, reloadNonce]);
 
 	useEffect(() => {
 		if (maxFileSize !== lastReadLimit.current && !dirtyRef.current) setReloadNonce((current) => current + 1);
