@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SidebarRemovalList, SidebarRemovalRow } from "./SidebarRemovalRow";
 import { ChevronDown, ChevronUp, Ellipsis, HatGlasses, Image as ImageIcon, Pin, Trash2 } from "lucide-react";
 import { useAtomValue } from "jotai";
@@ -24,6 +24,11 @@ import { SESSION_ROW_CLASS, SESSION_ROW_SELECTED_CLASS, ROW_MORE_ACTIONS_CLASS, 
 import { groupLinkedChildren, resolveBoundSession } from "./activitySessionsModel";
 import { ChildGroupToggle, SessionChildBranch, type SessionChildRowContext } from "./SessionChildRows";
 import { shouldHideGroupedSession } from "./sessionGroupsModel";
+import { buildProjectFolderTree, collectFolderedSessionIds, isSessionDragEvent, resolveDroppedSessionId, shouldHideFolderedSession } from "./sessionFoldersModel";
+import { SessionFolderRows } from "./SessionFolderRows";
+import { useSessionFolders } from "../../hooks/sidebar/useSessionFolders";
+import { desktopApi } from "../../desktopApi";
+import { showNotice } from "../../utils/notice";
 import { openSessionRowMenu } from "./sessionRowMenu";
 import { cn } from "../../lib/utils";
 import { SESSION_TAB_DRAG_MIME } from "../../utils/sessionSplitEdge";
@@ -90,26 +95,65 @@ export function SessionTree(props: {
 		const summary = sessionRecordToSummary(session);
 		return summary ? [summary] : [];
 	});
-	const summaries = filterSidebarSessions(allSummaries, filter)
+	const sessionFolders = useSessionFolders();
+	const hasProjectFolders = useMemo(() => sessionFolders.some((folder) => folder.projectId === props.project.id), [sessionFolders, props.project.id]);
+	const filteredSummaries = filterSidebarSessions(allSummaries, filter).filter((session) => !linkedChildIds.has(session.id));
+	const filteredDrafts = props.sessions
+		.filter((session) => session.status === "draft")
 		.filter((session) => !linkedChildIds.has(session.id))
-		.filter((session) => matchesSearch(`${session.name ?? ""}${session.preview}${session.filePath}`, search));
+		.filter((session) => filterSidebarSessions([session], filter).length > 0);
+	const summaries = filteredSummaries.filter((session) => matchesSearch(`${session.name ?? ""}${session.preview}${session.filePath}`, search));
+	const matchedDrafts = filteredDrafts.filter((session) => matchesSearch(session.title, search));
+	const { folderNodes, folderedSessionIds } = useMemo(() => {
+		if (!hasProjectFolders) return { folderNodes: [], folderedSessionIds: undefined as ReadonlySet<string> | undefined };
+		const availableIds = new Set<string>([...filteredSummaries.map((s) => s.id), ...filteredDrafts.map((s) => s.id)]);
+		const matchedIds = search ? new Set<string>([...summaries.map((s) => s.id), ...matchedDrafts.map((s) => s.id)]) : undefined;
+		const nodes = buildProjectFolderTree(sessionFolders, props.project.id, availableIds, {
+			matchedSessionIds: matchedIds,
+			searchQuery: search,
+		});
+		const ids = collectFolderedSessionIds(nodes);
+		return { folderNodes: nodes, folderedSessionIds: ids.size > 0 ? ids : undefined };
+	}, [hasProjectFolders, sessionFolders, props.project.id, filteredSummaries, filteredDrafts, summaries, matchedDrafts, search]);
 	// 已加入分组的会话不在项目列表重复出现（分组区已经在上面展示了它）。
 	// 搜索是「按名字找回会话」的入口，命中时两边都给，否则越搜越找不到。
 	const groupedHiddenSummaries = summaries.filter((session) => shouldHideGroupedSession(session.id, props.groupedSessionIds, search));
-	const visibleSummaries = summaries.filter((session) => !shouldHideGroupedSession(session.id, props.groupedSessionIds, search));
+	const visibleSummaries = summaries.filter((session) => !shouldHideGroupedSession(session.id, props.groupedSessionIds, search)).filter((session) => !shouldHideFolderedSession(session.id, folderedSessionIds, search));
 	const projectAgents = props.agents
 		.filter((agent) => agent.projectId === props.project.id)
 		// 已入组的会话连运行时 agent 行一起隐藏：历史行已被 shouldHideGroupedSession 收走，
 		// agent 行若不跟着收，任务跑起来后项目列表会再冒出一条同名行，看起来像分组没生效。
 		// 运行状态改由分组行展示（SessionGroupsSection 的 SessionRuntimeStatusDot）。
 		.filter((agent) => !shouldHideGroupedSession(agent.deckSessionId, props.groupedSessionIds, search));
+	const rootProjectAgents = projectAgents.filter((agent) => !shouldHideFolderedSession(agent.deckSessionId, folderedSessionIds, search));
 	const displayAgents = filterAgentsForSidebarDisplay({
 		// 子会话自己的运行时行也要一起收走（缺 deckSessionId 时按 runtime 绑定兜底），否则顶层会多出一条同名行。
-		agents: filterLinkedChildAgents(projectAgents, linkedChildIds, props.controller.catalog.runtimeBySessionId),
+		agents: filterLinkedChildAgents(rootProjectAgents, linkedChildIds, props.controller.catalog.runtimeBySessionId),
 		allSessions: allSummaries,
 		visibleSessions: visibleSummaries,
 		sources: filter,
 	});
+	const folderDisplay = useMemo(() => {
+		if (!folderedSessionIds) return undefined;
+		const folderSummaries = filteredSummaries.filter((s) => folderedSessionIds.has(s.id));
+		const folderAgents = filterAgentsForSidebarDisplay({
+			agents: filterLinkedChildAgents(
+				projectAgents.filter((agent) => Boolean(agent.deckSessionId && folderedSessionIds.has(agent.deckSessionId))),
+				linkedChildIds,
+				props.controller.catalog.runtimeBySessionId,
+			),
+			allSessions: allSummaries,
+			visibleSessions: folderSummaries,
+			sources: filter,
+		});
+		return getProjectAgentSessionDisplay({
+			agents: folderAgents,
+			sessions: folderSummaries,
+			visibleChildCount: Number.MAX_SAFE_INTEGER,
+			pinnedSessionIds: props.controller.pinnedSessionIds,
+			sortMode: props.controller.sessionSortMode,
+		});
+	}, [folderedSessionIds, filteredSummaries, projectAgents, linkedChildIds, props.controller.catalog.runtimeBySessionId, allSummaries, filter, props.controller.pinnedSessionIds, props.controller.sessionSortMode]);
 	const display = getProjectAgentSessionDisplay({
 		agents: displayAgents,
 		sessions: visibleSummaries,
@@ -121,12 +165,9 @@ export function SessionTree(props: {
 		const linked = resolveBoundSession(agent, props.sessions, props.controller.catalog.runtimeBySessionId) ?? (agent.sessionPath ? visibleSummaries.find((session) => session.filePath === agent.sessionPath) : undefined);
 		return linked?.id;
 	});
-	const draftSessions = props.sessions
-		.filter((session) => session.status === "draft")
+	const draftSessions = matchedDrafts
 		.filter((session) => !displayedSessionIds.has(session.id))
-		.filter((session) => !linkedChildIds.has(session.id))
-		.filter((session) => matchesSearch(session.title, search))
-		.filter((session) => filterSidebarSessions([session], filter).length > 0)
+		.filter((session) => !shouldHideFolderedSession(session.id, folderedSessionIds, search))
 		// 草稿不参与分组隐藏：草稿行的删除入口只在项目列表的草稿行/草稿菜单里，
 		// 分组行只会弹普通会话菜单（没有「删除草稿」）。
 		.sort((left, right) => compareSessionsForSortMode(left, right, props.controller.sessionSortMode));
@@ -139,8 +180,23 @@ export function SessionTree(props: {
 	 *  会被读成「收起 12 项」或一个时间戳（#491）。嵌套文案数字在句中（还有 12 个会话…），不拆。 */
 	const showMoreText = props.nested ? showMoreLabel : t("common.showMore");
 	const collapseLabel = t("app.projectCollapseChildren");
-	const hasRows = catalogLoading || draftSessions.length > 0 || display.visibleChildren.length > 0 || display.hiddenChildCount > 0;
+	const hasRows = catalogLoading || folderNodes.length > 0 || draftSessions.length > 0 || display.visibleChildren.length > 0 || display.hiddenChildCount > 0;
 	const [retainingExit, setRetainingExit] = useState(hasRows);
+	const [dragOverRoot, setDragOverRoot] = useState(false);
+	const folderItemBySessionId = useMemo(() => {
+		if (!folderDisplay) return null;
+		const map = new Map<string, ProjectChildItem>();
+		for (const item of folderDisplay.visibleChildren) {
+			if (item.type === "session") map.set(item.session.id, item);
+			else {
+				const linked = resolveBoundSession(item.agent, props.sessions, props.controller.catalog.runtimeBySessionId) ?? (item.agent.sessionPath ? filteredSummaries.find((s) => s.filePath === item.agent.sessionPath) : undefined);
+				if (linked) map.set(linked.id, item);
+			}
+		}
+		return map;
+	}, [folderDisplay, props.sessions, props.controller.catalog.runtimeBySessionId, filteredSummaries]);
+	const draftById = useMemo(() => (folderNodes.length > 0 ? new Map(filteredDrafts.map((session) => [session.id, session])) : null), [folderNodes.length, filteredDrafts]);
+	const projectSessionIds = useMemo(() => (folderNodes.length > 0 ? new Set(props.sessions.map((session) => session.id)) : null), [folderNodes.length, props.sessions]);
 	useEffect(() => {
 		if (hasRows) setRetainingExit(true);
 	}, [hasRows]);
@@ -403,49 +459,83 @@ export function SessionTree(props: {
 		);
 	};
 
+	const renderDraftRow = (session: SessionRecord) => {
+		const runtime = props.controller.catalog.runtimeBySessionId[session.id];
+		return (
+			<SidebarRemovalRow key={`draft:${session.id}`} itemId={session.id}>
+				<div className={cn("draft-session-row group/draft grid items-center gap-1", "grid-cols-[minmax(0,1fr)_2rem]")} onContextMenu={(event) => openDraftContext(event, session)}>
+					<SessionHoverCard session={session} title={session.title} projectName={props.project.name} status={runtime?.status} disabled={Boolean(props.controller.menu)}>
+						<button
+							type="button"
+							className={cn(sessionRowClass, "session-row draft-session-trigger", session.id === props.currentSessionId && selectedRowClass)}
+							onClick={() => openSession(session.id)}
+							onDoubleClick={props.actions.sessions.simpleNavigation ? undefined : () => openSession(session.id, "permanent")}
+							{...sessionDragProps(session.id)}
+						>
+							<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
+								<div className="conversation-title flex min-w-0 items-center gap-1">
+									{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={runtime?.status} sessionId={session.id} /> : <SessionRuntimeStatusDot status={runtime?.status} />}
+									{session.backend === "acp" ? <AcpBackendMark acpToolId={session.acpToolId} /> : <SessionBackendMark backend={session.backend} />}
+									<TitleScrollText text={session.title || t("common.untitled")} className="font-medium" />
+									{hasPendingAskForSession(session.id, sessionRuntimeUiById) && <PendingAskBadge count={1} />}
+									{session.sideTask && <SideTaskMark />}
+								</div>
+							</div>
+						</button>
+					</SessionHoverCard>
+					<Button variant="ghost" size="icon" className="draft-session-delete" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => void props.actions.sessions.deleteDraft(session)}>
+						<Trash2 size={14} aria-hidden="true" />
+					</Button>
+				</div>
+			</SidebarRemovalRow>
+		);
+	};
+
+	const renderFolderSession = (sessionId: string): ReactNode => {
+		const item = folderItemBySessionId?.get(sessionId);
+		if (item) return renderChild(item);
+		const draft = draftById?.get(sessionId);
+		if (draft) return renderDraftRow(draft);
+		return null;
+	};
+
+	const isOverFolderElement = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest("[data-session-folder-row]"));
+
 	return (
-		<div className={cn(props.nested ? "worktree-children m-0 border-0 bg-transparent p-0" : "session-card", "flex flex-col gap-0")}>
+		<div
+			className={cn(props.nested ? "worktree-children m-0 border-0 bg-transparent p-0" : "session-card", "flex flex-col gap-0 rounded-lg transition-colors", dragOverRoot && "bg-accent/10 ring-1 ring-primary/35")}
+			onDragOver={(event) => {
+				if (folderNodes.length === 0 || !isSessionDragEvent(event.dataTransfer) || isOverFolderElement(event.target)) {
+					if (dragOverRoot) setDragOverRoot(false);
+					return;
+				}
+				event.preventDefault();
+				event.dataTransfer.dropEffect = "move";
+				if (!dragOverRoot) setDragOverRoot(true);
+			}}
+			onDragLeave={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null) && dragOverRoot) setDragOverRoot(false);
+			}}
+			onDragEnd={() => {
+				if (dragOverRoot) setDragOverRoot(false);
+			}}
+			onDrop={(event) => {
+				if (dragOverRoot) setDragOverRoot(false);
+				if (!projectSessionIds || folderNodes.length === 0 || !isSessionDragEvent(event.dataTransfer) || isOverFolderElement(event.target)) return;
+				event.preventDefault();
+				const sessionId = resolveDroppedSessionId(event.dataTransfer, projectSessionIds);
+				if (!sessionId || !folderedSessionIds?.has(sessionId)) return;
+				void desktopApi.sessionFolders.moveSession({ projectId: props.project.id, sessionId, folderId: null }).catch((error) => showNotice(error instanceof Error ? error.message : t("sessionFolder.operationFailed"), 4000, "error"));
+			}}
+		>
 			<SidebarRemovalList
 				remainingIds={[...props.sessions.map((session) => session.id), ...projectAgents.map((agent) => agent.id)]}
 				onExitComplete={() => {
 					if (!hasRows) setRetainingExit(false);
 				}}
 			>
-				{draftSessions.map((session) => {
-					const runtime = props.controller.catalog.runtimeBySessionId[session.id];
-					return (
-						<SidebarRemovalRow key={`draft:${session.id}`} itemId={session.id}>
-							<div className={cn("draft-session-row group/draft grid items-center gap-1", "grid-cols-[minmax(0,1fr)_2rem]")} onContextMenu={(event) => openDraftContext(event, session)}>
-								<SessionHoverCard session={session} title={session.title} projectName={props.project.name} status={runtime?.status} disabled={Boolean(props.controller.menu)}>
-									<button
-										type="button"
-										className={cn(sessionRowClass, "session-row draft-session-trigger", session.id === props.currentSessionId && selectedRowClass)}
-										onClick={() => openSession(session.id)}
-										onDoubleClick={props.actions.sessions.simpleNavigation ? undefined : () => openSession(session.id, "permanent")}
-										{...sessionDragProps(session.id)}
-									>
-										<div className="conversation-body min-w-0 flex-1 transition-[padding-right] group-hover/row:pr-7 group-focus-within/row:pr-7">
-											<div className="conversation-title flex min-w-0 items-center gap-1">
-												{props.actions.sessions.simpleNavigation ? <SessionActivityIndicator status={runtime?.status} sessionId={session.id} /> : <SessionRuntimeStatusDot status={runtime?.status} />}
-												{/* 后端身份标放标题左侧（与顶部 Tab 一致）。 */}
-												{session.backend === "acp" ? <AcpBackendMark acpToolId={session.acpToolId} /> : <SessionBackendMark backend={session.backend} />}
-												{/* 草稿会话：选中背景仍保留，聚焦行也允许 hover 查看完整标题 */}
-												<TitleScrollText text={session.title || t("common.untitled")} className="font-medium" />
-												{/* 草稿会话同样按会话粒度标记待确认 ask。 */}
-												{hasPendingAskForSession(session.id, sessionRuntimeUiById) && <PendingAskBadge count={1} />}
-												{/* 侧边任务的草稿期也要认得出来：面板与左栏是同一会话，标记缺失会让人以为建了两条 */}
-												{session.sideTask && <SideTaskMark />}
-											</div>
-										</div>
-									</button>
-								</SessionHoverCard>
-								<Button variant="ghost" size="icon" className="draft-session-delete" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => void props.actions.sessions.deleteDraft(session)}>
-									<Trash2 size={14} aria-hidden="true" />
-								</Button>
-							</div>
-						</SidebarRemovalRow>
-					);
-				})}
+				{folderNodes.length > 0 && projectSessionIds && <SessionFolderRows key="session-folders" nodes={folderNodes} projectId={props.project.id} projectSessionIds={projectSessionIds} search={search} sessionRuntimeUiById={sessionRuntimeUiById} renderSessionById={renderFolderSession} />}
+				{draftSessions.map(renderDraftRow)}
 				{catalogLoading && (
 					<div key="catalog-loading" className="project-session-loading">
 						<div className="loader animate-pideck-spin" />

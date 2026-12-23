@@ -29,8 +29,8 @@ test("dropdown-stagger animation excludes the Radix popper wrapper", () => {
 	}
 });
 
-/** 前提守卫：菜单内容仍带 dropdown-stagger，且子菜单仍未走 Portal（排除条件不能删）。 */
-test("submenu content still renders inside the staggered menu content", () => {
+/** 守卫：菜单内容带 dropdown-stagger；子菜单走 Portal（避免被父菜单 overflow + backdrop-filter 裁切）。 */
+test("submenu content portals out of the staggered menu content", () => {
 	assert.match(dropdownMenu, /data-slot="dropdown-menu-content"[\s\S]{0,2000}?dropdown-stagger/);
-	assert.match(dropdownMenu, /function DropdownMenuSubContent\([\s\S]{0,400}?<DropdownMenuPrimitive\.SubContent/);
+	assert.match(dropdownMenu, /function DropdownMenuSubContent\([\s\S]{0,500}?<DropdownMenuPrimitive\.Portal>[\s\S]{0,200}?<DropdownMenuPrimitive\.SubContent/);
 });

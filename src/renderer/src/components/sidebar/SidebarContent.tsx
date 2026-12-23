@@ -5,6 +5,8 @@ import { AgentContextMenu, DraftSessionContextMenu, ProjectContextMenu, SessionC
 import { automationModuleHiddenAtom, pendingMessageJumpAtom, sessionRecordToSummary, sessionRecordsAtom, sidebarRevealProjectRequestAtom } from "../../atoms";
 import { hasPendingUpdateAtom, pendingAppUpdateAtom, pendingCatalogUpdateAtom, pendingPiUpdateAtom, updateStatusAtom } from "../../atoms/update-atoms";
 import { useAtomValue, useSetAtom } from "jotai";
+import { sessionFolderDialogAtom } from "../../atoms/session-folder-atoms";
+import { SessionFolderMoveSubmenu } from "./SessionFolderMoveMenu";
 import { isManagerSessionSummary, worktreeFamilyProjects } from "../../sessionManagerModel";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
@@ -190,6 +192,7 @@ export function SidebarContent(props: SidebarContentProps) {
 	// 侧栏相对时间刷新节拍：会话静置时没有别的渲染源，「n分钟」也得自己往前走。
 	// 只在本组件挂一次，行组件订阅同一个 atom。
 	useRelativeTimeTicker();
+	const setSessionFolderDialog = useSetAtom(sessionFolderDialogAtom);
 	const menu = controller.menu;
 	// 三个更新源 atom 必须无条件读取：不能用短路合并，否则任一更新源从 false 变 true
 	// 时会跳过后续 Hook，破坏 Hook 调用顺序。快照本体供角标 tooltip 清单取版本号。
@@ -508,13 +511,7 @@ export function SidebarContent(props: SidebarContentProps) {
 					/>
 				</section>
 			</div>
-			{/* 底栏 dock（beUI Dock）：设置/公告/反馈/主题切换收进浮动卡片，铺满底栏宽度
-          （w-full + justify-between 让四个动作均匀分布，侧栏最小宽 208px 时也不溢出）。
-          DockItem 只提供尺寸与居中容器，按钮本体仍是 shadcn ghost；四入口 hover 提示
-          统一走 styled Tooltip（side="right"/delay 300），不用原生 title——原生 title
-          会与 Tooltip 双弹且样式割裂（回归见 sidebarBottomButtons.test.mjs）。
-          行容器带 relative：首次解释气泡挂在整行上（左缘铺满行宽），不能寄生在 32px
-          的 DockItem 内——否则 224px 气泡会溢出侧栏左缘被裁剪（回归见 updateDotHintAnchor）。 */}
+			{/* 底栏 dock（beUI Dock） */}
 			{!props.isLanWeb && (
 				<div className="relative flex shrink-0 items-center px-2 pb-2 pt-1">
 					<UpdateDotHint hasPendingUpdate={hasPendingUpdate} onOpenSettings={() => props.onOpenSettings?.()} />
@@ -599,6 +596,10 @@ export function SidebarContent(props: SidebarContentProps) {
 					}}
 					onNewAnonymousSession={() => {
 						void actions.sessions.createAnonymous(menuProject.id);
+						controller.closeMenu();
+					}}
+					onCreateFolder={() => {
+						setSessionFolderDialog({ kind: "create", projectId: menuProject.id, parentId: null });
 						controller.closeMenu();
 					}}
 					onRevealProject={() => {
@@ -751,6 +752,7 @@ export function SidebarContent(props: SidebarContentProps) {
 							: undefined
 					}
 					isSessionFavorited={menuAgentSessionRecord && menuAgentSessionRecord.status !== "draft" && menu.pinnable !== false ? favorites.favoritedSessionIds.has(menuAgentSessionRecord.id) : false}
+					moveToFolder={menuAgentSessionRecord ? <SessionFolderMoveSubmenu projectId={menuAgentSessionRecord.projectId} sessionId={menuAgentSessionRecord.id} onDone={controller.closeMenu} /> : undefined}
 					onToggleSessionFavorite={
 						menuAgentSessionRecord && menuAgentSessionRecord.status !== "draft" && menu.pinnable !== false
 							? () => {
@@ -859,7 +861,7 @@ export function SidebarContent(props: SidebarContentProps) {
 				<DraftSessionContextMenu
 					menu={{ x: menu.x, y: menu.y }}
 					onClose={controller.closeMenu}
-					// 草稿会话同样给运行控制：不必先打开会话发消息就能启动 Agent
+					moveToFolder={<SessionFolderMoveSubmenu projectId={menuDraft.projectId} sessionId={menuDraft.id} onDone={controller.closeMenu} />}
 					runControl={buildSidebarRunControl(menuDraft.id, menuDraft.backend)}
 					onCloseAgent={
 						menuDraftBoundAgent
@@ -893,6 +895,7 @@ export function SidebarContent(props: SidebarContentProps) {
 							: undefined
 					}
 					isSessionFavorited={menu.pinnable ? favorites.favoritedSessionIds.has(menuSession.id) : false}
+					moveToFolder={<SessionFolderMoveSubmenu projectId={menuSession.projectId ?? menu.projectId} sessionId={menuSession.id} onDone={controller.closeMenu} />}
 					onToggleSessionFavorite={
 						menu.pinnable
 							? () => {

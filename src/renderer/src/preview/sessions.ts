@@ -5,7 +5,7 @@ import { now, projects, getSessions, noop } from "./fixtures";
 /**
  * 会话域桩：会话列表/运行时/用量统计，以及会话分组与会话关联。
  */
-export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageStats" | "sessionGroups" | "botGroups" | "linkedSessions"> {
+export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageStats" | "sessionGroups" | "sessionFolders" | "botGroups" | "linkedSessions"> {
 	return {
 		sessions: {
 			list: async () => getSessions(),
@@ -355,6 +355,18 @@ export function createSessionsPreview(): Pick<PiDesktopApi, "sessions" | "usageS
 			},
 			delete: async () => false,
 			reorder: async () => [],
+			onChanged: () => () => {},
+		},
+		sessionFolders: {
+			list: async () => [],
+			create: async () => {
+				throw new Error("preview stub");
+			},
+			rename: async () => {
+				throw new Error("preview stub");
+			},
+			delete: async () => [],
+			moveSession: async () => [],
 			onChanged: () => () => {},
 		},
 		botGroups: {

@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: 0ecb0f1e4fd5087cebb052d5ae9e39e4800cb3ad61836da8498fddc3661ab4a7（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: c908d329593475fab195c393f97c01432e875a44cc6c0e6b53083f7a0059529e（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -490,6 +490,25 @@ export const zhTW: Record<TranslationKey, string> = {
 	"sidebar.sessionGroups": "分組",
 	"sidebar.sessionGroupsEmpty": "組內沒有可用會話",
 	"sidebar.sessionsOnlyInGroups": "會話都在分組裡",
+	"sessionFolder.createFolder": "新建目錄",
+	"sessionFolder.createAction": "建立",
+	"sessionFolder.createSubfolder": "新建子目錄",
+	"sessionFolder.createTitle": "新建會話目錄",
+	"sessionFolder.createSubfolderTitle": "新建子目錄",
+	"sessionFolder.createDesc": "在當前專案下建立一個目錄，用於歸類整理會話。",
+	"sessionFolder.createSubfolderDesc": "將在「{parent}」下建立子目錄。",
+	"sessionFolder.renameTitle": "重新命名目錄",
+	"sessionFolder.renameDesc": "修改該會話目錄的顯示名稱。",
+	"sessionFolder.namePlaceholder": "輸入目錄名稱",
+	"sessionFolder.deleteFolder": "刪除目錄",
+	"sessionFolder.deleteTitle": "刪除會話目錄",
+	"sessionFolder.deleteMessage": "確認刪除目錄「{name}」嗎？目錄內的會話會移回專案根目錄，子目錄會上移一級，不會刪除任何會話。",
+	"sessionFolder.moveToFolder": "移動到目錄",
+	"sessionFolder.moveOutToRoot": "移出目錄（回到根目錄）",
+	"sessionFolder.createAndMove": "新建目錄並移入…",
+	"sessionFolder.empty": "暫無會話",
+	"sessionFolder.maxDepthReached": "目錄巢狀層級已達上限",
+	"sessionFolder.operationFailed": "目錄操作失敗",
 	"sidebar.childGroupLinked": "關聯會話",
 	"sidebar.childGroupAgents": "子智慧體",
 	"sidebar.childGroupToggle": "展開或收起{group}（{count}）",

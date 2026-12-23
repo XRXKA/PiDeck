@@ -15,6 +15,7 @@ import {
 	Filter,
 	Fingerprint,
 	Folder,
+	FolderPlus,
 	FolderSearch,
 	GitBranch,
 	Link2,
@@ -677,6 +678,7 @@ export function ProjectContextMenu(props: {
 	onClose: () => void;
 	onNewSession: () => void;
 	onNewAnonymousSession: () => void;
+	onCreateFolder?: () => void;
 	onRevealProject: () => void;
 	onOpenWithEditor: () => void;
 	onImportCodexSessions: () => void;
@@ -714,13 +716,12 @@ export function ProjectContextMenu(props: {
 	onSetSessionSortMode?: (mode: SessionSortModeId) => void;
 	/** worktree 子项目删除必须走 Git worktree 清理流程，不能只移除目录记录。 */
 	onRemoveWorktree?: () => void;
-	/** 聊天项目目录设置（仅内置 Chat 项目展示；调整会话存储目录，主进程校验不与已注册项目重叠）。 */
+	/** 聊天项目目录设置（仅内置 Chat 项目展示）。 */
 	onChatSettings?: () => void;
 }) {
 	const isWorktreeEnabled = props.menu.project.worktreeEnabled ?? false;
 	return (
 		<MenuShell x={props.menu.x} y={props.menu.y} onClose={props.onClose} className="min-w-56">
-			{/* 新建：把原先项目行上的 + 下拉并入「⋯」菜单，收敛为统一的总操作入口 */}
 			<DropdownMenuLabel>{t("menu.group.create")}</DropdownMenuLabel>
 			<DropdownMenuItem onSelect={props.onNewSession}>
 				<SquarePen className="size-3.5" aria-hidden="true" />
@@ -730,6 +731,12 @@ export function ProjectContextMenu(props: {
 				<UserPlus className="size-3.5" aria-hidden="true" />
 				{t("app.newAnonymousSession")}
 			</DropdownMenuItem>
+			{props.onCreateFolder && (
+				<DropdownMenuItem onSelect={props.onCreateFolder}>
+					<FolderPlus className="size-3.5" aria-hidden="true" />
+					{t("sessionFolder.createFolder")}
+				</DropdownMenuItem>
+			)}
 			<DropdownMenuSeparator />
 			{/* 打开/定位：使用频率最高的入口置顶（定位、换编辑器、复制路径） */}
 			<DropdownMenuLabel>{t("menu.group.open")}</DropdownMenuLabel>
@@ -963,32 +970,23 @@ export function AgentContextMenu(props: {
 	onRename: () => void;
 	isPinned?: boolean;
 	onTogglePinned?: () => void;
-	/** 会话收藏态与开关（入口与置顶同级）。 */
 	isSessionFavorited?: boolean;
 	onToggleSessionFavorite?: () => void;
+	moveToFolder?: ReactNode;
 	onExport: () => void;
 	onCopySession: () => void;
 	onCopySessionFilePath: () => void;
-	/** 打开 RPC 日志：未开启时先开启记录，再弹“已打开”提醒框（含查看入口） */
 	onOpenRpcLogging?: () => void;
-	/** 切换式 RPC 日志开关（SidebarContent 当前实现），与 onOpenRpcLogging 兼容共存 */
 	onToggleRpcLogging?: () => void;
-	/** 未启动（无 live runtime）的 agent 不能开启记录：菜单项置灰并给出说明 */
 	rpcToggleDisabled?: boolean;
 	isRpcLogging?: boolean;
-	/** 打开实时日志查看弹窗（仅开启记录后可用） */
 	onOpenLogs?: () => void;
 	onOpenSessionFile?: () => void;
-	/** 运行控制（全状态：启动/停止/重启/重载，能力由调用方按状态算好）。 */
 	runControl?: SidebarRunControl;
-	/** 打开当前 agent 对应会话的代理设置弹框（网络代理）；宿主在 App 层。 */
 	onOpenProxySetting?: () => void;
-	/** 在该 agent 对应会话所属项目新建一条侧边任务（右侧抽屉「侧边任务」面板承载）。 */
 	onCreateSideTask?: () => void;
 	onCloseAgent: () => void;
-	/** 运行中也可删：主进程先停后删，不必先关 Agent。 */
 	onDeleteSession?: () => void;
-	/** 这条会话是**远端记录**（ssh locator）：删除只能移除本机记录，远端文件保留（文案如实）。 */
 	isRemoteSession?: boolean;
 }) {
 	const busy = Boolean(props.actionLoading);
@@ -1010,6 +1008,7 @@ export function AgentContextMenu(props: {
 					{t(props.isSessionFavorited ? "favorites.unsaveSession" : "favorites.saveSession")}
 				</DropdownMenuItem>
 			)}
+			{props.moveToFolder}
 			{/* 侧边任务：与历史会话菜单同源入口，项目归属由宿主按 agent 对应会话算好。 */}
 			{props.onCreateSideTask && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onCreateSideTask}>
@@ -1093,12 +1092,14 @@ export function DraftSessionContextMenu(props: {
 	onClose: () => void;
 	/** 草稿会话也能直接启动 Agent（不必先打开会话发消息）——全状态可操作的补齐点。 */
 	runControl?: SidebarRunControl;
+	moveToFolder?: ReactNode;
 	/** 关闭 Agent：草稿会话仍持有绑定（含 error/closed 终态）时由宿主注入，理由同 SessionContextMenu。 */
 	onCloseAgent?: () => void;
 	onDelete: () => void;
 }) {
 	return (
 		<MenuShell x={props.menu.x} y={props.menu.y} onClose={props.onClose}>
+			{props.moveToFolder}
 			{props.runControl && (
 				<>
 					<SidebarRunControlItems runControl={props.runControl} />
@@ -1129,39 +1130,26 @@ export function SessionContextMenu(props: {
 	onRename: () => void;
 	isPinned?: boolean;
 	onTogglePinned?: () => void;
-	/** 会话收藏态与开关（入口与置顶同级）。 */
 	isSessionFavorited?: boolean;
 	onToggleSessionFavorite?: () => void;
+	moveToFolder?: ReactNode;
 	onExport: () => void;
 	onCopySession: () => void;
 	onCopySessionFilePath: () => void;
 	onOpenSessionFile?: () => void;
-	/** 运行控制（全状态：启动/停止/重启/重载，能力由调用方按状态算好）。 */
 	runControl?: SidebarRunControl;
-	/** 打开会话代理设置弹框（菜单项「会话代理」） */
 	onOpenProxySetting?: () => void;
-	/** 在该会话所属项目新建一条侧边任务（右侧抽屉「侧边任务」面板承载）；undefined 时隐藏入口 */
 	onCreateSideTask?: () => void;
-	/** 会话是否有文件路径（DSH 会话无 pi 会话文件：隐藏「复制路径/打开文件」） */
 	hasFilePath?: boolean;
-	/** RPC 日志菜单组（与 AgentContextMenu 同语义）：仅会话有 live runtime 时显示 */
 	canRpcLog?: boolean;
 	rpcToggleDisabled?: boolean;
 	isRpcLogging?: boolean;
-	/** 打开 RPC 日志：未开启时先开启记录，再弹“已打开”提醒框（含查看入口） */
 	onOpenRpcLogging?: () => void;
-	/** 切换式 RPC 日志开关（SidebarContent 当前实现），与 onOpenRpcLogging 兼容共存 */
 	onToggleRpcLogging?: () => void;
 	onOpenLogs?: () => void;
-	/**
-	 * 关闭 Agent：会话行仍持有绑定（含 error/closed 终态）时由宿主注入。
-	 * 终态绑定不满足 RPC 日志的 live 判据，但报错态恰恰是最需要关闭入口的状态：
-	 * 拿 getBoundSidebarRuntimeAgent 的结果选菜单时它会退回会话菜单，入口就断了。
-	 */
 	onCloseAgent?: () => void;
 	onArchiveSession: () => void;
 	onDeleteSession: () => void;
-	/** 这条会话是**远端记录**（ssh locator）：删除只是「从列表移除」，远端文件保留（文案如实）。 */
 	isRemoteSession?: boolean;
 }) {
 	const busy = Boolean(props.actionLoading);
@@ -1185,7 +1173,7 @@ export function SessionContextMenu(props: {
 					{t(props.isSessionFavorited ? "favorites.unsaveSession" : "favorites.saveSession")}
 				</DropdownMenuItem>
 			)}
-			{/* 侧边任务：在该会话所属项目另开一条轻量会话，落在右侧抽屉「侧边任务」面板，不动主区 Tab。 */}
+			{props.moveToFolder}
 			{props.onCreateSideTask && (
 				<DropdownMenuItem disabled={busy} onSelect={props.onCreateSideTask}>
 					<PanelRight className="size-3.5" aria-hidden="true" />

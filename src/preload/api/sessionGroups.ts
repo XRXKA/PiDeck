@@ -8,6 +8,7 @@ import { ipcChannels } from "../../shared/ipc";
 import { subscribe } from "./ipcHelpers";
 import type { AnswerLinkedSessionProposalInput, AnswerLinkedSessionProposalResult, LinkedSessionsSnapshot } from "../../shared/types/linkedSessions";
 import type { SessionGroup } from "../../shared/types/sessionGroups";
+import type { CreateSessionFolderInput, MoveSessionToFolderInput, RenameSessionFolderInput, SessionFolder } from "../../shared/types/sessionFolders";
 import type { BotGroup, BotGroupPlan, BotGroupsMigrateInput, BotGroupsSnapshot } from "../../shared/types/botGroups";
 
 export const sessionGroupsApi = {
@@ -18,6 +19,15 @@ export const sessionGroupsApi = {
 		delete: (groupId: string) => ipcRenderer.invoke(ipcChannels.sessionGroupsDelete, groupId) as Promise<boolean>,
 		reorder: (groupIds: string[]) => ipcRenderer.invoke(ipcChannels.sessionGroupsReorder, groupIds) as Promise<SessionGroup[]>,
 		onChanged: (callback: () => void) => subscribe(ipcChannels.sessionGroupsChanged, callback),
+	},
+	// ── 项目内会话目录（userData/session-folders.json）：内置多级嵌套整理目录 ──
+	sessionFolders: {
+		list: () => ipcRenderer.invoke(ipcChannels.sessionFoldersList) as Promise<SessionFolder[]>,
+		create: (input: CreateSessionFolderInput) => ipcRenderer.invoke(ipcChannels.sessionFoldersCreate, input) as Promise<SessionFolder[]>,
+		rename: (input: RenameSessionFolderInput) => ipcRenderer.invoke(ipcChannels.sessionFoldersRename, input) as Promise<SessionFolder[]>,
+		delete: (folderId: string) => ipcRenderer.invoke(ipcChannels.sessionFoldersDelete, folderId) as Promise<SessionFolder[]>,
+		moveSession: (input: MoveSessionToFolderInput) => ipcRenderer.invoke(ipcChannels.sessionFoldersMoveSession, input) as Promise<SessionFolder[]>,
+		onChanged: (callback: () => void) => subscribe(ipcChannels.sessionFoldersChanged, callback),
 	},
 	botGroups: {
 		getSnapshot: () => ipcRenderer.invoke(ipcChannels.botGroupsGetSnapshot) as Promise<BotGroupsSnapshot>,

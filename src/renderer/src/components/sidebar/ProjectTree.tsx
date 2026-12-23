@@ -27,6 +27,8 @@ import { displayProjectDirectoryName, isChatProject } from "../../rendererUtils"
 import { sessionRecordsAtom, sessionRuntimeUiByIdAtom } from "../../atoms/session-atoms";
 import { projectInventoryByIdAtom } from "../../atoms/project-atoms";
 import { useSessionGroups } from "../../hooks/sidebar/useSessionGroups";
+import { useSessionFoldersSync } from "../../hooks/sidebar/useSessionFolders";
+import { SessionFolderDialogs } from "./SessionFolderDialogs";
 import { buildSessionGroupNodes, collectGroupedSessionIds } from "./sessionGroupsModel";
 import { countPendingAsksForSessions, findFirstPendingAskSessionId, hasPendingAskForSession } from "../../utils/askUi";
 import type { AskRequestEntry } from "../../utils/askUi";
@@ -103,14 +105,11 @@ export function ProjectTree(props: {
 	stickyGroupHeaders?: boolean;
 }) {
 	const sessionRuntimeUiById = useAtomValue(sessionRuntimeUiByIdAtom);
-	// 分组数据在这里取一次：分组树要渲染它，「项目列表隐藏已入组会话」也要用同一份节点解析结果。
-	// 只用解析后的节点做隐藏（见 collectGroupedSessionIds），未加载项目的会话不会两边都消失。
+	useSessionFoldersSync();
 	const projectsById = useAtomValue(projectInventoryByIdAtom);
 	const sessionRecords = useAtomValue(sessionRecordsAtom);
 	const sessionGroups = useSessionGroups();
-	// 分组按栏目拆两份：聊天栏目只列 Chat 项目的会话，项目栏目只列工作区项目的会话。
-	// 活动栏目不挂分组——活动/最近会话本就是跨项目的实时视图，再叠一份分组只是重复。
-	// 隐藏判定用两份合并（= 全量会话集）：一个会话只会出现在它所属栏目的分组里。
+	// 分组按栏目拆两份（聊天 / 项目），隐藏判定用合并集。
 	const chatSessionGroupNodes = useMemo(() => buildSessionGroupNodes(sessionGroups, sessionRecords, projectsById, "chat"), [sessionGroups, sessionRecords, projectsById]);
 	const projectSessionGroupNodes = useMemo(() => buildSessionGroupNodes(sessionGroups, sessionRecords, projectsById, "project"), [sessionGroups, sessionRecords, projectsById]);
 	const groupedSessionIds = useMemo(() => collectGroupedSessionIds([...chatSessionGroupNodes, ...projectSessionGroupNodes]), [chatSessionGroupNodes, projectSessionGroupNodes]);
@@ -585,10 +584,10 @@ export function ProjectTree(props: {
 		return (
 			<>
 				{projectsSection}
-				{/* 简洁壳侧栏不分区切换：项目区的分组挂在项目上方，聊天分组挂在 Chat 区上方，各自只列本范围会话。 */}
 				{chatGroupsSection}
 				{chatSection}
 				<ActiveSessionsTree controller={props.controller} actions={props.actions} currentSessionId={props.currentSessionId} recentOnly />
+				<SessionFolderDialogs />
 			</>
 		);
 	return (
@@ -603,6 +602,7 @@ export function ProjectTree(props: {
 			) : (
 				projectsSection
 			)}
+			<SessionFolderDialogs />
 		</>
 	);
 }

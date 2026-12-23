@@ -8,6 +8,8 @@ import type { FavoritesStore } from "../../favorites/FavoritesStore";
 import type { SessionGroupStore } from "../../sessionGroups/sessionGroupStore";
 import { BotGroupStore } from "../../botGroups/BotGroupStore";
 import { registerBotGroupsIpc } from "../../ipc/botGroupsIpc";
+import { SessionFolderStore } from "../../sessions/SessionFolderStore";
+import { registerSessionFoldersIpc } from "../../ipc/sessionFoldersIpc";
 import type { LinkedSessionService } from "../../linkedSessions/LinkedSessionService";
 import type { LinkedSessionStore } from "../../linkedSessions/LinkedSessionStore";
 import { registerLinkedSessionsIpc } from "../../ipc/linkedSessionsIpc";
@@ -156,6 +158,13 @@ export function registerAgentsStack(ctx: AgentsStackContext): void {
 	});
 	void botGroupStore.load();
 	registerBotGroupsIpc({ store: botGroupStore, appLogger });
+	const sessionFolderStore = new SessionFolderStore(join(app.getPath("userData"), "session-folders.json"));
+	sessionFolderStore.onChanged(() => {
+		const win = ctx.getMainWindow();
+		if (win && !win.isDestroyed()) win.webContents.send(ipcChannels.sessionFoldersChanged, null);
+	});
+	void sessionFolderStore.load();
+	registerSessionFoldersIpc({ store: sessionFolderStore, appLogger });
 	if (linkedSessionStore && linkedSessionService) registerLinkedSessionsIpc({ store: linkedSessionStore, service: linkedSessionService, appLogger });
 	registerAgentInvokeIpc(ipcMain, agentInvokeService);
 	// 系统级划词浮窗：状态/隐藏/「发送到 PiDeck」（文本插入主窗口当前会话输入框）。
