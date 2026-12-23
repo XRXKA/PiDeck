@@ -2688,16 +2688,13 @@ function warmStandbyAgentAtStartup(): void {
 	}
 }
 
-// 聚焦补热节流状态：上次触发时刻（0=从未）。窗口每次聚焦都会喊一次，
-// 但补热本身只在池空/指纹过期时才真正 spawn（ensure 幂等），节流只为压日志噪音。
+// 聚焦补热节流：池 TTL 为 3 分钟（StandbyAgentPool.ts），若只节流 60s，切窗口会形成
+// 「3m 过期杀 → 切回立刻再冷起」循环（实测单日白起/白杀 43 次），故拉长到 10 分钟。
+// 真正新建草稿会话时 sessionCatalogWriteIpc 仍会立刻触发 ensureStandbyAgent。
 let lastStandbyFocusRewarmAt = 0;
-const STANDBY_FOCUS_REWARM_INTERVAL_MS = 60_000;
+const STANDBY_FOCUS_REWARM_INTERVAL_MS = 10 * 60_000;
 
-/**
- * 窗口聚焦触发的 standby 补热（节流）：池条目 10min TTL 过期后，用户「离开一阵
- * 再回来开新会话」要吃满一次 8~25s 冷启动；聚焦是「马上又要用」的强信号，趁用户
- * 浏览/输入的空窗后台补一个待命进程。目标推断/让路判定复用启动期预热同一条路径。
- */
+/** 窗口聚焦触发的 standby 补热（节流）：离开较久再回来时后台补一个待命进程。 */
 function rearmStandbyAgentOnFocus(): void {
 	const now = Date.now();
 	if (now - lastStandbyFocusRewarmAt < STANDBY_FOCUS_REWARM_INTERVAL_MS) return;
@@ -3428,8 +3425,8 @@ async function detectExternalEditorsOnFirstLaunch() {
 // 换肤背景图/宠物雪碧图/声音提醒/生图历史图片协议：自定义 scheme 必须在 ready 前注册特权声明（secure 以便渲染层 CSS/图片/音频引用）
 protocol.registerSchemesAsPrivileged([
 	{ scheme: "pideck-plugin", privileges: { secure: true, standard: true, supportFetchAPI: true, corsEnabled: false } },
-	// Wallpaper Engine 视频壁纸：stream:true 让 <video> 走 Range 流式读取，不整块进内存
-	{ scheme: "pideck-we", privileges: { secure: true, standard: true, corsEnabled: false, supportFetchAPI: true, stream: true } },
+	// Wallpaper Engine 视频壁纸：stream:true 让 <video> 走 Range 流式读取，corsEnabled:true 允许取色 canvas 读 preview
+	{ scheme: "pideck-we", privileges: { secure: true, standard: true, corsEnabled: true, supportFetchAPI: true, stream: true } },
 	{ scheme: "pideck-bg", privileges: { secure: true, standard: true, corsEnabled: false, supportFetchAPI: true, stream: false } },
 	{ scheme: "pideck-pet", privileges: { secure: true, standard: true, corsEnabled: false, supportFetchAPI: true, stream: false } },
 	{ scheme: "pideck-sound", privileges: { secure: true, standard: true, corsEnabled: false, supportFetchAPI: true, stream: true } },

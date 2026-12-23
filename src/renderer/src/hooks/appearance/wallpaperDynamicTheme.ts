@@ -131,30 +131,35 @@ export function contrastRatioOfHex(hexA: string, hexB: string): number {
 export function buildWallpaperDynamicTokens(seedArgb: number, isDark: boolean): Record<string, string> {
 	const seedHct = Hct.fromInt(seedArgb);
 	const baseHue = seedHct.hue;
-	const isAchromatic = seedHct.chroma < 6;
+	const seedChroma = seedHct.chroma;
+	const isAchromatic = seedChroma < 6;
 	const contrastHue = (baseHue + 165) % 360;
-	const surfaceChromaScale = isAchromatic ? 0.35 : 1;
-	const textChromaScale = isAchromatic ? 0.3 : 1;
-	const accentChroma = isAchromatic ? 22 : 42;
-	const accentStrongChroma = isAchromatic ? 28 : 48;
+	// 彩度平滑衰减：低饱和壁纸（chroma 6~18，如暗灰蓝/冷紫灰）不再被当作高饱和壁纸
+	// 强行注入高彩度底色与暖黄互补文字，避免暗底泛灰发脏；高饱和壁纸保持原有柔化互补对比。
+	const surfaceChromaScale = isAchromatic ? 0.25 : Math.min(1, 0.25 + ((seedChroma - 6) / 18) * 0.75);
+	const textChromaScale = isAchromatic ? 0.2 : Math.min(1, 0.2 + ((seedChroma - 6) / 22) * 0.8);
+	const accentChroma = isAchromatic ? 22 : Math.round(22 + Math.min(1, (seedChroma - 6) / 24) * 20);
+	const accentStrongChroma = isAchromatic ? 28 : Math.round(28 + Math.min(1, (seedChroma - 6) / 24) * 20);
 
 	if (isDark) {
-		const bgApp = hctHex(baseHue, 8 * surfaceChromaScale, 9);
-		const bgSidebar = hctHex(baseHue, 9 * surfaceChromaScale, 12);
-		const bgPanel = hctHex(baseHue, 7 * surfaceChromaScale, 11);
-		const bgPage = hctHex(baseHue, 7 * surfaceChromaScale, 10);
-		const bgPageRaised = hctHex(baseHue, 8 * surfaceChromaScale, 13);
-		const bgPopover = hctHex(baseHue, 8 * surfaceChromaScale, 14);
-		const bgInput = hctHex(baseHue, 8 * surfaceChromaScale, 13);
-		const bgMuted = hctHex(baseHue, 8 * surfaceChromaScale, 16);
-		const bgHover = hctHex(baseHue, 9 * surfaceChromaScale, 20);
-		const bgActive = hctHex(baseHue, 11 * surfaceChromaScale, 24);
+		// 暗底 tone 对齐经典暗色 #121212（HCT tone 5.5）：壁纸模式下 bgApp 会作为全屏半透明基色，
+		// 过高的 tone（如 9）会在视频/图片上蒙出一层灰雾。
+		const bgApp = hctHex(baseHue, 6 * surfaceChromaScale, 5.5);
+		const bgSidebar = hctHex(baseHue, 7 * surfaceChromaScale, 7);
+		const bgPanel = hctHex(baseHue, 6 * surfaceChromaScale, 7.5);
+		const bgPage = hctHex(baseHue, 6 * surfaceChromaScale, 6.5);
+		const bgPageRaised = hctHex(baseHue, 6 * surfaceChromaScale, 8);
+		const bgPopover = hctHex(baseHue, 7 * surfaceChromaScale, 12);
+		const bgInput = hctHex(baseHue, 6 * surfaceChromaScale, 8);
+		const bgMuted = hctHex(baseHue, 7 * surfaceChromaScale, 13);
+		const bgHover = hctHex(baseHue, 8 * surfaceChromaScale, 17);
+		const bgActive = hctHex(baseHue, 9 * surfaceChromaScale, 21);
 
-		const textPrimary = hctHex(contrastHue, 8 * textChromaScale, 96);
-		const textSecondary = hctHex(contrastHue, 10 * textChromaScale, 88);
-		const textTertiary = hctHex(contrastHue, 10 * textChromaScale, 81);
-		const textFaint = hctHex(contrastHue, 9 * textChromaScale, 72);
-		const textInverse = hctHex(baseHue, 6 * surfaceChromaScale, 10);
+		const textPrimary = hctHex(contrastHue, 6 * textChromaScale, 96);
+		const textSecondary = hctHex(contrastHue, 7 * textChromaScale, 89);
+		const textTertiary = hctHex(contrastHue, 7 * textChromaScale, 82);
+		const textFaint = hctHex(contrastHue, 6 * textChromaScale, 74);
+		const textInverse = hctHex(baseHue, 5 * surfaceChromaScale, 7);
 
 		const accent = hctHex(contrastHue, accentChroma, 76);
 		const accentStrong = hctHex(contrastHue, accentStrongChroma, 84);
@@ -174,10 +179,10 @@ export function buildWallpaperDynamicTokens(seedArgb: number, isDark: boolean): 
 			"--color-bg-active": bgActive,
 			"--color-background": bgApp,
 			"--color-card": bgPanel,
-			"--color-chat-card-bg": hctHex(baseHue, 7 * surfaceChromaScale, 13),
+			"--color-chat-card-bg": hctHex(baseHue, 6 * surfaceChromaScale, 9),
 			"--color-chat-muted-bg": bgMuted,
-			"--color-chat-control-bg": hctHex(baseHue, 9 * surfaceChromaScale, 18),
-			"--color-chat-table-bg": hctHex(baseHue, 7 * surfaceChromaScale, 12),
+			"--color-chat-control-bg": hctHex(baseHue, 7 * surfaceChromaScale, 15),
+			"--color-chat-table-bg": hctHex(baseHue, 6 * surfaceChromaScale, 8),
 			"--color-text-primary": textPrimary,
 			"--color-text-secondary": textSecondary,
 			"--color-text-tertiary": textTertiary,
@@ -190,9 +195,9 @@ export function buildWallpaperDynamicTokens(seedArgb: number, isDark: boolean): 
 			"--color-accent-soft": accentSoft,
 			"--color-primary": accent,
 			"--color-primary-foreground": primaryForeground,
-			"--color-border-subtle": hctRgba(contrastHue, 10 * textChromaScale, 86, 0.12),
-			"--color-border-default": hctRgba(contrastHue, 10 * textChromaScale, 86, 0.18),
-			"--color-border-strong": hctRgba(contrastHue, 12 * textChromaScale, 88, 0.26),
+			"--color-border-subtle": hctRgba(contrastHue, 8 * textChromaScale, 90, 0.12),
+			"--color-border-default": hctRgba(contrastHue, 8 * textChromaScale, 90, 0.18),
+			"--color-border-strong": hctRgba(contrastHue, 10 * textChromaScale, 92, 0.26),
 		};
 	}
 

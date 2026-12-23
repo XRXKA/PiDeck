@@ -50,10 +50,16 @@ export function prefetchSessionProcessFacts(sessionId: string | undefined): void
 		});
 }
 
-/** 会话视图挂载即预热轨迹事实，让「轨迹」抽屉点开就有过程轨。 */
+/** 会话视图挂载后在空闲期预热轨迹事实，避免抢占切换首帧渲染与历史页读取。 */
 export function useSessionProcessFactsPrefetch(sessionId: string | undefined): void {
 	useEffect(() => {
-		prefetchSessionProcessFacts(sessionId);
+		if (!sessionId) return;
+		if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+			const handle = window.requestIdleCallback(() => prefetchSessionProcessFacts(sessionId), { timeout: 600 });
+			return () => window.cancelIdleCallback(handle);
+		}
+		const timer = setTimeout(() => prefetchSessionProcessFacts(sessionId), 300);
+		return () => clearTimeout(timer);
 	}, [sessionId]);
 }
 

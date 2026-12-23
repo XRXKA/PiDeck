@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { build } from "esbuild";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const require = createRequire(import.meta.url);
@@ -82,4 +83,87 @@ test("resolveWallpaperEffectiveDark respects autoScheme toggle and mid-tone dead
 	assert.equal(resolveWallpaperEffectiveDark(dark, false, true), true);
 	assert.equal(resolveWallpaperEffectiveDark(mid, true, true), true);
 	assert.equal(resolveWallpaperEffectiveDark(mid, false, true), false);
+});
+
+test("every dynamic wallpaper background token is made translucent at runtime", async () => {
+	const stubs = {
+		react: `export const useRef = (v) => ({ current: v });
+export const useState = (v) => [typeof v === "function" ? v() : v, () => {}];
+export const useReducer = (_r, v) => [v, () => {}];
+export const useEffect = (fn) => { fn(); };
+export const useLayoutEffect = (fn) => { fn(); };`,
+		themeAppearance: `export const applyAppearanceAttributes = (root, s) => { root.dataset.theme = s.theme; };`,
+		themeSchedule: `export const resolveAppColorScheme = ({ theme }) => theme; export const msUntilNextThemeBoundary = () => 1e9;`,
+		i18n: `export const ensureI18nLocale = async () => {}; export const isI18nLocaleLoaded = () => true; export const setI18nLocale = () => {}; export const resolveLocale = () => "zh-CN";`,
+		appearanceTransition: `export const applyAppearanceWithTransition = ({ apply }) => apply();`,
+		useWallpaperColorSampler: `export const useStaticWallpaperColorSampler = () => {};`,
+	};
+	const result = await build({
+		entryPoints: ["src/renderer/src/hooks/appearance/useAppAppearance.ts"],
+		bundle: true,
+		write: false,
+		format: "esm",
+		platform: "neutral",
+		logLevel: "silent",
+		plugins: [
+			{
+				name: "stubs",
+				setup(b) {
+					b.onResolve({ filter: /^react$|themeAppearance$|themeSchedule$|i18n$|appearanceTransition$|useWallpaperColorSampler$/ }, (args) => ({ path: args.path, namespace: "stub" }));
+					b.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({ contents: stubs[Object.keys(stubs).find((k) => args.path === k || args.path.endsWith(k))], loader: "js" }));
+				},
+			},
+		],
+	});
+	const mod = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
+	for (const isDark of [false, true]) {
+		const inline = new Map();
+		const tokens = buildWallpaperDynamicTokens(argbFromHex("#2563eb"), isDark);
+		const sheet = new Map(Object.entries(tokens));
+		const root = { dataset: {}, lang: "", style: { setProperty: (k, v) => inline.set(k, v), removeProperty: (k) => inline.delete(k), getPropertyValue: (k) => inline.get(k) ?? "" } };
+		globalThis.window = { matchMedia: () => ({ matches: isDark }), setTimeout, clearTimeout };
+		globalThis.document = { documentElement: root };
+		globalThis.getComputedStyle = () => ({ getPropertyValue: (k) => inline.get(k) ?? sheet.get(k) ?? "" });
+		mod.useAppAppearance({
+			settings: {
+				theme: isDark ? "dark" : "light",
+				themePalette: "classic-green",
+				customThemeOverrides: {},
+				backgroundImage: "bg.png",
+				backgroundImageOpacity: 0.8,
+				weWorkshopDir: "",
+				weWallpaperId: "",
+				themeFollowWallpaper: true,
+				themeFollowWallpaperMode: "dynamic",
+				themeFollowWallpaperAutoScheme: false,
+				language: "zh-CN",
+				fontSize: "md",
+				fontFamilyBase: "system",
+				fontFamilyBaseCustom: "",
+				fontFamilyMono: "system",
+				fontFamilyMonoCustom: "",
+			},
+			systemLanguage: null,
+			settingsLoaded: true,
+		});
+		for (const key of Object.keys(tokens)) {
+			if (!key.startsWith("--color-bg-")) continue;
+			const value = root.style.getPropertyValue(key);
+			if (key === "--color-bg-popover") {
+				assert.match(value, /^color-mix\(in srgb, .+ (9[2-9]|100)%, transparent\)$/, `${key} (dark=${isDark}) expected >=92% mix, got ${value}`);
+			} else {
+				assert.match(value, /^color-mix\(in srgb, .+ 30%, transparent\)$/, `${key} (dark=${isDark}) expected 30% translucent mix, got ${value}`);
+			}
+		}
+	}
+});
+
+test("muted dark wallpapers stay deep and low-haze instead of lifting into warm-gray veil", () => {
+	const tokens = buildWallpaperDynamicTokens(argbFromHex("#3c404b"), true);
+	const bgApp = Hct.fromInt(argbFromHex(tokens["--color-bg-app"]));
+	const textSecondary = Hct.fromInt(argbFromHex(tokens["--color-text-secondary"]));
+	// bgApp tone stays close to classic dark #121212 (~5.5), avoiding lifted gray haze over video
+	assert.ok(bgApp.tone <= 6.5, `expected deep bgApp tone <= 6.5, got ${bgApp.tone}`);
+	// Low-chroma wallpaper text should stay crisp and nearly neutral, not strongly yellow/beige
+	assert.ok(textSecondary.chroma <= 4, `expected muted textSecondary chroma <= 4, got ${textSecondary.chroma}`);
 });

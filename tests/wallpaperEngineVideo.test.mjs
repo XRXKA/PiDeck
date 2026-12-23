@@ -206,10 +206,11 @@ test("video wallpaper turns on wallpaper mode with the same panel opacity tier a
 
 test("wiring: streaming protocol, CSP, narrow IPC, video layer pauses and releases", () => {
 	const main = mainIpcSource;
-	assert.match(main, /scheme: "pideck-we", privileges: \{[^}]*stream: true/);
+	assert.match(main, /scheme: "pideck-we", privileges: \{[^}]*corsEnabled: true[^}]*stream: true/);
 	assert.match(main, /registerWallpaperEngineProtocol\(/);
 	const html = readFileSync("src/renderer/index.html", "utf8");
 	assert.match(html, /media-src[^;]*pideck-we:/);
+	assert.match(html, /connect-src[^;]*pideck-we:/);
 	const ipc = readFileSync("src/shared/ipc.ts", "utf8");
 	assert.deepEqual(ipc.match(/"wallpaper-engine:[a-z-]+"/g), ['"wallpaper-engine:pick-dir"', '"wallpaper-engine:list"', '"wallpaper-engine:select"']);
 	const layer = readFileSync("src/renderer/src/components/app/wallpaper/WallpaperVideoLayer.tsx", "utf8");

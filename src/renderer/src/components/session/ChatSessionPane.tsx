@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { clearSessionLiveTextAtom, pendingMessageJumpAtom, requestSessionFindAtom, sessionFindOpenRequestsAtom, sessionRecordByIdAtomFamily } from "../../atoms";
 import { useSessionTimelineController } from "../../hooks/useSessionTimelineController";
 import { useSessionProcessFactsPrefetch } from "../../hooks/useSessionTrajectorySource";
@@ -71,7 +72,8 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 	// 打开请求按会话 id 计数（atoms/session-find-atoms.ts）：头部放大镜按钮与本栏快捷键
 	// 写同一份信号，浮层只订阅本会话的那一格。
 	// 只有聚焦栏响应快捷键——分屏时按键作用于用户正在看的那一栏。
-	const findSignal = useAtomValue(sessionFindOpenRequestsAtom)[sessionId] ?? 0;
+	const findSignalSelector = useMemo(() => selectAtom(sessionFindOpenRequestsAtom, (map) => map[sessionId] ?? 0, Object.is), [sessionId]);
+	const findSignal = useAtomValue(findSignalSelector);
 	const requestSessionFind = useSetAtom(requestSessionFindAtom);
 	useEffect(() => {
 		if (!focused) return;

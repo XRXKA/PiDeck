@@ -111,7 +111,7 @@ export function createWallpaperEngineHandler(getDir: () => string): (request: Re
 		if (req.kind === "preview") {
 			const mime = PREVIEW_MIME[rel.slice(rel.lastIndexOf(".") + 1).toLowerCase()];
 			if (!mime || size > MAX_PREVIEW_BYTES) return new Response("unsupported", { status: 415 });
-			return new Response(await readFile(file), { headers: { "Content-Type": mime } });
+			return new Response(await readFile(file), { headers: { "Content-Type": mime, "Access-Control-Allow-Origin": "*" } });
 		}
 		const mime = wallpaperEngineVideoMime(rel) ?? "application/octet-stream";
 		const range = parseByteRange(request.headers.get("range"), size);
@@ -119,13 +119,13 @@ export function createWallpaperEngineHandler(getDir: () => string): (request: Re
 			const stream = createReadStream(file, { start: range.start, end: range.end });
 			return new Response(Readable.toWeb(stream) as ReadableStream, {
 				status: 206,
-				headers: { "Content-Type": mime, "Content-Length": String(range.end - range.start + 1), "Content-Range": `bytes ${range.start}-${range.end}/${size}`, "Accept-Ranges": "bytes" },
+				headers: { "Content-Type": mime, "Content-Length": String(range.end - range.start + 1), "Content-Range": `bytes ${range.start}-${range.end}/${size}`, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" },
 			});
 		}
 		const stream = createReadStream(file);
 		return new Response(Readable.toWeb(stream) as ReadableStream, {
 			status: 200,
-			headers: { "Content-Type": mime, "Content-Length": String(size), "Accept-Ranges": "bytes" },
+			headers: { "Content-Type": mime, "Content-Length": String(size), "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" },
 		});
 	};
 }

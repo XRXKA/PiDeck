@@ -122,6 +122,16 @@ export function resolveWindowsCmdShimDetailed(shimPath: string): CmdShimResoluti
 		return existsSync(entry) ? { kind: "entry", entry, matchedBy: "prefix-relative" } : { kind: "entry-missing", candidate: entry };
 	}
 
+	// ①b 官方托管版 Pi 垫片（pi 1.11+）：执行行直接引用同目录 `pi-launcher.js`（%~dp0 已带尾随 `\`）。
+	for (const line of execLines) {
+		const launcher = /%~?dp0%?\\?(pi-launcher\.(?:m?js|cjs))(?=["\s]|$)/i.exec(line);
+		if (!launcher) continue;
+		const entry = resolve(baseDir, launcher[1]);
+		const rel = relative(baseDir, entry);
+		if (!rel || rel.startsWith("..") || isAbsolute(rel)) return { kind: "entry-missing", candidate: entry };
+		return existsSync(entry) ? { kind: "entry", entry, matchedBy: "prefix-relative" } : { kind: "entry-missing", candidate: entry };
+	}
+
 	// ② 本地安装垫片：`"%dp0%\..\<包>\bin\<脚本>"`（可继续带 `..`，但必须留在 node_modules 内）
 	for (const line of execLines) {
 		const shimRelative = /%~?dp0%?\\\.\.\\([^"%\r\n]+)/i.exec(line);

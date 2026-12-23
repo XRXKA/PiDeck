@@ -246,6 +246,9 @@ export function useAppAppearance({ settings, systemLanguage, settingsLoaded }: {
 			"--color-bg-panel",
 			// 会话画布档：壁纸下与 panel 同批转半透明，侧栏/会话区/抽屉透出的图保持同档
 			"--color-bg-page",
+			// 右侧抽屉与文档工作台档：动态取色会写入不透明 hex，必须同批转半透明，
+			// 否则 .detail-drawer 等容器在壁纸模式下变纯黑/纯白实底（也与 tailwind.css 注释一致）。
+			"--color-bg-page-raised",
 			"--color-bg-input",
 			"--color-bg-muted",
 			"--color-bg-hover",
