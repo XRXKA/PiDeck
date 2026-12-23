@@ -5,7 +5,7 @@ import { clearSessionLiveTextAtom, pendingMessageJumpAtom, requestSessionFindAto
 import { useSessionTimelineController } from "../../hooks/useSessionTimelineController";
 import { useSessionProcessFactsPrefetch } from "../../hooks/useSessionTrajectorySource";
 import { SessionRuntimeInjector } from "./SessionRuntimeInjector";
-import { useSessionPaneServices } from "./SessionPaneServices";
+import { EMPTY_QUEUED_PROMPTS, useSessionPaneHotSlice, useSessionPaneServices } from "./SessionPaneServices";
 import { SessionFindOverlay } from "./SessionFindOverlay";
 import { desktopApi } from "../../desktopApi";
 import { t } from "../../i18n";
@@ -36,7 +36,7 @@ export type ChatSessionPaneProps = {
  * 单个会话聊天栏：自持 timeline + runtime 注入。
  * 共享服务来自 SessionPaneServices；Tab 栏由 App 外置统一挂载。
  */
-export function ChatSessionPane(props: ChatSessionPaneProps) {
+export const ChatSessionPane = React.memo(function ChatSessionPane(props: ChatSessionPaneProps) {
 	const { sessionId, focused, onFocusPane, splitPane = false, parked = false } = props;
 	const services = useSessionPaneServices();
 	const setPendingMessageJump = useSetAtom(pendingMessageJumpAtom);
@@ -65,8 +65,8 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 
 	const sessionTimeline = useSessionTimelineController({ sessionId });
 	// 「轨迹」抽屉的生命周期只在打开时：会话一进视口就先把事实读进缓存，
-	// 点开轨迹时第一帧就带过程轨（否则要等面板自己那次 IPC 往返）。
-	useSessionProcessFactsPrefetch(sessionId);
+	// 点开轨迹时第一帧就带过程轨（否则要等面板自己那次 IPC 往返）；parked 栏跳过。
+	useSessionProcessFactsPrefetch(sessionId, !parked);
 
 	// 会话内查找（Ctrl/Cmd+Shift+F）：openSignal 自增即请求浮层展开并聚焦输入框。
 	// 打开请求按会话 id 计数（atoms/session-find-atoms.ts）：头部放大镜按钮与本栏快捷键
@@ -99,7 +99,7 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 	// 判据与 SessionHeader 的放大镜入口共用（utils/sessionFindSupport），入口在就一定挂得上浮层。
 	const findSupported = supportsSessionFind(record);
 
-	const activeQueuedPrompts = services.queuedPromptsBySession[sessionId] ?? [];
+	const activeQueuedPrompts = useSessionPaneHotSlice((s) => s.queuedPromptsBySession[sessionId] ?? EMPTY_QUEUED_PROMPTS);
 
 	useEffect(() => {
 		if (!focused) return;
@@ -157,6 +157,7 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 				sessionTimeline={sessionTimeline}
 				splitPane={splitPane}
 				focused={focused}
+				parked={parked}
 				onFocusPane={onFocusPane}
 				chatHeaderRef={layout.chatHeaderRef}
 				composerRef={layout.composerRef}
@@ -167,4 +168,4 @@ export function ChatSessionPane(props: ChatSessionPaneProps) {
 			/>
 		</SessionPaneRenderModeContext.Provider>
 	);
-}
+});

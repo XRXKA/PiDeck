@@ -237,6 +237,8 @@ export type SessionFactIndexSnapshot = {
 
 export class SessionHistoryReader {
 	private readonly sessionDisplayIndexes = new Map<string, SessionDisplayIndex>();
+	/** 同版本并发 get-index 单飞合并：切会话瞬间首屏/大纲/预热等多处同时穿透时只向 sidecar 请求一次。 */
+	private readonly inflightIndexTables = new Map<string, Promise<unknown>>();
 	/** 宿主插件读取的单槽索引缓存：预算截断后的专用投影，与桌面 LRU 隔离，避免无总量上限的堆积。 */
 	private pluginIndex: { hostPath: string; index: SessionDisplayIndex } | undefined;
 	private static readonly SESSION_DISPLAY_INDEX_LIMIT = 32;
@@ -805,34 +807,32 @@ export class SessionHistoryReader {
 		return index;
 	}
 
-	/**
-	 * 向 session-store 索取条目表（Wave 2）。没注入 / 未就绪 / 抛错 / 形状不符都返回 null，
-	 * 让调用方回退 TS 逐行扫描：sidecar 是加速器，不是必需品。
-	 *
-	 * 末尾没有换行的文件不用 sidecar 的表：TS 的逐行流会把末尾残行也交给 parseIndexLine
-	 * （jsonlLineStream 的尾块语义），而 sidecar 只提交完整行，两侧条目集合会差最后一条。
-	 */
+	/** 向 session-store 索取条目表（Wave 2）；未就绪/抛错/残行/版本不符返回 null 并回退 TS 扫描。 */
 	private async requestIndexTable(hostPath: string, version: { size: number; mtimeMs: number }): Promise<unknown> {
 		const read = this.deps.readIndexTable;
 		if (!read) return null;
-		try {
-			const table = await read(hostPath, version);
-			if (!isRecord(table)) return null;
-			if (table.endsWithNewline === false) return null;
-			// 版本键必须与本次 stat 一致：sidecar 可能返回上一版文件（stat 与扫描之间文件又增长、
-			// 或 sidecar 自己的缓存新鲜度误判）。旧表会让分支树/历史少条目，而本函数的结果按
-			// 外层 stat 版本缓存，之后不再自愈；所以整份弃用，回退 TS 逐行重建（issue #553）。
-			// mtime 用 1ms 容差：两侧时间戳都来自同一次文件系统记录，但 Go float64 与 Node
-			// mtimeMs 的浮点换算不保证逐位相等；size 才是增长/截断的强判据。
-			if (table.size !== version.size || typeof table.mtimeMs !== "number" || Math.abs(table.mtimeMs - version.mtimeMs) >= 1) {
-				this.deps.logger?.warn("session-history", "Sidecar index table does not match the requested file version", { hostPath, expectedSize: version.size, actualSize: table.size, expectedMtimeMs: version.mtimeMs, actualMtimeMs: table.mtimeMs });
+		const key = `${hostPath}\0${version.size}\0${version.mtimeMs}`;
+		const inflight = this.inflightIndexTables.get(key);
+		if (inflight) return inflight;
+		const pending: Promise<unknown> = read(hostPath, version)
+			.then((table) => {
+				if (!isRecord(table) || table.endsWithNewline === false) return null;
+				// 校验版本键一致（issue #553）；mtime 留 1ms 浮点换算容差。
+				if (table.size !== version.size || typeof table.mtimeMs !== "number" || Math.abs(table.mtimeMs - version.mtimeMs) >= 1) {
+					this.deps.logger?.warn("session-history", "Sidecar index table does not match the requested file version", { hostPath, expectedSize: version.size, actualSize: table.size, expectedMtimeMs: version.mtimeMs, actualMtimeMs: table.mtimeMs });
+					return null;
+				}
+				return table;
+			})
+			.catch((error) => {
+				this.deps.logger?.warn("session-history", "Sidecar index table unavailable", { hostPath, error: error instanceof Error ? error.message : String(error) });
 				return null;
-			}
-			return table;
-		} catch (error) {
-			this.deps.logger?.warn("session-history", "Sidecar index table unavailable", { hostPath, error: error instanceof Error ? error.message : String(error) });
-			return null;
-		}
+			})
+			.finally(() => {
+				if (this.inflightIndexTables.get(key) === pending) this.inflightIndexTables.delete(key);
+			});
+		this.inflightIndexTables.set(key, pending);
+		return pending;
 	}
 
 	/** 校验 sidecar 行数据（外部进程输出不可信）：形状不符即整体弃用，不修不猜。 */

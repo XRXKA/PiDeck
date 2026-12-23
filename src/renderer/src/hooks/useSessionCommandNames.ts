@@ -16,7 +16,7 @@ const EMPTY_NAMES: Set<string> = new Set<string>();
  * - runtime（agentId + generation）变化时重拉，迟到结果用 current 标志丢弃；
  * - 无会话/无 runtime/加载失败一律空集合（chip 白名单为空 = 按纯文本渲染，行为安全）。
  */
-export function useSessionCommandNames(sessionId: string | undefined): Set<string> {
+export function useSessionCommandNames(sessionId: string | undefined, paused = false): Set<string> {
 	const key = sessionId ?? NO_SESSION;
 	const commands = useAtomValue(sessionCommandsAtomFamily(key));
 	const setCommands = useSetAtom(sessionCommandsAtomFamily(key));
@@ -36,6 +36,8 @@ export function useSessionCommandNames(sessionId: string | undefined): Set<strin
 			setCommands((current) => (current.length === 0 ? current : []));
 			return;
 		}
+		// parked 隐藏栏暂停命令表重拉，切回时自动恢复。
+		if (paused) return;
 		let current = true;
 		void desktopApi.sessions
 			.listRuntimeCommands(target)
@@ -52,7 +54,7 @@ export function useSessionCommandNames(sessionId: string | undefined): Set<strin
 			current = false;
 		};
 		// runtime 对象本身不入依赖是有意的（见上方注释）
-	}, [key, runtimeAgentId, runtimeGeneration, setCommands, refreshTick]);
+	}, [key, paused, runtimeAgentId, runtimeGeneration, setCommands, refreshTick]);
 
 	return useMemo(() => (commands.length === 0 ? EMPTY_NAMES : new Set(mergeCommands(commands).map((command) => command.name))), [commands]);
 }

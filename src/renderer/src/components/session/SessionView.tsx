@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type RefObject, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type RefObject, type ReactNode } from "react";
 import { type GroupImperativeHandle, type PanelImperativeHandle } from "react-resizable-panels";
 import { ResizablePanel, ResizablePanelGroup } from "../ui-shadcn/resizable";
 import type { ChatMessage, GitBranchInfo, ImageContent, Project, TerminalTarget, TerminalThemeId } from "../../../../shared/types";
@@ -47,6 +47,8 @@ export type SessionViewProps = {
 	/** 分屏栏：加边框与点击聚焦；单栏 Tab 已外置，同样只渲染 Header */
 	splitPane?: boolean;
 	focused?: boolean;
+	/** 单栏隐藏驻留态：暂停大纲目录重拉 */
+	parked?: boolean;
 	onFocusPane?: () => void;
 	activeAgentId?: string;
 	activeAgent?: {
@@ -134,12 +136,13 @@ export type SessionViewProps = {
 	abortAgent: () => void;
 };
 
-export function SessionView({
+export const SessionView = memo(function SessionView({
 	sessionId,
 	sessionTitle,
 	sessionTimeline,
 	splitPane = false,
 	focused = true,
+	parked = false,
 	onFocusPane,
 	activeAgentId,
 	activeAgent,
@@ -200,7 +203,7 @@ export function SessionView({
 	// 轮次徽章要统计整个会话，不是当前已加载窗口：加载窗口只有尾部若干轮，
 	// 单看 sessionTimeline.messages 会把 62 轮的会话显示成 9 轮（真机反馈 2026-10-31）。
 	// 目录是主进程的索引投影，覆盖全部用户检查点；已加载消息可能比目录更多（live 轮次还没落盘），取两者较大值。
-	const outlineDirectory = useSessionOutlineDirectory(sessionId, sessionTimeline.totalMessageCount);
+	const outlineDirectory = useSessionOutlineDirectory(sessionId, sessionTimeline.totalMessageCount, !parked);
 	// 状态栏「N 轮」与导轨「共 N 条」必须同源：读同一份已加载大纲、调同一个 merge。
 	// 原先用 Math.max(countUserTurns(messages), directory.length)：
 	//   countUserTurns 对连续两条 user 只算 1 轮（连发时少 1 —— 真机 78 vs 79 就是它）；
@@ -456,4 +459,4 @@ export function SessionView({
 			</ResizablePanelGroup>
 		</div>
 	);
-}
+});

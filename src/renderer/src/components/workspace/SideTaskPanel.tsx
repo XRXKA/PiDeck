@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useAtomValue } from "jotai";
 import { PanelRight, Plus, X } from "lucide-react";
 import { ChatSessionPane } from "../session/ChatSessionPane";
@@ -8,6 +8,8 @@ import { sessionRecordByIdAtomFamily } from "../../atoms";
 import { Button } from "../ui-shadcn/button";
 import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 /** 单个任务芯片：按 id 订阅自己的记录，列表里其他任务改名不会唤醒它。 */
 function SideTaskChip(props: { sessionId: string; active: boolean; onSelect: (sessionId: string) => void; onRelease: (sessionId: string) => void }) {
@@ -60,7 +62,12 @@ export function SideTaskPanel(props: { controller: SideTaskController; paneServi
 	const currentId = activeId && ids.includes(activeId) ? activeId : (ids[0] ?? null);
 
 	const paneServices = useMemo(() => ({ ...props.paneServices, promoteSessionToPermanent: () => {} }), [props.paneServices]);
-	const projectId = props.paneServices.activeProjectId;
+	const hotStore = props.paneServices.hotStore;
+	const projectId = useSyncExternalStore(
+		hotStore ? hotStore.subscribe : NOOP_SUBSCRIBE,
+		() => (hotStore ? hotStore.getSnapshot().activeProjectId : props.paneServices.activeProjectId),
+		() => (hotStore ? hotStore.getSnapshot().activeProjectId : props.paneServices.activeProjectId),
+	);
 
 	return (
 		<div className="drawer-content-frame flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="side-task-panel">

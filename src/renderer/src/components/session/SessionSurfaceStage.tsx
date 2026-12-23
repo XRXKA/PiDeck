@@ -1,5 +1,5 @@
 import { CircleArrowDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { selectAtom } from "jotai/utils";
 import type { SessionTimelineController } from "../../hooks/useSessionTimelineController";
@@ -32,7 +32,7 @@ const HISTORY_OVERLAY_COPY: Record<string, TranslationKey> = {
 /**
  * 中栏表面：只承载对话时间线。轨迹复盘已迁到右侧抽屉独立 tab。
  */
-export function SessionSurfaceStage(props: {
+export const SessionSurfaceStage = memo(function SessionSurfaceStage(props: {
 	sessionId: string;
 	sessionTimeline: SessionTimelineController;
 	timelineProps: Omit<SessionMessageTimelineProps, "sessionId" | "controller">;
@@ -167,4 +167,4 @@ export function SessionSurfaceStage(props: {
 			</div>
 		</div>
 	);
-}
+});

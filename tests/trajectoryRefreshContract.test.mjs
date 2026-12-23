@@ -58,7 +58,7 @@ test("后端暂时不可用时保留同会话上一次成功的事实", () => {
 
 test("会话聚焦即预热事实：抽屉第一帧就带过程轨", () => {
 	const pane = readFileSync("src/renderer/src/components/session/ChatSessionPane.tsx", "utf8");
-	assert.match(pane, /useSessionProcessFactsPrefetch\(sessionId\)/);
+	assert.match(pane, /useSessionProcessFactsPrefetch\(sessionId,\s*!parked\)/);
 	assert.match(hook, /export function useSessionProcessFactsPrefetch/);
 	assert.match(hook, /export function prefetchSessionProcessFacts/);
 	// 初值直接取预热缓存：首帧就有过程轨，不必等面板自己那次 IPC 往返。

@@ -9,7 +9,7 @@ import { t } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui-shadcn/badge";
 import { Button } from "../ui-shadcn/button";
-import { useSessionPaneServices } from "./SessionPaneServices";
+import { useSessionPaneHotSlice, useSessionPaneServices } from "./SessionPaneServices";
 import { getToolDetailText, getToolName, getToolStatus } from "./TimelineFormat";
 
 /**
@@ -105,6 +105,7 @@ export const LinkedSessionToolCard = memo(function LinkedSessionToolCard(props: 
 	const proposalIndex = useAtomValue(linkedSessionProposalIndexAtom);
 	const linkByChildId = useAtomValue(linkedSessionLinkByChildIdAtom);
 	const services = useSessionPaneServices();
+	const activeProjectId = useSessionPaneHotSlice((s) => s.activeProjectId);
 	const [busy, setBusy] = useState<LinkedSessionProposalAnswer | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
 
@@ -116,7 +117,7 @@ export const LinkedSessionToolCard = memo(function LinkedSessionToolCard(props: 
 
 	const openChild = () => {
 		if (!childSessionId) return;
-		const projectId = childLink?.projectId ?? services.activeProjectId;
+		const projectId = childLink?.projectId ?? activeProjectId;
 		if (projectId) void services.openSidebarSessionById?.(projectId, childSessionId);
 	};
 

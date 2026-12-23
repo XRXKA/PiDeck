@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { FolderGit2, Plus, Server } from "lucide-react";
-import { useSessionPaneServices } from "./SessionPaneServices";
+import { EMPTY_QUEUED_PROMPTS, useSessionPaneHotSlice, useSessionPaneServices } from "./SessionPaneServices";
 import { ComposerArea } from "./ComposerArea";
 import { QueuedPromptPanel } from "./ComposerPanels";
 import { SessionAcpRestoreStrip } from "./SessionAcpRestoreStrip";
@@ -182,7 +182,7 @@ function SessionStartBody(props: SessionStartProps) {
 			</span>
 		) : undefined);
 	const queuedTrackRef = useRef<HTMLElement | null>(null);
-	const activeQueuedPrompts = services.queuedPromptsBySession[props.sessionId] ?? [];
+	const activeQueuedPrompts = useSessionPaneHotSlice((s) => s.queuedPromptsBySession[props.sessionId] ?? EMPTY_QUEUED_PROMPTS);
 	// 设置里选了「右侧边栏」就始终让位：面板收起时信息由 tab 栏计数兜底，横栏不再回插
 	const statusInSidebar = useAtomValue(sessionStatusInSidebarAtom);
 

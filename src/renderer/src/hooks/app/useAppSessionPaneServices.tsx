@@ -1,11 +1,11 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { Code, Pencil, Terminal } from "lucide-react";
 import { isLanWeb } from "../../desktopApi";
 import { isChatProject } from "../../rendererUtils";
 import { t } from "../../i18n";
 import type { AppSettings, Project, SessionRecord, TerminalTarget } from "../../../../shared/types";
 import type { SessionToolAction } from "../../components/session/SessionTabsBar";
-import type { SessionPaneServices } from "../../components/session/SessionPaneServices";
+import { createSessionPaneHotStore, type SessionPaneHotState, type SessionPaneServices } from "../../components/session/SessionPaneServices";
 import type { useSessionHistoryMutations } from "../useSessionHistoryMutations";
 import type { useSessionRunControl } from "../session/useSessionRunControl";
 import type { useQueuedPrompt } from "../useQueuedPrompt";
@@ -167,6 +167,47 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			},
 		},
 	];
+	const hotState: SessionPaneHotState = {
+		activeProjectId,
+		activeTerminalOwnerKey,
+		agents: displayAgents,
+		queuedPromptsBySession: queue.queuedPrompts,
+		restartingAgentId,
+		sessionDurationByAgent,
+		stoppingAgentId,
+		activatingSessionId,
+		reloadingSessionId,
+		terminalStatesByOwner,
+		availableTerminalHeight: availableTerminalHeight ?? 120,
+	};
+	const hotStoreRef = useRef<ReturnType<typeof createSessionPaneHotStore> | null>(null);
+	if (!hotStoreRef.current) hotStoreRef.current = createSessionPaneHotStore(hotState);
+	const hotStore = hotStoreRef.current;
+	useLayoutEffect(() => {
+		hotStore.publish(hotState);
+	});
+
+	// 动态回调/工具开关经 ref 读取最新值：保证 getSessionMenu 等方法身份稳定，
+	// 避免切换会话或工具按钮状态变化时重建整个 SessionPaneServices Context 引爆 6 栏重渲染。
+	const dynamicActionsRef = useRef({
+		buildTabsSessionActions,
+		sessionToolActions,
+		getSessionRecord,
+		setProxyDialogSessionId,
+		createSessionDraftWithTab,
+		openSidebarSessionByIdWithTab,
+		runSessionControl,
+	});
+	dynamicActionsRef.current = {
+		buildTabsSessionActions,
+		sessionToolActions,
+		getSessionRecord,
+		setProxyDialogSessionId,
+		createSessionDraftWithTab,
+		openSidebarSessionByIdWithTab,
+		runSessionControl,
+	};
+
 	const sessionPaneServices = useMemo(
 		() => ({
 			simpleNavigation: settings.navigationMode === "simple",
@@ -183,16 +224,16 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			// 会话头部「⋯」菜单（原 Tab 栏「⋯」）：会话操作 / 代理 / 工具开关按本栏 sessionId 现算。
 			requestCloseAgentForSession,
 			getSessionMenu: (sessionId: string) => ({
-				sessionActions: buildTabsSessionActions(sessionId),
-				toolActions: sessionToolActions,
-				onOpenProxySetting: getSessionRecord(sessionId)?.backend !== "acp" ? () => setProxyDialogSessionId(sessionId) : undefined,
+				sessionActions: dynamicActionsRef.current.buildTabsSessionActions(sessionId),
+				toolActions: dynamicActionsRef.current.sessionToolActions,
+				onOpenProxySetting: dynamicActionsRef.current.getSessionRecord(sessionId)?.backend !== "acp" ? () => dynamicActionsRef.current.setProxyDialogSessionId(sessionId) : undefined,
 			}),
 			stoppingAgentId,
 			activatingSessionId,
 			reloadingSessionId,
 			openProviderLogin,
 			runCreateSessionDraft: async () => {
-				await createSessionDraftWithTab();
+				await dynamicActionsRef.current.createSessionDraftWithTab();
 			},
 			enqueueSessionPrompt,
 			insertQuickPrompt,
@@ -204,7 +245,7 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			forkFromUserMessage,
 			pendingHistoryMutation,
 			openSidebarSessionById: async (projectId: string, sessionId: string) => {
-				await openSidebarSessionByIdWithTab(projectId, sessionId, "permanent");
+				await dynamicActionsRef.current.openSidebarSessionByIdWithTab(projectId, sessionId, "permanent");
 			},
 			focusAskSessionById: jumpToAskSession,
 			agents: displayAgents,
@@ -214,7 +255,7 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			queueChangeBehavior: queue.setQueuedPromptBehavior,
 			queueSendNow: queue.sendQueuedPromptNow,
 			// ACP 忙时「立即发送」= 先停当前回合（与输入框「停止」同一条 runSessionControl 链路）。
-			queueStopTurn: (sessionId: string) => void runSessionControl(sessionId, "abort"),
+			queueStopTurn: (sessionId: string) => void dynamicActionsRef.current.runSessionControl(sessionId, "abort"),
 			queueSuppressAutoDrain: queue.suppressSessionQueueAutoDrain,
 			queueFlushBySessionRef,
 			restartingAgentId,
@@ -239,18 +280,14 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			jumpToMessageRef,
 			layoutRefs: paneLayoutRefs,
 			exitSessionSplit: workspaceChrome.exitSplit,
+			hotStore,
 		}),
 		[
 			abortAgent,
-			activeTerminalOwnerKey,
-			activeProjectId,
-			availableTerminalHeight,
-			createSessionDraftWithTab,
 			changeChatPath,
 			deleteMessage,
 			removeMessageImage,
 			diffFilePath,
-			displayAgents,
 			editMessage,
 			enqueueSessionPrompt,
 			handleProjectGitChanged,
@@ -259,27 +296,24 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			forkFromUserMessage,
 			pendingHistoryMutation,
 			handleOpenLinkedFile,
+			hotStore,
 			insertQuickPrompt,
 			isLanWeb,
 			jumpToAskSession,
 			jumpToMessageRef,
-			openSidebarSessionByIdWithTab,
 			paneLayoutRefs,
 			queue.discardQueuedPrompt,
-			queue.queuedPrompts,
 			queue.retractQueuedPromptForEdit,
+			queue.setQueuedPromptBehavior,
+			queue.sendQueuedPromptNow,
 			queue.suppressSessionQueueAutoDrain,
 			queueFlushBySessionRef,
 			restartActiveAgent,
-			restartingAgentId,
 			getSessionRunCapabilities,
 			runSessionControl,
-			stoppingAgentId,
-			activatingSessionId,
-			reloadingSessionId,
+			requestCloseAgentForSession,
 			openProviderLogin,
 			resendUserMessage,
-			sessionDurationByAgent,
 			settings.showThinking,
 			settings.navigationMode,
 			setPreviewImage,
@@ -289,9 +323,9 @@ export function useAppSessionPaneServices(deps: AppSessionPaneServicesDeps): App
 			terminalSettings,
 			settings.hiddenComposerFeatures,
 			setTerminalOpenByOwnerKey,
+			showNotice,
 			showToast,
-			terminalStatesByOwner,
-			availableTerminalHeight,
+			api,
 			validFilePaths,
 			workspaceChrome.exitSplit,
 			workspaceChrome.promotePreview,

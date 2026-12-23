@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type MutableRefObject, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import type { AgentTab, AgentUiResponse, ChatMessage, GitBranchInfo, ImageContent, Project, TerminalThemeId } from "../../../../shared/types";
 import type { HideableComposerFeatureId } from "../../../../shared/composerFeatures";
 import type { QueuedPrompt } from "../../hooks/useQueuedPrompt";
@@ -126,7 +126,52 @@ export type SessionPaneServices = {
 	};
 	/** 面板级退出分屏（全屏按钮）：该会话从布局移除，同组兄弟合并占据其位置 */
 	exitSessionSplit: (sessionId: string) => void;
+	/** 高频可变状态存储：与稳定回调 Context 分离，切会话/秒表跳动不再引爆全部挂起栏重渲染。 */
+	hotStore?: SessionPaneHotStore;
 };
+
+/** 高频可变切片（随切会话 / 运行态 / 秒表 / 排队变化）。 */
+export type SessionPaneHotState = Pick<SessionPaneServices, "activeProjectId" | "activeTerminalOwnerKey" | "agents" | "queuedPromptsBySession" | "restartingAgentId" | "sessionDurationByAgent" | "stoppingAgentId" | "activatingSessionId" | "reloadingSessionId" | "terminalStatesByOwner" | "availableTerminalHeight">;
+
+export type SessionPaneHotStore = {
+	getSnapshot: () => SessionPaneHotState;
+	subscribe: (listener: () => void) => () => void;
+	publish: (next: SessionPaneHotState) => void;
+};
+
+/** 稳定的空排队列表引用，避免缺省键每次返回新数组击穿 Object.is。 */
+export const EMPTY_QUEUED_PROMPTS: QueuedPrompt[] = [];
+
+export function createSessionPaneHotStore(initial: SessionPaneHotState): SessionPaneHotStore {
+	let snapshot = initial;
+	const listeners = new Set<() => void>();
+	return {
+		getSnapshot: () => snapshot,
+		subscribe: (listener) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		publish: (next) => {
+			const same =
+				snapshot.activeProjectId === next.activeProjectId &&
+				snapshot.activeTerminalOwnerKey === next.activeTerminalOwnerKey &&
+				snapshot.agents === next.agents &&
+				snapshot.queuedPromptsBySession === next.queuedPromptsBySession &&
+				snapshot.restartingAgentId === next.restartingAgentId &&
+				snapshot.sessionDurationByAgent === next.sessionDurationByAgent &&
+				snapshot.stoppingAgentId === next.stoppingAgentId &&
+				snapshot.activatingSessionId === next.activatingSessionId &&
+				snapshot.reloadingSessionId === next.reloadingSessionId &&
+				snapshot.terminalStatesByOwner === next.terminalStatesByOwner &&
+				snapshot.availableTerminalHeight === next.availableTerminalHeight;
+			if (same) return;
+			snapshot = next;
+			for (const listener of listeners) listener();
+		},
+	};
+}
 
 const SessionPaneServicesContext = createContext<SessionPaneServices | null>(null);
 
@@ -142,4 +187,20 @@ export function useSessionPaneServices(): SessionPaneServices {
 		throw new Error("useSessionPaneServices must be used under SessionPaneServicesProvider");
 	}
 	return value;
+}
+
+const NOOP_SUBSCRIBE = () => () => {};
+
+/**
+ * 订阅 SessionPaneHotState 的单个切片：仅在 selector 返回值按 Object.is 变化时重渲染本组件。
+ * 无 hotStore（单测直接传 mock 对象）时回退读取 services 上的同名字段，保持完全兼容。
+ */
+export function useSessionPaneHotSlice<T>(selector: (state: SessionPaneHotState) => T): T {
+	const services = useSessionPaneServices();
+	const hotStore = services.hotStore;
+	return useSyncExternalStore(
+		hotStore ? hotStore.subscribe : NOOP_SUBSCRIBE,
+		() => selector(hotStore ? hotStore.getSnapshot() : services),
+		() => selector(hotStore ? hotStore.getSnapshot() : services),
+	);
 }

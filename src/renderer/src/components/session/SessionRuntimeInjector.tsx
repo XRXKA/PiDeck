@@ -14,7 +14,7 @@ import type { SessionTimelineController } from "../../hooks/useSessionTimelineCo
 import { QueuedPromptPanel } from "./ComposerPanels";
 import { FileLinkBaseProvider } from "./FileLinkBase";
 import { SessionView } from "./SessionView";
-import { useSessionPaneServices } from "./SessionPaneServices";
+import { useSessionPaneHotSlice, useSessionPaneServices } from "./SessionPaneServices";
 import { usePaneGitInfo } from "../../hooks/usePaneGitInfo";
 import { useSessionCommandNames } from "../../hooks/useSessionCommandNames";
 import { desktopApi } from "../../desktopApi";
@@ -33,6 +33,8 @@ export type SessionRuntimeInjectorProps = {
 	/** 分屏栏加聚焦边框；单栏 Tab 已外置，同样只渲染本栏 Header */
 	splitPane?: boolean;
 	focused?: boolean;
+	/** 单栏隐藏驻留态：暂停后台 watchRefs / 命令表 / 大纲重拉 */
+	parked?: boolean;
 	onFocusPane?: () => void;
 	chatHeaderRef: React.RefObject<HTMLDivElement | null>;
 	composerRef: React.RefObject<HTMLElement | null>;
@@ -46,8 +48,10 @@ export type SessionRuntimeInjectorProps = {
  * 绑定本栏 runtime 订阅与 UI overlay，再交给 SessionView。
  * 共享服务从 SessionPaneServices 读取，避免 App 大 props 袋。
  */
+const EMPTY_DURATION_MAP: Record<string, number> = {};
+
 export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector(props: SessionRuntimeInjectorProps) {
-	const { currentSessionId, sessionTitle, sessionTimeline, splitPane = false, focused = true, onFocusPane, chatHeaderRef, composerRef, composerOffsetHeight, terminalRowHeight, activeQueuedPrompts, queuedTrackRef } = props;
+	const { currentSessionId, sessionTitle, sessionTimeline, splitPane = false, focused = true, parked = false, onFocusPane, chatHeaderRef, composerRef, composerOffsetHeight, terminalRowHeight, activeQueuedPrompts, queuedTrackRef } = props;
 
 	const services = useSessionPaneServices();
 	const settingsOpen = useAtomValue(settingsOpenAtom);
@@ -90,12 +94,23 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 		[currentSessionId, currentSessionRuntime, paneProjectId, paneProject],
 	);
 	const paneOwnerKey = paneTerminal ? terminalOwnerKey(paneTerminal.owner) : undefined;
-	const paneTerminalState = paneOwnerKey ? services.terminalStatesByOwner[paneOwnerKey] : undefined;
+	const paneAgentIdHint = currentSessionRuntime?.agentId;
+	const paneTerminalState = useSessionPaneHotSlice((s) => (paneOwnerKey ? s.terminalStatesByOwner[paneOwnerKey] : undefined));
+	const activeTerminalOwnerKey = useSessionPaneHotSlice((s) => s.activeTerminalOwnerKey);
+	const availableTerminalHeight = useSessionPaneHotSlice((s) => s.availableTerminalHeight);
+	const agents = useSessionPaneHotSlice((s) => s.agents);
+	const activeProjectId = useSessionPaneHotSlice((s) => s.activeProjectId);
+	const restartingAgentId = useSessionPaneHotSlice((s) => (paneAgentIdHint && s.restartingAgentId === paneAgentIdHint ? s.restartingAgentId : null));
+	const paneAgentDuration = useSessionPaneHotSlice((s) => (paneAgentIdHint ? s.sessionDurationByAgent[paneAgentIdHint] : undefined));
+	const paneDurationMap = React.useMemo(() => (paneAgentIdHint && paneAgentDuration !== undefined ? { [paneAgentIdHint]: paneAgentDuration } : EMPTY_DURATION_MAP), [paneAgentIdHint, paneAgentDuration]);
+	const isStoppingThisPane = useSessionPaneHotSlice((s) => Boolean(paneAgentIdHint && s.stoppingAgentId === paneAgentIdHint));
+	const isActivatingThisPane = useSessionPaneHotSlice((s) => s.activatingSessionId === currentSessionId);
+	const isReloadingThisPane = useSessionPaneHotSlice((s) => s.reloadingSessionId === currentSessionId);
 	const paneTerminalOpen = Boolean(paneTerminalState?.open) && Boolean(paneTerminal);
 	const paneTerminalCollapsed = Boolean(paneTerminalState?.collapsed);
 	const paneTerminalDockVisible = shouldMountPaneTerminalDock({
 		ownerKey: paneOwnerKey,
-		activeOwnerKey: services.activeTerminalOwnerKey,
+		activeOwnerKey: activeTerminalOwnerKey,
 		focused,
 		open: paneTerminalOpen,
 	});
@@ -117,7 +132,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	// 本栏命令白名单：历史消息 /命令 chip 按本会话的 runtime 命令表渲染。
 	// 历史缺陷：白名单挂在 App 全局 state（跟随聚焦会话），分屏时另一栏的命令 chip 会
 	// 拿错白名单；改为栏级 hook 后各栏独立加载自己会话的命令表。
-	const paneValidCommandNames = useSessionCommandNames(currentSessionId);
+	const paneValidCommandNames = useSessionCommandNames(currentSessionId, parked);
 
 	// 本栏 Git 分支状态：按本会话项目（paneProjectId，即所属 worktree）加载/轮询/切换。
 	// 历史缺陷：分屏双栏共用 App 聚焦项目的 services.gitInfo——点击任一栏，所有栏的
@@ -125,6 +140,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	// onChanged 回写给 App（仅当本栏项目恰为聚焦项目时才被采纳，见 App 的 handleProjectGitChanged），
 	// 保证右侧 Git 抽屉与刚切换的栏尽快同步；切换失败 toast 走 services.showToast。
 	const paneGit = usePaneGitInfo(paneProjectId, {
+		paused: parked,
 		onChanged: services.onProjectGitChanged,
 		onSwitchError: (error) =>
 			services.showToast(
@@ -165,12 +181,12 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 
 	const runtime = useSessionRuntimeController({
 		sessionId: currentSessionId,
-		agents: services.agents,
+		agents,
 		queueFlushBySessionRef: services.queueFlushBySessionRef,
 		activeQueuedPrompts,
-		restartingAgentId: services.restartingAgentId,
-		sessionDurationByAgent: services.sessionDurationByAgent,
-		activeProjectId: services.activeProjectId,
+		restartingAgentId,
+		sessionDurationByAgent: paneDurationMap,
+		activeProjectId,
 		showNotice: services.showNotice,
 	});
 
@@ -178,7 +194,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	// 否则 stale runtime 的残留 pending 请求会让 composer 白让一块高度。
 	const askPanelVisible = React.useMemo(() => Boolean(resolveActiveAskRequest(currentSessionRuntime, currentSessionRuntimeUi)), [currentSessionRuntime, currentSessionRuntimeUi]);
 
-	const activeAgent = runtime.activeAgentId ? services.agents.find((a) => a.id === runtime.activeAgentId) : undefined;
+	const activeAgent = runtime.activeAgentId ? agents.find((a) => a.id === runtime.activeAgentId) : undefined;
 	const canMutateActiveMessages = runtime.canMutateActiveMessages;
 	// 未启动时 activeAgent 为空，必须看 catalog backend，不能只看 live tab。
 	// DSH 本轮不做编辑/删除/重发（无 JSONL 离线改写）；ACP 历史存 agent 侧，
@@ -199,9 +215,9 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 	const paneRunControl: SessionMenuRunControl | undefined = paneRunCapabilities
 		? {
 				capabilities: paneRunCapabilities,
-				isStopping: Boolean(services.stoppingAgentId && services.stoppingAgentId === paneAgentId),
-				isRestarting: runtime.isRestartingThisAgent || services.activatingSessionId === currentSessionId,
-				isReloading: services.reloadingSessionId === currentSessionId,
+				isStopping: isStoppingThisPane,
+				isRestarting: runtime.isRestartingThisAgent || isActivatingThisPane,
+				isReloading: isReloadingThisPane,
 				reloadMode: services.isLanWeb ? "none" : resolveSessionReloadMode(sessionRecord?.backend),
 				agentId: paneAgentId,
 				onCloseAgent: paneAgentId && services.requestCloseAgentForSession ? () => services.requestCloseAgentForSession?.(currentSessionId) : undefined,
@@ -274,6 +290,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 					sessionTimeline={sessionTimeline}
 					splitPane={splitPane}
 					focused={focused}
+					parked={parked}
 					onFocusPane={onFocusPane}
 					activeAgentId={runtime.activeAgentId ?? undefined}
 					activeAgent={activeAgent}
@@ -305,9 +322,9 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 					onQuickPrompt={(message) => services.insertQuickPrompt(currentSessionId, message)}
 					canMutateActiveMessages={canMutateActiveMessages}
 					onOpenBranchSession={
-						services.activeProjectId && services.openSidebarSessionById
+						activeProjectId && services.openSidebarSessionById
 							? (sessionId: string) => {
-									void services.openSidebarSessionById?.(services.activeProjectId!, sessionId);
+									void services.openSidebarSessionById?.(activeProjectId, sessionId);
 								}
 							: undefined
 					}
@@ -330,7 +347,7 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 					// 本栏 dock 卸载不播关闭动画（面板随 open 立即卸载，closing 只在 App 级空态路径有意义）
 					terminalDockClosing={false}
 					terminalCollapsed={paneTerminalCollapsed}
-					availableTerminalHeight={services.availableTerminalHeight ?? 120}
+					availableTerminalHeight={availableTerminalHeight ?? 120}
 					terminalOwnerKey={paneOwnerKey}
 					terminalTarget={paneTerminal?.target}
 					terminalTargetProject={paneProject}

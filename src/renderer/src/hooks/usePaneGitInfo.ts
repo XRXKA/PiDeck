@@ -10,6 +10,8 @@ type UsePaneGitInfoOptions = {
 	onChanged?: (projectId: string, info: GitBranchInfo) => void;
 	/** 切换分支失败时给调用方的用户反馈；内部已回读最新分支兜底恢复显示。 */
 	onSwitchError?: (error: unknown) => void;
+	/** parked 隐藏栏暂停 watchRefs 与回读，保留既有分支快照避免切回闪烁。 */
+	paused?: boolean;
 };
 
 /**
@@ -31,13 +33,24 @@ export function usePaneGitInfo(projectId: string | undefined, options?: UsePaneG
 	onChangedRef.current = options?.onChanged;
 	const onSwitchErrorRef = useRef(options?.onSwitchError);
 	onSwitchErrorRef.current = options?.onSwitchError;
+	const paused = Boolean(options?.paused);
+	const lastProjectIdRef = useRef<string | undefined>(undefined);
 
 	useEffect(() => {
 		if (!projectId || !enabled) {
+			lastProjectIdRef.current = undefined;
 			setGitInfo({ current: null, branches: [] });
 			setGitLoadState("idle");
 			return;
 		}
+		const projectChanged = lastProjectIdRef.current !== projectId;
+		if (projectChanged) {
+			lastProjectIdRef.current = projectId;
+			// 项目身份切换后先清空旧分支再加载新项目，避免短暂显示上一个 worktree 的分支。
+			setGitInfo({ current: null, branches: [] });
+			setGitLoadState("idle");
+		}
+		if (paused) return;
 		let stopped = false;
 		const refresh = async () => {
 			try {
@@ -54,9 +67,6 @@ export function usePaneGitInfo(projectId: string | undefined, options?: UsePaneG
 				}
 			}
 		};
-		// 项目身份切换后先清空旧分支再加载新项目，避免短暂显示上一个 worktree 的分支。
-		setGitInfo({ current: null, branches: [] });
-		setGitLoadState("idle");
 		void refresh();
 		// 分支信息事件源：主进程 GitRefsWatcher 按 (projectId, repoPath) 复用一份 1.5s
 		// refs 签名轮询，代替本栏 4s 盲轮询——分屏 N 栏同仓也只有主进程一份开销，
@@ -81,7 +91,7 @@ export function usePaneGitInfo(projectId: string | undefined, options?: UsePaneG
 				if (id) void desktopApi.git.unwatchRefs(id);
 			});
 		};
-	}, [projectId, enabled]);
+	}, [projectId, enabled, paused]);
 
 	/** 切换分支：目标写死为本栏 projectId，绝不落到全局聚焦项目；成功/回读后通知 App 同步。 */
 	const switchBranch = useCallback(

@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ComponentProps, ReactNode, Ref, RefObject } from "react";
 import type { ChatMessage, ImageContent } from "../../../../shared/types";
@@ -127,7 +127,7 @@ export type SessionMessageTimelineProps = TimelineInteractionProps & {
 	viewportRef?: Ref<HTMLElement>;
 };
 
-export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
+export const SessionMessageTimeline = memo(function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 	const sessionId = props.sessionId;
 	const session = useAtomValue(sessionRecordByIdAtomFamily(sessionId));
 	const runtime = useAtomValue(sessionRuntimeBySessionIdAtomFamily(sessionId));
@@ -1030,4 +1030,4 @@ export function SessionMessageTimeline(props: SessionMessageTimelineProps) {
 			{!showSurfaceEmptyState && sessionId && <SelectionToolbar quote={selectionQuote} sessionId={sessionId} onConsume={clearSelectionQuote} toolbarRef={selectionToolbarRef} />}
 		</MessageScroller>
 	);
-}
+});

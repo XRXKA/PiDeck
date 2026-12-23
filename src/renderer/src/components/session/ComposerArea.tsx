@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { ComposerBottomBar, ImagePreviewModal, PromptSuggestions } from "./ComposerParts";
 import { TipTapComposer } from "./composer";
 import { SessionReferenceModal } from "../app/SessionReferenceModal";
@@ -12,7 +13,7 @@ import { ComposerPickerHost } from "./ComposerPickerHost";
 import { SecurityControl } from "./SecurityControl";
 import { QuickMessageMenu } from "./QuickMessageMenu";
 import { modelPendingByIdAtom } from "../../atoms/composer-atoms";
-import { acpToolsAtom, replaceSessionRuntimesAtom, sessionRecordsAtom } from "../../atoms";
+import { acpToolsAtom, replaceSessionRuntimesAtom, sessionRecordByIdAtomFamily } from "../../atoms";
 import { ComposerRuntimeIntegrations } from "./ComposerRuntimeIntegrations";
 import { useSessionPaneServices } from "./SessionPaneServices";
 import { desktopApi } from "../../desktopApi";
@@ -146,8 +147,11 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 	// agentId 未就绪/后端不符时 hook 内部自挂空,无额外成本。
 	const acpConfig = useAcpSessionConfig(composer.runtime?.agentId, composer.backend);
 
-	const modelPendingMap = useAtomValue(modelPendingByIdAtom);
-	const sessionRecords = useAtomValue(sessionRecordsAtom);
+	// 按会话 id 切片订阅：避免任意会话改状态/换模型时引爆全部挂起栏（含 parked 隐藏栏）重渲染。
+	const modelPendingSelector = useMemo(() => selectAtom(modelPendingByIdAtom, (map) => map[props.sessionId], Object.is), [props.sessionId]);
+	const modelPending = useAtomValue(modelPendingSelector);
+	const sessionRecord = useAtomValue(sessionRecordByIdAtomFamily(props.sessionId));
+	const isDraftSession = sessionRecord?.status === "draft";
 	const acpTools = useAtomValue(acpToolsAtom);
 	const acpUsageToolId = useMemo(() => {
 		if (composer.backend !== "acp" || !composer.acpTool?.toolId) return undefined;
@@ -204,7 +208,7 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 		// （2026-10-06 事故）。首条消息发送时 coordinator.activate 的懒认领路径同样
 		// 从池里拿热进程（毫秒级），无感启动不受损；激活预热只保留给恢复历史会话等
 		// --session 慢路径。
-		if (sessionRecords[props.sessionId]?.status === "draft") return;
+		if (isDraftSession) return;
 		if (!composer.draft.trim() && composer.attachments.length === 0 && composer.pasteFiles.files.length === 0) return;
 		if (prewarmStartedForSessionRef.current === props.sessionId) return;
 		prewarmStartedForSessionRef.current = props.sessionId;
@@ -223,7 +227,7 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 				if (runtimes) replaceSessionRuntimes(runtimes);
 			})
 			.catch(() => undefined);
-	}, [composer.acpTool?.toolId, composer.attachments.length, composer.backend, composer.draft, composer.pasteFiles.files.length, props.sessionId, sessionRecords]);
+	}, [composer.acpTool?.toolId, composer.attachments.length, composer.backend, composer.draft, composer.pasteFiles.files.length, isDraftSession, props.sessionId]);
 
 	// 外部状态行仅保留后端、工作区分支与靠右的指标摘要。
 	const contextMode = props.contextBar !== undefined;
@@ -378,7 +382,7 @@ export const ComposerArea = forwardRef<HTMLElement, ComposerAreaProps>(function 
 											}
 											thinkingControl={thinkingControl}
 											modelDisabled={composer.isStarting}
-											modelPending={modelPendingMap[props.sessionId]}
+											modelPending={modelPending}
 											composerAgentMode={composer.mode}
 											gitInfo={composerFeatureVisible("gitBranch") ? props.gitInfo : undefined}
 											gitUnavailable={composerFeatureVisible("gitBranch") ? props.gitUnavailable : undefined}
