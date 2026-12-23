@@ -11,7 +11,7 @@ import { registerEditorFindHandler } from "../../../utils/editorFindBridge";
 import { showNotice } from "../../../utils/notice";
 import { invalidateBinaryBytesCache } from "./BinaryFilePreview";
 import { buildNumberedOutlineLabels } from "./docxOutlineNumbering";
-import { useScrollActiveOutlineItem } from "./outlineScrollSync";
+import { createOutlineJumpGuard, useScrollActiveOutlineItem } from "./outlineScrollSync";
 
 const DEFAULT_DOCX_FONT_FAMILY = "Microsoft YaHei";
 const SUPPORTED_WINDOWS_FAMILIES = ["Microsoft YaHei", "微软雅黑", "SimSun", "宋体", "SimHei", "黑体", "KaiTi", "楷体", "FangSong", "仿宋", "Calibri", "Arial", "Times New Roman", "Consolas"] as const;
@@ -44,8 +44,9 @@ function NumberedNavigationHeadings() {
 	const { items, selectedBlockId, goTo, isEmpty } = useDocumentOutline();
 	const [filter, setFilter] = useState("");
 	const listRef = useRef<HTMLDivElement | null>(null);
+	const jumpGuardRef = useRef(createOutlineJumpGuard());
 	const labels = useMemo(() => buildNumberedOutlineLabels(items), [items]);
-	useScrollActiveOutlineItem(listRef, selectedBlockId, tab === "headings");
+	useScrollActiveOutlineItem(listRef, selectedBlockId, tab === "headings", jumpGuardRef);
 
 	if (tab !== "headings") return null;
 
@@ -78,7 +79,10 @@ function NumberedNavigationHeadings() {
 										type="button"
 										title={label}
 										data-outline-active={active ? "true" : undefined}
-										onClick={() => goTo(item.heading.blockId)}
+										onClick={() => {
+											jumpGuardRef.current.beginJump();
+											goTo(item.heading.blockId);
+										}}
 										style={{ paddingLeft: `${8 + Math.max(0, item.depth) * 12}px` }}
 										className={cn("w-full truncate rounded-sm py-1 pr-2 text-left text-caption leading-snug transition-colors", active ? "bg-bg-active font-medium text-text-primary" : "text-muted-foreground hover:bg-bg-hover hover:text-text-primary")}
 									>

@@ -42,7 +42,7 @@ import { isEditorFindShortcut } from "../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../utils/fileSearchTrigger";
 import { Button } from "../ui-shadcn/button";
 import { extractMarkdownHeadings, filterHeadingsByMaxLevel, findActiveVisibleHeadingIndex } from "./preview/markdownOutline";
-import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./preview/outlineScrollSync";
+import { bindOutlineJumpGuardEvents, createOutlineJumpGuard, findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./preview/outlineScrollSync";
 import { stepViewerZoom } from "./preview/fileViewerZoom";
 
 const toggleUserHighlightEffect = StateEffect.define<{ from: number; to: number }>();
@@ -135,6 +135,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const paperRef = useRef<HTMLDivElement | null>(null);
 	const outlineNavRef = useRef<HTMLElement | null>(null);
+	const jumpGuardRef = useRef(createOutlineJumpGuard());
 	const viewRef = useRef<EditorView | null>(null);
 	const [mountedView, setMountedView] = useState<EditorView | null>(null);
 	const editableCompartment = useMemo(() => new Compartment(), []);
@@ -357,6 +358,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	const jumpToHeading = (headingIndex: number) => {
 		const view = viewRef.current;
 		if (!view) return;
+		jumpGuardRef.current.beginJump();
 		setActiveHeadingIdx(headingIndex);
 		const anchors = readCodeMirrorHeadingAnchors(view.state);
 		const target = anchors[headingIndex];
@@ -366,7 +368,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 	};
 
 	const hasOutline = headings.length > 0;
-	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline);
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline, jumpGuardRef);
 
 	useEffect(() => {
 		const paper = paperRef.current;
@@ -375,6 +377,7 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 		let rafId: number | null = null;
 		const sync = () => {
 			rafId = null;
+			if (jumpGuardRef.current.isJumping()) return;
 			const anchors = readCodeMirrorHeadingAnchors(view.state);
 			if (anchors.length === 0) return;
 			const paperTop = paper.getBoundingClientRect().top;
@@ -388,12 +391,14 @@ export const MarkraMarkdownEditor = memo(function MarkraMarkdownEditor(props: Ma
 			if (next >= 0) setActiveHeadingIdx((current) => (current === next ? current : next));
 		};
 		const onScroll = () => {
-			if (rafId !== null) return;
+			if (rafId !== null || jumpGuardRef.current.isJumping()) return;
 			rafId = window.requestAnimationFrame(sync);
 		};
+		const unbindGuard = bindOutlineJumpGuardEvents(paper, jumpGuardRef.current);
 		sync();
 		paper.addEventListener("scroll", onScroll, { passive: true });
 		return () => {
+			unbindGuard();
 			paper.removeEventListener("scroll", onScroll);
 			if (rafId !== null) window.cancelAnimationFrame(rafId);
 		};

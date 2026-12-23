@@ -12,7 +12,7 @@ import { defaultUrlTransform } from "../../session/MarkdownLinkCore";
 import { UNTRUSTED_MARKDOWN_REHYPE_PLUGINS } from "../../session/markdownSanitize";
 import { MarkdownStream } from "../../session/MarkdownStream";
 import { extractMarkdownHeadings, filterHeadingsByMaxLevel, findActiveVisibleHeadingIndex } from "./markdownOutline";
-import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./outlineScrollSync";
+import { bindOutlineJumpGuardEvents, createOutlineJumpGuard, findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./outlineScrollSync";
 import { applySearchHighlights, clearSearchHighlights, clearUserHighlights, countUserHighlights, setActiveSearchMatch, toggleSelectionHighlight } from "./markdownSearchHighlight";
 import { stepViewerZoom } from "./fileViewerZoom";
 
@@ -57,6 +57,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	const [activeIndex, setActiveIndex] = useState(0);
 	const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 	const outlineNavRef = useRef<HTMLElement | null>(null);
+	const jumpGuardRef = useRef(createOutlineJumpGuard());
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const searchMatchesRef = useRef<HTMLElement[]>([]);
 	const rafRef = useRef<number | null>(null);
@@ -98,6 +99,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	}, []);
 
 	const syncActiveHeading = useCallback(() => {
+		if (jumpGuardRef.current.isJumping()) return;
 		const container = scrollContainerRef.current;
 		if (!container || headings.length === 0) return;
 		const elements = getRenderedHeadingElements();
@@ -112,12 +114,18 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	}, [getRenderedHeadingElements, headings.length]);
 
 	const handleScroll = useCallback(() => {
-		if (rafRef.current !== null) return;
+		if (rafRef.current !== null || jumpGuardRef.current.isJumping()) return;
 		rafRef.current = window.requestAnimationFrame(() => {
 			rafRef.current = null;
 			syncActiveHeading();
 		});
 	}, [syncActiveHeading]);
+
+	useEffect(() => {
+		const container = scrollContainerRef.current;
+		if (!container) return;
+		return bindOutlineJumpGuardEvents(container, jumpGuardRef.current);
+	}, []);
 
 	useEffect(() => {
 		setActiveIndex(0);
@@ -213,6 +221,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 			const elements = getRenderedHeadingElements();
 			const target = elements[index];
 			if (!target) return;
+			jumpGuardRef.current.beginJump();
 			setActiveIndex(index);
 			target.scrollIntoView({ behavior: "smooth", block: "start" });
 		},
@@ -220,7 +229,7 @@ export function MarkdownPreviewWithOutline(props: MarkdownPreviewWithOutlineProp
 	);
 
 	const hasOutline = headings.length > 0;
-	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIndex, outlineOpen && hasOutline);
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIndex, outlineOpen && hasOutline, jumpGuardRef);
 
 	return (
 		<div className="relative flex h-full min-h-0 w-full overflow-hidden">

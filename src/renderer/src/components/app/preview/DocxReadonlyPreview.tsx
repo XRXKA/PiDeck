@@ -9,7 +9,7 @@ import { isEditorFindShortcut } from "../../../utils/editorFindShortcut";
 import { isEditableTarget } from "../../../utils/fileSearchTrigger";
 import { Button } from "../../ui-shadcn/button";
 import { buildNumberedOutlineLabels, computeOutlineNumbers } from "./docxOutlineNumbering";
-import { findActiveHeadingIndexByTop, useScrollActiveOutlineItem } from "./outlineScrollSync";
+import { bindOutlineJumpGuardEvents, createOutlineJumpGuard, findActiveHeadingIndexByTop, OUTLINE_LEVELS, useScrollActiveOutlineItem } from "./outlineScrollSync";
 import { findActiveVisibleHeadingIndex } from "./markdownOutline";
 import { stepViewerZoom } from "./fileViewerZoom";
 
@@ -19,13 +19,6 @@ type DocxHeadingNode = {
 	text: string;
 	element: HTMLElement;
 };
-
-const OUTLINE_LEVELS: readonly { maxLevel: 1 | 2 | 3 | 6; label: string }[] = [
-	{ maxLevel: 1, label: "H1" },
-	{ maxLevel: 2, label: "H2" },
-	{ maxLevel: 3, label: "H3" },
-	{ maxLevel: 6, label: "all" },
-];
 
 function escapeDocxStyleClass(styleId: string, className = "docx"): string {
 	return `${className}_${styleId.replace(/[ .]+/g, "-").replace(/[&]+/g, "and").toLowerCase()}`;
@@ -281,6 +274,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const styleRef = useRef<HTMLDivElement>(null);
 	const outlineNavRef = useRef<HTMLElement>(null);
+	const jumpGuardRef = useRef(createOutlineJumpGuard());
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const hitsRef = useRef<HTMLElement[]>([]);
 	const zoomPercentRef = useRef(zoomPercent);
@@ -452,7 +446,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 	const visibleHeadings = useMemo(() => indexedHeadings.map((item, idx) => ({ item, label: numberedLabels[idx] })).filter(({ item }) => maxLevel >= 6 || item.level <= maxLevel), [indexedHeadings, numberedLabels, maxLevel]);
 
 	const hasOutline = headings.length > 0;
-	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline);
+	useScrollActiveOutlineItem(outlineNavRef, activeVisibleIdx, outlineOpen && hasOutline, jumpGuardRef);
 
 	useEffect(() => {
 		const body = bodyRef.current;
@@ -460,17 +454,20 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 		let rafId: number | null = null;
 		const sync = () => {
 			rafId = null;
+			if (jumpGuardRef.current.isJumping()) return;
 			const bodyTop = body.getBoundingClientRect().top;
 			const next = findActiveHeadingIndexByTop(headings.map((h) => h.element.getBoundingClientRect().top - bodyTop));
 			if (next >= 0) setActiveHeadingIdx((current) => (current === next ? current : next));
 		};
 		const onScroll = () => {
-			if (rafId !== null) return;
+			if (rafId !== null || jumpGuardRef.current.isJumping()) return;
 			rafId = window.requestAnimationFrame(sync);
 		};
+		const unbindGuard = bindOutlineJumpGuardEvents(body, jumpGuardRef.current);
 		sync();
 		body.addEventListener("scroll", onScroll, { passive: true });
 		return () => {
+			unbindGuard();
 			body.removeEventListener("scroll", onScroll);
 			if (rafId !== null) window.cancelAnimationFrame(rafId);
 		};
@@ -575,6 +572,7 @@ export default function DocxReadonlyPreview(props: { bytes: Uint8Array; zoomPerc
 												title={label}
 												data-outline-active={active ? "true" : undefined}
 												onClick={() => {
+													jumpGuardRef.current.beginJump();
 													setActiveHeadingIdx(item.index);
 													item.element.scrollIntoView({ behavior: "smooth", block: "start" });
 												}}

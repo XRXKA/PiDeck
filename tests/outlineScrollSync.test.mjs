@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-const { findActiveHeadingIndexByTop, scrollOutlineItemIntoView, OUTLINE_SCROLL_THRESHOLD_PX } = loadTsCommonJs("src/renderer/src/components/app/preview/outlineScrollSync.ts", {
+const { createOutlineJumpGuard, findActiveHeadingIndexByTop, scrollOutlineItemIntoView, OUTLINE_JUMP_LOCK_MS, OUTLINE_SCROLL_THRESHOLD_PX } = loadTsCommonJs("src/renderer/src/components/app/preview/outlineScrollSync.ts", {
 	stubs: {
 		react: { useEffect: () => {} },
 	},
@@ -51,4 +51,30 @@ test("scrollOutlineItemIntoView centers the active item inside the outline conta
 	// Null safety
 	scrollOutlineItemIntoView(null, makeEl(0, 20));
 	scrollOutlineItemIntoView(makeEl(0, 200), null);
+});
+
+test("createOutlineJumpGuard suppresses programmatic scroll sync and outline auto-scroll until finished, expired, or cancelled by user", () => {
+	const guard = createOutlineJumpGuard();
+	assert.equal(guard.isJumping(1000), false);
+	assert.equal(guard.consumeSkipAutoScroll(), false);
+
+	guard.beginJump(1000);
+	assert.equal(guard.isJumping(1000), true);
+	assert.equal(guard.isJumping(1000 + OUTLINE_JUMP_LOCK_MS - 1), true);
+	assert.equal(guard.consumeSkipAutoScroll(), true);
+	assert.equal(guard.consumeSkipAutoScroll(), false);
+
+	// scrollend stops scroll-sync lock without disturbing other state
+	guard.finishScroll();
+	assert.equal(guard.isJumping(1200), false);
+
+	// Timeout automatically clears jump lock
+	guard.beginJump(2000);
+	assert.equal(guard.isJumping(2000 + OUTLINE_JUMP_LOCK_MS), false);
+
+	// User scroll immediately cancels both scroll lock and skip-auto-scroll flag
+	guard.beginJump(3000);
+	guard.cancelJump();
+	assert.equal(guard.isJumping(3001), false);
+	assert.equal(guard.consumeSkipAutoScroll(), false);
 });
