@@ -7,6 +7,7 @@ import { stripCodeComments } from "./_sourceContract.mjs";
 const SMOOTH = "src/renderer/src/utils/smoothStreamContent.ts";
 const HOOK = "src/renderer/src/utils/useSmoothStream.ts";
 const { classifySmoothStreamChange, pushGraphemes } = loadTsCommonJs(SMOOTH);
+const { shouldDowngradeMarkdownForPause } = loadTsCommonJs("src/renderer/src/components/session/markdownStreamPolicy.ts");
 
 /**
  * 2026-10-27 事故回归：点「展开全文」把预览一次性换成 205KB 全文，useSmoothStream 的
@@ -74,12 +75,16 @@ test("暂停打字机：数据继续更新但不推进画面，恢复时一次�
 });
 
 test("非激活栏 Markdown 保持轻量渲染，恢复后才调度 settle 全量", () => {
+	// 运行时验证策略：流式/未落定阶段在后台降级；已落定正文保持全量不拆建。
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: true, settleFull: false, paused: true }), true);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: false, background: true }), true);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: true, paused: true }), false);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: true, background: true }), false);
+
 	const stream = stripCodeComments(readFileSync("src/renderer/src/components/session/MarkdownStream.tsx", "utf8"));
-	// paused/background 时即使 isStreaming 已结束也读冻结的 displayedContent，不能直接铺 props.text。
 	assert.match(stream, /const rawDisplayText = props\.paused \|\| props\.background \? displayedContent/);
-	// 轻量插件链保留既有前缀（props.light || isStreamingNow || !settleFull），paused 追加在其后。
-	assert.match(stream, /props\.light \|\| isStreamingNow \|\| !settleFull \|\| Boolean\(props\.paused\)/);
-	// settle 全量与渐进分块都必须等恢复。
+	assert.match(stream, /const pauseDowngrade = shouldDowngradeMarkdownForPause\(\{/);
+	assert.match(stream, /props\.light \|\| isStreamingNow \|\| !settleFull \|\| pauseDowngrade/);
 	assert.match(stream, /if \(props\.paused \|\| props\.background\) return;/);
 	assert.match(stream, /\|\| props\.paused \|\| props\.background\) return;/);
 });
@@ -111,5 +116,6 @@ test("可见未聚焦栏走 1s 粗刷新：停 rAF 但不冻结文本", () => {
 	assert.match(code, /if \(pausedRef\.current \|\| backgroundRef\.current\) \{/);
 	const stream = stripCodeComments(readFileSync("src/renderer/src/components/session/MarkdownStream.tsx", "utf8"));
 	assert.match(stream, /background: Boolean\(props\.background\)/);
-	assert.match(stream, /props\.light \|\| isStreamingNow \|\| !settleFull \|\| Boolean\(props\.paused\) \|\| Boolean\(props\.background\)/);
+	assert.match(stream, /shouldDowngradeMarkdownForPause\(\{/);
+	assert.match(stream, /props\.light \|\| isStreamingNow \|\| !settleFull \|\| pauseDowngrade/);
 });

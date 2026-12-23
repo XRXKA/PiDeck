@@ -44,6 +44,16 @@ export function shouldKeepLightOnSettle(textLength: number): boolean {
 	return textLength > SETTLE_FULL_MAX_CHARS;
 }
 
+/**
+ * 切后台/隐藏栏（paused/background）时是否把 Markdown 降级回轻量/冻结路径。
+ * 仅在流式或尚未 settle 完成时降级；已完成全量渲染的历史正文切走后必须保持原样，
+ * 否则每次切常驻 Tab 都会拆掉 Shiki/Mermaid DOM 并在切回时主线程同步重解析。
+ */
+export function shouldDowngradeMarkdownForPause(input: { isStreaming: boolean; settleFull: boolean; paused?: boolean; background?: boolean }): boolean {
+	if (!input.isStreaming && input.settleFull) return false;
+	return Boolean(input.paused) || Boolean(input.background);
+}
+
 /** settle 后默认折叠的超长正文阈值：超过后正文只渲染预览前缀 + 「展开全文」，
  * 展开前不构建完整 markdown DOM。
  * 背景（2026-10 DSH 长回合卡顿）：单个 turn 可持续数十分钟、产出 100-200KB 的

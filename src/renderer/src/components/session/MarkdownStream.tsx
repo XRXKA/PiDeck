@@ -19,7 +19,7 @@ import { UNTRUSTED_MARKDOWN_REHYPE_PLUGINS } from "./markdownSanitize";
 import { FormulaCopyLayer } from "./FormulaCopyLayer";
 import { useSmoothStream } from "../../utils/useSmoothStream";
 import { useDocumentPalette, useDocumentTheme } from "../../hooks/useDocumentTheme";
-import { STREAM_LIGHT_MAX_CHARS, STREAM_UNFREEZABLE_MIN_CHARS, SETTLE_FULL_MAX_CHARS, SETTLED_CHUNK_CHARS, shouldRenderStreamPlain, shouldKeepLightOnSettle } from "./markdownStreamPolicy";
+import { STREAM_LIGHT_MAX_CHARS, STREAM_UNFREEZABLE_MIN_CHARS, SETTLE_FULL_MAX_CHARS, SETTLED_CHUNK_CHARS, shouldDowngradeMarkdownForPause, shouldRenderStreamPlain, shouldKeepLightOnSettle } from "./markdownStreamPolicy";
 // 兼容导出：既有引用与源码契约测试从 MarkdownStream 读阈值常量
 export { STREAM_LIGHT_MAX_CHARS } from "./markdownStreamPolicy";
 import { PI_TUI_SHIKI_THEMES } from "./markdown/piTuiShikiThemes";
@@ -304,7 +304,13 @@ export const MarkdownStream = memo(function MarkdownStream(props: {
 	const wasStreamingRef = useRef(false);
 	// 已完成的历史正文直接进入最终渲染，避免翻页时先挂冻结树再整棵替换，导致公式重复排版和锚点漂移。
 	const [settleFull, setSettleFull] = useState(() => !isStreamingNow && !props.paused && !props.background && displayText.length <= STREAM_LIGHT_MAX_CHARS);
-	const effectiveLight = props.light || isStreamingNow || !settleFull || Boolean(props.paused) || Boolean(props.background) || shouldKeepLightOnSettle(props.text.length);
+	const pauseDowngrade = shouldDowngradeMarkdownForPause({
+		isStreaming: isStreamingNow,
+		settleFull,
+		paused: props.paused,
+		background: props.background,
+	});
+	const effectiveLight = props.light || isStreamingNow || !settleFull || pauseDowngrade || shouldKeepLightOnSettle(props.text.length);
 	useEffect(() => {
 		// 暂停/后台不调度 settle 全量：非激活栏做 shiki/mermaid 同步长任务只会和
 		// 激活栏的流式渲染抢主线程。恢复后本 effect 重新运行，再按空闲调度补全量。
@@ -315,6 +321,7 @@ export const MarkdownStream = memo(function MarkdownStream(props: {
 			setSettleFull(false);
 			return;
 		}
+		if (settleFull) return;
 		if (!wasStreamingRef.current) {
 			// 静态场景（从未流式）：小文档（≤40K）立即全量；大文档首帧先轻量渲染，
 			// 空闲再补全量高亮（与流式 settle 同款调度）。首帧轻量期间 frozenSplit
@@ -332,14 +339,14 @@ export const MarkdownStream = memo(function MarkdownStream(props: {
 			if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id);
 			else window.clearTimeout(id);
 		};
-	}, [isStreamingNow, props.paused, props.background]);
+	}, [isStreamingNow, props.paused, props.background, settleFull]);
 	// ── 冻结切分必须先于 streamPlain：不可冻结（prefixEnd=0）时需要据此回退纯文本 ──
 	// 每条 MarkdownStream 实例跟一段流：非 append 升 generation，冻结节点整段重建。
 	// settle 等待全量渲染期间（settleFull=false）继续用冻结渲染展示完整文本（轻量插件），
 	// 空闲调度切全量后（usingFrozen=false）才 reset frontier。
 	const frontierRef = useRef<IncrementalMarkdownFrontier | undefined>(undefined);
 	if (!frontierRef.current) frontierRef.current = new IncrementalMarkdownFrontier();
-	const usingFrozen = isStreamingNow || !settleFull || Boolean(props.paused) || Boolean(props.background);
+	const usingFrozen = isStreamingNow || !settleFull || pauseDowngrade;
 	const frozenSplit = usingFrozen && !props.light && displayText.length <= STREAM_LIGHT_MAX_CHARS ? frontierRef.current.update(displayText) : undefined;
 	if (!usingFrozen) frontierRef.current.reset();
 	// 流式纯文本兜底（长度单调递增，一旦触发保持到 settle，不会反复横跳）：

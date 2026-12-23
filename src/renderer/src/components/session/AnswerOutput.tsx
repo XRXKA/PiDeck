@@ -58,30 +58,29 @@ export const AnswerOutput = memo(function AnswerOutput(props: {
 	onOpenExternal: (url: string, forceSystem?: boolean) => void;
 	onOpenFile?: (path: string) => void;
 }) {
-	// 必须无条件调用（live/settled 两个分支共用）：放在 mode 分支之后会违反 Hooks 规则。
-	// 非激活栏（未聚焦分屏 / 窗口不可见）：settled 正文也先保持轻量渲染，
-	// 不在这里做 shiki/mermaid 全量高亮；恢复后 MarkdownStream 自己补全量。
-	const renderMode = useSessionPaneRenderMode();
 	if (props.mode === "live") {
 		return <LiveAnswerBody sessionId={props.sessionId ?? ""} hidden={props.hidden} isStreaming={props.isStreaming} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />;
 	}
 	const cleanText = cleanAnswerText(props.text ?? "");
 	if (!cleanText) return null;
 	const streaming = Boolean(props.isStreaming);
-	// 兜底（issue #315）：服务端漏出的工具调用协议原文不走 markdown，折叠展示。
-	// 非 live 通道但仍在流式追加的片段（如 ACP 的 pending interim）：走 MarkdownStream
-	// 流式模式（逐字平滑 + 出字淡入 + 轻量插件），避免每 80ms flush 跑全量 settled 插件。
+	// 已落定正文不订阅 SessionPaneRenderModeContext：切常驻 Tab 时直接跳过重渲染与 Shiki 拆建。
 	return (
 		<div className={answerOutputClassName(props.variant ?? "process")} data-message-id={props.messageId} data-is-streaming={streaming ? "1" : "0"} data-variant={props.variant ?? "process"} data-settle={props.settle ? "1" : undefined} style={{ display: props.hidden ? "none" : undefined }}>
 			{detectLeakedToolCallXml(cleanText) ? (
 				<RawToolCallFallback text={cleanText} messageId={props.messageId} />
 			) : streaming ? (
-				<MarkdownStream text={cleanText} isStreaming paused={renderMode === "hidden"} background={renderMode === "background"} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
+				<StreamingInterimBody text={cleanText} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
 			) : (
-				<SettledLongAnswer text={cleanText} paused={renderMode === "hidden"} background={renderMode === "background"} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
+				<SettledLongAnswer text={cleanText} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
 			)}
 		</div>
 	);
+});
+
+const StreamingInterimBody = memo(function StreamingInterimBody(props: { text: string; onOpenExternal: (url: string, forceSystem?: boolean) => void; onOpenFile?: (path: string) => void }) {
+	const renderMode = useSessionPaneRenderMode();
+	return <MarkdownStream text={props.text} isStreaming paused={renderMode === "hidden"} background={renderMode === "background"} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />;
 });
 
 /**

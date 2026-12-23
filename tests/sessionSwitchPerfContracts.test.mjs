@@ -7,6 +7,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const { SessionHistoryReader } = loadTsCommonJs("src/main/pi/SessionHistoryReader.ts");
 const { createSessionPaneHotStore, EMPTY_QUEUED_PROMPTS } = loadTsCommonJs("src/renderer/src/components/session/SessionPaneServices.tsx");
+const { shouldDowngradeMarkdownForPause } = loadTsCommonJs("src/renderer/src/components/session/markdownStreamPolicy.ts");
 
 function makeHotState(overrides = {}) {
 	return {
@@ -90,4 +91,15 @@ test("SessionHistoryReader coalesces concurrent sidecar get-index requests for t
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test("shouldDowngradeMarkdownForPause preserves settled full DOM across tab switches", () => {
+	// Settled and fully rendered history stays intact when parked/hidden/background.
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: true, paused: true, background: false }), false);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: true, paused: false, background: true }), false);
+	// Streaming or not-yet-settled markdown still downgrades while hidden/background.
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: true, settleFull: false, paused: true, background: false }), true);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: true, settleFull: true, paused: false, background: true }), true);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: false, paused: true, background: false }), true);
+	assert.equal(shouldDowngradeMarkdownForPause({ isStreaming: false, settleFull: false, paused: false, background: false }), false);
 });

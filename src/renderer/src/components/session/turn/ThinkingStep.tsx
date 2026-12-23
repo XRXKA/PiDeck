@@ -14,6 +14,18 @@ import type { ThinkingGroupItem } from "../timeline/types";
  * 思考会在下一则 live 思考期间被当成仍在流式，出现「两段一起打字」。
  */
 export const ThinkingStep = memo(function ThinkingStep(props: { group: ThinkingGroupItem; hidden: boolean; showThinking?: boolean; onOpenExternal: (url: string) => void; onOpenFile?: (path: string) => void }) {
+	// 已完成的历史思考不再订阅 renderMode 与 live 通道，切常驻 Tab 时跳过无效重渲染。
+	if (props.group.endedAt > 0) {
+		return (
+			<div style={{ display: props.hidden ? "none" : undefined }}>
+				<ThinkingBlock text={props.group.text} startedAt={props.group.startedAt} endedAt={props.group.endedAt} showThinking={props.showThinking} isStreaming={false} onOpenExternal={props.onOpenExternal} onOpenFile={props.onOpenFile} />
+			</div>
+		);
+	}
+	return <LiveThinkingStep {...props} />;
+});
+
+const LiveThinkingStep = memo(function LiveThinkingStep(props: { group: ThinkingGroupItem; hidden: boolean; showThinking?: boolean; onOpenExternal: (url: string) => void; onOpenFile?: (path: string) => void }) {
 	// 按渲染模式读 atom：active 正常订阅；background 1s 粗采样；折叠行直接按 hidden 冻结。
 	// 数据仍进 atom，展开/聚焦时一次追平。
 	const renderMode = useSessionPaneRenderMode();
