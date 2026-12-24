@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "version": "1.0.0",
-  "bundleSha256": "8c5420cf2ad175b79d282321033a2645f426123f73b02eadac2d44f11ff11ee3",
-  "fileCount": 17,
+  "bundleSha256": "1a6d9d85645109dba495e5926578376fa9033828b01f5f3b0ccb86914ce2a7a2",
+  "fileCount": 18,
   "files": [
     {
       "name": "pi-deck-ask-question.ts",
@@ -78,6 +78,11 @@
       "name": "pi-deck-todo.ts",
       "sha256": "7434ebaf3e2ccf3a12a6997e620c0745c389d1871e19c2f609fb5abee62cd7dd",
       "bytes": 16400
+    },
+    {
+      "name": "pi-deck-tool-ergonomics.ts",
+      "sha256": "fcde685e43231a62290dab11267345c490aabba0a508b8fd766365f1b9ad26a7",
+      "bytes": 8777
     },
     {
       "name": "pi-deck-trash-guard.ts",

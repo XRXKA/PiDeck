@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: c908d329593475fab195c393f97c01432e875a44cc6c0e6b53083f7a0059529e（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: b9d588c434d897ecb40f42a4f2d5a9e0434ab0b337b8898e1fbeb591919fb840（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -3870,6 +3870,7 @@ export const zhTW: Record<TranslationKey, string> = {
 	"config.builtInExtDesc.pi-deck-session-title": "會話標題生成：首輪結束後用獨立最小上下文非同步生成簡短標題，不修改主對話與會話記錄。",
 	"config.builtInExtDesc.pi-deck-subagents": "子代理狀態橋接：訂閱 pi-subagents / acp_delegate 委託鏈的生命週期事件，把各子代理的執行狀態與結果快照推給桌面端子代理面板展示（本身不派發子代理）。",
 	"config.builtInExtDesc.pi-deck-todo": "待辦計劃管理：分支級持久化的當前工作計劃，僅通過 list/add/update/delete/replace/restore/clear 顯式工具變更，切換分支自動恢復對應計劃。",
+	"config.builtInExtDesc.pi-deck-tool-ergonomics": "工具輸出效率增強：摺疊 shell 進度條、長輸出按 1/3 頭 + 2/3 尾保留首錯並指引全量檔案、edit 附加精簡 diff、write 補充行數與位元組數（不替換內建工具或系統提示詞）。",
 	"config.builtInExtDesc.pi-deck-trash-guard": "回收站守衛：攔截 rm/Remove-Item 等刪除類命令，執行前把每個目標複製送入系統回收站留底，原命令照常執行。",
 	"config.builtInExtDesc.pi-deck-vision": "視覺橋接：給 DeepSeek 等無視覺模型「裝上眼睛」，把貼上/上傳及工具結果中的圖片轉成文字描述後再交給模型。",
 	"config.builtInExtDesc.pi-deck-linked-sessions": "關聯會話：讓 agent 開出完整的子會話做獨立任務（側欄掛在父會話下、可直接對話），子會話每輪結束把結果回報給父會話。",

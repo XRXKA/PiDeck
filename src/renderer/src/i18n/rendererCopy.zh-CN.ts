@@ -3863,6 +3863,7 @@ export const zhCN = {
 	"config.builtInExtDesc.pi-deck-session-title": "会话标题生成：首轮结束后用独立最小上下文异步生成简短标题，不修改主对话与会话记录。",
 	"config.builtInExtDesc.pi-deck-subagents": "子代理状态桥接：订阅 pi-subagents / acp_delegate 委托链的生命周期事件，把各子代理的运行状态与结果快照推给桌面端子代理面板展示（本身不派发子代理）。",
 	"config.builtInExtDesc.pi-deck-todo": "待办计划管理：分支级持久化的当前工作计划，仅通过 list/add/update/delete/replace/restore/clear 显式工具变更，切换分支自动恢复对应计划。",
+	"config.builtInExtDesc.pi-deck-tool-ergonomics": "工具输出效率增强：折叠 shell 进度条、长输出按 1/3 头 + 2/3 尾保留首错并指引全量文件、edit 附加精简 diff、write 补充行数与字节数（不替换内置工具或系统提示词）。",
 	"config.builtInExtDesc.pi-deck-trash-guard": "回收站守卫：拦截 rm/Remove-Item 等删除类命令，执行前把每个目标复制送入系统回收站留底，原命令照常执行。",
 	"config.builtInExtDesc.pi-deck-vision": "视觉桥接：给 DeepSeek 等无视觉模型「装上眼睛」，把粘贴/上传及工具结果中的图片转成文字描述后再交给模型。",
 	"config.builtInExtDesc.pi-deck-linked-sessions": "关联会话：让 agent 开出完整的子会话做独立任务（侧栏挂在父会话下、可直接对话），子会话每轮结束把结果回报给父会话。",

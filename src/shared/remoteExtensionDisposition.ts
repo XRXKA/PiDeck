@@ -43,6 +43,8 @@ export const REMOTE_EXTENSION_DISPOSITIONS = {
 	"pi-deck-subagents.ts": "remote",
 	// 分支作用域的待办状态，落会话条目；依赖同名目录下的 pi-deck-todo-state.ts。
 	"pi-deck-todo.ts": "remote",
+	// 纯 tool_result 钩子（\r 折叠 / 1:2 头尾截断 / edit diff / write 摘要），无本机依赖，跨 SSH 成立。
+	"pi-deck-tool-ergonomics.ts": "remote",
 	// Linux 走 gio trash，进的是**远端主机**的回收站；与 PiDeck 项目内 `.pideck-trash` 不是一套语义，待产品定。
 	"pi-deck-trash-guard.ts": "local-only",
 	// 依赖 vendored undici（1.6MB / 176 文件，需要子目录），当前快照是扁平声明；S3 再谈。
