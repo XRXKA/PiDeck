@@ -8,7 +8,7 @@ import type { FavoritesStore } from "../../favorites/FavoritesStore";
 import type { SessionGroupStore } from "../../sessionGroups/sessionGroupStore";
 import { BotGroupStore } from "../../botGroups/BotGroupStore";
 import { registerBotGroupsIpc } from "../../ipc/botGroupsIpc";
-import { SessionFolderStore } from "../../sessions/SessionFolderStore";
+import { bindActiveSessionFolderStore, SessionFolderStore } from "../../sessions/SessionFolderStore";
 import { registerSessionFoldersIpc } from "../../ipc/sessionFoldersIpc";
 import type { LinkedSessionService } from "../../linkedSessions/LinkedSessionService";
 import type { LinkedSessionStore } from "../../linkedSessions/LinkedSessionStore";
@@ -159,6 +159,7 @@ export function registerAgentsStack(ctx: AgentsStackContext): void {
 	void botGroupStore.load();
 	registerBotGroupsIpc({ store: botGroupStore, appLogger });
 	const sessionFolderStore = new SessionFolderStore(join(app.getPath("userData"), "session-folders.json"));
+	bindActiveSessionFolderStore(sessionFolderStore);
 	sessionFolderStore.onChanged(() => {
 		const win = ctx.getMainWindow();
 		if (win && !win.isDestroyed()) win.webContents.send(ipcChannels.sessionFoldersChanged, null);

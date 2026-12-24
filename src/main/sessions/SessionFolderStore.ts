@@ -246,4 +246,50 @@ export class SessionFolderStore {
 		await this.persist({ version: STORE_VERSION, folders });
 		return this.list();
 	}
+
+	/**
+	 * fork/编辑重发产生新会话 id 时继承原会话所在目录。
+	 * - replaceSource=true（尾部重发/编辑，旧会话被打 supersededBy 隐藏）：原地替换旧 id；
+	 * - replaceSource=false（分支保留，新旧并存）：保留旧 id 并在其后插入新 id。
+	 * 原会话不在任何目录时直接返回 false（不写盘、不广播）。
+	 */
+	async inheritSession(input: { sourceSessionId: string; targetSessionId: string; replaceSource: boolean }): Promise<boolean> {
+		const sourceId = normalizeId(input.sourceSessionId);
+		const targetId = normalizeId(input.targetSessionId);
+		if (!sourceId || !targetId || sourceId === targetId) return false;
+
+		const folders = this.state.folders.map(cloneFolder);
+		const sourceFolder = folders.find((folder) => folder.sessionIds.includes(sourceId));
+		if (!sourceFolder) return false;
+
+		for (const folder of folders) {
+			if (folder.projectId === sourceFolder.projectId) {
+				folder.sessionIds = folder.sessionIds.filter((id) => id !== targetId);
+			}
+		}
+
+		const idx = sourceFolder.sessionIds.indexOf(sourceId);
+		if (idx < 0) return false;
+		if (input.replaceSource) {
+			sourceFolder.sessionIds[idx] = targetId;
+		} else {
+			if (sourceFolder.sessionIds.length >= SESSION_FOLDER_SESSION_LIMIT) return false;
+			sourceFolder.sessionIds.splice(idx + 1, 0, targetId);
+		}
+
+		await this.persist({ version: STORE_VERSION, folders });
+		return true;
+	}
+}
+
+let activeSessionFolderStore: SessionFolderStore | null = null;
+
+/** 绑定进程级目录存储（由 agentsStack 装配时调用一次），供 fork 命令层迁移目录归属。 */
+export function bindActiveSessionFolderStore(store: SessionFolderStore | null): void {
+	activeSessionFolderStore = store;
+}
+
+export async function inheritActiveSessionFolderOnFork(input: { sourceSessionId: string; targetSessionId: string; replaceSource: boolean }): Promise<boolean> {
+	if (!activeSessionFolderStore) return false;
+	return activeSessionFolderStore.inheritSession(input);
 }

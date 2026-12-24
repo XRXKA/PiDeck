@@ -43,7 +43,15 @@ function writeCollapsedSet(ids: Set<string>): void {
 
 const folderRowClass = "group/folder relative flex min-h-7 w-full items-center gap-1 rounded-lg border border-transparent px-1.5 py-0 text-left text-caption font-medium text-foreground transition-[background-color,border-color] duration-base hover:border-border-subtle hover:bg-bg-hover";
 
-export function SessionFolderRows(props: { nodes: readonly SessionFolderTreeNode[]; projectId: string; projectSessionIds: ReadonlySet<string>; search: string; sessionRuntimeUiById: Readonly<Record<string, { requests?: Record<string, AskRequestEntry> }>>; renderSessionById: (sessionId: string) => ReactNode }) {
+export function SessionFolderRows(props: {
+	nodes: readonly SessionFolderTreeNode[];
+	projectId: string;
+	projectSessionIds: ReadonlySet<string>;
+	search: string;
+	sessionRuntimeUiById: Readonly<Record<string, { requests?: Record<string, AskRequestEntry> }>>;
+	sortSessionIds?: (sessionIds: readonly string[]) => string[];
+	renderSessionById: (sessionId: string) => ReactNode;
+}) {
 	const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => readCollapsedSet());
 	const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
 	const setDialog = useSetAtom(sessionFolderDialogAtom);
@@ -176,7 +184,7 @@ export function SessionFolderRows(props: { nodes: readonly SessionFolderTreeNode
 				{!collapsed && (
 					<div className="ml-3 flex flex-col gap-0.5 border-l border-border-subtle/60 pl-1.5">
 						{node.children.map(renderNode)}
-						{node.directSessionIds.map((sessionId) => props.renderSessionById(sessionId))}
+						{(props.sortSessionIds ? props.sortSessionIds(node.directSessionIds) : node.directSessionIds).map((sessionId) => props.renderSessionById(sessionId))}
 						{node.children.length === 0 && node.directSessionIds.length === 0 && <div className="px-2 py-1 text-micro text-muted-foreground/60">{t("sessionFolder.empty")}</div>}
 					</div>
 				)}

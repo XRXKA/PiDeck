@@ -7,7 +7,7 @@ import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const { SessionFolderStore } = loadTsCommonJs("src/main/sessions/SessionFolderStore.ts");
 const { SESSION_FOLDER_MAX_DEPTH } = loadTsCommonJs("src/shared/types/sessionFolders.ts");
-const { buildProjectFolderTree, collectFolderedSessionIds, findSessionFolderId, flattenFolderOptions, isSessionDragEvent, resolveDroppedSessionId, shouldHideFolderedSession } = loadTsCommonJs("src/renderer/src/components/sidebar/sessionFoldersModel.ts");
+const { buildProjectFolderTree, collectFolderedSessionIds, findSessionFolderId, flattenFolderOptions, isSessionDragEvent, orderFolderSessionIds, resolveDroppedSessionId, shouldHideFolderedSession } = loadTsCommonJs("src/renderer/src/components/sidebar/sessionFoldersModel.ts");
 const { SESSION_TAB_DRAG_MIME } = loadTsCommonJs("src/renderer/src/utils/sessionSplitEdge.ts");
 
 async function withTempFile(fn) {
@@ -157,4 +157,48 @@ test("sessionFoldersModel builds nested tree, hides foldered sessions only witho
 	assert.equal(resolveDroppedSessionId({ getData: (t) => (t === SESSION_TAB_DRAG_MIME ? "s2" : "") }, validIds), "s2");
 	assert.equal(resolveDroppedSessionId({ getData: (t) => (t === "text/plain" ? "s1" : "") }, validIds), "s1");
 	assert.equal(resolveDroppedSessionId({ getData: (t) => (t === SESSION_TAB_DRAG_MIME ? "foreign" : "") }, validIds), null);
+
+	// Folder sessions follow active sort ranking (drafts first, then sorted rank order).
+	assert.deepEqual(
+		plain(
+			orderFolderSessionIds(
+				["s-old", "s-mid", "s-new", "d-1"],
+				new Map([
+					["s-new", 0],
+					["s-mid", 1],
+					["s-old", 2],
+				]),
+				new Map([["d-1", 0]]),
+			),
+		),
+		["d-1", "s-new", "s-mid", "s-old"],
+	);
+});
+
+test("SessionFolderStore inheritSession migrates membership on edit/resend fork and branch fork", async () => {
+	await withTempFile(async (filePath) => {
+		const store = new SessionFolderStore(filePath);
+		await store.load();
+		await store.create({ projectId: "p1", name: "OSPF", sessionId: "old-1" });
+		await store.moveSession({ projectId: "p1", sessionId: "keep-2", folderId: store.list()[0].id });
+
+		// Tail edit/resend (replaceSource=true): replaces old-1 in place without losing position.
+		assert.equal(await store.inheritSession({ sourceSessionId: "old-1", targetSessionId: "new-1", replaceSource: true }), true);
+		assert.deepEqual(plain(store.list()[0].sessionIds), ["new-1", "keep-2"]);
+
+		// Branch edit/resend (replaceSource=false): keeps source and places forked target next to it.
+		assert.equal(await store.inheritSession({ sourceSessionId: "new-1", targetSessionId: "branch-1", replaceSource: false }), true);
+		assert.deepEqual(plain(store.list()[0].sessionIds), ["new-1", "branch-1", "keep-2"]);
+
+		// Source not in any folder -> no-op returning false.
+		assert.equal(await store.inheritSession({ sourceSessionId: "unassigned", targetSessionId: "new-x", replaceSource: true }), false);
+		assert.deepEqual(plain(store.list()[0].sessionIds), ["new-1", "branch-1", "keep-2"]);
+
+		// Target already in another folder in same project -> deduplicated (single membership).
+		await store.create({ projectId: "p1", name: "Other", sessionId: "branch-1" });
+		assert.equal(await store.inheritSession({ sourceSessionId: "new-1", targetSessionId: "branch-1", replaceSource: false }), true);
+		const byName = new Map(store.list().map((f) => [f.name, plain(f.sessionIds)]));
+		assert.deepEqual(byName.get("OSPF"), ["new-1", "branch-1", "keep-2"]);
+		assert.deepEqual(byName.get("Other"), []);
+	});
 });

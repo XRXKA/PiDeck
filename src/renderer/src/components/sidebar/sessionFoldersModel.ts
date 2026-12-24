@@ -202,3 +202,32 @@ export function resolveDroppedSessionId(dataTransfer: Pick<DataTransfer, "getDat
 	if (!sessionId || !validSessionIds.has(sessionId)) return null;
 	return sessionId;
 }
+
+/** 构建某个项目下草稿会话的排序序位表（供目录内草稿与根列表同序排列）。 */
+export function buildDraftRankMap<T extends { id: string }>(drafts: readonly T[], compare: (a: T, b: T) => number): { byId: Map<string, T>; rankById: Map<string, number> } {
+	const byId = new Map<string, T>();
+	const rankById = new Map<string, number>();
+	[...drafts].sort(compare).forEach((draft, index) => {
+		byId.set(draft.id, draft);
+		rankById.set(draft.id, index);
+	});
+	return { byId, rankById };
+}
+
+/**
+ * 按侧栏当前排序序位重排目录内会话 id：
+ * 草稿优先（与项目根列表一致），其余按 `rankById`（来自 getProjectAgentSessionDisplay）升序。
+ */
+export function orderFolderSessionIds(sessionIds: readonly string[], rankById: ReadonlyMap<string, number>, draftRankById?: ReadonlyMap<string, number>): string[] {
+	if (sessionIds.length <= 1) return [...sessionIds];
+	return [...sessionIds].sort((a, b) => {
+		const aDraft = draftRankById?.get(a);
+		const bDraft = draftRankById?.get(b);
+		if (aDraft !== undefined && bDraft !== undefined) return aDraft - bDraft;
+		if (aDraft !== undefined) return -1;
+		if (bDraft !== undefined) return 1;
+		const aRank = rankById.get(a) ?? Number.MAX_SAFE_INTEGER;
+		const bRank = rankById.get(b) ?? Number.MAX_SAFE_INTEGER;
+		return aRank - bRank;
+	});
+}

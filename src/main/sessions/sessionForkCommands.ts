@@ -19,6 +19,7 @@
  *   Web SSE 由快照 diff 兜底（前端在命令返回后也会显式刷新）。
  */
 import type { SessionCommandResult, SessionRuntimeTarget, SessionTargetedValue } from "../../shared/types";
+import { inheritActiveSessionFolderOnFork } from "./SessionFolderStore";
 
 /** 重发/编辑 fork 化重试标记：mutationFork=尾部替换（隐藏旧会话）；branchMode=分支保留。 */
 export type ForkRuntimeSessionOptions = { mutationFork?: boolean; branchMode?: boolean };
@@ -87,6 +88,19 @@ function forkCommandError(error: unknown): { ok: false; error: { code: "SESSION_
 }
 
 export function createSessionForkCommands(deps: SessionForkCommandDeps): SessionForkCommands {
+	const inheritFolderSafely = async (sourceSessionId: string, value: SessionForkValue, replaceSource: boolean): Promise<void> => {
+		if (value.cancelled || typeof value.targetSessionId !== "string" || value.targetSessionId === sourceSessionId) return;
+		try {
+			await inheritActiveSessionFolderOnFork({ sourceSessionId, targetSessionId: value.targetSessionId, replaceSource });
+		} catch (folderError) {
+			void deps.logger.warn?.("sessionFolders", "Failed to inherit session folder on fork", {
+				sourceSessionId,
+				targetSessionId: value.targetSessionId,
+				error: folderError instanceof Error ? folderError.message : String(folderError),
+			});
+		}
+	};
+
 	const forkRuntimeSession = async (target: SessionRuntimeTarget, entryId: string, options?: ForkRuntimeSessionOptions): Promise<SessionForkResult> => {
 		// fork 是「静默失败最伤人」的命令：它可能先花 10s 激活远端 runtime，再发一次 120s 超时的
 		// RPC。缺了入口与失败日志时，用户只看到「点了没反应」，而主进程一行记录都没有
@@ -135,6 +149,7 @@ export function createSessionForkCommands(deps: SessionForkCommandDeps): Session
 					mutationFork && !branchMode ? { markForked: false, markSuperseded: true } : { markForked: true },
 				),
 			);
+			await inheritFolderSafely(target.sessionId, value, mutationFork && !branchMode);
 			void deps.logger.info("session", "Session forked", { sessionId: target.sessionId, entryId, mutationFork, branchMode, elapsedMs: Date.now() - startedAt });
 			deps.notifyForkCatalogRefreshed(target.sessionId);
 			return {

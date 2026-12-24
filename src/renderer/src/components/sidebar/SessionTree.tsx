@@ -24,7 +24,7 @@ import { SESSION_ROW_CLASS, SESSION_ROW_SELECTED_CLASS, ROW_MORE_ACTIONS_CLASS, 
 import { groupLinkedChildren, resolveBoundSession } from "./activitySessionsModel";
 import { ChildGroupToggle, SessionChildBranch, type SessionChildRowContext } from "./SessionChildRows";
 import { shouldHideGroupedSession } from "./sessionGroupsModel";
-import { buildProjectFolderTree, collectFolderedSessionIds, isSessionDragEvent, resolveDroppedSessionId, shouldHideFolderedSession } from "./sessionFoldersModel";
+import { buildDraftRankMap, buildProjectFolderTree, collectFolderedSessionIds, isSessionDragEvent, orderFolderSessionIds, resolveDroppedSessionId, shouldHideFolderedSession } from "./sessionFoldersModel";
 import { SessionFolderRows } from "./SessionFolderRows";
 import { useSessionFolders } from "../../hooks/sidebar/useSessionFolders";
 import { desktopApi } from "../../desktopApi";
@@ -183,19 +183,19 @@ export function SessionTree(props: {
 	const hasRows = catalogLoading || folderNodes.length > 0 || draftSessions.length > 0 || display.visibleChildren.length > 0 || display.hiddenChildCount > 0;
 	const [retainingExit, setRetainingExit] = useState(hasRows);
 	const [dragOverRoot, setDragOverRoot] = useState(false);
-	const folderItemBySessionId = useMemo(() => {
-		if (!folderDisplay) return null;
+	const { folderItemBySessionId, folderSessionRankById } = useMemo(() => {
 		const map = new Map<string, ProjectChildItem>();
+		const ranks = new Map<string, number>();
+		if (!folderDisplay) return { folderItemBySessionId: map, folderSessionRankById: ranks };
 		for (const item of folderDisplay.visibleChildren) {
-			if (item.type === "session") map.set(item.session.id, item);
-			else {
-				const linked = resolveBoundSession(item.agent, props.sessions, props.controller.catalog.runtimeBySessionId) ?? (item.agent.sessionPath ? filteredSummaries.find((s) => s.filePath === item.agent.sessionPath) : undefined);
-				if (linked) map.set(linked.id, item);
-			}
+			const id = item.type === "session" ? item.session.id : (resolveBoundSession(item.agent, props.sessions, props.controller.catalog.runtimeBySessionId) ?? (item.agent.sessionPath ? filteredSummaries.find((s) => s.filePath === item.agent.sessionPath) : undefined))?.id;
+			if (!id) continue;
+			map.set(id, item);
+			ranks.set(id, ranks.size);
 		}
-		return map;
+		return { folderItemBySessionId: map, folderSessionRankById: ranks };
 	}, [folderDisplay, props.sessions, props.controller.catalog.runtimeBySessionId, filteredSummaries]);
-	const draftById = useMemo(() => (folderNodes.length > 0 ? new Map(filteredDrafts.map((session) => [session.id, session])) : null), [folderNodes.length, filteredDrafts]);
+	const { byId: draftById, rankById: folderDraftRankById } = useMemo(() => buildDraftRankMap(folderNodes.length > 0 ? filteredDrafts : [], (l, r) => compareSessionsForSortMode(l, r, props.controller.sessionSortMode)), [folderNodes.length, filteredDrafts, props.controller.sessionSortMode]);
 	const projectSessionIds = useMemo(() => (folderNodes.length > 0 ? new Set(props.sessions.map((session) => session.id)) : null), [folderNodes.length, props.sessions]);
 	useEffect(() => {
 		if (hasRows) setRetainingExit(true);
@@ -534,7 +534,18 @@ export function SessionTree(props: {
 					if (!hasRows) setRetainingExit(false);
 				}}
 			>
-				{folderNodes.length > 0 && projectSessionIds && <SessionFolderRows key="session-folders" nodes={folderNodes} projectId={props.project.id} projectSessionIds={projectSessionIds} search={search} sessionRuntimeUiById={sessionRuntimeUiById} renderSessionById={renderFolderSession} />}
+				{folderNodes.length > 0 && projectSessionIds && (
+					<SessionFolderRows
+						key="session-folders"
+						nodes={folderNodes}
+						projectId={props.project.id}
+						projectSessionIds={projectSessionIds}
+						search={search}
+						sessionRuntimeUiById={sessionRuntimeUiById}
+						sortSessionIds={(ids) => orderFolderSessionIds(ids, folderSessionRankById, folderDraftRankById)}
+						renderSessionById={renderFolderSession}
+					/>
+				)}
 				{draftSessions.map(renderDraftRow)}
 				{catalogLoading && (
 					<div key="catalog-loading" className="project-session-loading">
