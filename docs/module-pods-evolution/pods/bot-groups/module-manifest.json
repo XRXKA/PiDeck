@@ -1,0 +1,54 @@
+{
+	"moduleId": "bot-groups",
+	"name": "Bot Groups Pod",
+	"description": "PiDeck 多智能体群聊编排、计划卡推进、记忆预览与 Phase 1 只读自治实验模块",
+	"capsulePath": "docs/module-pods-evolution/pods/bot-groups/MODULE.md",
+	"ownedPaths": [
+		"src/main/botGroups/**",
+		"src/main/ipc/botGroupsIpc.ts",
+		"src/renderer/src/atoms/bot-group-atoms.ts",
+		"src/renderer/src/components/botGroups/**",
+		"src/renderer/src/utils/botGroups.ts",
+		"src/renderer/src/utils/botGroupOrchestrator.ts",
+		"src/renderer/src/utils/pibotTeamCodec.ts",
+		"src/renderer/src/utils/projectMemoryBlock.ts",
+		"src/renderer/src/utils/modulePodDelivery.ts",
+		"src/renderer/src/utils/modulePodRunner.ts",
+		"tests/botGroups.test.mjs",
+		"tests/botGroupOrchestration.test.mjs",
+		"tests/botGroupStore.test.mjs",
+		"tests/modulePodDelivery.test.mjs",
+		"tests/modulePodRunner.test.mjs"
+	],
+	"sharedPaths": [
+		"src/main/index.ts",
+		"src/renderer/src/App.tsx",
+		"src/renderer/src/i18n/rendererCopy.*.ts"
+	],
+	"protectedContractPaths": [
+		"src/shared/types/botGroups.ts",
+		"src/shared/ipcBotGroupsChannels.ts",
+		"src/shared/ipc.ts",
+		"src/preload/index.ts"
+	],
+	"readOnlyPaths": [
+		"src/shared/types/agentProfile.ts",
+		"src/main/persistence/durableJsonStore.ts",
+		"src/main/git/**",
+		"src/renderer/src/atoms/session-atoms.ts",
+		"src/renderer/src/atoms/session-state-atoms.ts"
+	],
+	"skills": {
+		"domain": "docs/module-pods-evolution/pods/bot-groups/skills/bot-groups-domain.md",
+		"phases": {
+			"design": ["docs/module-pods-evolution/pods/bot-groups/skills/phase-design-contract.md"],
+			"develop": ["docs/module-pods-evolution/pods/bot-groups/skills/phase-develop.md"],
+			"verify": ["docs/module-pods-evolution/pods/bot-groups/skills/phase-verify-independent.md"]
+		}
+	},
+	"verificationCommands": [
+		"node --test tests/botGroups.test.mjs tests/botGroupOrchestration.test.mjs tests/botGroupStore.test.mjs tests/modulePodDelivery.test.mjs tests/modulePodRunner.test.mjs",
+		"npm run typecheck",
+		"npm run check:file-size"
+	]
+}

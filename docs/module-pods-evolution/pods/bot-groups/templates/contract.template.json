@@ -1,0 +1,29 @@
+{
+	"planId": "exp-plan-001",
+	"revision": "v1",
+	"taskId": "T1",
+	"title": "简要任务标题",
+	"complexity": "trivial",
+	"goal": "一句话描述用户可感知的目标结果",
+	"nonGoals": ["明确本轮不做的内容"],
+	"modules": [
+		{
+			"moduleId": "bot-groups",
+			"build": "build-bot-groups",
+			"verify": "verify-bot-groups"
+		}
+	],
+	"delivery": "deliver",
+	"requiredChecks": [
+		{
+			"id": "check-1",
+			"description": "具体可证伪的预期行为",
+			"evidenceRequired": "对应单测输出或退出码"
+		}
+	],
+	"hiddenCounterexamplesNote": "由人工在会话外保留，不对 Builder 公开",
+	"verificationCommands": [
+		"node --test tests/botGroups.test.mjs tests/botGroupOrchestration.test.mjs",
+		"npm run typecheck"
+	]
+}

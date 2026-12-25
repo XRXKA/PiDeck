@@ -1,0 +1,19 @@
+{
+	"planId": "exp-plan-001",
+	"revision": "v1",
+	"snapshot": "<candidate-snapshot-id>",
+	"stepId": "verify-bot-groups",
+	"attempt": 1,
+	"sessionId": "<verifier-session-id>",
+	"verifierId": "verifier-agent-id",
+	"verdict": "inconclusive",
+	"evidenceRef": "cmd:<command> exit=<code> summary:<short-ref>",
+	"isolationLevel": "clean-session",
+	"checks": [
+		{
+			"id": "check-1",
+			"status": "inconclusive",
+			"note": "记录实测事实与未覆盖盲区"
+		}
+	]
+}

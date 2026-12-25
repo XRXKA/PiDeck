@@ -8,7 +8,7 @@
 | 状态 | 含义 | 放哪 |
 |---|---|---|
 | **Current** | 现行契约/指南，改代码前先读 | `docs/` 根 |
-| **Active plan** | 正在执行或待执行的任务书 | `docs/` 根 |
+| **Active plan** | 正在执行或待执行的任务书 | `docs/` 根，Module Pods 研究集中在 [module-pods-evolution/](module-pods-evolution/README.md) |
 | **Historical** | 已交付/已过期的计划、交接、评审、调研 | `docs/archive/` |
 | **Archive index** | 归档清单与旧路径映射 | [archive/README.md](archive/README.md) |
 
@@ -57,6 +57,7 @@
 
 | 文档 | 状态 |
 |---|---|
+| [Module Pods 理论研究与演进](module-pods-evolution/README.md) | 架构提案、PiDeck 实验记录与后续研究索引 |
 | [ui-commercialization-plan.md](ui-commercialization-plan.md) | Wave 1–7 已落地；剩余项按文中标记 |
 | [remote-file-tree-and-git-unification-plan.md](remote-file-tree-and-git-unification-plan.md) | T1–T9 分片已交付；当前事实/保留项见 §10.7/§10.8 |
 | [project-panel-service-seam-adr.md](project-panel-service-seam-adr.md) | Phase A 已落地、A0 纯 stat 已修；S 契约已冻结（并行交接 §8.2），B 的 UI 迁移待 F/G |
@@ -65,6 +66,7 @@
 | [app-tsx-split-plan.md](app-tsx-split-plan.md) | 同上（App.tsx）：Wave 1–3 已落地，JSX 装配拆分未做 |
 | [agent-manager-split-plan.md](agent-manager-split-plan.md) | 同上（AgentManager.ts）：Wave 1–4 已落地，新增状态机域必须建协作者模块 |
 | [acp-replay-batching-plan.md](acp-replay-batching-plan.md) | ACP 重放卡顿：先测量再改，分「增量尾部 → 窗口化 → 分块投递」三阶段；未实现 |
+| [常驻会话切换性能修改方案](session-tab-switch-performance-plan.md) | 批次 A 已落地（da612db88）；B/C 按实测证据选做未启动 |
 | [remote-access-plan.md](remote-access-plan.md) | 远程/多设备访问对标 t3code：A 身份与幂等、B 路由与重连、C 自建 relay；A/B 纯开发，C 需账号 |
 
 ## 4. 代码/测试引用与归档
