@@ -131,20 +131,43 @@ export function evaluateAutoHandoff(
 
 	const mentioned = extractMentionedMemberIds(input.replyText, input.members, input.speakerAgentId);
 	const ready = getReadyPlanSteps(plan);
-	let targetAgentId: string | undefined = mentioned[0];
-	let targetStep = targetAgentId ? ready.find((s) => s.ownerAgentId === targetAgentId) : undefined;
-	if (!targetAgentId && ready.length > 0) {
-		targetStep = ready[0];
-		targetAgentId = targetStep.ownerAgentId;
-	}
-	if (!targetAgentId && input.group?.watchingMemberIds?.length) {
-		const memberIdSet = new Set(input.members.map((m) => m.id));
-		targetAgentId = input.group.watchingMemberIds.find((id) => id !== input.speakerAgentId && memberIdSet.has(id));
-	}
-	if (!targetAgentId) return { action: "none" };
+	let targetAgentId: string | undefined;
+	let targetStep: BotGroupPlanStep | undefined;
 
-	if (input.group && !canHandoffBetween(input.group, input.speakerAgentId, targetAgentId)) {
-		return { action: "blocked", reason: "disallowed_route" };
+	if (mentioned.length > 0) {
+		targetAgentId = mentioned[0];
+		targetStep = ready.find((s) => s.ownerAgentId === targetAgentId);
+		if (input.group && !canHandoffBetween(input.group, input.speakerAgentId, targetAgentId)) {
+			return { action: "blocked", reason: "disallowed_route" };
+		}
+	} else {
+		const isAllowedRoute = (id: string) => !input.group || canHandoffBetween(input.group, input.speakerAgentId, id);
+		let hasDisallowedCandidate = false;
+
+		for (const step of ready) {
+			if (isAllowedRoute(step.ownerAgentId)) {
+				targetStep = step;
+				targetAgentId = step.ownerAgentId;
+				break;
+			}
+			hasDisallowedCandidate = true;
+		}
+
+		if (!targetAgentId && input.group?.watchingMemberIds?.length) {
+			const memberIdSet = new Set(input.members.map((m) => m.id));
+			for (const id of input.group.watchingMemberIds) {
+				if (id === input.speakerAgentId || !memberIdSet.has(id)) continue;
+				if (isAllowedRoute(id)) {
+					targetAgentId = id;
+					break;
+				}
+				hasDisallowedCandidate = true;
+			}
+		}
+
+		if (!targetAgentId) {
+			return hasDisallowedCandidate ? { action: "blocked", reason: "disallowed_route" } : { action: "none" };
+		}
 	}
 
 	const reserved = reserveGroupHandoff(plan, { sequence: input.sequence, speakerId: input.speakerAgentId, targetId: targetAgentId }, input.now);
@@ -183,16 +206,34 @@ export function parseCoordinatorPlan(replyText: string, group: { id: string; nam
 		return group.coordinatorAgentId;
 	};
 
-	const seenIds = new Set<string>();
+	const allocatedIds = new Set<string>();
+	const explicitIds = new Set<string>();
+	for (const entry of rawSteps) {
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+		const item = entry as Record<string, unknown>;
+		const rawId = typeof item.title === "string" && item.title.trim() && typeof item.id === "string" ? item.id.trim() : "";
+		if (rawId) explicitIds.add(rawId);
+	}
+	const pickUniqueId = (base: string, allowExact: boolean): string => {
+		if (!allocatedIds.has(base) && (allowExact || !explicitIds.has(base))) {
+			allocatedIds.add(base);
+			return base;
+		}
+		let suffix = 2;
+		while (allocatedIds.has(`${base}-${suffix}`) || explicitIds.has(`${base}-${suffix}`)) suffix++;
+		const unique = `${base}-${suffix}`;
+		allocatedIds.add(unique);
+		return unique;
+	};
+
 	const steps: Array<{ id: string; title: string; ownerAgentId: string; dependsOn: string[]; parallel?: boolean; deliverables?: string[]; worktreeBranch?: string }> = [];
 	rawSteps.forEach((entry, idx) => {
 		if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return;
 		const item = entry as Record<string, unknown>;
 		const title = typeof item.title === "string" ? item.title.trim() : "";
 		if (!title) return;
-		const rawId = typeof item.id === "string" && item.id.trim() ? item.id.trim() : `step-${idx + 1}`;
-		const id = seenIds.has(rawId) ? `${rawId}-${idx + 1}` : rawId;
-		seenIds.add(id);
+		const rawId = typeof item.id === "string" ? item.id.trim() : "";
+		const id = rawId ? pickUniqueId(rawId, true) : pickUniqueId(`step-${idx + 1}`, false);
 		const dependsOn = Array.isArray(item.dependsOn) ? item.dependsOn.filter((dep): dep is string => typeof dep === "string" && dep.trim().length > 0).map((dep) => dep.trim()) : [];
 		const deliverables = Array.isArray(item.deliverables) ? item.deliverables.filter((d): d is string => typeof d === "string" && d.trim().length > 0).map((d) => d.trim()) : undefined;
 		const worktreeBranch = typeof item.worktreeBranch === "string" && item.worktreeBranch.trim() ? item.worktreeBranch.trim() : undefined;
@@ -209,7 +250,40 @@ export function parseCoordinatorPlan(replyText: string, group: { id: string; nam
 	if (steps.length === 0) return { ok: false, error: "empty_steps" };
 
 	const validIds = new Set(steps.map((s) => s.id));
-	const sanitizedSteps = steps.map((s) => ({ ...s, dependsOn: s.dependsOn.filter((dep) => dep !== s.id && validIds.has(dep)) }));
+	const sanitizedSteps = steps.map((s) => ({
+		...s,
+		dependsOn: Array.from(new Set(s.dependsOn.filter((dep) => dep !== s.id && validIds.has(dep)))),
+	}));
+
+	const dependents = new Map<string, string[]>(sanitizedSteps.map((s) => [s.id, []]));
+	for (const s of sanitizedSteps) {
+		for (const dep of s.dependsOn) dependents.get(dep)?.push(s.id);
+	}
+	const visitState = new Map<string, 0 | 1 | 2>();
+	const removedDeps = new Map<string, Set<string>>();
+	const breakCycles = (u: string) => {
+		visitState.set(u, 1);
+		for (const v of dependents.get(u) ?? []) {
+			const vState = visitState.get(v) ?? 0;
+			if (vState === 1) {
+				const set = removedDeps.get(v) ?? new Set<string>();
+				set.add(u);
+				removedDeps.set(v, set);
+			} else if (vState === 0) breakCycles(v);
+		}
+		visitState.set(u, 2);
+	};
+	for (const s of sanitizedSteps) {
+		if ((visitState.get(s.id) ?? 0) === 0) breakCycles(s.id);
+	}
+	const dagSteps =
+		removedDeps.size === 0
+			? sanitizedSteps
+			: sanitizedSteps.map((s) => {
+					const drop = removedDeps.get(s.id);
+					return drop ? { ...s, dependsOn: s.dependsOn.filter((dep) => !drop.has(dep)) } : s;
+				});
+
 	const title = record && typeof record.title === "string" && record.title.trim() ? record.title.trim() : `${group.name} · 执行计划`;
 	return {
 		ok: true,
@@ -218,7 +292,7 @@ export function parseCoordinatorPlan(replyText: string, group: { id: string; nam
 			groupId: group.id,
 			title,
 			maxAutoRounds: group.maxAutoRounds,
-			steps: sanitizedSteps,
+			steps: dagSteps,
 			now,
 		}),
 	};

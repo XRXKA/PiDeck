@@ -62,10 +62,21 @@ export function buildStepWorktreeBranch(groupId: string, stepId: string): string
 export function sanitizeBranchInput(raw: string, fallback = ""): string {
 	const trimmed = raw.trim();
 	if (!trimmed) return fallback;
-	if (/\s|\.\.|[\x00-\x1f\x7f~^:?*[\\]/.test(trimmed) || trimmed.startsWith("-") || trimmed.endsWith("/") || trimmed.endsWith(".lock")) {
-		return fallback;
-	}
-	return trimmed.slice(0, 120);
+	const isValidBranchName = (value: string): boolean => {
+		if (!value || value === "@" || value.startsWith("-") || value.startsWith("/") || value.endsWith("/") || value.endsWith(".")) {
+			return false;
+		}
+		if (/^(?:HEAD|FETCH_HEAD|ORIG_HEAD|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|BISECT_HEAD)$/.test(value)) {
+			return false;
+		}
+		if (/\s|\.\.|@\{|[\x00-\x1f\x7f~^:?*[\\]/.test(value)) {
+			return false;
+		}
+		return value.split("/").every((part) => part.length > 0 && !part.startsWith(".") && !part.endsWith(".") && !part.endsWith(".lock"));
+	};
+	if (!isValidBranchName(trimmed)) return fallback;
+	const truncated = trimmed.slice(0, 120);
+	return isValidBranchName(truncated) ? truncated : fallback;
 }
 
 const STANDALONE_CLONE_REPO_RE = /^(ext-docs|ason-cli)(-|$)/i;
@@ -128,36 +139,176 @@ export function canHandoffBetween(group: Pick<BotGroup, "coordinatorAgentId" | "
 	return speakerId === group.coordinatorAgentId || targetId === group.coordinatorAgentId;
 }
 
+const MENTION_LEFT_BOUNDARY_RE = /[\s(（)）\[【\]】「『」』{｛}｝<《>》"'“‘”’、,，。；;：:!！?？—–…]/;
+const MENTION_RIGHT_BOUNDARY_RE = /[\s)）\]】」』}｝>》"'”’、,，。；;：:!！?？—–…]/;
+
+function maskNonNewlines(segment: string): string {
+	return segment.replace(/[^\r\n]/g, " ");
+}
+
+function maskInlineCodeSpans(segment: string): string {
+	if (!segment.includes("`")) return segment;
+	let out = "";
+	let i = 0;
+	while (i < segment.length) {
+		if (segment[i] !== "`") {
+			const next = segment.indexOf("`", i);
+			if (next === -1) {
+				out += segment.slice(i);
+				break;
+			}
+			out += segment.slice(i, next);
+			i = next;
+		}
+		let backslashes = 0;
+		for (let b = i - 1; b >= 0 && segment[b] === "\\"; b--) backslashes++;
+		if (backslashes % 2 === 1) {
+			out += "`";
+			i++;
+			continue;
+		}
+		let tickEnd = i;
+		while (tickEnd < segment.length && segment[tickEnd] === "`") tickEnd++;
+		const tickLen = tickEnd - i;
+		let search = tickEnd;
+		let closeEnd = -1;
+		while (search < segment.length) {
+			const idx = segment.indexOf("`", search);
+			if (idx === -1) break;
+			let runEnd = idx;
+			while (runEnd < segment.length && segment[runEnd] === "`") runEnd++;
+			if (runEnd - idx === tickLen) {
+				closeEnd = runEnd;
+				break;
+			}
+			search = runEnd;
+		}
+		if (closeEnd !== -1) {
+			out += maskNonNewlines(segment.slice(i, closeEnd));
+			i = closeEnd;
+		} else {
+			out += segment.slice(i, tickEnd);
+			i = tickEnd;
+		}
+	}
+	return out;
+}
+
 /**
  * 屏蔽 Markdown 围栏代码块、行内代码与引用块（等长空格占位），
  * 避免 Bot 回复中引用代码示例或他人发言时误触发 `@成员名` 交接。
  */
 export function blankMarkdownCodeAndQuotes(markdown: string): string {
-	if (!markdown.includes("@")) return markdown;
-	const mask = (segment: string) => segment.replace(/[^\n]/g, " ");
-	let result = markdown.replace(/```[\s\S]*?```/g, mask);
-	result = result.replace(/~~~[\s\S]*?~~~/g, mask);
-	result = result.replace(/`[^`\n]+`/g, mask);
-	result = result.replace(/^>.*$/gm, mask);
-	return result;
+	if (!markdown) return markdown;
+	const lineRe = /[^\r\n]*(?:\r\n|\n|\r|$)/g;
+	const out: string[] = [];
+	let paragraph = "";
+	let openFenceChar = "";
+	let openFenceLen = 0;
+
+	const flushParagraph = () => {
+		if (!paragraph) return;
+		out.push(maskInlineCodeSpans(paragraph));
+		paragraph = "";
+	};
+
+	for (;;) {
+		const match = lineRe.exec(markdown);
+		if (!match || match[0].length === 0) break;
+		const fullLine = match[0];
+		const eolMatch = /(\r\n|\n|\r)$/.exec(fullLine);
+		const eol = eolMatch ? eolMatch[0] : "";
+		const content = eol ? fullLine.slice(0, fullLine.length - eol.length) : fullLine;
+
+		if (openFenceChar) {
+			out.push(maskNonNewlines(content) + eol);
+			const closeMatch = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(content);
+			if (closeMatch && closeMatch[1][0] === openFenceChar && closeMatch[1].length >= openFenceLen) {
+				openFenceChar = "";
+				openFenceLen = 0;
+			}
+			continue;
+		}
+
+		if (/^[ \t]*>/.test(content)) {
+			flushParagraph();
+			out.push(maskNonNewlines(content) + eol);
+			continue;
+		}
+
+		const openMatch = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(content);
+		if (openMatch && (openMatch[1][0] !== "`" || !openMatch[2].includes("`"))) {
+			flushParagraph();
+			openFenceChar = openMatch[1][0];
+			openFenceLen = openMatch[1].length;
+			out.push(maskNonNewlines(content) + eol);
+			continue;
+		}
+
+		if (/^[ \t]*$/.test(content)) {
+			flushParagraph();
+			out.push(fullLine);
+			continue;
+		}
+
+		paragraph += fullLine;
+	}
+	flushParagraph();
+	return out.join("");
+}
+
+function isValidMentionLeft(text: string, atIndex: number): boolean {
+	if (atIndex === 0) return true;
+	return MENTION_LEFT_BOUNDARY_RE.test(text[atIndex - 1]);
+}
+
+function isValidMentionRight(text: string, endIndex: number): boolean {
+	if (endIndex === text.length) return true;
+	const next = text[endIndex];
+	if (next === ".") {
+		return endIndex + 1 === text.length || !/[A-Za-z0-9]/.test(text[endIndex + 1]);
+	}
+	return MENTION_RIGHT_BOUNDARY_RE.test(next);
 }
 
 /**
- * 从回复文本中提取被 `@成员名` 点名的成员 id（已屏蔽代码与引用块、去重、排除发言者自身）。
+ * 从回复文本中提取被 `@成员名` 点名的成员 id（已屏蔽代码与引用块、按出现顺序去重、排除发言者自身）。
  */
 export function extractMentionedMemberIds(reply: string, members: readonly { id: string; name: string }[], speakerId?: string): string[] {
 	if (!reply.includes("@")) return [];
 	const cleaned = blankMarkdownCodeAndQuotes(reply);
+	const candidates = members
+		.map((m) => ({ id: m.id, name: m.name.trim() }))
+		.filter((m) => m.name.length > 0)
+		.sort((a, b) => b.name.length - a.name.length);
+	if (candidates.length === 0) return [];
+
 	const found: string[] = [];
 	const seen = new Set<string>();
-	const sorted = [...members].sort((a, b) => b.name.length - a.name.length);
-	for (const member of sorted) {
-		if (!member.name.trim() || member.id === speakerId || seen.has(member.id)) continue;
-		const escaped = member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const re = new RegExp(`(?:^|[\\s(（,，。；;：:])${"@"}${escaped}(?=$|[\\s)）,，。；;：:!！?？])`);
-		if (re.test(cleaned)) {
-			seen.add(member.id);
-			found.push(member.id);
+	let pos = 0;
+	while (pos < cleaned.length) {
+		const atIdx = cleaned.indexOf("@", pos);
+		if (atIdx === -1) break;
+		if (!isValidMentionLeft(cleaned, atIdx)) {
+			pos = atIdx + 1;
+			continue;
+		}
+		let matched: { id: string; end: number } | null = null;
+		for (const candidate of candidates) {
+			const end = atIdx + 1 + candidate.name.length;
+			if (end <= cleaned.length && cleaned.startsWith(candidate.name, atIdx + 1) && isValidMentionRight(cleaned, end)) {
+				matched = { id: candidate.id, end };
+				break;
+			}
+		}
+		if (matched) {
+			if (matched.id !== speakerId && !seen.has(matched.id)) {
+				seen.add(matched.id);
+				found.push(matched.id);
+			}
+			pos = matched.end;
+		} else {
+			pos = atIdx + 1;
 		}
 	}
 	return found;

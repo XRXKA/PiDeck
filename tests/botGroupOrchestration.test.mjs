@@ -265,3 +265,213 @@ test("computeWatchedSessionsSignature stays stable during streaming and flips on
 		"s1:0|s2:0",
 	);
 });
+
+test("evaluateAutoHandoff enforces explicit mention routes strictly and skips disallowed fallback candidates when allowed ones exist", () => {
+	const { createGroupPlan, startOrResumePlan, evaluateAutoHandoff } = loadOrchestrator();
+	const members = [
+		{ id: "coord", name: "统筹" },
+		{ id: "dev", name: "开发" },
+		{ id: "qa", name: "测试" },
+		{ id: "rev", name: "审查" },
+	];
+	const group = {
+		coordinatorAgentId: "coord",
+		handoffMode: "allowlist",
+		handoffAllow: {
+			dev: ["qa"],
+		},
+		watchingMemberIds: ["rev", "qa"],
+	};
+
+	let plan = createGroupPlan({
+		id: "p-route",
+		groupId: "g-route",
+		title: "Route Plan",
+		maxAutoRounds: 10,
+		steps: [
+			{ id: "s1", title: "不可路由的审查步骤", ownerAgentId: "rev", dependsOn: [] },
+			{ id: "s2", title: "可路由的测试步骤", ownerAgentId: "qa", dependsOn: [] },
+		],
+	});
+	plan = startOrResumePlan(plan);
+
+	// 显式点名第一个目标被路由禁止时，必须返回 blocked / disallowed_route，不得绕过到第二个提及或 ready/watching
+	const explicitBlocked = evaluateAutoHandoff(plan, {
+		sequence: plan.sequence,
+		speakerAgentId: "dev",
+		replyText: "请 @审查 先看，再 @测试",
+		members,
+		group,
+	});
+	assert.equal(explicitBlocked.action, "blocked");
+	assert.equal(explicitBlocked.reason, "disallowed_route");
+
+	// 无显式提及回退到 ready 步骤时，跳过被禁止的 s1(rev)，选中允许的 s2(qa)
+	const readyFallback = evaluateAutoHandoff(plan, {
+		sequence: plan.sequence,
+		speakerAgentId: "dev",
+		replyText: "已完成本步骤",
+		members,
+		group,
+	});
+	assert.equal(readyFallback.action, "handoff");
+	assert.equal(readyFallback.targetAgentId, "qa");
+	assert.equal(readyFallback.targetStepId, "s2");
+
+	// 所有 ready 步骤均被禁止时，继续回退到 watchingMemberIds 并选中允许的 qa
+	let disallowedReadyPlan = createGroupPlan({
+		id: "p-route-watch",
+		groupId: "g-route",
+		title: "Watch Fallback Plan",
+		maxAutoRounds: 10,
+		steps: [{ id: "s1", title: "审查", ownerAgentId: "rev", dependsOn: [] }],
+	});
+	disallowedReadyPlan = startOrResumePlan(disallowedReadyPlan);
+	const watchFallback = evaluateAutoHandoff(disallowedReadyPlan, {
+		sequence: disallowedReadyPlan.sequence,
+		speakerAgentId: "dev",
+		replyText: "已完成本步骤",
+		members,
+		group,
+	});
+	assert.equal(watchFallback.action, "handoff");
+	assert.equal(watchFallback.targetAgentId, "qa");
+	assert.equal(watchFallback.targetStepId, undefined);
+
+	// 无 ready 步骤时，回退 watchingMemberIds 跳过禁止的 rev，命中允许的 qa
+	const noReadyPlan = startOrResumePlan(createGroupPlan({ id: "p-empty", groupId: "g-route", title: "No Ready", maxAutoRounds: 5, steps: [] }));
+	const watchOnly = evaluateAutoHandoff(noReadyPlan, {
+		sequence: noReadyPlan.sequence,
+		speakerAgentId: "dev",
+		replyText: "进度同步",
+		members,
+		group,
+	});
+	assert.equal(watchOnly.action, "handoff");
+	assert.equal(watchOnly.targetAgentId, "qa");
+
+	// 当所有 ready 与 watching 候选项均被禁止时，才返回 blocked / disallowed_route
+	const allBlocked = evaluateAutoHandoff(disallowedReadyPlan, {
+		sequence: disallowedReadyPlan.sequence,
+		speakerAgentId: "dev",
+		replyText: "已完成",
+		members,
+		group: { ...group, watchingMemberIds: ["rev", "coord"] },
+	});
+	assert.equal(allBlocked.action, "blocked");
+	assert.equal(allBlocked.reason, "disallowed_route");
+
+	// 没有任何候选项时返回 none
+	const noneResult = evaluateAutoHandoff(noReadyPlan, {
+		sequence: noReadyPlan.sequence,
+		speakerAgentId: "dev",
+		replyText: "进度同步",
+		members,
+		group: { ...group, watchingMemberIds: ["dev"] },
+	});
+	assert.equal(noneResult.action, "none");
+});
+
+test("parseCoordinatorPlan deduplicates dependsOn, ensures globally unique step IDs, and breaks cycles into a reachable DAG", () => {
+	const { parseCoordinatorPlan, startOrResumePlan, getReadyPlanSteps, transitionPlanStep } = loadOrchestrator();
+	const group = { id: "g1", name: "开发组", coordinatorAgentId: "lead", maxAutoRounds: 10 };
+	const members = [
+		{ id: "lead", name: "全栈开发" },
+		{ id: "qa", name: "测试工程师" },
+	];
+
+	// Duplicate/colliding IDs + duplicate dependsOn
+	const dupReply = [
+		"```pideck-plan",
+		JSON.stringify({
+			title: "去重与唯一 ID",
+			steps: [
+				{ id: "s", title: "步骤1", owner: "lead" },
+				{ id: "s-3", title: "步骤2", owner: "qa", dependsOn: ["s", " s ", "s"] },
+				{ id: "s", title: "步骤3", owner: "lead", dependsOn: ["s-3", "s-3"] },
+				{ id: "s-2", title: "步骤4", owner: "qa", dependsOn: ["s", "s-3"] },
+				{ id: "s", title: "步骤5", owner: "lead" },
+			],
+		}),
+		"```",
+	].join("\n");
+	const dupParsed = parseCoordinatorPlan(dupReply, group, members, 100);
+	assert.equal(dupParsed.ok, true);
+	const dupIds = dupParsed.plan.steps.map((s) => s.id);
+	assert.equal(new Set(dupIds).size, dupIds.length);
+	assert.equal(JSON.stringify(dupParsed.plan.steps[1].dependsOn), JSON.stringify(["s"]));
+	assert.equal(JSON.stringify(dupParsed.plan.steps[2].dependsOn), JSON.stringify(["s-3"]));
+	assert.equal(dupParsed.plan.steps[3].id, "s-2");
+
+	// Helper: assert every step in parsed plan is reachable by executing ready steps
+	const assertAllStepsReachable = (planInput) => {
+		let plan = startOrResumePlan(planInput);
+		const completed = new Set();
+		for (let i = 0; i < plan.steps.length + 1; i++) {
+			const ready = getReadyPlanSteps(plan);
+			if (ready.length === 0) break;
+			for (const step of ready) {
+				completed.add(step.id);
+				plan = transitionPlanStep(plan, step.id, "passed");
+			}
+		}
+		assert.equal(completed.size, plan.steps.length);
+		assert.equal(plan.status, "completed");
+	};
+
+	// 2-node cycle
+	const twoCycleReply = [
+		"```pideck-plan",
+		JSON.stringify({
+			title: "二节点环",
+			steps: [
+				{ id: "a", title: "A", owner: "lead", dependsOn: ["b"] },
+				{ id: "b", title: "B", owner: "qa", dependsOn: ["a"] },
+			],
+		}),
+		"```",
+	].join("\n");
+	const twoCycle = parseCoordinatorPlan(twoCycleReply, group, members, 101);
+	assert.equal(twoCycle.ok, true);
+	assertAllStepsReachable(twoCycle.plan);
+
+	// 3-node cycle with leading root step and overlapping secondary cycle
+	const multiCycleReply = [
+		"```pideck-plan",
+		JSON.stringify({
+			title: "多节点环",
+			steps: [
+				{ id: "r", title: "Root", owner: "lead", dependsOn: [] },
+				{ id: "a", title: "A", owner: "lead", dependsOn: ["r", "c"] },
+				{ id: "b", title: "B", owner: "qa", dependsOn: ["a", "a"] },
+				{ id: "c", title: "C", owner: "lead", dependsOn: ["b", "c"] },
+				{ id: "d", title: "D", owner: "qa", dependsOn: ["e"] },
+				{ id: "e", title: "E", owner: "lead", dependsOn: ["d"] },
+			],
+		}),
+		"```",
+	].join("\n");
+	const multiCycle = parseCoordinatorPlan(multiCycleReply, group, members, 102);
+	assert.equal(multiCycle.ok, true);
+	assert.equal(JSON.stringify(multiCycle.plan.steps[1].dependsOn), JSON.stringify(["r"]));
+	assert.equal(JSON.stringify(multiCycle.plan.steps[2].dependsOn), JSON.stringify(["a"]));
+	assert.equal(JSON.stringify(multiCycle.plan.steps[3].dependsOn), JSON.stringify(["b"]));
+	assertAllStepsReachable(multiCycle.plan);
+
+	// Valid reverse-ordered DAG must stay intact
+	const reverseDagReply = [
+		"```pideck-plan",
+		JSON.stringify({
+			title: "逆序无环",
+			steps: [
+				{ id: "second", title: "Second", owner: "qa", dependsOn: ["first"] },
+				{ id: "first", title: "First", owner: "lead", dependsOn: [] },
+			],
+		}),
+		"```",
+	].join("\n");
+	const reverseDag = parseCoordinatorPlan(reverseDagReply, group, members, 103);
+	assert.equal(reverseDag.ok, true);
+	assert.equal(JSON.stringify(reverseDag.plan.steps[0].dependsOn), JSON.stringify(["first"]));
+	assertAllStepsReachable(reverseDag.plan);
+});
