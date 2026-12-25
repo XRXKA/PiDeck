@@ -27,7 +27,7 @@ const args = process.argv.slice(2);
 const formats = args.length > 0 ? args.join(" ") : "nsis";
 
 console.log(`[1/4] 构建本地 packages（file: 依赖需要 lib/ 产物）…`);
-execSync("npm run build:packages", { cwd: root, stdio: "inherit", shell: true });
+execSync("node scripts/build-local-packages.js", { cwd: root, stdio: "inherit", shell: true });
 
 // DSH runtime 官方默认 lite：extraResources 目录只留 .gitkeep，安装包不随 runtime。
 // --if-missing 跳过重打 tgz，但仍会清 extraResources，避免本地 --full 残留被打进包。
@@ -39,7 +39,9 @@ execSync("node scripts/pack-dsh-runtime.mjs --if-missing", { cwd: root, stdio: "
 
 // build:fast 同步生成 pi-ai catalog，避免快速包带上升级前的静态模型目录。
 console.log(`\n[3/4] 生成 catalog + electron-vite build（跳过 tsc 全量类型检查）…`);
-execSync("npm run build:fast", { cwd: root, stdio: "inherit", shell: true });
+const existingNodeOptions = process.env.NODE_OPTIONS ?? "";
+const buildFastEnv = /--max-old-space-size\b/.test(existingNodeOptions) ? process.env : { ...process.env, NODE_OPTIONS: [existingNodeOptions, "--max-old-space-size=8192"].filter(Boolean).join(" ") };
+execSync("npm run build:fast", { cwd: root, stdio: "inherit", shell: true, env: buildFastEnv });
 
 console.log(`\n[4/4] electron-builder --win ${formats}（compression=store + 跳过 asar 重打包）…`);
 execSync(`npx electron-builder --win ${formats} --config.compression=store`, {
