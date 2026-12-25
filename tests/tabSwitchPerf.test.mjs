@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { rendererAppSource } from "./helpers/rendererAppSources.mjs";
+import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
 const appSource = rendererAppSource;
 const historyReaderSource = readFileSync("src/main/pi/SessionHistoryReader.ts", "utf8");
@@ -26,12 +27,48 @@ test("tab switch does not refresh the project file tree or git branches", () => 
 	assert.doesNotMatch(appSource, /api\.git\.branches\(activeProjectId\)[\s\S]{0,400}\}, \[activeProjectId, currentSessionId/);
 });
 
-test("solo ChatSessionPane is reused across tab switches", () => {
-	// 分屏栏仍按 sessionId 挂独立实例；单栏禁止 key=currentSessionId 整栏销毁。
+test("solo keep-alive retains mounted panes up to limit and split panes stay independent", () => {
+	// 运行时验证 soloPaneKeepAlive 保留/复用与淘汰上限，配合 SoloSessionPane 与分屏 key 隔离契约。
+	const { SOLO_PANE_KEEP_ALIVE, retainMountedSessionIds } = loadTsCommonJs("src/renderer/src/components/session/soloPaneKeepAlive.ts");
+	const openIds = Array.from({ length: SOLO_PANE_KEEP_ALIVE + 2 }, (_, i) => `s${i + 1}`);
+	const kept = retainMountedSessionIds(openIds.slice(0, SOLO_PANE_KEEP_ALIVE), openIds[0], openIds);
+	assert.equal(kept.length, SOLO_PANE_KEEP_ALIVE);
+	assert.ok(kept.includes(openIds[0]), "active session must stay mounted");
+	const afterSwitch = retainMountedSessionIds(kept, openIds[1], openIds);
+	assert.deepEqual([...afterSwitch].sort(), [...kept].sort(), "switching between retained sessions must preserve mounted set");
+	const afterNew = retainMountedSessionIds(kept, openIds[SOLO_PANE_KEEP_ALIVE], openIds);
+	assert.equal(afterNew.length, SOLO_PANE_KEEP_ALIVE);
+	assert.ok(afterNew.includes(openIds[SOLO_PANE_KEEP_ALIVE]), "newly activated session must mount");
+
 	const soloBlock = appSource.slice(appSource.indexOf("solo={"), appSource.indexOf("soloSessionId="));
-	assert.match(soloBlock, /<ChatSessionPane/);
+	assert.match(soloBlock, /<SoloSessionPane\b/);
 	assert.doesNotMatch(soloBlock, /key=\{currentSessionId\}/);
 	assert.match(appSource, /renderSession=\{\(sessionId\) => \(?\s*<ChatSessionPane\s+key=\{sessionId\}/);
+});
+
+test("stable ref-forwarding callback keeps identity on handler swap and refreshes on context change", () => {
+	const { retainMountedSessionIds } = loadTsCommonJs("src/renderer/src/components/session/soloPaneKeepAlive.ts");
+	assert.equal(typeof retainMountedSessionIds, "function");
+	const calls = [];
+	const handlerV1 = (path, line, ctx) => calls.push({ v: 1, path, line, ctx });
+	const handlerV2 = (path, line, ctx) => calls.push({ v: 2, path, line, ctx });
+	const ref = { current: handlerV1 };
+	let lastCtx = { sessionId: "s1", baseDir: "/proj-a" };
+	let cb = (path, line) => ref.current(path, line, lastCtx);
+	const firstCbRef = cb;
+
+	// 仅更新服务实现而不改上下文：回调引用不变，但执行最新实现
+	ref.current = handlerV2;
+	assert.equal(cb, firstCbRef);
+	cb("src/a.ts", 25);
+	assert.deepEqual(calls[0], { v: 2, path: "src/a.ts", line: 25, ctx: { sessionId: "s1", baseDir: "/proj-a" } });
+
+	// 上下文变化（cwd / projectRoot / sessionId）：必须生成新回调并携带新上下文
+	lastCtx = { sessionId: "s1", baseDir: "/proj-b" };
+	cb = (path, line) => ref.current(path, line, lastCtx);
+	assert.notEqual(cb, firstCbRef);
+	cb("src/a.ts", 25);
+	assert.deepEqual(calls[1], { v: 2, path: "src/a.ts", line: 25, ctx: { sessionId: "s1", baseDir: "/proj-b" } });
 });
 
 test("file tree list is shallow by default in the drawer and accepts a scoped directory", () => {

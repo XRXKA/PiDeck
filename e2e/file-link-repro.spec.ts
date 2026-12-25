@@ -1,7 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "./mock-pi-fixture";
+import { seedProjectsOption } from "./open-session";
 
 /**
  * 问题复现巡检：AI 输出里的裸文件路径被渲染成可点击链接后，
@@ -207,4 +208,107 @@ test("B/C: history session absolute-path links show content; dead link downgrade
 	// 死链：不存在的绝对路径 → 降级为纯文本（无 file:// 锚点），不会出现空白编辑器
 	await expect(timeline.locator('a[href^="file://"]', { hasText: "no-such-file.ts" })).toHaveCount(0, { timeout: 10_000 });
 	await expect(timeline.locator(".assistant-text", { hasText: "no-such-file.ts" })).toBeVisible({ timeout: 10_000 });
+});
+
+// ── D. 双项目分屏同名文件：切焦点后仍按原栏项目打开并定位第 25 行 ──
+test.describe("D: split-pane multi-project file links", () => {
+	const projADir = mkdtempSync(join(tmpdir(), "pideck-seed-linka-"));
+	const projBDir = mkdtempSync(join(tmpdir(), "pideck-seed-linkb-"));
+	mkdirSync(join(projADir, "src"), { recursive: true });
+	mkdirSync(join(projBDir, "src"), { recursive: true });
+	const linesFor = (marker: string) => `${Array.from({ length: 40 }, (_, i) => (i + 1 === 25 ? `// ${marker}` : `// line ${i + 1}`)).join("\n")}\n`;
+	writeFileSync(join(projADir, "src", "shared-target.ts"), linesFor("project-a-line-25"));
+	writeFileSync(join(projBDir, "src", "shared-target.ts"), linesFor("project-b-line-25"));
+	const projectA = { id: "link-proj-a", name: "LinkProjA", path: projADir };
+	const projectB = { id: "link-proj-b", name: "LinkProjB", path: projBDir };
+
+	const makeSession = (projectPath: string, name: string, fileName: string) => ({
+		projectPath,
+		fileName,
+		entries: [
+			{ type: "session", version: 3, id: "e1", parentId: null, name, cwd: projectPath, timestamp: new Date(Date.now() - 60_000).toISOString() },
+			{ type: "message", id: "e2", parentId: "e1", timestamp: new Date(Date.now() - 59_000).toISOString(), message: { role: "user", content: [{ type: "text", text: `open ${name}` }] } },
+			{ type: "message", id: "e3", parentId: "e2", timestamp: new Date(Date.now() - 58_000).toISOString(), message: { role: "assistant", content: [{ type: "text", text: `目标文件：[shared-target.ts](src/shared-target.ts:25)` }] } },
+		],
+	});
+
+	test.use({
+		seedProjects: seedProjectsOption([projectA, projectB]),
+		seedSessionFiles: async ({}, use) => {
+			await use([makeSession(projADir, "ProjASession", "proj-a.jsonl"), makeSession(projBDir, "ProjBSession", "proj-b.jsonl")]);
+		},
+		seedSettings: async ({}, use) => {
+			await use({ sessionTabOpenMode: "permanent", workspaceContentOpenMode: "split" });
+		},
+	});
+
+	test.afterAll(() => {
+		rmSync(projADir, { recursive: true, force: true });
+		rmSync(projBDir, { recursive: true, force: true });
+	});
+
+	test("focusing the other split pane keeps each pane's file link routed to its own project and line 25", async ({ window }) => {
+		await expect(window.locator("#boot-overlay")).toHaveCount(0, { timeout: 20_000 });
+		await window.getByRole("tab", { name: "项目", exact: true }).click();
+
+		const rowA = window.locator(".conversation", { hasText: "LinkProjA" }).first();
+		await expect(rowA).toBeVisible({ timeout: 20_000 });
+		await rowA.click();
+		const sessA = window.getByRole("button", { name: /ProjASession/ }).first();
+		await expect(sessA).toBeVisible({ timeout: 20_000 });
+		await sessA.click();
+		await expect(window.locator(".message-timeline").filter({ hasText: "open ProjASession" }).first()).toBeVisible({ timeout: 20_000 });
+		const idA = await window.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("[data-solo-pane-id]")).find((el) => !el.hidden)?.dataset.soloPaneId ?? "");
+		expect(idA).not.toBe("");
+
+		const rowB = window.locator(".conversation", { hasText: "LinkProjB" }).first();
+		await rowB.click();
+		const sessB = window.getByRole("button", { name: /ProjBSession/ }).first();
+		await expect(sessB).toBeVisible({ timeout: 20_000 });
+		await sessB.click();
+		await expect(window.locator(".message-timeline").filter({ hasText: "open ProjBSession" }).first()).toBeVisible({ timeout: 20_000 });
+		const idB = await window.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>("[data-solo-pane-id]")).find((el) => !el.hidden)?.dataset.soloPaneId ?? "");
+		expect(idB).not.toBe("");
+
+		// 拖拽进入双栏分屏（左 A、右 B）
+		const splitOk = await window.evaluate(
+			({ leftId, rightId }) => {
+				const tab = document.querySelector<HTMLElement>(`.session-tabs-bar [role="tab"][data-session-id="${CSS.escape(leftId)}"]`);
+				const target = document.querySelector<HTMLElement>(`[data-split-session-id="${CSS.escape(rightId)}"]`);
+				if (!tab || !target) return false;
+				const rect = target.getBoundingClientRect();
+				const dt = new DataTransfer();
+				dt.setData("text/pideck-session-tab", leftId);
+				tab.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+				const cx = rect.left + rect.width * 0.1;
+				const cy = rect.top + rect.height * 0.5;
+				target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, clientX: cx, clientY: cy, dataTransfer: dt }));
+				target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, clientX: cx, clientY: cy, dataTransfer: dt }));
+				tab.dispatchEvent(new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }));
+				return true;
+			},
+			{ leftId: idA, rightId: idB },
+		);
+		expect(splitOk).toBe(true);
+		const paneA = window.locator(`[data-split-session-id="${idA}"]`);
+		const paneB = window.locator(`[data-split-session-id="${idB}"]`);
+		await expect(paneA).toBeVisible({ timeout: 10_000 });
+		await expect(paneB).toBeVisible({ timeout: 10_000 });
+
+		// 切焦点到右栏 B 后点击左栏 A 的同名文件链接 → 应打开 projectA 的第 25 行
+		const stage = window.locator(".workbench-stage-split").first();
+		const activeLineNum = window.locator(".active-line-number, .cm-activeLine").first();
+		await paneB.locator(".composer .rich-input").click();
+		await paneA.getByRole("link", { name: "shared-target.ts", exact: true }).first().click();
+		await expect(stage).toContainText("// project-a-line-25", { timeout: 10_000 });
+		await expect(stage).toContainText("pideck-seed-linka-", { timeout: 10_000 });
+		await expect(activeLineNum).toContainText("25", { timeout: 10_000 });
+
+		// 切焦点到左栏 A 后点击右栏 B 的同名文件链接 → 应打开 projectB 的第 25 行
+		await paneA.locator(".composer .rich-input").click();
+		await paneB.getByRole("link", { name: "shared-target.ts", exact: true }).first().click();
+		await expect(stage).toContainText("// project-b-line-25", { timeout: 10_000 });
+		await expect(stage).toContainText("pideck-seed-linkb-", { timeout: 10_000 });
+		await expect(activeLineNum).toContainText("25", { timeout: 10_000 });
+	});
 });

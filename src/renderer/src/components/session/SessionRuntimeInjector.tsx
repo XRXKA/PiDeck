@@ -82,7 +82,11 @@ export const SessionRuntimeInjector = React.memo(function SessionRuntimeInjector
 		}),
 		[currentSessionId, currentSessionRuntime?.cwd, paneProject?.path, paneProjectId, paneRemoteRoot],
 	);
-	const openPaneFile = React.useCallback((path: string, line?: number) => services.onOpenFile(path, line, paneFileContext), [paneFileContext, services.onOpenFile]);
+	const openFileRef = React.useRef(services.onOpenFile);
+	React.useLayoutEffect(() => {
+		openFileRef.current = services.onOpenFile;
+	}, [services.onOpenFile]);
+	const openPaneFile = React.useCallback((path: string, line?: number) => openFileRef.current(path, line, paneFileContext), [paneFileContext]);
 	const paneTerminal = React.useMemo(
 		() =>
 			resolvePaneTerminal({
