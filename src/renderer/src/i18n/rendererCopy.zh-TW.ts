@@ -2,7 +2,7 @@
  * 本文件由 `node scripts/genZhTwCopy.mjs` 生成，请勿手改。
  * 文案改动请修改对应的 zh-CN 源文件后重新生成；转换规则见该脚本的 OVERRIDES。
  * 注释刻意保留简体：属于开发者视角文本，不面向用户。
- * source-sha256: b9d588c434d897ecb40f42a4f2d5a9e0434ab0b337b8898e1fbeb591919fb840（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
+ * source-sha256: 94d817754e940cb746102c8957c8ebf8a1ad02d7736103a5327b9f9866d45d14（来自 src/renderer/src/i18n/rendererCopy.zh-CN.ts 的词典区块指纹，由 tests/zhTwCopy.test.mjs 校验新鲜度）
  */
 import { mainProcessZhTW } from "../../../shared/i18n/mainProcessCopy.zh-TW";
 import type { TranslationKey } from "./rendererCopy.zh-CN";
@@ -1292,6 +1292,7 @@ export const zhTW: Record<TranslationKey, string> = {
 	"app.queuedDeliveryUnknown": "訊息可能未送達",
 	"app.queuedDrainSuspendedAfterStop": "已停止響應：排隊訊息暫不自動傳送，待你再次傳送訊息後恢復。",
 	"app.queueDrainPausedBadge": "已暫停自動傳送",
+	"app.queueRetractAllToDraft": "全部退回草稿",
 	"app.queuedMore": "還有 {count} 條",
 	"app.queuedFull": "待發送已滿（最多 {count} 條），請先處理後再發。",
 	"app.retractToInput": "撤回修改",
@@ -4092,6 +4093,24 @@ export const zhTW: Record<TranslationKey, string> = {
 	"config.extensionStoreOpenPage": "在 pi.dev 開啟詳情",
 	"config.yaoSearchPlaceholder": "搜尋中文提示詞…",
 	"editor.htmlPreview": "HTML 預覽",
+	"editor.htmlPreviewErrorsBadge": "{count} 個報錯",
+	"editor.htmlPreviewErrorsTitle": "預覽執行報錯（{count}）",
+	"editor.htmlPreviewErrorsSend": "發給 Agent 修復",
+	"editor.htmlPreviewErrorsSent": "已將 {count} 條預覽報錯填入輸入框",
+	"editor.htmlPreviewErrorsCopied": "已複製 {count} 條預覽報錯",
+	"diffReview.addComment": "新增批註",
+	"diffReview.draftCount": "{count} 條草稿",
+	"diffReview.sendAll": "傳送 {count} 條批註",
+	"diffReview.sideLabel": "批註側",
+	"diffReview.sideNew": "新檔案",
+	"diffReview.sideOld": "舊檔案",
+	"diffReview.lineStart": "起始行",
+	"diffReview.lineEnd": "結束行",
+	"diffReview.bodyPlaceholder": "輸入評審意見…",
+	"diffReview.saveDraft": "存為草稿",
+	"diffReview.outdated": "已過期",
+	"diffReview.sentToDraft": "已將 {count} 條批註填入輸入框",
+	"diffReview.copiedFallback": "已複製 {count} 條批註",
 	"editor.browserHtmlTooLarge": "網頁內容超過內建瀏覽器的預覽大小限制。",
 	"config.yaoAll": "全部",
 	"config.yaoNoData": "暫無提示詞資料",
@@ -7370,6 +7389,13 @@ export const zhTW: Record<TranslationKey, string> = {
 	"session.trajectory.inFlight": "進行中",
 	"session.trajectory.durationUnknown": "—",
 	"session.trajectory.clearRange": "清除區間",
+	"session.trajectory.cache.title": "提示詞快取",
+	"session.trajectory.cache.hitRate": "命中率 {rate}",
+	"session.trajectory.cache.breaks": "{count} 次驟降",
+	"session.trajectory.cache.cached": "命中",
+	"session.trajectory.cache.uncached": "未命中",
+	"session.trajectory.cache.barTitle": "第 {turn} 輪 · 快取命中 {rate}（{cached}/{total}）",
+	"session.trajectory.cache.breakHint": "命中率驟降（可能改寫了提示詞/上下文）",
 	"session.trajectory.loadOlder": "載入更早記錄",
 	"session.trajectory.loadingOlder": "正在載入…",
 	"session.trajectory.runtime": "最近一次回覆指標",

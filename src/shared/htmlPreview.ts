@@ -58,24 +58,70 @@ export const HTML_PREVIEW_CSP = [
 ].join("; ");
 
 /**
- * 预览文档 → 宿主唯一的一条消息类型：只承载「在宿主里打开这个链接」。
- * 不要扩成通用桥（不认命令、不认文件路径、不认 IPC 名），新用途先改 docs/host-boundaries.md。
+ * 预览文档 → 宿主仅允许两类严格定型消息（见 docs/host-boundaries.md）：
+ * 1. `pideck-preview:open-external`：在宿主打开 http(s) 外链；
+ * 2. `pideck-preview:error`：只读运行期错误报告（最多 20 条、每条 ≤ 500 字符）。
+ * 不要扩成通用桥（不认命令、不认文件路径、不认 IPC 名）。
  */
 export const HTML_PREVIEW_OPEN_MESSAGE = "pideck-preview:open-external";
+export const HTML_PREVIEW_ERROR_MESSAGE = "pideck-preview:error";
 
 /** 单条打开请求的 URL 上限（远超正常链接长度，仅用于挡住畸形/超大载荷）。 */
 export const MAX_HTML_PREVIEW_OPEN_URL_CHARS = 4096;
+export const MAX_HTML_PREVIEW_ERROR_CHARS = 500;
+export const MAX_HTML_PREVIEW_ERRORS = 20;
+
+export type HtmlPreviewErrorReport = {
+	kind: "error" | "rejection" | "console";
+	message: string;
+	line?: number;
+	col?: number;
+};
 
 /**
- * 注入预览文档的链接桥：capture 阶段拦下绝对 http(s) 链接，postMessage 给宿主。
- *
- * - 只拦绝对 http(s)：`#anchor` 与相对路径交给文档自己（相对路径在预览里跨文件导航本来就被 CSP 挡住）。
- * - `preventDefault` 是必要的：否则未带 target 的链接会尝试 iframe 自身导航，被 frame-src 拒绝后毫无反馈。
- * - 不 stopPropagation：页面自己的点击处理（埋点、高亮选中项）保持原样。
+ * 注入预览文档的链接桥与只读错误收集：
+ * - capture 阶段拦下绝对 http(s) 链接，postMessage 给宿主（`preventDefault` + 保留 `stopPropagation`）；
+ * - 监听 error / unhandledrejection / console.error（透传原输出），上报精简错误文本供用户在浮标里查看或回填输入框。
  */
 const PREVIEW_LINK_BRIDGE_SCRIPT = `(function () {
 	if (window.__pideckPreviewLinkBridge) return;
 	window.__pideckPreviewLinkBridge = true;
+	var reported = 0;
+	var seen = Object.create(null);
+	function postError(kind, raw, line, col) {
+		if (reported >= ${MAX_HTML_PREVIEW_ERRORS}) return;
+		var text = String(raw == null ? "" : raw).slice(0, ${MAX_HTML_PREVIEW_ERROR_CHARS}).trim();
+		if (!text) return;
+		var key = kind + ":" + text + ":" + (line || 0);
+		if (seen[key]) return;
+		seen[key] = true;
+		reported += 1;
+		try {
+			var msg = { type: "${HTML_PREVIEW_ERROR_MESSAGE}", kind: kind, message: text };
+			if (typeof line === "number" && isFinite(line) && line > 0) msg.line = Math.floor(line);
+			if (typeof col === "number" && isFinite(col) && col > 0) msg.col = Math.floor(col);
+			parent.postMessage(msg, "*");
+		} catch (e) {}
+	}
+	window.addEventListener("error", function (event) {
+		var message = event && (event.message || (event.error && event.error.message) || (event.target && event.target.src ? "Resource failed: " + event.target.src : ""));
+		postError("error", message, event && event.lineno, event && event.colno);
+	}, true);
+	window.addEventListener("unhandledrejection", function (event) {
+		var reason = event && event.reason;
+		postError("rejection", reason && reason.message ? reason.message : reason);
+	});
+	var origError = console && console.error;
+	if (typeof origError === "function") {
+		console.error = function () {
+			try {
+				var parts = [];
+				for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i] == null ? "" : arguments[i]));
+				postError("console", parts.join(" "));
+			} catch (e) {}
+			return origError.apply(console, arguments);
+		};
+	}
 	document.addEventListener("click", function (event) {
 		if (event.defaultPrevented || (typeof event.button === "number" && event.button !== 0)) return;
 		var anchor = event.target && event.target.closest ? event.target.closest("a[href]") : null;
@@ -116,6 +162,21 @@ export function readHtmlPreviewOpenRequest(data: unknown): { url: string; forceS
 	// 宿主只认 http(s)：javascript:/data:/file: 一律不交给主进程
 	if (!/^https?:\/\//i.test(message.url)) return null;
 	return { url: message.url, forceSystem: message.forceSystem === true };
+}
+
+/** 校验预览 iframe 上报的只读错误消息；不合形状一律丢弃。 */
+export function readHtmlPreviewError(data: unknown): HtmlPreviewErrorReport | null {
+	if (!data || typeof data !== "object") return null;
+	const msg = data as { type?: unknown; kind?: unknown; message?: unknown; line?: unknown; col?: unknown };
+	if (msg.type !== HTML_PREVIEW_ERROR_MESSAGE) return null;
+	if (msg.kind !== "error" && msg.kind !== "rejection" && msg.kind !== "console") return null;
+	if (typeof msg.message !== "string") return null;
+	const text = msg.message.slice(0, MAX_HTML_PREVIEW_ERROR_CHARS).trim();
+	if (!text) return null;
+	const out: HtmlPreviewErrorReport = { kind: msg.kind, message: text };
+	if (typeof msg.line === "number" && Number.isFinite(msg.line) && msg.line > 0) out.line = Math.floor(msg.line);
+	if (typeof msg.col === "number" && Number.isFinite(msg.col) && msg.col > 0) out.col = Math.floor(msg.col);
+	return out;
 }
 
 /** UTF-8 字符串 → base64url（不依赖 Buffer，主进程与渲染层共用）。 */

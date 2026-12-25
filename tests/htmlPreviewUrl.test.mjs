@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTsCommonJs } from "./helpers/loadTsCommonJs.mjs";
 
-const { HTML_PREVIEW_CSP, HTML_PREVIEW_OPEN_MESSAGE, HTML_PREVIEW_SCHEME, MAX_HTML_PREVIEW_CHARS, MAX_HTML_PREVIEW_URL_CHARS, decodeHtmlPreviewUrl, encodeHtmlPreviewUrl, readHtmlPreviewOpenRequest, withPreviewLinkBridge } = loadTsCommonJs("src/shared/htmlPreview.ts");
+const { HTML_PREVIEW_CSP, HTML_PREVIEW_ERROR_MESSAGE, HTML_PREVIEW_OPEN_MESSAGE, HTML_PREVIEW_SCHEME, MAX_HTML_PREVIEW_CHARS, MAX_HTML_PREVIEW_ERROR_CHARS, MAX_HTML_PREVIEW_URL_CHARS, decodeHtmlPreviewUrl, encodeHtmlPreviewUrl, readHtmlPreviewError, readHtmlPreviewOpenRequest, withPreviewLinkBridge } =
+	loadTsCommonJs("src/shared/htmlPreview.ts");
 
 test("encode/decode round-trips plain HTML", () => {
 	const html = "<!doctype html><html><body><h1>hi</h1></body></html>";
@@ -113,4 +114,19 @@ test("readHtmlPreviewOpenRequest 只放行 http(s) 的打开请求", () => {
 		{ type: HTML_PREVIEW_OPEN_MESSAGE, url: `https://a.test/${"x".repeat(5000)}` },
 	];
 	for (const value of bad) assert.equal(readHtmlPreviewOpenRequest(value), null, JSON.stringify(value)?.slice(0, 80));
+});
+
+test("readHtmlPreviewError 校验类型与形状并截断超长文本", () => {
+	const ok = readHtmlPreviewError({ type: HTML_PREVIEW_ERROR_MESSAGE, kind: "error", message: "ReferenceError: x is not defined", line: 12.7, col: 4 });
+	assert.equal(ok?.kind, "error");
+	assert.equal(ok?.message, "ReferenceError: x is not defined");
+	assert.equal(ok?.line, 12);
+	assert.equal(ok?.col, 4);
+
+	const long = readHtmlPreviewError({ type: HTML_PREVIEW_ERROR_MESSAGE, kind: "console", message: "e".repeat(MAX_HTML_PREVIEW_ERROR_CHARS + 50) });
+	assert.equal(long?.message.length, MAX_HTML_PREVIEW_ERROR_CHARS);
+
+	assert.equal(readHtmlPreviewError({ type: "other", kind: "error", message: "x" }), null);
+	assert.equal(readHtmlPreviewError({ type: HTML_PREVIEW_ERROR_MESSAGE, kind: "warn", message: "x" }), null);
+	assert.equal(readHtmlPreviewError({ type: HTML_PREVIEW_ERROR_MESSAGE, kind: "rejection", message: "   " }), null);
 });

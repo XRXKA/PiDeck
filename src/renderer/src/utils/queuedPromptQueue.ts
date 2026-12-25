@@ -70,6 +70,14 @@ export function canRetractQueuedPromptToInput(status?: QueuedPromptStatus): bool
 	return status !== "sending" && status !== "unknown";
 }
 
+/**
+ * 批量退回输入框时的调用顺序：因为单条 `retractQueuedPromptForEdit` 会把消息头插到当前草稿之前，
+ * 所以按「从尾到头」依次退回即可在输入框中保持原本的队列顺序，并跳过 sending/unknown。
+ */
+export function getRetractablePromptsInRestoreOrder(queue: readonly QueuedPromptSnapshot[]): QueuedPromptSnapshot[] {
+	return queue.filter((prompt) => canRetractQueuedPromptToInput(prompt.status)).reverse();
+}
+
 /** 丢弃：sending 禁用；unknown 仅清提示，pending/failed 真正移除。 */
 export function canDiscardQueuedPrompt(status?: QueuedPromptStatus): boolean {
 	return status !== "sending";

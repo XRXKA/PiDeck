@@ -29,6 +29,7 @@ import { showNotice } from "../../utils/notice";
 import { isBinaryExtension, isImageFile, isPdfFile } from "../../utils/isTextFile";
 import { updateInstallPreflightTasksAtom } from "../../atoms/update-install-preflight";
 import { HtmlPreview, openPreviewExternal } from "./preview/HtmlPreview";
+import { DiffReviewDraftBar } from "./DiffReviewDraftBar";
 import { OpenHtmlInBrowserButton } from "./preview/OpenHtmlInBrowserButton";
 import { fileLoadErrorMessage } from "./fileLoadErrorMessage";
 import { BeyondCompareButton } from "./beyondCompareOpen";
@@ -160,16 +161,10 @@ export function FileDiffViewer(props: {
 		props.onDirtyChange?.(next);
 	};
 	const [saving, setSaving] = useState(false);
-	// 保存失败横幅（Wave 5）：与加载 error 分开——加载失败占满正文，保存失败只是
-	// 编辑器顶部的 alert 横幅 + 重试钮（内容还在编辑器里，不抢布局）。
 	const [saveError, setSaveError] = useState<string | null>(null);
-	// 二进制预览（图片/PDF）的 Blob URL：切换文件/卸载时 revoke，防止内存泄漏
 	const [mediaUrl, setMediaUrl] = useState<string | null>(null);
 	const mediaUrlRef = useRef<string | null>(null);
-	// 编辑器的 input 事件先于 React render；debounce timer 不能捕获旧 render 的 content。
-	// 这个 ref 是编辑内容的实时镜像，保存时始终从它读取最新文本。
 	const contentRef = useRef(content);
-	// 换行形式只在载入时确定，保存单行内容不能重建编辑器并清空撤销历史。
 	const lineSeparatorRef = useRef<"\n" | "\r\n">("\n");
 
 	const isDiffMode = props.mode === "diff";
@@ -799,14 +794,17 @@ export function FileDiffViewer(props: {
 							</div>
 						)}
 						{isDiffMode && (
-							<div style={{ height: "100%", flexDirection: "column" }}>
-								<Suspense fallback={<ViewerLoadingFallback />}>
-									{canEditDiff ? (
-										<MonacoDiffEditor original={original} modified={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} lineSeparator={lineSeparatorRef.current} onChange={handleEditorChange} onAttachSelection={handleAttachSelection} />
-									) : (
-										<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
-									)}
-								</Suspense>
+							<div className="flex h-full flex-col">
+								<div className="min-h-0 flex-1">
+									<Suspense fallback={<ViewerLoadingFallback />}>
+										{canEditDiff ? (
+											<MonacoDiffEditor original={original} modified={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} lineSeparator={lineSeparatorRef.current} onChange={handleEditorChange} onAttachSelection={handleAttachSelection} />
+										) : (
+											<CodeDiffView key={sideBySide ? "split" : "unified"} oldContent={original} newContent={content} filePath={props.filePath} viewMode={sideBySide ? "split" : "unified"} theme={props.theme} wordWrap={wordWrap} />
+										)}
+									</Suspense>
+								</div>
+								<DiffReviewDraftBar filePath={props.filePath} oldContent={original} newContent={content} />
 							</div>
 						)}
 					</>

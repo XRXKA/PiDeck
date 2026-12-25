@@ -135,3 +135,10 @@ DSH host 的 `utilityProcess` fork 继续剔除父进程的 `ELECTRON_*` 和 `NO
 - 宿主侧必须结算：boot 超时、单 run 超时、进程意外退出、显式 cancel——每个请求的回调恰好一次。
 - 每个 sidecar 在退出清单里登记清理名；stop / restart / 删会话 / 应用退出都要有对应注销路径。
 - 新增例外通道或新增 `pideck-cua` 工具，必须**先改本文档**（用途、审批归属、禁止项、守卫测试），再改代码。
+
+## HTML 预览沙箱消息（`pideck-html://` iframe → 宿主）
+
+- 只允许两类严格定型消息（均在渲染层核对 `event.source === iframe.contentWindow`，opaque origin 沙箱与 CSP 均不放宽）：
+  - `pideck-preview:open-external`：只承载 `http(s)` 外链打开请求（上限 4096 字符），交给既有 `openExternal` 出口。
+  - `pideck-preview:error`：只读运行期错误报告（`kind`: `error` / `rejection` / `console`，单条文本截断 ≤ 500 字符，可选 `line`/`col` 数字，每预览去重上限 20 条）；仅用于预览浮标展示与用户主动点击回填到当前会话 Composer，禁止自动触发 Agent、不得承载命令/路径/IPC。
+- 守卫测试：`tests/htmlPreviewUrl.test.mjs`。

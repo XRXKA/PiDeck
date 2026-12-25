@@ -9,6 +9,7 @@
  * 保证 agentsState/agentsRuntimeState 仍由 manager 统一编排。
  */
 import { agentEventTags } from "../../shared/ipc";
+import { adaptiveFlushDelayMs } from "../../shared/adaptiveProgress";
 import type { AgentActivityPhase, AgentTab } from "../../shared/types/agent";
 import type { AcpConfigOption, AcpRpcNotification, AcpSessionUpdate, AcpToolCallUpdate } from "./acpProtocol";
 import type { AcpAgentRuntime } from "./acpAgentRuntime";
@@ -17,8 +18,10 @@ import { resolveAcpWindowStart } from "./acpReplayWindow";
 import { emitAgentMessageMeasured } from "../perf/messageFlushMeter";
 import type { AcpMessageSnapshotStore } from "./AcpMessageSnapshotStore";
 
-/** 流式消息 flush 节流:每 chunk 都 emit 会打爆 IPC(与 DSH 实测同因)。 */
+/** 流式消息 flush 节流下限:每 chunk 都 emit 会打爆 IPC(与 DSH 实测同因)。 */
 const FLUSH_THROTTLE_MS = 80;
+/** 自适应退避上限:大块流式输出时适度拉长间隔,但不超过 400ms 以免 UI 明显卡滞。 */
+const FLUSH_MAX_THROTTLE_MS = 400;
 /**
  * 重放分批投递（Phase 3，见 docs/acp-replay-batching-plan.md §0.1 实测）。
  *
@@ -55,6 +58,8 @@ export type AcpUpdatePipelineHost = {
 };
 
 export class AcpUpdatePipeline {
+	private readonly lastFlushBytes = new WeakMap<AcpAgentRuntime, number>();
+
 	constructor(
 		private readonly host: AcpUpdatePipelineHost,
 		private readonly snapshots: AcpMessageSnapshotStore,
@@ -180,20 +185,24 @@ export class AcpUpdatePipeline {
 		if (mutated) runtime.projection = { ...runtime.projection, messages };
 	}
 
-	/** 节流 flush:流式 chunk 80ms 合并一次;force 立即全量(session 结算)。 */
+	/** 自适应节流 flush:小帧保持 80ms,大帧按字节量退避(上限 400ms);force 立即全量(session 结算)。 */
 	scheduleFlush(runtime: AcpAgentRuntime): void {
 		if (runtime.status === "closed" || !this.host.ownsRuntime(runtime)) return;
 		if (runtime.flushTimer) {
 			runtime.flushPending = true;
 			return;
 		}
+		const delayMs = adaptiveFlushDelayMs(this.lastFlushBytes.get(runtime) ?? 0, {
+			minIntervalMs: FLUSH_THROTTLE_MS,
+			maxIntervalMs: FLUSH_MAX_THROTTLE_MS,
+		});
 		runtime.flushTimer = setTimeout(() => {
 			runtime.flushTimer = null;
 			const pending = runtime.flushPending;
 			runtime.flushPending = false;
 			this.flushMessages(runtime, !pending);
 			if (pending) this.scheduleFlush(runtime);
-		}, FLUSH_THROTTLE_MS);
+		}, delayMs);
 		runtime.flushTimer.unref?.();
 	}
 
@@ -259,6 +268,9 @@ export class AcpUpdatePipeline {
 		// 窗口起点由重放时的 flushMessagesChunked 定下并在会话期内固定；这里直接复用，
 		// 避免窗口右移牵动前缀去重协议（pi 的 slideOut 那套）。
 		const windowStart = Math.min(Math.max(0, runtime.windowStart), all.length);
+		const last = all[all.length - 1];
+		const approxBytes = (last?.text?.length ?? 0) + (last?.thinking?.length ?? 0) + (all.length - windowStart) * 64;
+		this.lastFlushBytes.set(runtime, approxBytes);
 		emitAgentMessageMeasured(
 			"acp",
 			runtime.tab.id,

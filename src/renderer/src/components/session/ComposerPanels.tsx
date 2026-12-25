@@ -9,7 +9,7 @@ import type { PastedTextFile } from "../../atoms";
 import type { QueuedPromptSnapshot } from "../../utils/queuedPromptQueue";
 import { useSendShortcutKeyHint } from "../../hooks/settings/useSendShortcut";
 import { resolveComposerSendButtonState } from "../../utils/composerSendButton";
-import { canChangeQueuedPromptBehavior, canDiscardQueuedPrompt, canRetractQueuedPromptToInput, discardControlHint, retractControlHint, visibleQueuedPrompts } from "../../utils/queuedPromptQueue";
+import { canChangeQueuedPromptBehavior, canDiscardQueuedPrompt, canRetractQueuedPromptToInput, discardControlHint, getRetractablePromptsInRestoreOrder, retractControlHint, visibleQueuedPrompts } from "../../utils/queuedPromptQueue";
 import { t } from "../../i18n";
 import { desktopApi } from "../../desktopApi";
 import { writeClipboard } from "../../utils/clipboard";
@@ -328,6 +328,21 @@ export function QueuedPromptPanel(props: {
 					<span className="min-w-0 flex-1 truncate text-control leading-5 text-text-tertiary" title={t("app.queuedDrainSuspendedAfterStop")}>
 						{t("app.queueDrainPausedBadge")}
 					</span>
+					{getRetractablePromptsInRestoreOrder(visiblePrompts).length > 0 ? (
+						<Button
+							variant="ghost"
+							size="xs"
+							className="h-6 shrink-0 px-2 text-micro text-text-secondary hover:text-foreground"
+							data-testid="queue-retract-all"
+							onClick={() => {
+								for (const prompt of getRetractablePromptsInRestoreOrder(visiblePrompts)) {
+									props.onRetract(sessionId, prompt);
+								}
+							}}
+						>
+							{t("app.queueRetractAllToDraft")}
+						</Button>
+					) : null}
 				</div>
 			) : null}
 			{listVisible ? (

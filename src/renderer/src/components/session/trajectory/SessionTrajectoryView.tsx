@@ -18,17 +18,14 @@ import { bucketOverviewTicks, buildTrajectoryWindow } from "./trajectoryWindow";
 import { VirtualStack, VIRTUAL_STACK_MIN_ROWS } from "../../ui-shadcn/virtual-stack";
 import { defaultFoldedTurns, foldedTurnPeek, foldTurnRecords, summarizeTurn } from "./trajectoryFold";
 import { ModelTraceDetail } from "../../workspace/ModelTraceDetail";
+import { TrajectoryCacheChart } from "./TrajectoryCacheChart";
 import { countUserTurns } from "../timeline/turnRenderWindow";
 
 const LANE_ORDER: TrajectoryLane[] = ["input", "model", "tools", "process"];
 const MIN_DRAG_PX = 4;
 const MIN_ZOOM_SPAN_MS = 40;
 
-/**
- * 轨迹账本滚动位置的按会话记忆：抽屉 tab 切换会卸载本面板，卸载前把
- * scrollTop 写入模块级 store（组件外），重挂载且内容就绪后再恢复，
- * 避免每次切回 tab 都回到第一行。key 用 sessionId，切会话互不串扰。
- */
+/** 轨迹账本滚动位置按会话记忆（卸载前存 scrollTop，重挂载就绪后恢复）。 */
 const trajectoryLedgerScrollStore = new Map<string, number>();
 
 function laneLabel(lane: TrajectoryLane): string {
@@ -312,6 +309,7 @@ export function SessionTrajectoryView(props: {
 				) : null}
 			</div>
 			<TrajectoryOverview records={model.records} domainStart={model.domainStart} domainEnd={model.domainEnd} range={range} selectedId={selected?.id} onSelect={setSelectedId} onRangeChange={setRange} />
+			<TrajectoryCacheChart records={model.records} selectedId={selected?.id} onSelect={setSelectedId} />
 			{props.sourceSession ? (
 				<div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1 text-caption text-muted-foreground">
 					<CornerUpLeft size={12} className="shrink-0" aria-hidden="true" />
